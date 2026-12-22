@@ -53,12 +53,9 @@ All were found by reading the code and have not been tested on a device.
 
 | Problem | Why it matters |
 |---|---|
-| **PSRAM is off** | The audio library will not start without it, and `Audio_Init` reports success anyway |
-| **Long filenames are off** (`CONFIG_FATFS_LFN_NONE`) | Songs would show as names like `MYSONG~1.MP3` |
+| `Audio_Init` reports success even if the audio library did not start | The failure goes unnoticed |
 | Audio runs inside a system timer callback | Slow reads stall other timers. It needs its own task |
-| CPU runs at 160 MHz | The chip supports 240 MHz |
 | Wi-Fi password is read from the SSID file | Saved passwords cannot work |
-| `sdkconfig` was last saved by ESP-IDF 6.0.1 | The project builds with v5.5.6. Regenerate it with that version |
 
 ### App structure
 

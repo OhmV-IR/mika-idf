@@ -5,7 +5,7 @@ description: Translate Figma designs into LVGL 8.3 C code for this ESP32-S3 proj
 
 # Figma to LVGL
 
-Figma describes a browser-like canvas; the target is a 360×360 RGB565 panel driven by LVGL 8.3 from a 32 KB widget heap with no PSRAM. Every design property ends up in one of three buckets:
+Figma describes a browser-like canvas; the target is a 360×360 RGB565 panel driven by LVGL 8.3 from a 32 KB widget heap in internal memory. The board also has 8 MB of PSRAM, but LVGL does not use it by itself. Every design property ends up in one of three buckets:
 
 - **native**: an LVGL widget or style expresses it
 - **baked**: it is exported as a PNG and compiled in
