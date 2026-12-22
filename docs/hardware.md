@@ -91,7 +91,7 @@ Touch also uses INT = GPIO4 and RST = EXIO1.
 | EXIO2 | LCD reset |
 | EXIO3 | microSD D3 |
 | EXIO4 | RTC interrupt (input, active low) |
-| EXIO5 to EXIO8 | Free, on the 28-pin header |
+| EXIO5 to EXIO8 | Free, on the 28-pin header. Inputs until used: call `Mode_EXIO` |
 
 The expander's own INT line appears to be pulled up and not connected to the ESP32: the 0R
 link to GPIO0 is marked NC *(derived)*. RTC alarms therefore need polling over I2C and cannot
@@ -191,9 +191,6 @@ or fixed.
 | Finding | Where | Effect |
 |---|---|---|
 | PSRAM is disabled | `sdkconfig`: `CONFIG_SPIRAM is not set` | The audio library requires PSRAM and will not start without it. One full 360x360 16-bit frame is about 253 KB, half of internal SRAM |
-| All expander pins are outputs | `main/main.cpp`: `TCA9554PWR_Init(0x00)` | EXIO4 must be an input for RTC alarms |
-| `Mode_EXIO` cannot select output | `components/TCA9554PWR/TCA9554PWR.cpp` | It only ever sets the bit, so a pin made an input stays an input |
-| TE pin is configured as an output | `components/Display_ST77916/Display_ST77916.cpp` | GPIO18 drives against the panel's own output. It should be an input, and could then be used to prevent tearing |
 | Long filenames are disabled | `sdkconfig`: `CONFIG_FATFS_LFN_NONE` | Song names are cut to 8.3 format |
 | CPU runs at 160 MHz | `sdkconfig` | The chip supports 240 MHz |
 | No microphone driver | `main/main.cpp`: `MIC_Init()` commented out | The mic is unused |

@@ -43,7 +43,7 @@ void Driver_Init()
     Flash_test();
     BAT_Init();
     I2C_Init();
-    TCA9554PWR_Init(0x00);
+    TCA9554PWR_Init(EXIO_BOARD_MODES);
     Backlight_Init();
     PCF85063_Init();
 }
