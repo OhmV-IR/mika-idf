@@ -1,0 +1,17 @@
+# Updating OpenProject
+
+`update_work_package` needs the current `lockVersion`, so fetch the ticket immediately before:
+
+```json
+{"id": 1190, "data": {"lockVersion": 0, "_links": {"status": {"href": "/api/v3/statuses/7"}}}}
+```
+
+| Status | id | Set when |
+|---|---|---|
+| In progress | 7 | Work starts. Also set it on the ticket's Feature and Epic if they are still `New` |
+| Developed | 8 | Merged, and waiting only for a board check or an outside check such as Jenkins |
+| Test failed | 11 | The user reports a failed check |
+| On hold | 13 | Waiting for a decision or an approval, or given up after the retries |
+| Closed | 12 | Merged, and every criterion is proved |
+
+With `Developed` or `Closed`, also tick the proved boxes in the description, changing nothing else in it, and add a comment: what changed, the merge commit, how each criterion was proved, and what is left. Close a Feature or Epic when everything under it is closed.
