@@ -334,7 +334,7 @@ is on, that pairing works from the main board, and whether real headphones repor
 
 | # | Item | Status |
 |---|---|---|
-| 1 | Figma Education plan | In progress. The design file is now on the Education account, and reading works. That account still shows a View seat, so check it has a Full seat. Writing has not been tried |
+| 1 | Figma Education plan | Done. The design file is in the Education team with a Full seat, and reading and writing both work |
 | 2 | Font files | Two needed, see [screens.md](screens.md) |
 | 3 | Epic 3 details for mood, messages, relax and themes | Decide when Epic 3 starts; give each a short design ticket |
 
