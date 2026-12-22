@@ -9,14 +9,15 @@ only names and describes. Epics are explained in [feature-design.md](feature-des
 ## Drawn in Figma
 
 Figma: the design file on the Education account, page `Main`, read 2026-12-22. The OpenProject tickets link to each frame.
-It replaces the older `ESP32-Test` file; node IDs are unchanged. The two Messages frames are one screen with two states.
+It replaces the older `ESP32-Test` file; node IDs are unchanged. Frames have the
+names below. The two Messages frames are one screen with two states, named `MessagesScreen:messages` and `MessagesScreen:empty`.
 
 | Name | Epic | Figma node | Description |
 |---|---|---|---|
-| `QuickSettingsScreen` | 1 | 134:254 | Swipe-down pop-up. **Needs a Figma edit first:** reduce to volume, brightness and a Wi-Fi shortcut |
+| `QuickSettingsScreen` | 1 | 134:254 | Swipe-down pop-up: volume with mute, brightness and a Wi-Fi shortcut. The space at the top is for Bluetooth and charging later |
 | `KeyboardScreen` | 1 | 134:251 | On-screen keyboard for Wi-Fi passwords and to-do items |
 | `WelcomeScreen` | 2 | 129:273 | Handwritten "hello" shown at startup |
-| `NowPlayingScreen` | 2 | 129:266 | Home. Title, album art, controls and progress. **Needs a Figma edit:** add shuffle and repeat |
+| `NowPlayingScreen` | 2 | 129:266 | Home. Title, album art, controls with shuffle and repeat, and progress. Drawn playing; the hidden `PlayButton` layer is for paused |
 | `CoverFlowScreen` | 2 | 129:259 | Swipeable album covers |
 | `PlaylistsScreen` | 2 | 129:271 | List of playlists, which are SD card folders *(purpose assumed)* |
 | `ClockScreen` | 2 | 129:270 | Time with the star-catching mascots; the screensaver |
@@ -58,16 +59,21 @@ It replaces the older `ESP32-Test` file; node IDs are unchanged. The two Message
 | `TimerRunningScreen` | 2 | Time left, pause and cancel |
 | `BluetoothDevicesScreen` | 4 | Scan, pair and connect, with headphone battery |
 
-Weather and calendar (Epic 3) appear on the original quick settings design. Decide then whether they get their own screens.
+Weather and calendar (Epic 3) appear on the original quick settings design, kept as the frame
+`QuickSettingsScreen original (Epic 3)` (58698:251). It still uses Apple's fonts, so do not import it. Decide then whether
+they get their own screens.
 
-## Check in Figma before building
+## Style for new screens
 
-- `NowPlayingScreen`: the previous and next icons look swapped.
-- `RelaxBreatheScreen`: "Breath in" should be "Breathe in".
-- All frames are 360 x 360, including quick settings, keyboard, to-do and alarm repeat, which had none in the older file.
-- Some text is only 5 to 9 px, about 1 mm tall on this display. Aim for 12 px or more.
-- Several screens use pale text on a pale background, which may be hard to read on the device.
-- Not named: `Screen 16` (129:265), which looks blank; `Screen 26 - Mmmm` (129:272), which seems to offer a choice of timer or alarm; a loose draft message, an alarm icon, two dots, and the "Hello" font samples.
+- All frames are 360 x 360. Keep content inside the circle.
+- Text is Mogra, 12 px or more: black, or the Figma variable `text blue` (`#435998`) for titles and secondary text.
+- Give every layer that matters a real name, because `ui-check` skips default ones such as `Rectangle 1`.
+- Put a rotated or flipped layer in an upright frame that has the real name, or its position is imported wrongly.
+- Shared components, below the screens on the page: `CheckRow` (58698:324) for lists with ticks, `Keyboard` (58698:452) and
+  `VerticalSlider` (58698:526).
+
+Not named, and not prepared for import: `Screen 16` (129:265), which looks blank; `Screen 26 - Mmmm` (129:272), which seems
+to offer a choice of timer or alarm; a loose draft message, an alarm icon, two dots, and the "Hello" font samples.
 
 ## Fonts
 
@@ -75,7 +81,7 @@ Weather and calendar (Epic 3) appear on the original quick settings design. Deci
 |---|---|---|
 | **Mogra Regular** | Nearly all text | Needed: [Google Fonts](https://fonts.google.com/specimen/Mogra) |
 | **Festive Regular** | "hello" on `WelcomeScreen` | Needed: [Google Fonts](https://fonts.google.com/specimen/Festive) |
-| SF Pro, SF Compact | Keyboard keys and Apple widget parts | Do not use. Apple licenses them for Apple platforms. Replace with Mogra or the built-in Montserrat, and export symbols as icons |
+| SF Pro, SF Compact | Only the kept copy of the original quick settings | Do not use. Apple licenses them for Apple platforms |
 | Roboto | A leftover number scroller | Not needed; use Mogra |
 | About 30 script fonts | Loose "Hello" samples | Not needed |
 
