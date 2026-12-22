@@ -21,7 +21,7 @@ Board details and pins are in [hardware.md](hardware.md). Screens are listed in 
 | Selling | No, personal project. The GPL-3.0 audio library can stay |
 | Battery | Protected 3.7 V cell, 2000 mAh or more, rated for 2 A charging |
 | Hardware changes | Anything needing one goes in Epic 4 |
-| Bluetooth audio | Epic 4 |
+| Bluetooth audio | Epic 4, using an added original ESP32 |
 | Radio | Web radio over Wi-Fi |
 | Volume | Software slider only |
 | Speaker | Stereo mixed down to mono |
@@ -279,38 +279,45 @@ so this needs an added Bluetooth chip.
 | Headphone battery % | The command guide has an event for it | Not documented | Possible, needs its own trial |
 | Codecs | SBC, AAC (aptX needs a licence) | SBC, AAC | SBC |
 
-**Recommendation: FSC-BT1026C.** An ESP32 module is slightly cheaper, but needs a whole second firmware project.
-The KCX is the cheapest part, but the header has no analog audio, so it needs a DAC and loses quality.
-
-**Confirm with Feasycom before buying:** that the stock firmware of the *C* version can send to headphones using I2S
-input. The command guide covers the whole BT1026 family, and the product page does not say so for this version.
+**Decision: original ESP32.** It is the cheapest digital option and gives full control, at the cost of a second
+firmware project. It must be the *original* ESP32: the S2, S3, C3 and C6 versions have no Bluetooth Classic.
 
 **Parts needed**
 
 | Part | Notes |
 |---|---|
-| FSC-BT1026C module | 13 x 26.9 x 2.2 mm. Runs from 2.8 to 4.3 V with 3.3 V signals, so it can use the header's 3V3 pins |
+| ESP32 development board | For the prototype. It has its own USB port and pins, so no adapter board is needed |
+| ESP32 module, such as ESP32-WROOM-32E | For the finished device. It has solder pads, so it needs a small adapter board |
 | 2x14 socket, 1.27 mm pitch | Fits the board's 28-pin header |
-| Small adapter board | The module has solder pads, not pins, so **nothing found plugs straight in**. An evaluation board exists for the prototype (FSC-DB200-BT1026C, price not checked) |
-| Pull-down resistor and power capacitors | Resistor keeps the module off at startup; follow the module's datasheet for capacitors |
+| Pull-down resistor and power capacitors | Resistor keeps the ESP32 off at startup; follow its datasheet for capacitors |
+
+Leave its programming pins reachable, because its firmware is flashed separately from the main board.
 
 **Wiring** (keep these pins free until then)
 
 | Use | Header pins |
 |---|---|
 | Power | 3V3 (9 or 10), GND (11 or 12) |
-| Audio to the module: clock, word select, data | GPIO1 (15), GPIO6 (21), GPIO7 (23) |
+| Audio to the ESP32: clock, word select, data | GPIO1 (15), GPIO6 (21), GPIO7 (23) |
 | Commands: TX, RX | GPIO12 (20), GPIO13 (18) |
-| Module enable | EXIO7 (24) |
-| Audio from the module, only for receiving from a phone | GPIO3 (17). It is a startup pin, so check it is not driven while booting |
+| ESP32 enable (EN pin) | EXIO7 (24) |
+| Audio from the ESP32, only for receiving from a phone | GPIO3 (17). It is a startup pin, so check it is not driven while booting |
 
-**Commands to prototype** (from the guide): `AT+PROFILE` to choose sending or receiving, `AT+SCAN`, `AT+A2DPCONN`,
-`AT+AUXCFG=3` for I2S input, `AT+I2SCFG`, `AT+SPKVOL`, and the `+HFPBATT` battery event.
+**Second firmware**
+- Built with ESP-IDF, in its own folder in this repo.
+- Receives audio over I2S and streams it to the headphones.
+- Takes simple serial commands from the main board (scan, pair, connect, volume, choose mode) and reports status.
+
+**Prototype first**, before any case or adapter design. It should prove that music plays without dropouts while Wi-Fi
+is on, that pairing works from the main board, and whether real headphones report their battery level.
 
 **Limits**
-- Sending and receiving cannot run at the same time, per the guide.
+- Plan on switching between sending and receiving. ESP-IDF's documentation does not say both can run at once.
+- SBC is the only codec ESP-IDF v5.5 supports.
+- Headphone battery has no documented ESP-IDF event. Reports probably arrive as unrecognised headset commands
+  (`ESP_HF_UNAT_RESPONSE_EVT`), which the prototype must confirm.
 - Headphone battery works only with headphones that report it.
-- Two radios in a small case may interfere, so test the module's position before designing the case.
+- Two radios in a small case may interfere, so test the ESP32's position before designing the case.
 - Turn mono mixing off when playing to headphones.
 
 ### USB power sensing and charging screen
@@ -329,8 +336,7 @@ input. The command guide covers the whole BT1026 family, and the product page do
 |---|---|---|
 | 1 | Figma Education plan | In progress. Figma's docs limit the Starter plan to 20 reads a month and do not list writing to files. Reading has been tested and works; writing has not been tried |
 | 2 | Font files | Two needed, see [screens.md](screens.md) |
-| 3 | FSC-BT1026C firmware | Ask Feasycom before Epic 4 |
-| 4 | Epic 3 details for mood, messages, relax and themes | Decide when Epic 3 starts; give each a short design ticket |
+| 3 | Epic 3 details for mood, messages, relax and themes | Decide when Epic 3 starts; give each a short design ticket |
 
 ## Testing
 
