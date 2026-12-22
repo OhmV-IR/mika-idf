@@ -68,13 +68,21 @@ void setup()
     
     // Initialize SD card with proper error handling
     Serial.println("Initializing SD card...");
-    esp_err_t sd_result = SD_Init();
-    if (sd_result == ESP_OK) {
-        Serial.println("SD card initialized successfully");
-        sd_card_available = true;
-    } else {
-        Serial.println("SD card initialization failed, continuing without SD card");
-        sd_card_available = false;
+    SD_Result sd_result = SD_Init();
+    sd_card_available = sd_result == SD_READY;
+    switch (sd_result) {
+        case SD_READY:
+            Serial.println("SD card ready");
+            break;
+        case SD_NO_CARD:
+            Serial.println("No SD card, continuing without it");
+            break;
+        case SD_UNREADABLE:
+            Serial.println("SD card is unreadable, a FAT32 card is needed. Continuing without it");
+            break;
+        case SD_DRIVER_ERROR:
+            Serial.println("SD driver error, continuing without SD card");
+            break;
     }
     
     // Initialize audio with proper error handling

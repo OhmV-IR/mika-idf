@@ -76,14 +76,14 @@ void Play_Music_test() {
   }
   
   // SD Card
-  if (SD_MMC.exists("/A.mp3")) {
+  if (SD_FS.exists("/A.mp3")) {
     printf("File 'A.mp3' found in root directory.\r\n");
   } else {
     printf("File 'A.mp3' not found in root directory.\r\n");
     return;
   }
   
-  bool ret = audio.connecttoFS(SD_MMC,"/A.mp3");
+  bool ret = audio.connecttoFS(SD_FS,"/A.mp3");
   if(ret) 
     printf("Music Read OK\r\n");
   else
@@ -118,7 +118,7 @@ void Play_Music(const char* directory, const char* fileName) {
   
   // Safely play the file
   audio.pauseResume();     
-  bool ret = audio.connecttoFS(SD_MMC, (char*)filePath);
+  bool ret = audio.connecttoFS(SD_FS, (char*)filePath);
   if(ret) 
     printf("Music Read OK\r\n");
   else
