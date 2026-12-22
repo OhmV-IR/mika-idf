@@ -1,0 +1,10 @@
+{
+  "mask": "circle",
+  "limits": {
+    "layout_px": 2,
+    "channel_diff": 32,
+    "screen_pct": 2.0,
+    "layer_pct": 20.0
+  },
+  "screens": {}
+}

@@ -1,0 +1,356 @@
+# Feature design: portable music speaker
+
+Status: work packages created in OpenProject (project `mika-idf`).
+
+Board details and pins are in [hardware.md](hardware.md). Screens are listed in [screens.md](screens.md).
+
+## Epics
+
+| Epic | Contents |
+|---|---|
+| **1. Device foundation** | Drivers working and fixed, plus the settings that use them: Wi-Fi, clock, volume, brightness, storage, power |
+| **2. Primary features** | Music from SD card, now playing, web radio, uploads, app menu, to-do, alarm, timer, clock, screensaver |
+| **3. Secondary features** | USB or battery indicator, mood, messages, relax, colours, weather, calendar, Spotify, AirPlay, phone app, wireless updates (low priority) |
+| **4. Hardware modifications** | Bluetooth audio, USB power sensing and charging screen, extra buttons |
+
+## Decisions made
+
+| Topic | Decision |
+|---|---|
+| Board | V1, confirmed by its PCM5101A chip |
+| Selling | No, personal project. The GPL-3.0 audio library can stay |
+| Battery | Protected 3.7 V cell, 2000 mAh or more, rated for 2 A charging |
+| Hardware changes | Anything needing one goes in Epic 4 |
+| Bluetooth audio | Epic 4, using an added original ESP32 |
+| Radio | Web radio over Wi-Fi |
+| Volume | Software slider only |
+| Speaker | Stereo mixed down to mono |
+| Navigation | Now playing is home. Swipe down for quick settings. The button opens the app menu |
+| Playlists | A playlist is a folder on the SD card |
+| Quick settings | A small pop-up: volume and brightness first. Bluetooth and charging status join when supported |
+| Button | Single press: app menu. Double: play / pause. Long: screen on / off |
+| Battery % | A rough figure in Epic 2. The charging screen stays in Epic 4 |
+| User data format | LittleFS, because the slide switch can cut power in the middle of a save |
+| Automatic sleep | None at first, apart from low battery, so alarms and timers always work. Measure battery life, then decide |
+| Time zone | Looked up online, which shares the device's internet address with an outside service. Can be set by hand |
+| ESP-IDF version | v5.5.6 everywhere |
+| Storage | Music lives only on the SD card. Settings and small user data live in internal flash and survive flashing |
+| To-dos | Ticks clear at midnight, items stay |
+| Errors | Keep working where possible and show a clear message |
+| Missing screens | Drawn in Figma first, then built in LVGL, as two separate tickets |
+
+## Workflow for screens
+
+1. **Figma ticket** (only for screens not drawn yet): create the 360 x 360 frame, reusing the existing style.
+2. **LVGL ticket:** build it with the `figma-to-lvgl` skill and check it with `ui-check`. Blocked by the Figma ticket.
+3. The feature behind the screen has its own ticket.
+
+## Epic 1: Device foundation
+
+### Fixes
+
+All were found by reading the code and have not been tested on a device.
+
+| Problem | Why it matters |
+|---|---|
+| **The SD card can be erased.** `SD_Init` passes `format_if_mount_failed = true` | A card that fails to mount, such as one formatted as exFAT, would be reformatted |
+| **PSRAM is off** | The audio library will not start without it, and `Audio_Init` reports success anyway |
+| **Long filenames are off** (`CONFIG_FATFS_LFN_NONE`) | Songs would show as names like `MYSONG~1.MP3` |
+| SD driver uses the RTC interrupt pin (EXIO4) instead of EXIO3 | The two chips can drive against each other |
+| Display TE pin is driven as an output; `Mode_EXIO` cannot switch a pin back to output | See hardware.md |
+| Audio runs inside a system timer callback | Slow reads stall other timers. It needs its own task |
+| CPU runs at 160 MHz | The chip supports 240 MHz |
+| Wi-Fi password is read from the SSID file | Saved passwords cannot work |
+| `sdkconfig` was last saved by ESP-IDF 6.0.1 | The project builds with v5.5.6. Regenerate it with that version |
+
+### App structure
+
+Services do the work and publish events; screens show state and send commands. Only the UI task touches LVGL.
+
+| Service | Responsibility |
+|---|---|
+| Audio | Playback, queue, volume. One active source at a time, so other sources and outputs can be added later |
+| Library | SD card scan, song tags, album art |
+| Network | Wi-Fi, saved networks, upload page |
+| Power | Battery reading, low-battery shutdown |
+| Input | Button and gestures |
+| Display | Brightness, idle timer, screensaver |
+| Clock | Time, time zone, alarms, timer |
+| Settings | Saved preferences, written a few seconds after the last change |
+
+**Screen memory.** LVGL has 32 KB for widgets. A screen manager creates a screen when it opens and destroys it
+when it closes. Artwork is compiled into flash and read from there directly, so it does not need to be copied
+into RAM. Album art is decoded into PSRAM and only the visible covers are kept.
+
+### Storage
+
+- Remove `FLASH_IN_PROJECT` from `main/CMakeLists.txt`. `idf.py flash` then leaves the 512 KB storage partition
+  alone, so **the normal flash command preserves user data**.
+- Add a separate, clearly named command that erases user data, and a factory reset in settings.
+- Settings and Wi-Fi networks go in NVS (20 KB), which normal flashing already preserves.
+- To-dos, alarms, radio stations and similar go in the storage partition as small files.
+- `idf.py erase-flash`, or a change to the partition layout, still wipes everything.
+
+### Wi-Fi
+
+- Scan, choose a network, type the password, and get a clear result: connected, wrong password, or not found.
+- Remembers about 8 networks and joins the strongest one. Networks can be forgotten.
+- Runs in the background; the current code blocks for up to 10 seconds.
+- **Limits:** 2.4 GHz only (iPhone hotspots need "Maximize Compatibility"). No hotel-style login pages or company
+  networks that need a username. Typing on a 1.85" keyboard needs an early usability test.
+
+### Clock
+
+- Syncs over Wi-Fi with NTP and stores the time in the RTC chip.
+- Finds the time zone from the internet connection's location, with a manual override. Handles daylight saving.
+- Without Wi-Fi, the time can be set by hand using the alarm's hour and minute pickers.
+- **Limit:** without a rechargeable RTC battery, the time is lost when power is removed, until the next sync.
+
+### Volume, brightness and quick settings
+
+- One pop-up with volume and brightness sliders, applied live and saved. Includes mute.
+- Brightness has a minimum of about 5%, so the screen cannot be made unreadable.
+- The V1 schematic has a small analog volume part (R42). If the speaker is too quiet at full software volume,
+  look for it on the board and adjust it once.
+
+### Button
+
+BOOT is the only button firmware can read.
+
+| Press | Action |
+|---|---|
+| Single | Open the app menu; press again to return to now playing |
+| Double | Play / pause |
+| Long | Screen on / off |
+
+**Limit:** holding BOOT while powering on enters download mode, so the device looks dead until restarted.
+
+### Power
+
+- A rough battery % works today with no changes, but reads high while charging.
+- Low battery: warn, then save state, stop playback and enter deep sleep at a safe voltage.
+- The slide switch is the only true off.
+
+### Bluetooth
+
+There is no Bluetooth work in Epic 1. The chip's Bluetooth Low Energy cannot carry audio, and nothing in Epics 1 or 2 uses it.
+
+### Error handling
+
+One shared message pop-up, used everywhere.
+
+| Problem | Behaviour |
+|---|---|
+| No SD card, or removed while playing | Stop cleanly and show a message. Radio, to-dos, alarm and clock keep working |
+| Unreadable card | Ask for a FAT32 card. Never format automatically |
+| Unplayable song | Skip it with a short message; stop after several in a row |
+| Wi-Fi lost | Reconnect in the background. SD music is unaffected |
+| Station unavailable | Retry a few times, then show a message |
+| Clock not set | Show `--:--`, and do not allow alarms |
+
+## Epic 2: Primary features
+
+### Music from the SD card
+
+- FAT32 cards. MP3, AAC, FLAC, WAV, Ogg and Opus.
+- Folders are playlists; all songs also appear in one list.
+- The scan runs in the background, and its result is saved so startup stays fast.
+
+**Player features**
+
+| Feature | Behaviour |
+|---|---|
+| Play / pause, next, previous | Previous restarts the song after 3 seconds, otherwise goes back one |
+| Seek | Drag the progress bar |
+| Shuffle | Each song plays once before any repeats |
+| Repeat | Off, all, one |
+| Queue | Plays the chosen folder or list from the chosen song. "Play next" adds a song |
+| Resume | Remembers song, position, shuffle and repeat after a restart, and starts paused |
+| End of list | Stops unless repeat is on |
+| Sound | Bass, mid and treble, plus a volume cap to protect the speaker |
+| Sleep timer | Stops the music when the timer ends |
+
+- **Now playing** shows title, artist, album art, progress, shuffle and repeat, with small battery and Wi-Fi icons.
+- **Limits:** quieter on battery than on USB. The amplifier cannot be switched off, so faint hiss is possible.
+  Check the speaker's label before setting the volume cap.
+
+### Web radio
+
+- Saved station list, played through the normal player. Shows the station and, if sent, the current song.
+- Shows "Live" instead of a progress bar. Previous and next change station. No seek, shuffle or repeat.
+- Stations are added from the upload page.
+- **Limits:** needs internet, about 58 MB per hour at 128 kbps. Some stations block other regions or change address.
+
+### Upload page
+
+- A web page served by the device for adding songs and radio stations from a phone or computer.
+- The device can create its own hotspot when there is no Wi-Fi.
+- Uploads are renamed only when complete, so a dropped connection leaves no broken song.
+- Protected by a PIN shown on the screen.
+
+### App menu, to-do, alarm, timer, clock
+
+- **App menu:** list or grid of features, opened by the button.
+- **To-do:** daily checklist, edited with the on-screen keyboard. Resets each day.
+- **Alarm:** several alarms with repeat days, stop and snooze. Uses a built-in sound, so it works without an SD card.
+- **Timer:** countdown with quick presets (1, 5, 10, 25 minutes) and custom time, pause and cancel. It keeps running
+  while other screens are open and shares the alarm's ringing screen.
+- **Limits:** alarms and timers cannot ring when the slide switch is off or the battery is flat.
+
+### Screensaver
+
+- After 20 seconds idle: dimmed `ClockScreen`. After longer on battery: backlight off, music continues.
+- Any touch or button press wakes it, and that first touch does nothing else.
+
+## Epic 3: Secondary features
+
+| Feature | Notes |
+|---|---|
+| USB or battery indicator | Prototype first, see below |
+| Mood check-in and weekly chart | When it asks and how long history is kept are undecided |
+| Messages | Built-in encouragement and reminders; triggers undecided |
+| Relax activities | Order, length and sound undecided |
+| Colour picker and themes | May be unlocked by finishing to-dos, as the message screen suggests |
+| Weather | Needs an online service and a location |
+| Calendar | Needs access to an online calendar. A private calendar link is far simpler than an account sign-in |
+| Spotify, AirPlay | See below |
+| Phone app over Bluetooth LE | A separate app project. Remote control only; files stay on Wi-Fi, because Bluetooth LE takes 1 to 2 minutes per song |
+| Wi-Fi setup by QR code | Uses Espressif's ready-made phone apps |
+| Wireless firmware updates | **Low priority.** The flash layout already has two update slots |
+
+### USB or battery indicator without soldering
+
+The board has no direct signal for this, but three clues can be combined:
+
+| Situation | Clue |
+|---|---|
+| Plugged into a computer | The USB port sees the computer (`usb_serial_jtag_is_connected`) |
+| Plugged into a wall charger | Many chargers join the two USB data lines together, and firmware can briefly test for that |
+| Battery switch off, but running | The battery reading drops to near zero, so power must be from USB |
+| Anything else | A sudden rise in battery voltage suggests USB was connected |
+
+This is likely to work for most chargers but not all, for example with charge-only cables. **It starts with a small
+prototype on the real board.** The data line test uses very short pulses so fast chargers do not misread it.
+If the prototype is unreliable, the indicator waits for the resistor change in Epic 4.
+
+### Spotify and AirPlay scope
+
+Both are possible on this chip. Neither is official, and either could stop working after a change by Spotify or Apple.
+
+| | Spotify Connect | AirPlay 2 |
+|---|---|---|
+| Best project found | [spotifyesp](https://github.com/abserapiao/spotifyesp) | [airplay-esp32](https://github.com/rbouteiller/airplay-esp32) |
+| Activity | Last commit 2026-12-19. The `cspot` library it is built on was last updated in July 2024 | Last commit 2026-11-12 |
+| What plays | Spotify only, **Premium required** | Any sound from Apple devices. No Android |
+| Fit with our build | Good: ESP-IDF 5.5.6, tested with the same flash and PSRAM sizes | Poor: asks for ESP-IDF 6.1 or later; its display code uses LVGL 9, ours is 8.3 |
+| Form | Complete firmware, so the receiver must be extracted | Same |
+| Main risks | Memory: it reports only about 58 to 64 KB of internal RAM free *without* our interface. Stores the login unencrypted | Moving ESP-IDF version, and separating it from its own app. Memory use not stated |
+| Official route | Closed to individuals | Not researched |
+| Licence | GPL-3.0, fine for this project | GPL-3.0, fine for this project |
+| Song details on our screen | Not documented, needs checking | Track details are supported; album art not stated |
+| **Difficulty** | **High** | **Very high** |
+| **Size** | Large: similar to the whole SD card player | Extra large: the above plus an ESP-IDF upgrade |
+| Chance of a good result *(judgement)* | Moderate | Low to moderate |
+
+**Recommended approach**
+1. A small trial ticket for each: flash the unmodified project onto the board with only the pins changed, and
+   listen for dropouts. This is cheap and answers the biggest question.
+2. Only if the trial is good, write tickets to integrate it.
+3. Try Spotify first. AirPlay is worth it if you mainly use an iPhone, because it covers most of what a Bluetooth
+   speaker does without extra hardware.
+4. Only one runs at a time, and never alongside SD card or radio playback.
+
+## Epic 4: Hardware modifications
+
+### Bluetooth audio (Bluetooth Classic)
+
+Espressif states that the ESP32-S3 "supports Bluetooth LE only, and does not support Classic Bluetooth or LE Audio",
+so this needs an added Bluetooth chip.
+
+**Options compared** (prices seen 2026-12-22, before shipping)
+
+| | Feasycom FSC-BT1026C | KCX_BT_EMITTER | Original ESP32 module |
+|---|---|---|---|
+| Price | $5.90 | $2.35, plus a separate I2S DAC board | About $3 to $5 |
+| Audio connection | Digital (I2S) | Analog only, so it needs the DAC | Digital (I2S) |
+| Second firmware to write | No, controlled by text commands | No, text commands | **Yes** |
+| Sends to headphones | Yes, per the command guide | Yes | Yes |
+| Receives from a phone | Yes, by switching mode | Yes, but as analog output | Yes, by switching mode |
+| Headphone battery % | The command guide has an event for it | Not documented | Possible, needs its own trial |
+| Codecs | SBC, AAC (aptX needs a licence) | SBC, AAC | SBC |
+
+**Decision: original ESP32.** It is the cheapest digital option and gives full control, at the cost of a second
+firmware project. It must be the *original* ESP32: the S2, S3, C3 and C6 versions have no Bluetooth Classic.
+
+**Parts needed**
+
+| Part | Notes |
+|---|---|
+| ESP32 development board | For the prototype. It has its own USB port and pins, so no adapter board is needed |
+| ESP32 module, such as ESP32-WROOM-32E | For the finished device. It has solder pads, so it needs a small adapter board |
+| 2x14 socket, 1.27 mm pitch | Fits the board's 28-pin header |
+| Pull-down resistor and power capacitors | Resistor keeps the ESP32 off at startup; follow its datasheet for capacitors |
+
+Leave its programming pins reachable, because its firmware is flashed separately from the main board.
+
+**Wiring** (keep these pins free until then)
+
+| Use | Header pins |
+|---|---|
+| Power | 3V3 (9 or 10), GND (11 or 12) |
+| Audio to the ESP32: clock, word select, data | GPIO1 (15), GPIO6 (21), GPIO7 (23) |
+| Commands: TX, RX | GPIO12 (20), GPIO13 (18) |
+| ESP32 enable (EN pin) | EXIO7 (24) |
+| Audio from the ESP32, only for receiving from a phone | GPIO3 (17). It is a startup pin, so check it is not driven while booting |
+
+**Second firmware**
+- Built with ESP-IDF, in its own folder in this repo.
+- Receives audio over I2S and streams it to the headphones.
+- Takes simple serial commands from the main board (scan, pair, connect, volume, choose mode) and reports status.
+
+**Prototype first**, before any case or adapter design. It should prove that music plays without dropouts while Wi-Fi
+is on, that pairing works from the main board, and whether real headphones report their battery level.
+
+**Limits**
+- Plan on switching between sending and receiving. ESP-IDF's documentation does not say both can run at once.
+- SBC is the only codec ESP-IDF v5.5 supports.
+- Headphone battery has no documented ESP-IDF event. Reports probably arrive as unrecognised headset commands
+  (`ESP_HF_UNAT_RESPONSE_EVT`), which the prototype must confirm.
+- Headphone battery works only with headphones that report it.
+- Two radios in a small case may interfere, so test the ESP32's position before designing the case.
+- Turn mono mixing off when playing to headphones.
+
+### USB power sensing and charging screen
+
+- Two resistors from USB_5V (header pin 1) to GPIO9. GPIO9 is not 5 V tolerant, so the divider is required.
+- Makes `ChargingScreen` and charging status reliable. "Fully charged" is still inferred from voltage.
+
+### Extra buttons
+
+- Up to three, from EXIO5, EXIO6 and EXIO8 to ground. They already have pull-up resistors.
+- They cannot wake the device from deep sleep.
+
+## Open items
+
+| # | Item | Status |
+|---|---|---|
+| 1 | Figma Education plan | Done. The design file is in the Education team with a Full seat, and reading and writing both work |
+| 2 | Font files | Two needed, see [screens.md](screens.md) |
+| 3 | Epic 3 details for mood, messages, relax and themes | Decide when Epic 3 starts; give each a short design ticket |
+
+## Testing
+
+- Each driver and feature ticket lists what to check on the real board before it is closed.
+- Screens are checked against Figma with `ui-check`.
+- End of Epic 2: a long playback test with Wi-Fi on and screens changing, watching for dropouts and memory loss.
+
+## Sources
+
+- [Espressif: Bluetooth audio by chip](https://docs.espressif.com/projects/esp-adf/en/latest/solution-center/bluetooth-audio.html)
+- ESP-IDF v5.5.4: [A2DP](https://docs.espressif.com/projects/esp-idf/en/v5.5.4/esp32/api-reference/bluetooth/esp_a2dp.html), [hands-free gateway](https://docs.espressif.com/projects/esp-idf/en/v5.5.4/esp32/api-reference/bluetooth/esp_hf_ag.html), [Wi-Fi and Bluetooth coexistence](https://docs.espressif.com/projects/esp-idf/en/v5.5.4/esp32s3/api-guides/coexist.html), [Wi-Fi provisioning](https://docs.espressif.com/projects/esp-idf/en/v5.5.4/esp32s3/api-reference/provisioning/wifi_provisioning.html), [external RAM](https://docs.espressif.com/projects/esp-idf/en/v5.5.4/esp32s3/api-guides/external-ram.html)
+- [ETA6098 charger datasheet](https://www.eta-semi.com/wp-content/uploads/2022/03/ETA6098_V1.1.pdf)
+- Spotify: [spotifyesp](https://github.com/abserapiao/spotifyesp), [cspot](https://github.com/feelfreelinux/cspot), [official hardware programme](https://developer.spotify.com/documentation/commercial-hardware)
+- AirPlay: [airplay-esp32](https://github.com/rbouteiller/airplay-esp32), [squeezelite-esp32](https://github.com/sle118/squeezelite-esp32) (AirPlay 1 only, ESP-IDF 4.4)
+- Bluetooth modules: [FSC-BT1026C](https://www.feasystore.com/product/fsc-bt1026c/), [BT1026 command guide](https://document.feasycom.com/docs/audio/BT1026_EN/latest/BT1026_programming_user_guide.html), [KCX_BT_EMITTER](https://store.siqma.com/kcx-bt-emitter.html), [ESP32-WROOM-32D](https://www.lcsc.com/product-detail/C529578.html)
+- Figma: [rate limits](https://developers.figma.com/docs/figma-mcp-server/rate-limits-access/), [writing to files](https://developers.figma.com/docs/figma-mcp-server/write-to-canvas/)
+- Bluetooth LE speed reports: [esp32.com](https://esp32.com/viewtopic.php?p=134183)
