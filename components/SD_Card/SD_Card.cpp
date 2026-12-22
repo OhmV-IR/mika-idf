@@ -1,99 +1,111 @@
 #include "SD_Card.h"
 
-bool SDCard_Flag = false;
-bool SDCard_Finish = false;
+#include "driver/sdmmc_host.h"
+#include "esp_vfs_fat.h"
+#include "sdmmc_cmd.h"
+#include "vfs_api.h"
 
-uint16_t SDCard_Size = 0;
+#define SD_MOUNT_POINT    "/sdcard"
+#define SD_MOUNT_ATTEMPTS 3
+
 uint16_t Flash_Size = 0;
 
-void SD_D3_Dis(){
-  Set_EXIO(EXIO_PIN4, Low);
+static FSImplPtr s_fs_impl(new VFSImpl());
+fs::FS SD_FS(s_fs_impl);
+
+static sdmmc_card_t *s_card = NULL;  // NULL while no card is mounted
+
+static void SD_D3_EN(){
+  Set_EXIO(EXIO_PIN3, High);
   vTaskDelay(pdMS_TO_TICKS(10));
 }
 
-void SD_D3_EN(){
-  Set_EXIO(EXIO_PIN4, High);
-  vTaskDelay(pdMS_TO_TICKS(10));
+// Mounted here instead of with SD_MMC.begin(), which hides why a mount failed.
+static esp_err_t SD_Mount() {
+  sdmmc_host_t host = SDMMC_HOST_DEFAULT();
+  host.slot = SDMMC_HOST_SLOT_1;
+  // DEINIT_ARG must stay: without it the host is not released when unmounting
+  host.flags = SDMMC_HOST_FLAG_1BIT | SDMMC_HOST_FLAG_DEINIT_ARG;
+  host.max_freq_khz = SDMMC_FREQ_HIGHSPEED;
+
+  sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
+  slot.width = 1;
+  slot.clk = (gpio_num_t)SD_CLK_PIN;
+  slot.cmd = (gpio_num_t)SD_CMD_PIN;
+  slot.d0 = (gpio_num_t)SD_D0_PIN;
+  slot.d1 = GPIO_NUM_NC;
+  slot.d2 = GPIO_NUM_NC;
+  slot.d3 = GPIO_NUM_NC;
+
+  esp_vfs_fat_sdmmc_mount_config_t config = {};
+  config.format_if_mount_failed = false;  // Never change this: it would erase the user's files
+  config.max_files = 5;
+
+  return esp_vfs_fat_sdmmc_mount(SD_MOUNT_POINT, &host, &slot, &config, &s_card);
 }
 
-esp_err_t SD_Init() {
-  // Initialize flags to a safe state
-  SDCard_Flag = false;
-  SDCard_Finish = false;
-  
-  // SD MMC
-  if(!SD_MMC.setPins(SD_CLK_PIN, SD_CMD_PIN, SD_D0_PIN, -1, -1, -1)){
-    printf("SD MMC: Pin change failed!\r\n");
-    return ESP_FAIL;
+static SD_Result SD_ResultFromError(esp_err_t err) {
+  switch (err) {
+    case ESP_OK:
+      return SD_READY;
+    case ESP_ERR_TIMEOUT:        // Nothing answered
+      return SD_NO_CARD;
+    case ESP_ERR_NO_MEM:
+    case ESP_ERR_INVALID_ARG:
+    case ESP_ERR_INVALID_STATE:
+      return SD_DRIVER_ERROR;
+    default:                     // It answered, but has no FAT filesystem or is faulty
+      return SD_UNREADABLE;
   }
-  
-  // Enable SD card D3 line
+}
+
+SD_Result SD_Init() {
+  if (SD_IsAvailable()) {
+    return SD_READY;
+  }
+  SD_End();  // Release a card that was removed
+
   SD_D3_EN();
-  
-  // Try to mount the SD card with a reasonable timeout
-  int retry_count = 0;
-  bool sd_initialized = false;
-  
-  while (retry_count < 3 && !sd_initialized) {
-    sd_initialized = SD_MMC.begin("/sdcard", true, true);
-    if (!sd_initialized) {
-      printf("SD init attempt %d failed, retrying...\r\n", retry_count + 1);
-      vTaskDelay(pdMS_TO_TICKS(100)); // Wait before retry
-      retry_count++;
+
+  esp_err_t err = ESP_FAIL;
+  for (int attempt = 1; attempt <= SD_MOUNT_ATTEMPTS; attempt++) {
+    err = SD_Mount();
+    if (err == ESP_OK) {
+      break;
     }
+    printf("SD mount attempt %d failed: %s\r\n", attempt, esp_err_to_name(err));
+    vTaskDelay(pdMS_TO_TICKS(100));
   }
-  
-  if (sd_initialized) {
-    printf("SD card initialization successful!\r\n");
-  } else {
-    printf("SD card initialization failed after %d attempts!\r\n", retry_count);
-    return ESP_FAIL;
+
+  SD_Result result = SD_ResultFromError(err);
+  if (result != SD_READY) {
+    s_card = NULL;
+    return result;
   }
-  
-  // Check card type
-  uint8_t cardType = SD_MMC.cardType();
-  if(cardType == CARD_NONE){
-    printf("No SD card attached\r\n");
-    SD_MMC.end(); // Clean up if no card
-    return ESP_FAIL;
+  s_fs_impl->mountpoint(SD_MOUNT_POINT);
+
+  uint64_t totalBytes = 0;
+  uint64_t freeBytes = 0;
+  if (esp_vfs_fat_info(SD_MOUNT_POINT, &totalBytes, &freeBytes) == ESP_OK) {
+    printf("SD card: %llu MB total, %llu MB free\r\n", totalBytes/(1024*1024), freeBytes/(1024*1024));
   }
-  
-  // Card is present and initialized
-  printf("SD Card Type: ");
-  if(cardType == CARD_MMC){
-    printf("MMC\r\n");
-  } else if(cardType == CARD_SD){
-    printf("SDSC\r\n");
-  } else if(cardType == CARD_SDHC){
-    printf("SDHC\r\n");
-  } else {
-    printf("UNKNOWN\r\n");
-  }
-  
-  // Get and display card information
-  uint64_t totalBytes = SD_MMC.totalBytes();
-  uint64_t usedBytes = SD_MMC.usedBytes();
-  SDCard_Size = totalBytes/(1024*1024);
-  printf("Total space: %llu MB\r\n", totalBytes/(1024*1024));
-  printf("Used space: %llu MB\r\n", usedBytes/(1024*1024));
-  printf("Free space: %llu MB\r\n", (totalBytes - usedBytes)/(1024*1024));
-  
-  // Set flags indicating successful initialization
-  SDCard_Flag = true;
-  SDCard_Finish = true;
-  
-  return ESP_OK;
+  return SD_READY;
 }
 
 bool SD_IsAvailable() {
-  return SDCard_Flag && SD_MMC.cardType() != CARD_NONE;
+  return s_card != NULL && sdmmc_get_status(s_card) == ESP_OK;
 }
 
 void SD_End() {
-  if (SDCard_Flag) {
-    SD_MMC.end();
-    SDCard_Flag = false;
+  if (s_card == NULL) {
+    return;
   }
+  s_fs_impl->mountpoint(NULL);
+  esp_err_t err = esp_vfs_fat_sdcard_unmount(SD_MOUNT_POINT, s_card);
+  if (err != ESP_OK) {
+    printf("SD unmount failed: %s\r\n", esp_err_to_name(err));
+  }
+  s_card = NULL;
 }
 
 bool File_Search(const char* directory, const char* fileName) {
@@ -103,7 +115,7 @@ bool File_Search(const char* directory, const char* fileName) {
     return false;
   }
   
-  File Path = SD_MMC.open(directory);
+  File Path = SD_FS.open(directory);
   if (!Path) {
     printf("Path: <%s> does not exist\r\n", directory);
     return false;
@@ -138,7 +150,7 @@ uint16_t Folder_retrieval(const char* directory, const char* fileExtension, char
     return 0;
   }
   
-  File Path = SD_MMC.open(directory);
+  File Path = SD_FS.open(directory);
   if (!Path) {
     printf("Path: <%s> does not exist\r\n", directory);
     return 0;

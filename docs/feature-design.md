@@ -53,10 +53,8 @@ All were found by reading the code and have not been tested on a device.
 
 | Problem | Why it matters |
 |---|---|
-| **The SD card can be erased.** `SD_Init` passes `format_if_mount_failed = true` | A card that fails to mount, such as one formatted as exFAT, would be reformatted |
 | **PSRAM is off** | The audio library will not start without it, and `Audio_Init` reports success anyway |
 | **Long filenames are off** (`CONFIG_FATFS_LFN_NONE`) | Songs would show as names like `MYSONG~1.MP3` |
-| SD driver uses the RTC interrupt pin (EXIO4) instead of EXIO3 | The two chips can drive against each other |
 | Display TE pin is driven as an output; `Mode_EXIO` cannot switch a pin back to output | See hardware.md |
 | Audio runs inside a system timer callback | Slow reads stall other timers. It needs its own task |
 | CPU runs at 160 MHz | The chip supports 240 MHz |
