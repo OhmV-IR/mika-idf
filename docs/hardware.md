@@ -190,15 +190,27 @@ or fixed.
 
 | Finding | Where | Effect |
 |---|---|---|
-| PSRAM is disabled | `sdkconfig`: `CONFIG_SPIRAM is not set` | The audio library requires PSRAM and will not start without it. One full 360x360 16-bit frame is about 253 KB, half of internal SRAM |
 | SD driver uses the wrong expander pin | `components/SD_Card/SD_Card.cpp`: `EXIO_PIN4` | SD D3 is EXIO3. EXIO4 is the RTC interrupt, which the code drives high against the RTC's output. The SD card probably works only because EXIO3 defaults to high |
 | All expander pins are outputs | `main/main.cpp`: `TCA9554PWR_Init(0x00)` | EXIO4 must be an input for RTC alarms |
 | `Mode_EXIO` cannot select output | `components/TCA9554PWR/TCA9554PWR.cpp` | It only ever sets the bit, so a pin made an input stays an input |
 | TE pin is configured as an output | `components/Display_ST77916/Display_ST77916.cpp` | GPIO18 drives against the panel's own output. It should be an input, and could then be used to prevent tearing |
 | SD card is formatted if mounting fails | `components/SD_Card/SD_Card.cpp`: third argument of `SD_MMC.begin` | A card it cannot read, such as exFAT, would be erased |
-| Long filenames are disabled | `sdkconfig`: `CONFIG_FATFS_LFN_NONE` | Song names are cut to 8.3 format |
-| CPU runs at 160 MHz | `sdkconfig` | The chip supports 240 MHz |
 | No microphone driver | `main/main.cpp`: `MIC_Init()` commented out | The mic is unused |
+
+## Configuration
+
+`sdkconfig.defaults` lists every setting that differs from the ESP-IDF v5.5.6 defaults, and says how
+to regenerate `sdkconfig` from it.
+
+| Setting | Value |
+|---|---|
+| PSRAM | Octal, 80 MHz. `malloc` uses it for blocks over 16 KB; `heap_caps_malloc` with `MALLOC_CAP_SPIRAM` asks for it directly |
+| CPU speed | 240 MHz |
+| SD card filenames | Up to 255 characters, as UTF-8 |
+
+**PSRAM cannot be read or written while flash is being written.** A task that writes flash (NVS, SPIFFS,
+updates) needs its stack in internal memory, which is what `xTaskCreate` gives it. An interrupt that must
+run during the write needs its code in IRAM and its data in internal memory.
 
 ## Flash layout
 
