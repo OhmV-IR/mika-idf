@@ -55,7 +55,6 @@ All were found by reading the code and have not been tested on a device.
 |---|---|
 | **PSRAM is off** | The audio library will not start without it, and `Audio_Init` reports success anyway |
 | **Long filenames are off** (`CONFIG_FATFS_LFN_NONE`) | Songs would show as names like `MYSONG~1.MP3` |
-| Display TE pin is driven as an output; `Mode_EXIO` cannot switch a pin back to output | See hardware.md |
 | Audio runs inside a system timer callback | Slow reads stall other timers. It needs its own task |
 | CPU runs at 160 MHz | The chip supports 240 MHz |
 | Wi-Fi password is read from the SSID file | Saved passwords cannot work |

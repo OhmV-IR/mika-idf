@@ -344,7 +344,7 @@ int QSPI_Init(void){
 
 void ST77916_Init() {
   ST7701_Reset();
-  pinMode(ESP_PANEL_LCD_SPI_IO_TE, OUTPUT);
+  pinMode(ESP_PANEL_LCD_SPI_IO_TE, INPUT);  // Driven by the panel
   if(!QSPI_Init()){
     printf("ST77916 Failed to be initialized\r\n");
   }

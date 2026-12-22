@@ -32,19 +32,19 @@
 #define EXIO_PIN7   7
 #define EXIO_PIN8   8
 
-/*****************************************************  Operation register REG   ****************************************************/   
-uint8_t Read_REG(uint8_t REG);                              // Read the value of the TCA9554PWR register REG
-uint8_t Write_REG(uint8_t REG,uint8_t Data);                // Write Data to the REG register of the TCA9554PWR
+#define EXIO_BOARD_MODES  0xF8                              // EXIO1 to EXIO3 are outputs, EXIO4 (driven by the RTC) and the unused EXIO5 to EXIO8 are inputs
+
+// Mode_EXIO, Mode_EXIOS, Set_EXIO, Set_EXIOS and Set_Toggle can be called from any task
 /********************************************************** Set EXIO mode **********************************************************/       
-void Mode_EXIO(uint8_t Pin,uint8_t State);                  // Set the mode of the TCA9554PWR Pin. The default is Output mode (output mode or input mode). State: 0= Output mode 1= input mode   
-void Mode_EXIOS(uint8_t PinState);                          // Set the mode of the 7 pins from the TCA9554PWR with PinState  
+void Mode_EXIO(uint8_t Pin,uint8_t State);                  // Set the mode of one pin without affecting the other pins. State: 0= Output mode 1= input mode   
+void Mode_EXIOS(uint8_t PinState);                          // Set the mode of all 8 pins, bit 0 is EXIO1  
 /********************************************************** Read EXIO status **********************************************************/       
 uint8_t Read_EXIO(uint8_t Pin);                             // Read the level of the TCA9554PWR Pin
 uint8_t Read_EXIOS(uint8_t REG);                            // Read the level of all pins of TCA9554PWR, the default read input level state, want to get the current IO output state, pass the parameter TCA9554_OUTPUT_REG, such as Read_EXIOS(TCA9554_OUTPUT_REG);
 /********************************************************** Set the EXIO output status **********************************************************/  
 void Set_EXIO(uint8_t Pin,uint8_t State);                   // Sets the level state of the Pin without affecting the other pins
-void Set_EXIOS(uint8_t PinState);                           // Set 7 pins to the PinState state such as :PinState=0x23, 0010 0011 state (the highest bit is not used)
+void Set_EXIOS(uint8_t PinState);                           // Set the level of all 8 pins, bit 0 is EXIO1
 /********************************************************** Flip EXIO state **********************************************************/  
-void Set_Toggle(uint8_t Pin);                               // Flip the level of the TCA9554PWR Pin
+void Set_Toggle(uint8_t Pin);                               // Flip the output level of the TCA9554PWR Pin
 /********************************************************* TCA9554PWR Initializes the device ***********************************************************/  
-void TCA9554PWR_Init(uint8_t PinState = 0x00);              // Set the seven pins to PinState state, for example :PinState=0x23, 0010 0011 State (the highest bit is not used) (Output mode or input mode) 0= Output mode 1= Input mode. The default value is output mode
+void TCA9554PWR_Init(uint8_t PinState);                     // Set the mode of all 8 pins, bit 0 is EXIO1: 0= Output mode 1= Input mode
