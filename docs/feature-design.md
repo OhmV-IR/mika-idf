@@ -1,6 +1,6 @@
 # Feature design: portable music speaker
 
-Status: **draft for review**. No work packages have been created from this yet.
+Status: work packages created in OpenProject (project `mika-idf`).
 
 Board details and pins are in [hardware.md](hardware.md). Screens are listed in [screens.md](screens.md).
 
@@ -334,7 +334,7 @@ is on, that pairing works from the main board, and whether real headphones repor
 
 | # | Item | Status |
 |---|---|---|
-| 1 | Figma Education plan | In progress. Figma's docs limit the Starter plan to 20 reads a month and do not list writing to files. Reading has been tested and works; writing has not been tried |
+| 1 | Figma Education plan | In progress. The design file is now on the Education account, and reading works. That account still shows a View seat, so check it has a Full seat. Writing has not been tried |
 | 2 | Font files | Two needed, see [screens.md](screens.md) |
 | 3 | Epic 3 details for mood, messages, relax and themes | Decide when Epic 3 starts; give each a short design ticket |
 

@@ -1,6 +1,6 @@
 # Screens
 
-Status: **draft for review**, no work packages created yet. Figma is the source of truth for layout; this list
+Status: work packages created in OpenProject (project `mika-idf`). Figma is the source of truth for layout; this list
 only names and describes. Epics are explained in [feature-design.md](feature-design.md).
 
 - **Drawn in Figma** (24): one LVGL ticket each.
@@ -8,21 +8,22 @@ only names and describes. Epics are explained in [feature-design.md](feature-des
 
 ## Drawn in Figma
 
-Figma file `ESP32-Test`, page `Main`, read 2026-12-22. The two Messages frames are one screen with two states.
+Figma: the design file on the Education account, page `Main`, read 2026-12-22. The OpenProject tickets link to each frame.
+It replaces the older `ESP32-Test` file; node IDs are unchanged. The two Messages frames are one screen with two states.
 
 | Name | Epic | Figma node | Description |
 |---|---|---|---|
-| `QuickSettingsScreen` | 1 | **no frame** | Swipe-down pop-up. **Needs a Figma edit first:** reduce to volume, brightness and a Wi-Fi shortcut |
-| `KeyboardScreen` | 1 | **no frame** | On-screen keyboard for Wi-Fi passwords and to-do items |
+| `QuickSettingsScreen` | 1 | 134:254 | Swipe-down pop-up. **Needs a Figma edit first:** reduce to volume, brightness and a Wi-Fi shortcut |
+| `KeyboardScreen` | 1 | 134:251 | On-screen keyboard for Wi-Fi passwords and to-do items |
 | `WelcomeScreen` | 2 | 129:273 | Handwritten "hello" shown at startup |
 | `NowPlayingScreen` | 2 | 129:266 | Home. Title, album art, controls and progress. **Needs a Figma edit:** add shuffle and repeat |
 | `CoverFlowScreen` | 2 | 129:259 | Swipeable album covers |
 | `PlaylistsScreen` | 2 | 129:271 | List of playlists, which are SD card folders *(purpose assumed)* |
 | `ClockScreen` | 2 | 129:270 | Time with the star-catching mascots; the screensaver |
-| `ToDoScreen` | 2 | **no frame** | Daily checklist |
-| `AlarmHourScreen` | 2 | 129:268 | Alarm step 1: pick the hour |
-| `AlarmMinuteScreen` | 2 | 129:269 | Alarm step 2: pick the minute |
-| `AlarmRepeatScreen` | 2 | **no frame** | Alarm step 3: AM/PM and repeat days |
+| `ToDoScreen` | 2 | 134:252 | Daily checklist |
+| `AlarmHourScreen` | 1 | 129:268 | Alarm step 1: pick the hour. Also used to set the clock by hand |
+| `AlarmMinuteScreen` | 1 | 129:269 | Alarm step 2: pick the minute. Also used to set the clock by hand |
+| `AlarmRepeatScreen` | 2 | 134:253 | Alarm step 3: AM/PM and repeat days |
 | `ColorPickerScreen` | 3 | 129:261 | Colour gradient for choosing a colour *(purpose assumed)* |
 | `MessagesScreen` | 3 | 129:257, 129:258 | Encouragement and reminders. States: `messages`, `empty` |
 | `MoodIntroScreen` | 3 | 129:263 | "It will only take 1 minute" prompt |
@@ -63,11 +64,10 @@ Weather and calendar (Epic 3) appear on the original quick settings design. Deci
 
 - `NowPlayingScreen`: the previous and next icons look swapped.
 - `RelaxBreatheScreen`: "Breath in" should be "Breathe in".
-- **Four screens have no frame.** Quick settings, keyboard, to-do and alarm repeat are loose items on a 320 px circle.
-  Each needs a 360 x 360 frame before it can be built. The 21 other frames are already the right size.
+- All frames are 360 x 360, including quick settings, keyboard, to-do and alarm repeat, which had none in the older file.
 - Some text is only 5 to 9 px, about 1 mm tall on this display. Aim for 12 px or more.
 - Several screens use pale text on a pale background, which may be hard to read on the device.
-- Not named: `Screen 16` (129:265) and `Screen 26 - Mmmm` (129:272), which look blank, a loose draft message, an alarm icon, two dots, and the "Hello" font samples.
+- Not named: `Screen 16` (129:265), which looks blank; `Screen 26 - Mmmm` (129:272), which seems to offer a choice of timer or alarm; a loose draft message, an alarm icon, two dots, and the "Hello" font samples.
 
 ## Fonts
 
