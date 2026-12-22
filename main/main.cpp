@@ -2,10 +2,11 @@
 #include "Audio_PCM5101.h"
 #include "RTC_PCF85063.h"
 #include "LVGL_Driver.h"
+#include "Screenshot.h"
 #include "SD_Card.h"
 #include "BAT_Driver.h"
 
-#include "ui.h"  // LVGL UI initialization (e.g., from SquareLine Studio)
+#include "ui.h"  // LVGL UI (main/ui)
 
 // https://www.youtube.com/nishad2m8
 // https://buymeacoffee.com/nishad2m8
@@ -62,8 +63,8 @@ void setup()
     
     Lvgl_Init();
 
-    // Initialize UI components (generated with SquareLine or LVGL editor)
-    ui_init();
+    // TODO: enable once main/ui has an implementation
+    // ui_init();
     
     // Initialize SD card with proper error handling
     Serial.println("Initializing SD card...");
@@ -106,6 +107,10 @@ void loop()
 {
     // Update the LVGL UI
     Lvgl_Loop();
+
+#if CONFIG_UI_SCREENSHOT
+    Screenshot_Poll();
+#endif
     
     // Small delay to prevent watchdog timeouts
     vTaskDelay(pdMS_TO_TICKS(5));

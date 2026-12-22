@@ -5,6 +5,7 @@
     The provided LVGL library file must be installed first
 ******************************************************************************/
 #include "LVGL_Driver.h"
+#include "Screenshot.h"
 
 // LVGL v8 Display buffer struct
 static lv_disp_draw_buf_t draw_buf;
@@ -21,6 +22,10 @@ static lv_indev_drv_t indev_drv;
 */
 void Lvgl_Display_LCD(lv_disp_drv_t *disp_drv, const lv_area_t *area, lv_color_t *color_p)
 {
+#if CONFIG_UI_SCREENSHOT
+  // Must come first: LCD_addWindow swaps the bytes of color_p in place
+  Screenshot_Flush(area, color_p);
+#endif
   // Cast the lv_color_t pointer to a uint16_t pointer for the LCD driver
   LCD_addWindow(area->x1, area->y1, area->x2, area->y2, (uint16_t *)color_p);
   lv_disp_flush_ready(disp_drv);

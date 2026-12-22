@@ -6,6 +6,13 @@ menu "MusicPuck Settings"
         help
             Measured in milliseconds, must not be negative.
 
+    config UI_SCREENSHOT
+        bool "Send UI screenshots over USB"
+        default n
+        help
+            For development. Accepts "shot" and "screen <name>" on the USB port,
+            used by tools/ui_check/check.py --device.
+
     config BACKGROUND_CHANGE_PERIOD
         int "Time between background changes(ms)"
         default 30000

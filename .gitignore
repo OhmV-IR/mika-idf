@@ -12,3 +12,6 @@ build/
 EXPORT_HERE
 !EXPORT_HERE/dummy
 components/ui/src/dummy
+tools/ui_check/.venv/
+tools/ui_check/out/
+.claude/

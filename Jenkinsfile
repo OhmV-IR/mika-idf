@@ -5,7 +5,7 @@ pipeline {
 			agent { label 'linux && x64' }
 			steps {
 				checkout scm
-				sh "eim run \"idf.py fullclean build\" v5.5.5"
+				sh "eim run \"idf.py fullclean build\" v5.5.6"
 				archiveArtifacts artifacts: 'build/*.bin, build/*.map', fingerprint: true
 			}
 		}

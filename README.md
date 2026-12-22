@@ -1,4 +1,7 @@
 ### How to update UI
-1. Go to squareline studio and hit export then export UI files
-2. Run the applytemplate batch script and wait for it to flash
-If you want to run esp-idf commands yourself pass --no-flash to the applytemplate.bat script
+The UI is hand-written LVGL code in `main/ui`. Check it against the Figma design on your PC, without flashing:
+
+    python tools/ui_check/check.py --selftest
+    python tools/ui_check/check.py HomeScreen:playing
+
+This needs CMake and Visual Studio 2022 Build Tools (C++). `.claude/skills/ui-check/SKILL.md` describes the full loop, including how to add Figma frames and take screenshots from the device.
