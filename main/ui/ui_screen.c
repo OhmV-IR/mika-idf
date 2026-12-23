@@ -223,6 +223,7 @@ static void on_gesture(lv_event_t * e)
     const slot_t * slot = lv_event_get_user_data(e);
     const lv_dir_t direction = lv_indev_get_gesture_dir(lv_indev_get_act());
     lv_indev_wait_release(lv_indev_get_act());  /* Or letting go would press whatever is under the finger */
+    if(slot == &s_screen && s_overlay.root) return;  /* An overlay opened by itself during the touch */
 
     if(slot == &s_screen && direction == LV_DIR_BOTTOM) {
         ui_open(s_swipe_down);
@@ -256,7 +257,7 @@ static void on_touch(lv_indev_drv_t * driver, uint8_t code)
     }
     else if(code == LV_EVENT_PRESSING && pulling && now.y - start.y > PULL_DISTANCE) {
         pulling = false;
-        if(LV_ABS(now.x - start.x) > now.y - start.y) return;
+        if(s_overlay.root || LV_ABS(now.x - start.x) > now.y - start.y) return;
         lv_indev_wait_release(lv_indev_get_act());
         ui_open(s_swipe_down);
     }

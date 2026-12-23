@@ -357,6 +357,23 @@ static void Pulling_down_from_above_a_list(void)
     ui_open_now(&ui_WelcomeScreen);
 }
 
+/* Such as an error message. The finger is still on the screen below it */
+static void An_overlay_that_opens_during_a_touch_stays(void)
+{
+    const int start_y[] = { 10, 100 };  /* At the top edge, and lower down */
+    for(int i = 0; i < 2; i++) {
+        ui_open_now(&ui_WelcomeScreen);
+        s_finger.point.x = 180;
+        s_finger.point.y = (lv_coord_t)start_y[i];
+        s_finger.state = LV_INDEV_STATE_PRESSED;
+        wait(100);
+        ui_open(&DIALOG);
+        swipe(180, start_y[i], 180, start_y[i] + 190);
+        CHECK(ui_is_open(&DIALOG) && !ui_is_open(&ui_QuickSettingsScreen));
+    }
+    ui_open_now(&ui_WelcomeScreen);
+}
+
 /* A drawing area over the whole screen, and one over the left half */
 static int s_drawn;
 
@@ -522,6 +539,7 @@ int main(void)
     RUN(A_see_through_overlay_can_open_a_screen);
     RUN(Touches_at_the_top_are_forgotten_when_they_end);
     RUN(Pulling_down_from_above_a_list);
+    RUN(An_overlay_that_opens_during_a_touch_stays);
     RUN(Dragging_a_widget_that_opted_out_is_not_a_swipe);
     RUN(Setters_and_names);
     RUN(Fonts_have_accented_letters);
