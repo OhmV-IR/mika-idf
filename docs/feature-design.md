@@ -95,6 +95,8 @@ Code that uses only standard C++, like the events, can be tested on the PC in `t
 arrives as an event. `main/include/Messages.h` has an example. Messages wait in a queue, repeats are merged, and each
 shows as `MessageDialog` on top of whatever is open, which stays as it was. An error closes by itself after 4 seconds plus
 0.07 for each letter. A question waits for its answer. Only something that opens later, such as an alarm, covers a message.
+Showing a message wakes the screen, but does not keep it on. While the screen is off, an error's time stands still, and it
+starts again when the screen wakes. A finger that was there when the screen dimmed, turned off or woke answers nothing.
 
 **Adding a setting.** A setting is one line in `main/include/Settings.h`, with its type (`IntSetting`, `BoolSetting` or
 `TextSetting`), key, default and range. That file also explains how settings behave.

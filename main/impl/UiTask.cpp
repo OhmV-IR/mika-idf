@@ -48,7 +48,8 @@ static void OnEvent(const Event& event) {
     }
 }
 
-// Shows the message that has waited longest, unless one is open
+// Shows the message that has waited longest, unless one is open. That wakes the screen, or the message would be missed.
+// While one is open, others do not wake the screen: if it is off, nobody has read the open one either.
 static void Show_Message() {
     static Message message;
     if (ui_is_open(&ui_MessageDialog) || !Messages_Next(&message)) {
@@ -63,7 +64,27 @@ static void Show_Message() {
         Messages_Closed(message.number, confirmed);
         Show_Message();
     };
+    Display_Wake();
     ui_MessageDialog_open(&dialog);
+}
+
+// Tells the message how bright the screen is. Not done when EVENT_SCREEN arrives, because a full inbox may have dropped it
+static void Update_Light() {
+    Event event;
+    if (!Events_Latest(EVENT_SCREEN, &event)) {
+        return;
+    }
+    switch (event.screen) {
+        case SCREEN_ACTIVE:
+            ui_MessageDialog_set_light(UI_LIGHT_ON);
+            break;
+        case SCREEN_DIMMED:
+            ui_MessageDialog_set_light(UI_LIGHT_DIMMED);
+            break;
+        case SCREEN_OFF:
+            ui_MessageDialog_set_light(UI_LIGHT_OFF);
+            break;
+    }
 }
 
 // Tells the idle timer about touches, and keeps those from LVGL that must do nothing, such as one that wakes the screen
@@ -73,6 +94,7 @@ static void Read_Touch(lv_indev_drv_t* driver, lv_indev_data_t* data) {
         data->state = LV_INDEV_STATE_REL;
         // If LVGL already had the touch, because the screen turned off during it, this makes sure it is not a click
         lv_indev_wait_release(lv_indev_get_act());
+        ui_MessageDialog_ignore_finger();  // It does not use LVGL's clicks
     }
 }
 
@@ -91,6 +113,7 @@ void Ui_Loop() {
         OnEvent(event);
         Show_Message();  // After every event, because a full inbox may have dropped EVENT_MESSAGE
     }
+    Update_Light();
     Lvgl_Loop();
 
 #if CONFIG_UI_SCREENSHOT

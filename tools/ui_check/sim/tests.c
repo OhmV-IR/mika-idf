@@ -56,6 +56,40 @@ static void flush(lv_disp_drv_t * drv, const lv_area_t * area, lv_color_t * pixe
     lv_disp_flush_ready(drv);
 }
 
+/* The display's light, and which touches it keeps from LVGL. The same as IdleTimer in main/impl/ScreenLogic.cpp and
+ * Read_Touch in main/impl/UiTask.cpp, which tests/ui_task_tests.cpp tests. */
+static ui_light_t s_light = UI_LIGHT_ON;
+static enum { NO_FINGER, FINGER_USED, FINGER_IGNORED } s_finger_is;
+static bool s_lifting;
+static uint32_t s_lifting_since;
+
+static void set_light(ui_light_t light)
+{
+    s_light = light;
+    if(light != UI_LIGHT_ON && s_finger_is != NO_FINGER) s_finger_is = FINGER_IGNORED;
+}
+
+static void keep_touches_that_wake(lv_indev_data_t * data)
+{
+    if(data->state == LV_INDEV_STATE_PRESSED) {
+        s_lifting = false;
+        if(s_finger_is == NO_FINGER) {
+            s_finger_is = s_light == UI_LIGHT_ON ? FINGER_USED : FINGER_IGNORED;
+            s_light = UI_LIGHT_ON;
+        }
+    }
+    else if(!s_lifting) {
+        s_lifting = true;
+        s_lifting_since = lv_tick_get();
+    }
+    else if(lv_tick_elaps(s_lifting_since) >= 100) s_finger_is = NO_FINGER;
+
+    if(s_finger_is != FINGER_IGNORED) return;
+    data->state = LV_INDEV_STATE_RELEASED;
+    lv_indev_wait_release(lv_indev_get_act());
+    ui_MessageDialog_ignore_finger();
+}
+
 static void read_finger(lv_indev_drv_t * drv, lv_indev_data_t * data)
 {
     (void)drv;
@@ -66,6 +100,7 @@ static void read_finger(lv_indev_drv_t * drv, lv_indev_data_t * data)
         s_reads_to_miss--;
         data->state = LV_INDEV_STATE_RELEASED;
     }
+    keep_touches_that_wake(data);
     if(data->state == LV_INDEV_STATE_PRESSED) {
         const lv_area_t erase = { 186, 252, 307, 299 };
         s_touch.seen = true;
@@ -77,6 +112,7 @@ static void wait(uint32_t ms)
 {
     for(uint32_t t = 0; t < ms; t += TICK_MS) {
         lv_tick_inc(TICK_MS);
+        ui_MessageDialog_set_light(s_light);
         lv_timer_handler();
         /* LVGL also counts the stage, which only holds pictures, and its two layers */
         const uint32_t screens = lv_disp_get_default()->screen_cnt - 3;
@@ -745,11 +781,106 @@ static void A_missed_read_is_not_a_lifted_finger(void)
     }
 }
 
-/* A user, a touch panel, alarms and messages that do anything at any time. What is true is remembered here, apart from
+static void A_display_that_dims_or_turns_off_answers_nothing(void)
+{
+    static const ui_light_t LIGHTS[] = { UI_LIGHT_DIMMED, UI_LIGHT_OFF };
+    for(int i = 0; i < 2; i++) {
+        /* The finger rests on Erase, or was just lifted from it */
+        for(int lifted = 0; lifted < 2; lifted++) {
+            open_message(&QUESTION);
+            press(247, 276);
+            if(lifted) {
+                s_finger.state = LV_INDEV_STATE_RELEASED;
+                wait(50);
+            }
+            set_light(LIGHTS[i]);
+            wait(1000);
+            CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0);
+            lift();
+            CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0 && s_light == LIGHTS[i]);
+
+            /* A tap wakes it, and a second one that follows at once is too early */
+            press(247, 276);
+            s_finger.state = LV_INDEV_STATE_RELEASED;
+            wait(150);
+            CHECK(s_light == UI_LIGHT_ON);
+            press(247, 276);
+            lift();
+            CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0);
+            wait(500);
+            TAP_ERASE();
+            CHECK(!ui_is_open(&ui_MessageDialog) && s_yes == 1 && s_no == 0);
+        }
+
+        /* It turns on again at once, while the finger stays */
+        open_message(&QUESTION);
+        press(247, 276);
+        set_light(LIGHTS[i]);
+        if(i) wait(TICK_MS);
+        set_light(UI_LIGHT_ON);
+        wait(1000);
+        lift();
+        CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0);
+
+        /* It is turned on by something else, just before a tap */
+        set_light(LIGHTS[i]);
+        wait(1000);
+        set_light(UI_LIGHT_ON);
+        wait(200);
+        TAP_ERASE();
+        CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0);
+        TAP_NO();
+        CHECK(s_no == 1);
+
+        /* A question waits for as long as it takes */
+        open_message(&QUESTION);
+        set_light(LIGHTS[i]);
+        wait(3600 * 1000);
+        CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0 && s_light == LIGHTS[i]);
+        set_light(UI_LIGHT_ON);
+        wait(600);
+        TAP_NO();
+        CHECK(s_no == 1);
+    }
+}
+
+static void An_error_waits_while_the_display_is_off(void)
+{
+    open_message(&ERROR_MESSAGE);  /* 6.7 seconds */
+    wait(5500);
+    set_light(UI_LIGHT_OFF);
+    wait(3600 * 1000);
+    CHECK(ui_is_open(&ui_MessageDialog));
+    set_light(UI_LIGHT_ON);
+    wait(6000);  /* All of its time again */
+    CHECK(ui_is_open(&ui_MessageDialog));
+    wait(1500);
+    CHECK(!ui_is_open(&ui_MessageDialog));
+
+    open_message(&ERROR_MESSAGE);
+    set_light(UI_LIGHT_DIMMED);  /* That can be read */
+    wait(7000);
+    CHECK(!ui_is_open(&ui_MessageDialog));
+    set_light(UI_LIGHT_ON);
+
+    /* A message that opens while it is off, before the display has woken */
+    set_light(UI_LIGHT_OFF);
+    wait(100);
+    open_message(&ERROR_MESSAGE);
+    wait(10000);
+    CHECK(ui_is_open(&ui_MessageDialog));
+    set_light(UI_LIGHT_ON);
+    wait(600);
+    TAP_OK();
+    CHECK(!ui_is_open(&ui_MessageDialog));
+}
+
+/* A user, a touch panel, alarms, messages and a display that do anything at any time. What is true is remembered here, apart from
  * what the dialog believes, and every yes must agree with it. */
 static uint32_t s_random = 1;
 static uint32_t s_uncovered;
 static bool s_is_covered;
+static ui_light_t s_light_before;
 static int s_random_yes, s_random_no, s_wrong;
 static bool s_asking;
 
@@ -772,7 +903,7 @@ static void on_any_closed(bool confirmed)
         const touch_t * touch = s_touch.seen ? &s_touch : &s_touch_before;
         const bool lifted = s_finger.state == LV_INDEV_STATE_RELEASED || !s_touch.seen;
         const bool in_time = (int32_t)(touch->went_down - s_uncovered) >= 500 - 120 - TICK_MS;
-        if(!lifted || touch->left_erase || s_is_covered || !in_time) {
+        if(!lifted || touch->left_erase || s_is_covered || !in_time || s_light != UI_LIGHT_ON) {
             s_wrong++;
             printf("  wrong: lifted %d, left the button %d, covered %d, %d ms after it was visible\n", lifted, touch->left_erase,
                    s_is_covered, (int)(touch->went_down - s_uncovered));
@@ -800,6 +931,8 @@ static void step(void)
         s_is_covered = false;
         s_uncovered = lv_tick_get();
     }
+    if(s_light == UI_LIGHT_ON && s_light_before != UI_LIGHT_ON) s_uncovered = lv_tick_get();
+    s_light_before = s_light;
 }
 
 static void open_alarm(void)
@@ -846,12 +979,16 @@ static void Only_a_clean_tap_says_yes_whatever_happens(void)
         if(choose(200) == 0) open_alarm();
         else if(choose(100) == 0 && ui_is_open(&ALARM)) ui_back();
         else if(choose(500) == 0) ui_open(BELOW[choose(3)]);
+        /* A display that is on again before anybody saw it off was never off */
+        if(choose(600) == 0) set_light(choose(3) ? UI_LIGHT_OFF : UI_LIGHT_DIMMED);
+        else if(s_light != UI_LIGHT_ON && choose(300) == 0) set_light(UI_LIGHT_ON);
         step();
 
         /* Now and then things calm down, and then a clean tap must work, also when some reads fail */
         if(i % 400 == 0) {
             s_finger.state = LV_INDEV_STATE_RELEASED;
             s_reads_to_miss = 0;
+            set_light(UI_LIGHT_ON);
             wait(500);
             if(ui_is_open(&ALARM)) ui_back();
             while(ui_is_open(&ui_MessageDialog)) ui_MessageDialog_close();
@@ -872,13 +1009,14 @@ static void Only_a_clean_tap_says_yes_whatever_happens(void)
     }
     s_finger.state = LV_INDEV_STATE_RELEASED;
     s_reads_to_miss = 0;
+    set_light(UI_LIGHT_ON);
     wait(500);
     while(ui_is_open(&ui_MessageDialog)) ui_MessageDialog_close();
     ui_open_now(&ui_WelcomeScreen);
     wait(500);
     printf("  %d clean taps, and %d yes and %d no at random\n", taps, s_random_yes, s_random_no);
     CHECK(s_wrong == 0);
-    CHECK(s_random_yes > 100 && s_random_no > 100);
+    CHECK(s_random_yes > 50 && s_random_no > 50);  /* The test means something */
 }
 
 /* Names of files can be anything */
@@ -1108,6 +1246,8 @@ int main(void)
     RUN(Sliding_off_a_button_answers_nothing);
     RUN(An_alarm_that_closes_above_a_question_answers_nothing);
     RUN(A_missed_read_is_not_a_lifted_finger);
+    RUN(A_display_that_dims_or_turns_off_answers_nothing);
+    RUN(An_error_waits_while_the_display_is_off);
     RUN(Only_a_clean_tap_says_yes_whatever_happens);
     RUN(Strange_texts_do_no_harm);
     RUN(Hundreds_of_messages_lose_no_memory);

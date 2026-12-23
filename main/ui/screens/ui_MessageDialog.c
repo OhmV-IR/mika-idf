@@ -17,24 +17,25 @@
 #define WATCH_MS       10   /* Less than LVGL's time between two reads of the touch panel, so that none is missed */
 
 static ui_message_t s_message;  /* Its strings are valid only in create() */
+static ui_light_t s_light = UI_LIGHT_ON;
 
 /* Valid only while the dialog is open */
 static lv_obj_t * s_dialog;
 static lv_obj_t * s_main, * s_cancel;  /* The buttons. s_cancel is NULL for an error */
 static lv_timer_t * s_timer;
-static int32_t s_time_left;            /* ms, for an error */
+static int32_t s_time, s_time_left;    /* ms, for an error */
 static uint32_t s_watched;             /* When on_watch last ran */
-static bool s_covered;                 /* By something that opened later, such as an alarm */
-static uint32_t s_visible_since;
+static bool s_usable;                  /* Nothing covers the dialog, and the display is on */
+static uint32_t s_usable_since;
 
 /* ---- The finger ----
  * An answer may erase everything, so it is not left to LVGL's clicks. Those also come when the finger slid off the button
  * or was there before the button was, and when a read of the touch panel fails while the finger rests on it. Here a
- * button counts only if the finger went down on it after the dialog was visible for a while, stayed on it, and is really
+ * button counts only if the finger went down on it after the dialog was usable for a while, stayed on it, and is really
  * gone. Otherwise nothing happens. */
 static struct {
     bool down;
-    bool in_time;         /* It went down when the dialog had been visible for long enough, and nothing covered that since */
+    bool in_time;         /* It went down when the dialog had been usable for long enough, and that did not change since */
     lv_obj_t * button;    /* The one it went down on, or NULL when it left that or swiped */
     int missed;           /* How many reads in a row saw no finger */
     uint32_t missed_since;
@@ -85,7 +86,7 @@ static lv_obj_t * watch_finger(void)
         const lv_point_t * point = &indev->proc.types.pointer.act_point;
         if(!s_finger.down) {
             s_finger.down = true;
-            s_finger.in_time = (int32_t)(read_before - s_visible_since) >= TOO_EARLY_MS;
+            s_finger.in_time = (int32_t)(read_before - s_usable_since) >= TOO_EARLY_MS;
             s_finger.button = !s_finger.in_time ? NULL : is_on(s_main, point) ? s_main : is_on(s_cancel, point) ? s_cancel : NULL;
         }
         else if(!is_on(s_finger.button, point)) {
@@ -116,12 +117,14 @@ static void on_watch(lv_timer_t * timer)
     const int32_t passed = (int32_t)lv_tick_elaps(s_watched);
     s_watched = lv_tick_get();
 
-    const bool was_covered = s_covered;
-    s_covered = lv_obj_get_index(s_dialog) + 1 < lv_obj_get_child_cnt(lv_obj_get_parent(s_dialog));
-    if(s_covered || was_covered) {
-        s_visible_since = s_watched;
-        s_finger.in_time = false;
-        s_finger.button = NULL;
+    /* Something that opened later may cover the dialog, such as an alarm */
+    const bool covered = lv_obj_get_index(s_dialog) + 1 < lv_obj_get_child_cnt(lv_obj_get_parent(s_dialog));
+    const bool hidden = covered || s_light == UI_LIGHT_OFF;
+    const bool was_usable = s_usable;
+    s_usable = !hidden && s_light == UI_LIGHT_ON;
+    if(!s_usable || !was_usable) {
+        s_usable_since = s_watched;
+        ui_MessageDialog_ignore_finger();
     }
 
     const lv_obj_t * pressed = watch_finger();
@@ -131,7 +134,11 @@ static void on_watch(lv_timer_t * timer)
         close(pressed == s_main);
         return;
     }
-    if(s_cancel || s_covered) return;  /* A question waits, and an error that nobody can read does too */
+    if(s_cancel) return;  /* A question waits */
+    if(hidden) {
+        s_time_left = s_time;
+        return;
+    }
     s_time_left -= LV_MIN(passed, 250);  /* Less if the UI was too busy to show anything */
     if(s_time_left <= 0) close(false);
 }
@@ -199,8 +206,8 @@ static void create(lv_obj_t * screen)
     const char * text = s_message.text ? s_message.text : "";
 
     s_dialog = screen;
-    s_covered = false;
-    s_visible_since = s_watched = lv_tick_get();
+    s_usable = true;  /* on_watch corrects it */
+    s_usable_since = s_watched = lv_tick_get();
     memset(&s_finger, 0, sizeof(s_finger));
     s_finger.down = true;  /* Until proved otherwise, a finger has been there since before the dialog */
     UI_NAME(screen, "Background");
@@ -244,7 +251,7 @@ static void create(lv_obj_t * screen)
     UI_NAME(s_main, "MainButton");
     UI_NAME(main, "MainLabel");
 
-    s_time_left = NOTICE_MS + READ_LETTER_MS * (int32_t)(_lv_txt_get_encoded_length(title) + _lv_txt_get_encoded_length(text));
+    s_time = s_time_left = NOTICE_MS + READ_LETTER_MS * (int32_t)(_lv_txt_get_encoded_length(title) + _lv_txt_get_encoded_length(text));
     s_timer = lv_timer_create(on_watch, WATCH_MS, NULL);
 
     LV_UNUSED(mascot);
@@ -256,6 +263,20 @@ void ui_MessageDialog_open(const ui_message_t * message)
     if(ui_is_open(&ui_MessageDialog)) return;
     s_message = *message;
     ui_open(&ui_MessageDialog);
+}
+
+void ui_MessageDialog_set_light(ui_light_t light)
+{
+    if(light == s_light) return;
+    s_light = light;
+    s_usable = false;  /* So that on_watch notices, also if it changes back at once */
+    ui_MessageDialog_ignore_finger();
+}
+
+void ui_MessageDialog_ignore_finger(void)
+{
+    s_finger.in_time = false;
+    s_finger.button = NULL;
 }
 
 void ui_MessageDialog_close(void)
