@@ -7,8 +7,5 @@ list(APPEND MAIN_SOURCES ${UI_SOURCES})
 
 idf_component_register(SRCS ${MAIN_SOURCES}
                     INCLUDE_DIRS "include" "ui"
-		    REQUIRES Audio_PCM5101 BAT_Driver Display_ST77916 esp_lcd_st77916 ESP32-audioI2S I2C_Driver lvgl LVGL_Driver RTC_PCF85063 SD_Card TCA9554PWR Touch_CST816 spiffs
+		    REQUIRES Audio_PCM5101 BAT_Driver Display_ST77916 esp_lcd_st77916 ESP32-audioI2S I2C_Driver lvgl LVGL_Driver RTC_PCF85063 SD_Card TCA9554PWR Touch_CST816 joltwallet__littlefs
             esp_wifi esp_event esp_netif)
-
-
-spiffs_create_partition_image(storage resources FLASH_IN_PROJECT)
