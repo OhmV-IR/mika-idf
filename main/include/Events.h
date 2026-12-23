@@ -16,10 +16,13 @@ enum EventType : uint8_t {
     EVENT_BATTERY,  // Event::battery, every few seconds
     EVENT_CLOCK,    // Event::clock, every second
     EVENT_SETTING,  // Event::setting, when it has changed. See Settings.h
+    EVENT_SCREEN,   // Event::screen, when it dims, turns off or wakes. See DisplayService.h
     EVENT_TYPE_COUNT
 };
 
 class Setting;
+
+enum ScreenState : uint8_t { SCREEN_ACTIVE, SCREEN_DIMMED, SCREEN_OFF };
 
 struct BatteryState {
     float volts;
@@ -33,6 +36,7 @@ struct Event {
         BatteryState battery;
         struct tm clock;  // Local time. tm_yday and tm_isdst are not filled in
         const Setting* setting;  // Which one. Its Get has the new value
+        ScreenState screen;
     };
 };
 

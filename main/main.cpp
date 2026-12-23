@@ -3,6 +3,7 @@
 #include "TCA9554PWR.h"
 
 #include "ClockService.h"
+#include "DisplayService.h"
 #include "PowerService.h"
 #include "Services.h"
 #include "Settings.h"
@@ -63,6 +64,7 @@ static const Service SERVICES[] = {
     {"Storage", Storage_Start},  // Before the services that load their data from it
     {"Settings", Settings_Start},  // Before the services that use them
     {"UI", Ui_Start},
+    {"Display", Display_Start},  // Turns the backlight on, so after the display is set up
     {"Power", Power_Start},
     {"Clock", Clock_Start},
     {"SD card", SdCard_Start},   // Can take a few seconds

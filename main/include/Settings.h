@@ -116,6 +116,13 @@ class TextSetting final : public TypedSetting<std::string> {
 inline IntSetting SETTING_VOLUME("volume", 50, 0, 100);           // Percent
 inline IntSetting SETTING_BRIGHTNESS("brightness", 100, 5, 100);  // Percent. Below 5 the screen is unreadable
 
+// Seconds without use until the screen dims, and until it turns off. Both count from the last use, so a settings page
+// should only offer times to turn off that are longer than the time to dim: otherwise the screen turns off without
+// dimming first. Any whole number in the range works, such as 10, 20, 30, 60, 120 and 300 to dim, and 60, 120, 300,
+// 600, 1800 and 3600 to turn off. There is no value for never.
+inline IntSetting SETTING_DIM_AFTER("dim_after", 20, 5, 600);
+inline IntSetting SETTING_OFF_AFTER("off_after", 300, 10, 3600);
+
 // ---------------------------------------
 
 // Loads the settings. Start it before the services that use them. If it fails, settings still work until the restart.
