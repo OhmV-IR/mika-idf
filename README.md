@@ -11,3 +11,12 @@ These run on your PC, without flashing. They need CMake 3.25 or later and a C++ 
 
     cd tests
     cmake --workflow --preset test
+
+### How to check for leaks and warnings
+GitHub checks every push with cppcheck, clang-tidy and GCC's own warnings. Any finding in `main` or our `components` fails the check. The libraries `cbor` and `ESP32-audioI2S` are not checked.
+
+cppcheck takes a second to run on your PC. After `pip install cppcheck==1.5.3`:
+
+    cppcheck --enable=warning,performance,portability --check-level=exhaustive --inline-suppr --suppress=missingInclude --quiet -i components/cbor -i components/ESP32-audioI2S -i main/ui/fonts -i main/ui/images main components
+
+If a finding is a false alarm, silence that one line and say why: `// NOLINT(check-name): reason` for clang-tidy, or `// cppcheck-suppress check-name` on the line above for cppcheck.
