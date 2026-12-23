@@ -3,8 +3,8 @@
 #include <mutex>
 
 // What the output and configuration registers should hold, starting at their power-on values.
-// Changes start from these copies, never from a register read: another task using Wire can replace
-// the byte before it is fetched, and a failed read returns 0xFF. Either would change the other pins.
+// Changes start from these copies, never from a register read: a failed read returns 0xFF, which
+// would change the other pins.
 static uint8_t s_output = 0xFF;
 static uint8_t s_config = 0xFF;
 static std::mutex s_mutex;                                // Held while changing a copy and writing it to the chip
@@ -12,23 +12,15 @@ static std::mutex s_mutex;                                // Held while changing
 /*****************************************************  Operation register REG   ****************************************************/   
 static uint8_t Read_REG(uint8_t REG)                      // Read the value of the TCA9554PWR register REG
 {
-  Wire.beginTransmission(TCA9554_ADDRESS);                
-  Wire.write(REG);                                        
-  uint8_t result = Wire.endTransmission();               
-  if (result != 0) {                                     
+  uint8_t bitsStatus = 0xFF;
+  if (I2C_Read(TCA9554_ADDRESS, REG, &bitsStatus, 1)) {
     printf("Data Transfer Failure !!!\r\n");
   }
-  Wire.requestFrom(TCA9554_ADDRESS, 1);                   
-  uint8_t bitsStatus = Wire.read();                        
   return bitsStatus;                                     
 }
 static uint8_t Write_REG(uint8_t REG,uint8_t Data)       // Write Data to the REG register of the TCA9554PWR
 {
-  Wire.beginTransmission(TCA9554_ADDRESS);                
-  Wire.write(REG);                                        
-  Wire.write(Data);                                       
-  uint8_t result = Wire.endTransmission();                  
-  if (result != 0) {    
+  if (I2C_Write(TCA9554_ADDRESS, REG, &Data, 1)) {
     printf("Data write failure!!!\r\n");
     return -1;
   }

@@ -8,31 +8,11 @@ uint8_t Touch_interrupts=0;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 bool I2C_Read_Touch(uint16_t Driver_addr, uint8_t Reg_addr, uint8_t *Reg_data, uint32_t Length)
 {
-  Wire.beginTransmission(Driver_addr);
-  Wire.write(Reg_addr); 
-  if ( Wire.endTransmission(true)){
-    printf("The I2C transmission fails. - I2C Read\r\n");
-    return true;
-  }
-  Wire.requestFrom(Driver_addr, Length);
-  for (int i = 0; i < Length; i++) {
-    *Reg_data++ = Wire.read();
-  }
-  return true;
+  return !I2C_Read(Driver_addr, Reg_addr, Reg_data, Length);
 }
 bool I2C_Write_Touch(uint8_t Driver_addr, uint8_t Reg_addr, const uint8_t *Reg_data, uint32_t Length)
 {
-  Wire.beginTransmission(Driver_addr);
-  Wire.write(Reg_addr);       
-  for (int i = 0; i < Length; i++) {
-    Wire.write(*Reg_data++);
-  }
-  if ( Wire.endTransmission(true))
-  {
-    printf("The I2C transmission fails. - I2C Write\r\n");
-    return false;
-  }
-  return true;
+  return !I2C_Write(Driver_addr, Reg_addr, Reg_data, Length);
 }
 /*!
     @brief  handle interrupts
@@ -62,7 +42,7 @@ uint8_t CST816_Touch_Reset(void)
 }
 uint16_t CST816_Read_cfg(void) {
 
-  uint8_t buf[3];
+  uint8_t buf[3] = {0};
   I2C_Read_Touch(CST816_ADDR, CST816_REG_Version,buf, 1);
   printf("TouchPad_Version:0x%02x\r\n", buf[0]);
   I2C_Read_Touch(CST816_ADDR, CST816_REG_ChipID, buf, 3);
@@ -83,7 +63,7 @@ void CST816_AutoSleep(bool Sleep_State) {
 // reads sensor and touches
 // updates Touch Points
 uint8_t Touch_Read_Data(void) {
-  uint8_t buf[6];
+  uint8_t buf[6] = {0};  // All zero, meaning no touch, if the read fails
   uint8_t touchpad_cnt = 0;
   I2C_Read_Touch(CST816_ADDR, CST816_REG_GestureID, buf, 6);
   /* touched gesture */
