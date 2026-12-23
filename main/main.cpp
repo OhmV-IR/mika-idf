@@ -5,6 +5,7 @@
 #include "ClockService.h"
 #include "PowerService.h"
 #include "Services.h"
+#include "Settings.h"
 #include "Storage.h"
 #include "UiTask.h"
 
@@ -60,6 +61,7 @@ static bool Audio_Start()
 static const Service SERVICES[] = {
     {"Board", Board_Start},      // The I2C bus and IO expander, used by most of the others
     {"Storage", Storage_Start},  // Before the services that load their data from it
+    {"Settings", Settings_Start},  // Before the services that use them
     {"UI", Ui_Start},
     {"Power", Power_Start},
     {"Clock", Clock_Start},

@@ -3,8 +3,8 @@
 Status: work packages created in OpenProject (project `mika-idf`). Figma is the source of truth for layout; this list
 only names and describes. Epics are explained in [feature-design.md](feature-design.md).
 
-- **Drawn in Figma** (24): one LVGL ticket each.
-- **Not drawn yet** (15): one Figma ticket and one LVGL ticket each.
+- **Drawn in Figma** (27): one LVGL ticket each.
+- **Not drawn yet** (12): one Figma ticket and one LVGL ticket each.
 
 ## Drawn in Figma
 
@@ -15,7 +15,10 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | Name | Epic | Figma node | Description |
 |---|---|---|---|
 | `QuickSettingsScreen` | 1 | 134:254 | Swipe-down pop-up: volume with mute, brightness and a Wi-Fi shortcut. The space at the top is for Bluetooth and charging later |
+| `SettingsScreen` | 1 | 58716:285, 58716:338, 58716:391 | List of settings pages: Wi-Fi, display, sound, clock, storage, about. States: `top`, `scrolled`, `end`. Example pages: `display` (58716:444), `about` (58716:473) |
 | `KeyboardScreen` | 1 | 134:251 | On-screen keyboard for Wi-Fi passwords and to-do items |
+| `MessageDialog` | 1 | 58713:235, 58713:244 | Shared pop-up for errors and confirmations: title, a message of up to 4 lines (about 90 characters), one or two buttons. States: `error`, `confirm` |
+| `LowBatteryScreen` | 1 | 58713:255, 58713:264 | Warning before the device shuts itself down. States: `warning`, `shutting-down` |
 | `WelcomeScreen` | 2 | 129:273 | Handwritten "hello" shown at startup |
 | `NowPlayingScreen` | 2 | 129:266 | Home. Title, album art, controls with shuffle and repeat, and progress. Drawn playing; the hidden `PlayButton` layer is for paused |
 | `CoverFlowScreen` | 2 | 129:259 | Swipeable album covers |
@@ -43,12 +46,9 @@ names below. The two Messages frames are one screen with two states, named `Mess
 
 | Name | Epic | Description |
 |---|---|---|
-| `SettingsScreen` | 1 | Full settings list: Wi-Fi, display, sound, clock, storage, about |
 | `WifiListScreen` | 1 | Networks with signal strength, lock and saved status |
 | `WifiStatusScreen` | 1 | States: `connecting`, `connected`, `failed` |
 | `TimezoneScreen` | 1 | Choose a time zone by hand |
-| `MessageDialog` | 1 | Shared pop-up for errors and confirmations |
-| `LowBatteryScreen` | 1 | Warning before the device shuts itself down |
 | `AppMenuScreen` | 2 | All features, opened by the button |
 | `LibraryScreen` | 2 | Scrolling list of songs |
 | `RadioStationsScreen` | 2 | Saved stations |
@@ -72,6 +72,8 @@ they get their own screens.
 - Put a rotated or flipped layer in an upright frame that has the real name, or its position is imported wrongly.
 - Shared components, below the screens on the page: `CheckRow` (58698:324) for lists with ticks, `Keyboard` (58698:452) and
   `VerticalSlider` (58698:526).
+- Settings pages are lists of `SettingsRow` (58716:282), which has the styles `open`, `switch`, `slider` and `value`. Its
+  description in Figma gives the sizes and says how rows move at the round edge.
 
 Not named, and not prepared for import: `Screen 16` (129:265), which looks blank; `Screen 26 - Mmmm` (129:272), which seems
 to offer a choice of timer or alarm; a loose draft message, an alarm icon, two dots, and the "Hello" font samples.

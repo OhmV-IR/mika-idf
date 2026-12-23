@@ -1,0 +1,130 @@
+/**
+ * Settings: preferences such as the volume. They are kept in internal flash (NVS), so they survive restarts and
+ * `idf.py flash`. User data such as to-dos goes in files instead.
+ *
+ *     int volume = SETTING_VOLUME.Get();
+ *     SETTING_VOLUME.Set(60);
+ *
+ * Set works at once, and never waits for flash. It publishes EVENT_SETTING, so that the service that uses the setting
+ * can apply it, and the change is written to flash 3 seconds after the last one. Writing flash wears it and holds up
+ * both processor cores, which can disturb audio.
+ *
+ * Get and Set are safe from any task, but not from an interrupt. Uses only standard C++, so tests/ can run it on a PC.
+ */
+#pragma once
+#include <cstddef>
+#include <cstdint>
+#include <string>
+
+// The name of a setting in flash. One that is too long for NVS does not compile.
+struct SettingKey {
+    const char* text;
+    consteval SettingKey(const char* text) : text(text) {
+        size_t length = 0;
+        while (text[length] != '\0') {
+            length++;
+        }
+        if (length < 1 || length > 15) {
+            throw "A key has 1 to 15 characters";
+        }
+    }
+};
+
+// What all settings have in common. To see which one an event is about: event.setting == &SETTING_VOLUME
+class Setting {
+    public:
+        Setting(const Setting&) = delete;
+        Setting& operator=(const Setting&) = delete;
+
+    protected:
+        explicit Setting(SettingKey key);
+        ~Setting() = default;
+
+        const char* const key;
+        bool changed = false;  // Since it was last written to flash
+
+    private:
+        friend bool Settings_Start();
+        friend bool Settings_Save();
+        friend void Settings_Reset();
+
+        virtual void Load() = 0;
+        virtual bool Write() = 0;    // Only if it changed. False if that failed
+        virtual bool Restore() = 0;  // The default. True if that is a different value
+
+        Setting* const next;
+};
+
+template <typename T>
+class TypedSetting : public Setting {
+    public:
+        T Get() const;
+
+    protected:
+        TypedSetting(SettingKey key, T default_value);
+        ~TypedSetting() = default;
+        void Change(T new_value);
+
+    private:
+        virtual bool Allows(const T& new_value) const = 0;
+        void Load() override;
+        bool Write() override;
+        bool Restore() override;
+
+        const T default_value;
+        T value;
+};
+
+class IntSetting final : public TypedSetting<int32_t> {
+    public:
+        IntSetting(SettingKey key, int32_t default_value, int32_t lowest, int32_t highest);
+        void Set(int32_t new_value);  // Outside the range, it becomes the lowest or highest
+
+    private:
+        bool Allows(const int32_t& new_value) const override;
+
+        const int32_t lowest;
+        const int32_t highest;
+};
+
+class BoolSetting final : public TypedSetting<int32_t> {
+    public:
+        BoolSetting(SettingKey key, bool default_value);
+        bool Get() const;
+        void Set(bool new_value);
+
+    private:
+        bool Allows(const int32_t& new_value) const override;
+};
+
+class TextSetting final : public TypedSetting<std::string> {
+    public:
+        TextSetting(SettingKey key, const char* default_value, size_t max_length);
+        // False, and nothing changes, if the text is too long or contains a zero byte.
+        bool Set(const std::string& new_value);
+
+    private:
+        bool Allows(const std::string& new_value) const override;
+
+        const size_t max_length;
+};
+
+// ---- Every setting: add yours here ----
+// A stored value that is not allowed (any more) is ignored, and the default is used.
+// Changing a key makes devices forget the value they have stored.
+
+inline IntSetting SETTING_VOLUME("volume", 50, 0, 100);           // Percent
+inline IntSetting SETTING_BRIGHTNESS("brightness", 100, 5, 100);  // Percent. Below 5 the screen is unreadable
+
+// ---------------------------------------
+
+// Loads the settings. Start it before the services that use them. If it fails, settings still work until the restart.
+bool Settings_Start();
+
+// Writes pending changes now, for example before a shutdown. True once everything is safely stored.
+// Waits for flash, so do not call it from the UI task while the device is in use. The caller's stack must be in
+// internal memory, as Service_StartTask's is.
+bool Settings_Save();
+
+// Restores every default, at once. The stored values are erased 3 seconds later, or by Settings_Save.
+void Settings_Reset();

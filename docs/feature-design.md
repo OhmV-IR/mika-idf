@@ -91,6 +91,18 @@ publish events, use a lock or driver, or start a task. Do that in `<Name>_Start`
 I2C devices are read and written with `I2C_Read` and `I2C_Write`, never with `Wire`, which mixes up reads from two tasks.
 Code that uses only standard C++, like the events, can be tested on the PC in `tests/`.
 
+**Adding a setting.** A setting is one line in `main/include/Settings.h`, with its type (`IntSetting`, `BoolSetting` or
+`TextSetting`), key, default and range. That file also explains how settings behave.
+
+- The service that uses it applies `Get()` when it starts, and again after each `EVENT_SETTING` about it. Whoever changes
+  it, such as a slider's function in `main/impl`, only calls `Set`, which is quick enough for the UI task.
+- `Events_Latest` knows only the setting that changed last. A screen that shows settings needs all of them filled in from
+  `Get()` when it opens, in `ui_event_opened` in `main/impl/UiTask.cpp`.
+- Each setting is stored on its own, so a power cut can keep one change and lose another made at the same time. Put
+  values that belong together, such as a network's name and password, in one `TextSetting`.
+- Settings are for choices. A value that keeps changing by itself would hold up the writing of all of them.
+- Values are never logged, because they can be passwords. Keep it that way.
+
 **Adding a screen.** `main/ui/screens/ui_ClockScreen.c` is an example that shows a live value and pictures. The screen
 manager is described in `main/ui/ui_screen.h`.
 
