@@ -3,7 +3,7 @@
 #include <cerrno>
 #include <chrono>
 #include <cstdio>
-#include <cstring>
+#include <memory>
 #include <mutex>
 #include <thread>
 #include <unistd.h>
@@ -12,7 +12,7 @@
 #include "esp_littlefs.h"
 #include "esp_partition.h"
 
-#define ESP_LITTLEFS_RAW_API  // For lfs_mount, which unlike esp_littlefs says why it failed
+#define ESP_LITTLEFS_RAW_API  // For lfs_mount, see Inspect
 #include "lfs.h"
 
 static const char* const PARTITION = "storage";  // In partitions.csv and idf_ext.py
@@ -44,30 +44,21 @@ static int Read_Flash(const lfs_config* config, lfs_block_t block, lfs_off_t off
     return LFS_ERR_OK;
 }
 
-// Whether a LittleFS version newer than ours made this. In every version, a copy of the superblock starts
-// each of the first two blocks, with "littlefs" at byte 8 and the version at byte 20.
-static bool Is_Newer(const lfs_config* config) {
-    for (lfs_block_t block = 0; block < 2; block++) {
-        char start[24];
-        uint32_t version;
-        if (Read_Flash(config, block, 0, start, sizeof(start)) != LFS_ERR_OK) {
-            continue;  // Reported by read_failed
-        }
-        memcpy(&version, start + 20, sizeof(version));
-        if (memcmp(start + 8, "littlefs", 8) == 0 && version > LFS_DISK_VERSION) {
-            return true;
-        }
-    }
-    return false;
-}
+enum Contents {
+    CONTENTS_USABLE,
+    CONTENTS_BLANK_OR_DAMAGED,  // Certainly nothing that can be used
+    CONTENTS_KEEP,              // There may be user data, but it cannot be used now
+};
 
-// Looks at the flash after a failed mount, without writing. Returns why there may be user data to keep, or NULL if the
-// storage is certainly blank or damaged. Allocates nothing, so too little memory cannot look like damage.
-static const char* Reason_To_Keep() {
+// Looks at the partition without writing to it. esp_littlefs reports every failed mount in the same way, and mounts a
+// storage that is larger than its partition, which then loses saves. Allocates nothing, so that too little memory
+// cannot look like damage. `reason` is set for CONTENTS_KEEP.
+static Contents Inspect(const char** reason) {
     Flash flash = {};
     flash.partition = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, PARTITION);
     if (flash.partition == NULL) {
-        return "there is no storage partition";
+        *reason = "there is no storage partition";
+        return CONTENTS_KEEP;
     }
     char read_buffer[128];
     char write_buffer[128];  // Required, but mounting does not write
@@ -86,64 +77,83 @@ static const char* Reason_To_Keep() {
     config.prog_buffer = write_buffer;
     config.lookahead_buffer = lookahead_buffer;
     config.block_size = flash.partition->erase_size;
-    config.block_count = flash.partition->size / flash.partition->erase_size;
     config.block_cycles = -1;
 
-    const bool newer = Is_Newer(&config);
+    const lfs_size_t partition_blocks = flash.partition->size / flash.partition->erase_size;
+    config.block_count = partition_blocks;
     lfs_t lfs = {};
-    const int result = lfs_mount(&lfs, &config);
-    if (result == LFS_ERR_OK) {
-        lfs_unmount(&lfs);
+    int result = lfs_mount(&lfs, &config);
+    if (result == LFS_ERR_OK && lfs.root[0] == static_cast<lfs_block_t>(-1)) {
+        result = LFS_ERR_CORRUPT;  // A block from the middle of a storage, so the partition has moved
     }
-    if (newer) {
-        return "newer firmware made it";
+    if (result == LFS_ERR_INVAL) {
+        // The superblock is intact, checksum included, but does not match. Accept any size, to find out why.
+        // Not done at first, because without a superblock LittleFS would then divide by zero
+        config.block_count = 0;
+        lfs = {};
+        result = lfs_mount(&lfs, &config);
+        if (lfs.block_count > partition_blocks) {  // Known even if the mount failed at a later block
+            *reason = "it was made for a larger partition. To keep the data, restore the size in partitions.csv";
+            return CONTENTS_KEEP;
+        }
     }
     if (flash.read_failed) {
-        return "the flash could not be read";
+        *reason = "the flash could not be read";
+        return CONTENTS_KEEP;
     }
-    if (result == LFS_ERR_OK) {
-        return "it looks healthy, so this may be temporary, such as too little memory";
+    switch (result) {
+        case LFS_ERR_OK:
+            return CONTENTS_USABLE;
+        case LFS_ERR_CORRUPT:
+        case LFS_ERR_NOENT:  // As above, a block from the middle of a storage
+            return CONTENTS_BLANK_OR_DAMAGED;
+        default:
+            *reason = "it was made by other firmware, probably newer";
+            return CONTENTS_KEEP;
     }
-    // Any other error means intact data that this firmware cannot use, for example after the partition changed size
-    return result == LFS_ERR_CORRUPT ? NULL : "it does not fit this firmware";
+}
+
+static void Set_Mounted() {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    s_mounted = true;
 }
 
 bool Storage_Start() {
     static constexpr int ATTEMPTS = 3;
-    esp_err_t result = ESP_FAIL;
-    const char* reason_to_keep = NULL;
+    bool keep = false;  // Once is enough
+    const char* reason = NULL;
     for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
         if (attempt > 0) {
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
-        result = Mount();
-        if (result == ESP_OK) {
-            break;
+        const Contents contents = Inspect(&reason);
+        if (contents == CONTENTS_BLANK_OR_DAMAGED) {
+            continue;
         }
-        // One reason in any attempt is enough to keep the data
-        const char* reason = Reason_To_Keep();
-        if (reason != NULL) {
-            reason_to_keep = reason;
+        keep = true;
+        if (contents == CONTENTS_USABLE) {
+            if (Mount() == ESP_OK) {
+                Set_Mounted();
+                return true;
+            }
+            reason = "it could not be opened, perhaps because of too little memory";
         }
     }
-    if (result != ESP_OK && reason_to_keep != NULL) {
-        printf("Storage: not used until the next start, because %s (%s). Nothing was erased. "
-               "To erase it and start empty: idf.py erase-user-data\n", reason_to_keep, esp_err_to_name(result));
+    if (keep) {
+        printf("Storage: not used, because %s. Nothing was erased. "
+               "To erase it and start empty: idf.py erase-user-data\n", reason);
         return false;
     }
-    if (result != ESP_OK) {
-        printf("Storage: blank or damaged, so formatting it. Any user data in it is lost\n");
-        result = esp_littlefs_format(PARTITION);
-        if (result == ESP_OK) {
-            result = Mount();
-        }
+    printf("Storage: blank or damaged, so formatting it. Any user data in it is lost\n");
+    esp_err_t result = esp_littlefs_format(PARTITION);
+    if (result == ESP_OK) {
+        result = Mount();
     }
     if (result != ESP_OK) {
         printf("Storage: formatting failed (%s)\n", esp_err_to_name(result));
         return false;
     }
-    std::lock_guard<std::mutex> lock(s_mutex);
-    s_mounted = true;
+    Set_Mounted();
     return true;
 }
 
@@ -186,6 +196,8 @@ StorageLoadResult Storage_Load(const char* name, std::string* contents) {
         printf("Storage: could not open %s (error %d)\n", name, errno);
         return STORAGE_ERROR;
     }
+    // Closes the file even if there is too little memory for its contents. While open, it could not be replaced
+    const std::unique_ptr<FILE, int (*)(FILE*)> closer(file, fclose);
     std::string loaded;
     char part[256];
     size_t size;
@@ -193,9 +205,7 @@ StorageLoadResult Storage_Load(const char* name, std::string* contents) {
         size = fread(part, 1, sizeof(part), file);
         loaded.append(part, size);
     } while (size == sizeof(part));
-    const bool complete = ferror(file) == 0;
-    fclose(file);
-    if (!complete) {
+    if (ferror(file) != 0) {
         printf("Storage: could not read %s\n", name);
         return STORAGE_ERROR;
     }

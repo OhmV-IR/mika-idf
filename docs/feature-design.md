@@ -135,7 +135,8 @@ directly, so it does not need to be copied into RAM. Album art is decoded into P
   `Storage_Save` and `Storage_Load` from `main/include/Storage.h`. An interrupted save keeps the previous version.
 - The partition is formatted only when it is blank or damaged beyond use. After a failed read, too little memory or a
   firmware downgrade, the device runs without it, erases nothing, and tries again at the next start.
-- `idf.py erase-flash` still wipes everything, and a change to the partition layout makes the data unusable.
+- `idf.py erase-flash` still wipes everything. A smaller partition is not used until its size is restored or it is erased.
+  A larger one works at its old size. After moving its start, run `idf.py erase-user-data`: see the README.
 
 ### Wi-Fi
 

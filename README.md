@@ -7,7 +7,15 @@ User data is what the device saves for you, such as to-dos, alarms and radio sta
 | `idf.py -p COM4 erase-user-data` | Kept | **Erased** | Kept |
 | `idf.py -p COM4 erase-flash` | **Erased** | **Erased** | **Erased** |
 
-Replace `COM4` with your port. None of them touch the music on the SD card. After user data is erased, the device sets up empty storage the next time it starts. Changing the size or place of `storage` in `partitions.csv` makes the user data unusable. If the log then says that storage is not used, run `erase-user-data`.
+Replace `COM4` with your port. None of them touch the music on the SD card. After user data is erased, the device sets up empty storage the next time it starts.
+
+If you change `storage` in `partitions.csv`:
+
+- **Larger, same start address:** user data is kept, but only the old size is used until you run `erase-user-data`.
+- **Smaller, same start address:** storage is not used and nothing is erased. The log says so at every start. Restore the size to get the data back, or run `erase-user-data` to start empty.
+- **Other start address:** user data is lost. Always run `erase-user-data` after flashing. Without it, the next start usually formats the storage, but it can also find old leftovers there and load wrong data.
+
+An offset left empty in `partitions.csv` also moves when a partition before it changes size.
 
 ### How to update UI
 The UI is hand-written LVGL code in `main/ui`. Check it against the Figma design on your PC, without flashing:

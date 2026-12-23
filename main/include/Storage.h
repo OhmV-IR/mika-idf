@@ -10,7 +10,8 @@
 #include <string>
 
 // Formats the storage only if it is blank or damaged beyond use, and logs that. If it fails for any other reason, such as
-// a failed read or data from newer firmware, nothing is erased, and saving and loading fail until the next start.
+// a failed read, data from newer firmware or a partition that became smaller, nothing is erased, the log says why, and
+// saving and loading fail until a later start succeeds.
 bool Storage_Start();
 
 // Replaces the file called `name`, such as "todo.json". The name cannot contain folders.
