@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "driver/usb_serial_jtag.h"
+#include "esp_timer.h"
 #include "LVGL_Driver.h"
 #include "ScreenCapture.h"
 
@@ -13,6 +14,7 @@
 // Implement this in main/ui/ui.c to let "screen <name>" switch screens
 extern "C" __attribute__((weak)) bool ui_show_screen(const char *name);
 extern "C" __attribute__((weak)) bool ui_test_open_close(int times, const void *extra, void (*wait)(uint32_t ms), int32_t *blocks, int32_t *bytes);
+extern "C" __attribute__((weak)) void ui_test_slides(int times, void (*wait)(uint32_t ms), void (*picture)(bool starts), void (*slide)(bool starts));
 
 static bool capturing = false;
 static uint32_t frames = 0;
@@ -72,6 +74,97 @@ static void Test_Open_Close(int times)
   Write_USB(report, NULL);
 }
 
+// ---- Measuring slides ----
+// Times are in microseconds. The totals are of all slides together
+struct Measured {
+  bool sliding = false;
+  int64_t picture_start = 0, slide_start = 0, frame_start = 0, frame_end = 0;
+  LCD_Times lcd_start = {};
+  uint32_t slides = 0, frames = 0;
+  uint32_t taking_pictures = 0, sliding_for = 0, in_frames = 0, longest_gap = 0;
+  LCD_Times lcd = {};
+};
+static Measured measured;
+
+static void On_Picture(bool starts)
+{
+  int64_t now = esp_timer_get_time();
+  if (starts) {
+    measured.picture_start = now;
+  } else {
+    measured.taking_pictures += (uint32_t)(now - measured.picture_start);
+  }
+}
+
+static void On_Slide(bool starts)
+{
+  int64_t now = esp_timer_get_time();
+  LCD_Times lcd = LCD_Get_Times();
+  measured.sliding = starts;
+  if (starts) {
+    measured.slide_start = measured.frame_end = now;
+    measured.lcd_start = lcd;
+  } else {
+    measured.slides++;
+    measured.sliding_for += (uint32_t)(now - measured.slide_start);
+    measured.lcd.swapping += lcd.swapping - measured.lcd_start.swapping;
+    measured.lcd.waiting += lcd.waiting - measured.lcd_start.waiting;
+    measured.lcd.sending += lcd.sending - measured.lcd_start.sending;
+  }
+}
+
+void Screenshot_Frame_Starts(lv_disp_drv_t *)
+{
+  measured.frame_start = esp_timer_get_time();
+}
+
+void Screenshot_Frame_Ends(void)
+{
+  frames++;
+  if (!measured.sliding) return;
+  int64_t now = esp_timer_get_time();
+  measured.frames++;
+  measured.in_frames += (uint32_t)(now - measured.frame_start);
+  measured.longest_gap = LV_MAX(measured.longest_gap, (uint32_t)(now - measured.frame_end));
+  measured.frame_end = now;
+}
+
+// Slides between two full screens, and reports what the time goes to
+static void Test_Slides(int times)
+{
+  measured = Measured();
+  ui_test_slides(times, Run_LVGL_For, On_Picture, On_Slide);
+  if (measured.slides == 0 || measured.frames == 0) {
+    Write_USB("\n@SLIDES BEGIN\nNothing slid\n@SLIDES END\n", NULL);
+    return;
+  }
+
+  const float slides = measured.slides, ms_frame = measured.frames * 1000.0f;
+  const uint32_t drawing = measured.in_frames - measured.lcd.swapping - measured.lcd.waiting;
+  static char report[900];  // Static to keep the 8 KB loop stack free
+  snprintf(report, sizeof(report),
+           "\n@SLIDES BEGIN\n"
+           "%u slides of %.0f ms, with %.1f frames each. Longest time between two frames: %.1f ms\n"
+           "Before a slide:  %6.1f ms  making the pictures of the two screens\n"
+           "Each frame:      %6.1f ms, which is\n"
+           "                 %6.1f ms  drawing the pictures\n"
+           "                 %6.1f ms  swapping the bytes of each pixel\n"
+           "                 %6.1f ms  waiting for the display\n"
+           "                 %6.1f ms  between frames: touch, events and the pause in loop()\n"
+           "Sending a frame: %6.1f ms, mostly at the same time as the drawing\n"
+           "Free internal memory: %u KB, largest block %u KB, lowest since startup %u KB\n"
+           "@SLIDES END\n",
+           (unsigned)measured.slides, measured.sliding_for / slides / 1000, measured.frames / slides,
+           measured.longest_gap / 1000.0f, measured.taking_pictures / slides / 1000,
+           measured.sliding_for / ms_frame, drawing / ms_frame, measured.lcd.swapping / ms_frame,
+           measured.lcd.waiting / ms_frame, (measured.sliding_for - measured.in_frames) / ms_frame,
+           measured.lcd.sending / ms_frame,
+           (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) / 1024),
+           (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) / 1024),
+           (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) / 1024));
+  Write_USB(report, NULL);
+}
+
 static void Run_Command(const char *command)
 {
   host_gone = false;
@@ -79,6 +172,8 @@ static void Run_Command(const char *command)
     Send_Screenshot();
   } else if (strncmp(command, "openclose ", 10) == 0 && ui_test_open_close) {
     Test_Open_Close(atoi(command + 10));
+  } else if (strncmp(command, "slides ", 7) == 0 && ui_test_slides) {
+    Test_Slides(atoi(command + 7));
   } else if (strncmp(command, "screen ", 7) == 0) {
     if (!ui_show_screen) {
       Write_USB("\n@SCREEN ERR ui_show_screen is not implemented\n", NULL);
@@ -115,7 +210,6 @@ void Screenshot_Poll(void)
 
 void Screenshot_Flush(const lv_area_t *area, const lv_color_t *color_p)
 {
-  if (area->y2 == lv_disp_get_ver_res(NULL) - 1) frames++;
   if (!capturing) return;
   ScreenCapture_Tile(area->x1, area->y1, lv_area_get_width(area), lv_area_get_height(area),
                      reinterpret_cast<const uint16_t *>(color_p), Write_USB, NULL);

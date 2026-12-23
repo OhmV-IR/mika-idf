@@ -10,6 +10,8 @@
                                    compare a real device screenshot instead (pixels only)
   check.py --test --device --port COM5
                                    open and close every screen 200 times on the device
+  check.py --slides --device --port COM5
+                                   measure what the time of a slide between two screens goes to
   check.py --import-ref HomeScreen --file-key KEY --node 1:2 --png f.png --metadata m.xml
                                    save a Figma frame as the reference
 
@@ -500,12 +502,22 @@ def test(port, times=200):
     return code
 
 
+def slides(port, times=20):
+    """Print what the device measures while it slides between two screens and back."""
+    link, ask = open_device(port)
+    with link:
+        reply = ask(f"slides {times}", r"@SLIDES END", 60 + 2 * times)
+    print(re.search(r"@SLIDES BEGIN\s*(.*?)\s*@SLIDES END", reply, re.S).group(1).replace("\r", ""))
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("screens", nargs="*", metavar="SCREEN[:STATE]")
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--render", action="store_true")
     ap.add_argument("--test", action="store_true")
+    ap.add_argument("--slides", action="store_true")
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--device", action="store_true")
     ap.add_argument("--port")
@@ -520,6 +532,10 @@ def main():
         return import_ref(args, config)
     if args.device and not args.port:
         ap.error("--device needs --port, for example --port COM5")
+    if args.slides:
+        if not args.device:
+            ap.error("--slides only works with --device, because the PC's speed says nothing about the board's")
+        return slides(args.port)
     if args.test:
         return test(args.port if args.device else None)
     names = args.screens
@@ -528,7 +544,7 @@ def main():
         if not names:
             raise CheckError("screens.json has no screens yet. Save a Figma frame with --import-ref first.")
     if not names:
-        ap.error("name a screen, or use --all, --test or --selftest")
+        ap.error("name a screen, or use --all, --test, --slides or --selftest")
     exe = None if args.device else build("ui_sim")
     if args.render:
         for name in names:

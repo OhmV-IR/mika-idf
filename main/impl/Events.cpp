@@ -64,6 +64,16 @@ EventInbox::~EventInbox() {
 }
 
 void EventInbox::Push(const Event& event) {
+    if (event.type == EVENT_SETTING) {
+        // Dragging a slider changes a setting many times a second. The receiver gets the newest value from the setting,
+        // so one event is enough, and the others would only push out different events
+        for (size_t i = 0; i < count; i++) {
+            const Event& waiting = queue[(first + i) % CAPACITY];
+            if (waiting.type == EVENT_SETTING && waiting.setting == event.setting) {
+                return;
+            }
+        }
+    }
     if (count == CAPACITY) {
         first = (first + 1) % CAPACITY;
         count--;
