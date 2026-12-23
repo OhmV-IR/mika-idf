@@ -66,6 +66,9 @@ Sold as Standard, BOX (speaker box and battery) and BOX-EN (speaker box, no batt
 | RST | EXIO2 |
 | Backlight PWM, active high | GPIO5 |
 
+On V1, GPIO5 switches the backlight's ground through a small transistor (DMG1012T) with 1K before it. A 10K resistor to
+ground keeps the backlight off until the firmware turns it on.
+
 ### I2C bus
 
 SCL = GPIO10, SDA = GPIO11, with 10K pull-ups on the board. All I2C devices share this bus,
@@ -203,14 +206,14 @@ to regenerate `sdkconfig` from it.
 | CPU speed | 240 MHz |
 | SD card filenames | Up to 255 characters, as UTF-8 |
 
-**PSRAM cannot be read or written while flash is being written.** A task that writes flash (NVS, SPIFFS,
+**PSRAM cannot be read or written while flash is being written.** A task that writes flash (NVS, LittleFS,
 updates) needs its stack in internal memory, which is what `xTaskCreate` gives it. An interrupt that must
 run during the write needs its code in IRAM and its data in internal memory.
 
 ## Flash layout
 
 From `partitions.csv`, filling the 16 MB exactly: two OTA app slots of 7.69 MB each and a
-512 KB SPIFFS partition, plus NVS, OTA data and PHY data.
+512 KB LittleFS partition for user data, plus NVS, OTA data and PHY data.
 
 ## Not confirmed
 
