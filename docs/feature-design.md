@@ -133,8 +133,9 @@ directly, so it does not need to be copied into RAM. Album art is decoded into P
 - Settings and Wi-Fi networks go in NVS (20 KB), which normal flashing already preserves.
 - To-dos, alarms, radio stations and similar go in the storage partition as small files. Save and load them with
   `Storage_Save` and `Storage_Load` from `main/include/Storage.h`. An interrupted save keeps the previous version.
-- The partition is formatted only when it is blank or unreadable.
-- `idf.py erase-flash`, or a change to the partition layout, still wipes everything.
+- The partition is formatted only when it is blank or damaged beyond use. After a failed read, too little memory or a
+  firmware downgrade, the device runs without it, erases nothing, and tries again at the next start.
+- `idf.py erase-flash` still wipes everything, and a change to the partition layout makes the data unusable.
 
 ### Wi-Fi
 

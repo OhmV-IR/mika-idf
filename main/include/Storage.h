@@ -9,7 +9,8 @@
 #pragma once
 #include <string>
 
-// Formats the storage only if it is blank or unreadable, and logs that.
+// Formats the storage only if it is blank or damaged beyond use, and logs that. If it fails for any other reason, such as
+// a failed read or data from newer firmware, nothing is erased, and saving and loading fail until the next start.
 bool Storage_Start();
 
 // Replaces the file called `name`, such as "todo.json". The name cannot contain folders.
