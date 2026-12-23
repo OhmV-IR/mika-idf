@@ -190,7 +190,7 @@ or fixed.
 
 | Finding | Where | Effect |
 |---|---|---|
-| No microphone driver | `main/main.cpp`: `MIC_Init()` commented out | The mic is unused |
+| No microphone driver | Nothing in `components/` or `main/` uses the mic pins | The mic is unused |
 
 ## Configuration
 

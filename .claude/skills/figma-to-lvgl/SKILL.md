@@ -139,11 +139,11 @@ void ui_HomeScreen_screen_destroy(void)
 - **Link every layer.** Call `UI_NAME(obj, "Figma layer name")` on the object for each named layer, so `ui-check` can compare the two. Put the node ID in a comment above it, so a later design change can be traced. Named layers inside a baked asset have no object of their own, so `ui-check` reports them as missing: link the asset's outer layer, and list the inner ones in the report as covered by the image.
 - **Share styles.** Anything used twice is an `lv_style_t` in `ui_theme.c`, static in lifetime and initialised once from `ui_init()` before any screen. Local styles cost heap per widget.
 - **Spend the heap carefully.** All live screens share the 32 KB. Create a screen when it is needed and destroy it after leaving, rather than building every screen in `ui_init()`.
-- **Stay on the LVGL task.** LVGL is not thread-safe here and runs from `loop()`. Other tasks, such as `Driver_Loop`, set a variable that an `lv_timer` reads.
+- **Stay on the LVGL task.** LVGL is not thread-safe here and runs from `loop()`. Other tasks publish events, which arrive on the LVGL task in `OnEvent` in `main/impl/UiTask.cpp`; call the screen's setters from there. See "Adding a service" in `docs/feature-design.md`.
 - **Expose live data.** Give changing content a setter such as `ui_HomeScreen_set_title(const char *)`, using the Figma text as its initial value.
 - **Leave behaviour honest.** When a control's action is unknown, write a stub with a `TODO` and list it in the report.
 
-The first screen also needs `ui_init()` enabled in `main/main.cpp`, where it is commented out, and `ui_show_screen()` implemented as declared in `ui.h`.
+The first screen also needs `ui_init()` enabled in `Ui_Start` in `main/impl/UiTask.cpp`, where it is commented out, and `ui_show_screen()` implemented as declared in `ui.h`.
 
 Done when every native and baked row of the mapping table is present in the code, and every named layer has a `UI_NAME`.
 
