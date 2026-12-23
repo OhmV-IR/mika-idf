@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <random>
 
 static int s_failures = 0;
 
@@ -15,6 +16,13 @@ static int s_failures = 0;
             s_failures++;                                                   \
         }                                                                   \
     } while (0)
+
+// The same numbers on every PC. RUN starts them again for each test, so that tests do not affect each other.
+static std::mt19937 s_random;
+
+static double Random(double from, double to) {
+    return from + (to - from) * s_random() / 4294967296.0;
+}
 
 static constexpr int SAMPLES = (int)BatteryGauge::SAMPLES_PER_READING;
 static constexpr int READINGS_PER_MINUTE = 60000 / (SAMPLES * (int)BatteryGauge::SAMPLE_PERIOD_MS);
@@ -113,8 +121,8 @@ class Device {
                 charge = std::min(100.0, charge + amps / 2.0 * 100 / 60 / READINGS_PER_MINUTE);
                 int before = readings++ > 3 ? state.percent : -1;
                 for (int i = 0; i < SAMPLES; i++) {
-                    double noise = 0.02 * ((double)rand() / RAND_MAX - 0.5);
-                    double bass = charger ? 1 : 0.5 + (double)rand() / RAND_MAX;
+                    double noise = Random(-0.01, 0.01);
+                    double bass = charger ? 1 : Random(0.5, 1.5);
                     gauge.AddSample((float)(rest + amps * bass * ohm + noise), &state);
                 }
                 if (before >= 0) {
@@ -212,7 +220,7 @@ static void Whole_discharge_hardly_climbs_and_never_jumps() {
             Device device(100, ohm);
             device.Run(15, QUIET);
             while (device.charge > 0) {
-                device.Run(1 + rand() % 30, 0.1 + 0.9 * rand() / RAND_MAX);
+                device.Run(std::floor(Random(1, 31)), Random(0.1, 1));
             }
             CHECK(device.climbed <= (ohm < 0.3 ? 0 : 1));  // One point is accepted for a worn battery
             CHECK(device.max_change <= 1);
@@ -270,7 +278,7 @@ static void Partial_charge_is_close_after_unplugging() {
                     Device device(charge, ohm);
                     device.Run(20, QUIET);
                     for (int minute = 0; minute < minutes; minute++) {
-                        device.Run(1, music ? 0.15 + 0.45 * rand() / RAND_MAX : QUIET, true);
+                        device.Run(1, music ? Random(0.15, 0.6) : QUIET, true);
                     }
                     device.Run(2, QUIET);
                     device.climbs = 0;  // Close to full, catching up takes a little longer
@@ -303,6 +311,24 @@ static void Start_on_the_charger_is_corrected_after_unplugging() {
     }
 }
 
+// Unlike above, it charges for long enough to look settled.
+static void Long_start_on_the_charger_is_corrected_after_unplugging() {
+    for (double ohm : {0.1, 0.12, 0.15, 0.2, 0.25, 0.3}) {
+        double before = 0, after = 0;
+        for (double charge : {5, 15, 30, 45, 60, 75}) {
+            for (int minutes : {10, 12, 15, 20, 30}) {
+                Device device(charge, ohm);
+                device.Run(minutes, QUIET, true);
+                before = std::max(before, device.Error());
+                device.Run(15, QUIET);
+                after = std::max(after, device.Error());
+            }
+        }
+        printf("  %.2f ohm: up to %.0f points high, %.0f after 15 minutes\n", ohm, before, after);
+        CHECK(after <= (ohm <= 0.2 ? 18 : 30));
+    }
+}
+
 static void Nonsense_is_unknown() {
     BatteryGauge gauge;
     CHECK(Feed(gauge, 0.02f).percent == BATTERY_UNKNOWN);  // Started with the switch off
@@ -315,7 +341,7 @@ static void Nonsense_is_unknown() {
 }
 
 int main() {
-#define RUN(test) (printf("%s\n", #test), test())
+#define RUN(test) (printf("%s\n", #test), s_random.seed(1), test())
     RUN(Curve_is_like_a_lithium_cell);
     RUN(Steady_voltage_gives_a_steady_percentage);
     RUN(Bass_and_failed_samples_do_not_matter);
@@ -328,6 +354,7 @@ int main() {
     RUN(Charging_climbs_to_full_and_unplugging_does_not_climb);
     RUN(Partial_charge_is_close_after_unplugging);
     RUN(Start_on_the_charger_is_corrected_after_unplugging);
+    RUN(Long_start_on_the_charger_is_corrected_after_unplugging);
     RUN(Nonsense_is_unknown);
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures);
     return s_failures ? 1 : 0;

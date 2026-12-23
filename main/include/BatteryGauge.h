@@ -10,6 +10,12 @@
  *            charging, which can take 10 minutes or more, and often reads high then. A worn battery may
  *            rarely climb by a point without charging. See CHARGING_RISE in BatteryGauge.cpp.
  *
+ * How far percent can be off, in simulations of 2000 mAh batteries of 0.1 to 0.3 ohm, wiring included:
+ *   Minutes of heavy load       Up to 16 points high.
+ *   Hours of heavy load         About 20 points low at 0.15 ohm, up to 50 at 0.25 ohm or more.
+ *   Charged at 2 A              Up to 25 points off, 20 minutes after unplugging. Charging at 1 A reads low.
+ *   Switched on while charging  Far too high. 15 minutes after unplugging up to 16 points, or 26 at 0.3 ohm.
+ *
  * Uses only standard C++, so tests/ can run it on a PC.
  */
 #pragma once

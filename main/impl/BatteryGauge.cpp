@@ -142,12 +142,9 @@ void BatteryGauge::UpdatePercent() {
         percent = std::min(up_to, percent + CLIMB / READINGS_PER_MINUTE);
     } else if (down_to < percent) {
         percent = std::max(down_to, percent - (unproven ? FALL_UNPROVEN : FALL) / READINGS_PER_MINUTE);
-    }
-
-    // On the charger, the voltage would by now be worth well over the percentage it started with.
-    // If it is not, and the voltage is not dropping from being unplugged either, the charger has no part in it.
-    bool settled = std::fabs(down_to - percent) < 2 && lightest_load - smoothed < 0.03f;
-    if (readings > MINUTES * READINGS_PER_MINUTE && settled && smoothed < FULL_VOLTS) {
-        unproven = false;
+        // Once it follows a voltage that is no longer dropping, the charger's part is gone
+        if (percent <= down_to && lightest_load - smoothed < 0.03f) {
+            unproven = false;
+        }
     }
 }
