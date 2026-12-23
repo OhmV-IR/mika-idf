@@ -16,7 +16,7 @@ typedef struct {
     lv_obj_t * root;
 } slot_t;
 
-static slot_t s_screen, s_overlay;
+static slot_t s_screen, s_overlay, s_message;
 static const ui_screen_t * s_swipe_down;
 
 static const ui_screen_t * s_history[HISTORY_LENGTH];  /* The screens ui_back() returns to, newest last */
@@ -219,10 +219,17 @@ static void switch_screen(const ui_screen_t * type, slide_t slide, bool animate)
     else end_slide();
 }
 
+/* A finger that is on the screen now must not press or swipe something that only just appeared under it */
+static void ignore_touch(void)
+{
+    for(lv_indev_t * indev = lv_indev_get_next(NULL); indev; indev = lv_indev_get_next(indev)) lv_indev_wait_release(indev);
+}
+
 static void open_overlay(const ui_screen_t * type, bool animate)
 {
     finish_slide();
     if(!s_screen.root || s_overlay.type == type) return;
+    ignore_touch();
     destroy(&s_overlay);
     animate = animate && take_picture(0, s_screen.root);
     create(&s_overlay, type, lv_layer_top());
@@ -234,13 +241,34 @@ static void close_overlay(bool animate)
     finish_slide();
     if(!s_overlay.root) return;
     animate = animate && take_picture(0, s_screen.root) && take_picture(1, s_overlay.root);
+    ignore_touch();
     destroy(&s_overlay);
     if(animate) start_slide(SLIDE_OVERLAY_OUT);
+}
+
+/* A message neither slides nor stops a slide below it, so it can come at any moment. An overlay that opens later,
+ * such as an alarm, is above it. */
+static void open_message(const ui_screen_t * type)
+{
+    if(!s_screen.root || s_message.root) return;
+    ignore_touch();
+    create(&s_message, type, lv_layer_top());
+}
+
+void ui_close_message(void)
+{
+    if(!s_message.root) return;
+    ignore_touch();
+    destroy(&s_message);
 }
 
 /* ---- Opening and going back ---- */
 static void open(const ui_screen_t * type, bool animate)
 {
+    if(type->message) {
+        open_message(type);
+        return;
+    }
     if(type->overlay) {
         open_overlay(type, animate);
         return;
@@ -284,7 +312,7 @@ void ui_back(void)
 
 bool ui_is_open(const ui_screen_t * screen)
 {
-    return screen == s_screen.type || screen == s_overlay.type;
+    return screen == s_screen.type || screen == s_overlay.type || screen == s_message.type;
 }
 
 /* ---- Swipes ---- */

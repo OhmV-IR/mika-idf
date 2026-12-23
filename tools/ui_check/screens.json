@@ -53,6 +53,18 @@
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "129:270"
       }
+    },
+    "MessageDialog": {
+      "error": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58713:235"
+      },
+      "confirm": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58713:244"
+      }
     }
   }
 }
