@@ -29,27 +29,30 @@ bool ui_show_screen(const char * name)
 }
 
 #if defined(UI_SIM) || CONFIG_UI_SCREENSHOT
-static uint32_t heap_free(void)
-{
-    lv_mem_monitor_t heap;
-    lv_mem_monitor(&heap);
-    return heap.free_size;
-}
-
-int32_t ui_test_open_close(int times, void (*wait)(uint32_t ms))
+bool ui_test_open_close(int times, const ui_screen_t * extra, void (*wait)(uint32_t ms),
+                        int32_t * blocks, int32_t * bytes)
 {
     const uint32_t slide_ms = 400;  /* Longer than a slide */
-    uint32_t before = 0;
+    lv_mem_monitor_t before, after;
     for(int i = 0; i <= times; i++) {
         for(size_t s = 0; s < SCREEN_COUNT; s++) {
             /* Whichever screen is open, this closes it and opens another */
             ui_open(SCREENS[s]);
             wait(slide_ms);
         }
+        if(extra) {
+            ui_open(extra);
+            wait(slide_ms);
+        }
         ui_open(SCREENS[0]);  /* Closes the overlay too */
         wait(slide_ms);
-        if(i == 0) before = heap_free();  /* The first round may allocate things that are kept */
+        if(i == 0) lv_mem_monitor(&before);  /* The first round may allocate things that are kept */
     }
-    return (int32_t)(before - heap_free());
+    lv_mem_monitor(&after);
+
+    *blocks = (int32_t)(after.used_cnt - before.used_cnt);
+    *bytes = (int32_t)(before.free_size - after.free_size);
+    /* A leak keeps blocks, or makes one grow by at least 4 bytes, the smallest step, every round */
+    return *blocks <= 0 && (*bytes <= 0 || *bytes < 4 * times);
 }
 #endif

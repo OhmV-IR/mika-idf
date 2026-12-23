@@ -12,7 +12,7 @@
 
 // Implement this in main/ui/ui.c to let "screen <name>" switch screens
 extern "C" __attribute__((weak)) bool ui_show_screen(const char *name);
-extern "C" __attribute__((weak)) int32_t ui_test_open_close(int times, void (*wait)(uint32_t ms));
+extern "C" __attribute__((weak)) bool ui_test_open_close(int times, const void *extra, void (*wait)(uint32_t ms), int32_t *blocks, int32_t *bytes);
 
 static bool capturing = false;
 static uint32_t frames = 0;
@@ -59,12 +59,14 @@ static void Test_Open_Close(int times)
   size_t psram = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
   frames = 0;
   uint32_t start = millis();
-  int lost = ui_test_open_close(times, Run_LVGL_For);
+  int32_t blocks, bytes;
+  bool passed = ui_test_open_close(times, NULL, Run_LVGL_For, &blocks, &bytes);
   uint32_t seconds = (millis() - start) / 1000;
-  char report[200];
+  char report[260];
   snprintf(report, sizeof(report),
-           "\n@TEST %d times: lost %d bytes of LVGL heap, %d internal, %d PSRAM. %u frames in %u s. %u bytes of stack never used\n",
-           times, lost, (int)(internal - heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
+           "\n@TEST %s, %d times. LVGL heap: %d blocks never freed, %d bytes less free. Internal memory: %d bytes less free, "
+           "PSRAM: %d. %u frames in %u s. %u bytes of stack never used\n",
+           passed ? "No leak" : "LEAKS", times, (int)blocks, (int)bytes, (int)(internal - heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
            (int)(psram - heap_caps_get_free_size(MALLOC_CAP_SPIRAM)), (unsigned)frames, (unsigned)seconds,
            (unsigned)uxTaskGetStackHighWaterMark(NULL));
   Write_USB(report, NULL);

@@ -302,11 +302,186 @@ static void Images_are_not_copied(void)
     }
 }
 
+/* A touch that ends without LVGL sending RELEASED must not be remembered */
+static void wait_release_on_press(lv_event_t * e)
+{
+    (void)e;
+    lv_indev_wait_release(lv_indev_get_act());
+}
+
+static void create_top_button(lv_obj_t * screen)
+{
+    lv_obj_t * button = lv_btn_create(screen);
+    lv_obj_set_size(button, W, 40);
+    lv_obj_add_event_cb(button, wait_release_on_press, LV_EVENT_PRESSED, NULL);
+}
+
+static const ui_screen_t TOP_BUTTON = { .name = "TopButton", .create = create_top_button };
+
+static void Touches_at_the_top_are_forgotten_when_they_end(void)
+{
+    ui_open(&TOP_BUTTON);
+    wait(500);
+    swipe(180, 20, 180, 20);
+    swipe(180, 150, 180, 150);
+    CHECK(!ui_is_open(&ui_QuickSettingsScreen));
+
+    ui_open_now(&ui_ClockScreen);
+    s_finger.point.x = 180;
+    s_finger.point.y = 20;
+    s_finger.state = LV_INDEV_STATE_PRESSED;
+    wait(100);
+    ui_open_now(&ui_WelcomeScreen);  /* Such as when an alarm rings, while the finger is lifted */
+    s_finger.state = LV_INDEV_STATE_RELEASED;
+    wait(100);
+    swipe(180, 150, 180, 150);
+    CHECK(!ui_is_open(&ui_QuickSettingsScreen));
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* The finger starts on the bare screen and moves over a list */
+static void create_low_list(lv_obj_t * screen)
+{
+    create_list(screen);
+    lv_obj_set_pos(s_list, 0, 40);
+}
+
+static const ui_screen_t LOW_LIST = { .name = "LowList", .create = create_low_list };
+
+static void Pulling_down_from_above_a_list(void)
+{
+    ui_open(&LOW_LIST);
+    wait(500);
+    swipe(180, 10, 180, 200);
+    CHECK(ui_is_open(&ui_QuickSettingsScreen));
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* A drawing area over the whole screen, and one over the left half */
+static int s_drawn;
+
+static void on_draw(lv_event_t * e)
+{
+    (void)e;
+    s_drawn++;
+}
+
+static lv_obj_t * add_drawing_area(lv_obj_t * screen, int width)
+{
+    lv_obj_t * area = lv_obj_create(screen);
+    lv_obj_set_size(area, (lv_coord_t)width, H);
+    lv_obj_clear_flag(area, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_GESTURE_BUBBLE);
+    lv_obj_add_event_cb(area, on_draw, LV_EVENT_PRESSING, NULL);
+    return area;
+}
+
+static void create_drawing(lv_obj_t * screen)
+{
+    lv_obj_t * inside = lv_obj_create(add_drawing_area(screen, W));
+    lv_obj_set_size(inside, 100, 100);  /* Part of the drawing area, so protected too */
+    lv_obj_add_flag(inside, LV_OBJ_FLAG_EVENT_BUBBLE);
+}
+
+static void create_half_drawing(lv_obj_t * screen) { add_drawing_area(screen, W / 2); }
+
+static const ui_screen_t DRAWING = { .name = "Drawing", .create = create_drawing };
+static const ui_screen_t HALF_DRAWING = { .name = "HalfDrawing", .create = create_half_drawing };
+
+static void Dragging_a_widget_that_opted_out_is_not_a_swipe(void)
+{
+    ui_open(&DRAWING);
+    wait(500);
+    s_drawn = 0;
+    swipe(180, 10, 180, 300);
+    CHECK(ui_is_open(&DRAWING) && !ui_is_open(&ui_QuickSettingsScreen) && s_drawn >= 10);
+    swipe(60, 30, 60, 300);
+    CHECK(!ui_is_open(&ui_QuickSettingsScreen));
+    SWIPE_DOWN();
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&DRAWING) && !ui_is_open(&ui_QuickSettingsScreen));
+
+    ui_open_now(&HALF_DRAWING);
+    swipe(90, 10, 90, 300);
+    CHECK(!ui_is_open(&ui_QuickSettingsScreen));
+    swipe(270, 10, 270, 300);
+    CHECK(ui_is_open(&ui_QuickSettingsScreen));
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static bool open_and_close(int times, const ui_screen_t * extra)
+{
+    int32_t blocks, bytes;
+    const bool passed = ui_test_open_close(times, extra, wait, &blocks, &bytes);
+    printf("  %s: %d blocks never freed, %d bytes less free. %s\n", extra ? extra->name : "All screens",
+           (int)blocks, (int)bytes, passed ? "No leak" : "Leaks");
+    return passed;
+}
+
 static void Opening_and_closing_200_times_loses_no_memory(void)
 {
-    const int32_t lost = ui_test_open_close(200, wait);
-    printf("  lost %d bytes\n", (int)lost);
-    CHECK(lost == 0);
+    CHECK(open_and_close(200, NULL));
+}
+
+/* Like a new screen would be. It doesn't leak, but leaves the free memory in more pieces */
+static lv_timer_t * s_timer;
+
+static void on_timer(lv_timer_t * timer) { (void)timer; }
+
+static void create_new_screen(lv_obj_t * screen)
+{
+    lv_label_set_text(lv_label_create(screen), "A new screen");
+    lv_obj_t * button = lv_btn_create(screen);
+    lv_obj_center(button);
+    lv_label_set_text(lv_label_create(button), "Press");
+    lv_obj_align(lv_slider_create(screen), LV_ALIGN_CENTER, 0, 60);
+    s_timer = lv_timer_create(on_timer, 1000, NULL);
+}
+
+static void destroy_new_screen(void) { lv_timer_del(s_timer); }
+
+static const ui_screen_t NEW_SCREEN = { .name = "New screen", .create = create_new_screen, .destroy = destroy_new_screen };
+
+static int s_opened;
+
+static void leak_one_object(lv_obj_t * screen)
+{
+    (void)screen;
+    if(++s_opened == 5) lv_obj_create(lv_layer_sys());
+}
+
+static void leak_timers(lv_obj_t * screen)
+{
+    (void)screen;
+    lv_timer_create(on_timer, 1000, NULL);
+}
+
+static void leak_styles(lv_obj_t * screen)
+{
+    lv_style_t style;
+    lv_style_init(&style);
+    lv_style_set_text_color(&style, lv_color_black());
+    lv_style_set_bg_color(&style, lv_color_black());
+    (void)screen;
+}
+
+/* The number of blocks stays the same: LVGL keeps the callbacks in one block, which grows */
+static void leak_callbacks(lv_obj_t * screen)
+{
+    (void)screen;
+    lv_obj_add_event_cb(lv_layer_sys(), on_draw, LV_EVENT_PRESSED, NULL);
+}
+
+static void Only_leaks_count_as_leaks(void)
+{
+    static const ui_screen_t object = { .name = "One leaked object", .create = leak_one_object };
+    static const ui_screen_t timers = { .name = "Leaked timers", .create = leak_timers };
+    static const ui_screen_t styles = { .name = "Leaked styles", .create = leak_styles };
+    static const ui_screen_t callbacks = { .name = "Leaked callbacks", .create = leak_callbacks };
+    CHECK(open_and_close(200, &NEW_SCREEN));
+    CHECK(!open_and_close(200, &object));
+    CHECK(!open_and_close(200, &timers));
+    CHECK(!open_and_close(200, &styles));
+    CHECK(!open_and_close(40, &callbacks));  /* LVGL allows 63 on one object */
 }
 
 static void Only_one_screen_and_overlay_ever_existed(void)
@@ -345,11 +520,15 @@ int main(void)
     RUN(Back_returns_the_way_you_came);
     RUN(Opening_during_a_slide);
     RUN(A_see_through_overlay_can_open_a_screen);
+    RUN(Touches_at_the_top_are_forgotten_when_they_end);
+    RUN(Pulling_down_from_above_a_list);
+    RUN(Dragging_a_widget_that_opted_out_is_not_a_swipe);
     RUN(Setters_and_names);
     RUN(Fonts_have_accented_letters);
     RUN(Images_are_not_copied);
     RUN(Opening_and_closing_200_times_loses_no_memory);
     RUN(Only_one_screen_and_overlay_ever_existed);
+    RUN(Only_leaks_count_as_leaks);  /* Last, because it leaks */
 
     lv_mem_monitor_t heap;
     lv_mem_monitor(&heap);

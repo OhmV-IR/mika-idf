@@ -437,7 +437,7 @@ def test(port, times=200):
             print(f"Opening and closing every screen {times} times. This takes some minutes ...", flush=True)
             reply = ask(f"openclose {times}", r"@TEST[^\n]*\n", 3600)
         print(re.search(r"@TEST ([^\r\n]*)", reply).group(1))
-        return 0 if " lost 0 bytes of LVGL heap" in reply else 1
+        return 0 if "@TEST No leak" in reply else 1
     code = subprocess.run([build("ui_test")]).returncode
     if code not in (0, 1):
         raise CheckError(f"The tests crashed (exit code {code & 0xFFFFFFFF:#x})")

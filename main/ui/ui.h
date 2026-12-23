@@ -35,9 +35,12 @@ void ui_init(void);
 bool ui_show_screen(const char * name);
 
 #if defined(UI_SIM) || CONFIG_UI_SCREENSHOT
-/* For tests: slides every screen open and closed again this many times, and returns how many bytes of the
- * LVGL heap were lost. wait must keep LVGL running for that long. */
-int32_t ui_test_open_close(int times, void (*wait)(uint32_t ms));
+/* For tests: slides every screen open and closed again this many times, and returns true if none of them leaks.
+ * extra is one more screen to include, or NULL. wait must keep LVGL running for that long.
+ * blocks: how many allocations in the LVGL heap were never freed.
+ * bytes: how much less of it is free. A few are normal, because memory in more pieces needs more bookkeeping. */
+bool ui_test_open_close(int times, const ui_screen_t * extra, void (*wait)(uint32_t ms),
+                        int32_t * blocks, int32_t * bytes);
 #endif
 
 #ifdef __cplusplus
