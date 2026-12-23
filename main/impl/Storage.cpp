@@ -83,9 +83,10 @@ StorageLoadResult Storage_Load(const char* name, std::string* contents) {
     std::string loaded;
     char part[256];
     size_t size;
-    while ((size = fread(part, 1, sizeof(part), file)) > 0) {
+    do {
+        size = fread(part, 1, sizeof(part), file);
         loaded.append(part, size);
-    }
+    } while (size == sizeof(part));
     const bool complete = ferror(file) == 0;
     fclose(file);
     if (!complete) {
