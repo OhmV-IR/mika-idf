@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 // A protected cell switches itself off around 2.5 V and the charger stops at 4.2 V. With the slide
 // switch off, the reading is near zero.
@@ -11,11 +12,17 @@ static constexpr float HIGHEST_REAL_VOLTS = 4.5f;
 // Each reading moves the smoothed voltage by this part of the difference, so it follows in about a minute
 static constexpr float SMOOTHING = 1.0f / 12;
 
-// When the load drops, such as when music stops, the battery recovers by less than CHARGING_RISE.
-// A bigger rise means it is being charged, until the voltage has dropped by CHARGING_END_DROP.
-// So plugging in a battery that is already above about 4.08 V does not raise the percentage.
-static constexpr float CHARGING_RISE = 0.12f;
+// When the load drops, such as when music stops, the voltage recovers by at most 0.3 V: 1 A through
+// 0.3 ohm of battery and wiring. A bigger rise can only be the charger, until the voltage drops again.
+static constexpr float CHARGING_RISE = 0.33f;
 static constexpr float CHARGING_END_DROP = 0.05f;
+// Close to full there is no room for such a rise. A battery that is not charging only gets here when full.
+static constexpr float FULL_VOLTS = 4.15f;
+
+// In percent per minute. The smallest battery allowed, 2000 mAh, loses 0.8 at 1 A and gains 1.7 at 2 A.
+static constexpr float FALL = 0.8f;
+static constexpr float FALL_UNPROVEN = 10.0f;
+static constexpr float CLIMB = 1.5f;
 
 struct CurvePoint {
     float volts;
@@ -59,27 +66,66 @@ bool BatteryGauge::AddSample(float volts, BatteryState* state) {
 }
 
 BatteryState BatteryGauge::AddReading(float volts) {
-    if (!(volts >= LOWEST_REAL_VOLTS && volts <= HIGHEST_REAL_VOLTS)) {
-        known = false;
+    volts = WithoutWildReading(volts);
+    if (volts < LOWEST_REAL_VOLTS || volts > HIGHEST_REAL_VOLTS) {
+        readings = 0;
         return {volts, BATTERY_UNKNOWN};
     }
 
-    if (!known) {
-        known = true;
-        rising = false;
-        smoothed = level = volts;
+    if (readings <= std::size(recent)) {
+        Restart(volts);  // Too early to recognise a wild reading, so do not build on it
     } else {
         smoothed += (volts - smoothed) * SMOOTHING;
+        UpdatePercent();
     }
+    return {smoothed, (int)std::lround(percent)};
+}
 
-    if (!rising && smoothed >= level + CHARGING_RISE) {
-        rising = true;
-        peak = smoothed;
+// The middle one of the last three readings, so a single wild one is never used
+float BatteryGauge::WithoutWildReading(float volts) {
+    recent[readings % std::size(recent)] = volts;
+    readings++;
+    if (readings == 1) {
+        return volts;
     }
-    if (rising) {
-        peak = std::max(peak, smoothed);
-        rising = smoothed > peak - CHARGING_END_DROP;
+    float high = std::max(recent[0], recent[1]);
+    if (readings == 2) {
+        return high;
     }
-    level = rising ? smoothed : std::min(level, smoothed);
-    return {smoothed, (int)std::lround(Battery_Percent(level))};
+    float low = std::min(recent[0], recent[1]);
+    return std::max(low, std::min(high, recent[2]));
+}
+
+void BatteryGauge::Restart(float volts) {
+    smoothed = lowest = volts;
+    percent = Battery_Percent(volts);
+    std::fill(std::begin(highest), std::end(highest), volts);
+    minute = minute_readings = 0;
+    unproven = true;
+}
+
+void BatteryGauge::UpdatePercent() {
+    if (++minute_readings > READINGS_PER_MINUTE) {
+        minute_readings = 1;
+        minute = (minute + 1) % MINUTES;
+        highest[minute] = smoothed;
+    }
+    highest[minute] = std::max(highest[minute], smoothed);
+    float lightest_load = *std::max_element(std::begin(highest), std::end(highest));
+
+    // While charging, `lowest` is pulled up behind the voltage, so that a small drop ends the charging
+    lowest = std::max(std::min(lowest, smoothed), smoothed - CHARGING_RISE - CHARGING_END_DROP);
+    bool charging = smoothed > lowest + CHARGING_RISE || smoothed >= FULL_VOLTS;
+
+    float up_to = Battery_Percent(smoothed);
+    float down_to = Battery_Percent(lightest_load);
+    if (charging && up_to > percent) {
+        percent = std::min(up_to, percent + CLIMB / READINGS_PER_MINUTE);
+    } else if (down_to < percent) {
+        percent = std::max(down_to, percent - (unproven ? FALL_UNPROVEN : FALL) / READINGS_PER_MINUTE);
+        // Once it follows a voltage that is no longer dropping, the charger's part is gone
+        if (percent <= down_to && lightest_load - smoothed < 0.03f) {
+            unproven = false;
+        }
+    }
 }

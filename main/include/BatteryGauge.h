@@ -1,8 +1,12 @@
 /**
  * Turns battery voltage samples into a steady, rough percentage.
  *
- * Nothing on the board tells whether it is charging, and charging raises the voltage, so the
- * percentage reads high then. See BatteryGauge.cpp for how it tells charging from a quiet moment.
+ * The voltage drops under load and rises while charging, and nothing on the board tells which it is.
+ * So the two values in BatteryState are filtered differently:
+ *   volts    follows the battery in about a minute, load included. Use it to shut down in time.
+ *   percent  is based on the highest voltage of the last minutes, when the load was lightest, and
+ *            changes no faster than a battery can. It only climbs once the voltage proves that the
+ *            battery is charging, and still reads high then.
  *
  * Uses only standard C++, so tests/ can run it on a PC.
  */
@@ -24,14 +28,25 @@ class BatteryGauge {
         bool AddSample(float volts, BatteryState* state);
 
     private:
+        static constexpr size_t READINGS_PER_MINUTE = 60000 / (SAMPLE_PERIOD_MS * SAMPLES_PER_READING);
+        static constexpr size_t MINUTES = 10;
+
         BatteryState AddReading(float volts);
+        float WithoutWildReading(float volts);
+        void Restart(float volts);
+        void UpdatePercent();
 
         float samples[SAMPLES_PER_READING] = {};
         size_t sample_count = 0;
 
-        bool known = false;
-        bool rising = false;  // Probably charging
+        float recent[3] = {};
+        size_t readings = 0;  // Since the voltage last made no sense
+
         float smoothed = 0;
-        float level = 0;      // The voltage that the percentage is based on
-        float peak = 0;       // Highest smoothed voltage since it started rising
+        float percent = 0;
+        float highest[MINUTES] = {};  // The highest smoothed voltage of each of the last minutes
+        size_t minute = 0;
+        size_t minute_readings = 0;
+        float lowest = 0;       // The lowest smoothed voltage since it last charged
+        bool unproven = false;  // Started a while ago, perhaps on the charger, so percent may be far too high
 };
