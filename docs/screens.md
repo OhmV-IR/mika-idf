@@ -3,8 +3,8 @@
 Status: work packages created in OpenProject (project `mika-idf`). Figma is the source of truth for layout; this list
 only names and describes. Epics are explained in [feature-design.md](feature-design.md).
 
-- **Drawn in Figma** (25): one LVGL ticket each.
-- **Not drawn yet** (14): one Figma ticket and one LVGL ticket each.
+- **Drawn in Figma** (27): one LVGL ticket each.
+- **Not drawn yet** (12): one Figma ticket and one LVGL ticket each.
 
 ## Drawn in Figma
 
@@ -17,6 +17,8 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | `QuickSettingsScreen` | 1 | 134:254 | Swipe-down pop-up: volume with mute, brightness and a Wi-Fi shortcut. The space at the top is for Bluetooth and charging later |
 | `SettingsScreen` | 1 | 58716:285, 58716:338, 58716:391 | List of settings pages: Wi-Fi, display, sound, clock, storage, about. States: `top`, `scrolled`, `end`. Example pages: `display` (58716:444), `about` (58716:473) |
 | `KeyboardScreen` | 1 | 134:251 | On-screen keyboard for Wi-Fi passwords and to-do items |
+| `MessageDialog` | 1 | 58713:235, 58713:244 | Shared pop-up for errors and confirmations: title, a message of up to 4 lines (about 90 characters), one or two buttons. States: `error`, `confirm` |
+| `LowBatteryScreen` | 1 | 58713:255, 58713:264 | Warning before the device shuts itself down. States: `warning`, `shutting-down` |
 | `WelcomeScreen` | 2 | 129:273 | Handwritten "hello" shown at startup |
 | `NowPlayingScreen` | 2 | 129:266 | Home. Title, album art, controls with shuffle and repeat, and progress. Drawn playing; the hidden `PlayButton` layer is for paused |
 | `CoverFlowScreen` | 2 | 129:259 | Swipeable album covers |
@@ -47,8 +49,6 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | `WifiListScreen` | 1 | Networks with signal strength, lock and saved status |
 | `WifiStatusScreen` | 1 | States: `connecting`, `connected`, `failed` |
 | `TimezoneScreen` | 1 | Choose a time zone by hand |
-| `MessageDialog` | 1 | Shared pop-up for errors and confirmations |
-| `LowBatteryScreen` | 1 | Warning before the device shuts itself down |
 | `AppMenuScreen` | 2 | All features, opened by the button |
 | `LibraryScreen` | 2 | Scrolling list of songs |
 | `RadioStationsScreen` | 2 | Saved stations |
