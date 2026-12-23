@@ -102,6 +102,21 @@ static void delete_last(void)
     show_text();
 }
 
+/* The pictures that slide stay in PSRAM until the next slide, so a password must not be drawn in them. Only the display
+ * itself draws with its own draw_ctx. For anything else, this moves the area that may be drawn off the screen.
+ * (LV_EVENT_PREPROCESS could skip the drawing, but does not work in the PC build, where the tests run.) */
+static void skip_in_pictures(lv_event_t * e)
+{
+    static const lv_area_t NOWHERE = {-1, -1, -1, -1};
+    lv_draw_ctx_t * draw_ctx = lv_event_get_draw_ctx(e);
+    if(draw_ctx != lv_disp_get_default()->driver->draw_ctx) draw_ctx->clip_area = &NOWHERE;
+}
+
+static void keep_out_of_pictures(lv_obj_t * obj)
+{
+    lv_obj_add_event_cb(obj, skip_in_pictures, LV_EVENT_DRAW_MAIN_BEGIN, NULL);
+}
+
 /* ---- Closing ---- */
 static void destroy(void)
 {
@@ -115,7 +130,7 @@ static void close(bool confirm)
     char text[sizeof(s_text)];
     memcpy(text, s_text, sizeof(text));
 
-    /* Before closing, or the text would be in the picture that slides out */
+    /* Before closing, or text that is not a password would be in the picture that slides out */
     wipe(s_text, sizeof(s_text));
     show_text();
     ui_back();
@@ -454,6 +469,11 @@ static void create(lv_obj_t * screen)
     lv_obj_set_style_radius(s_preview, 11, 0);
     lv_obj_set_size(s_preview, PREVIEW_WIDTH, PREVIEW_HEIGHT);
     lv_obj_add_flag(s_preview, LV_OBJ_FLAG_HIDDEN);
+
+    if(s_keyboard.password) {
+        keep_out_of_pictures(s_label);
+        keep_out_of_pictures(s_preview);
+    }
 
     show_keys();
     show_text();

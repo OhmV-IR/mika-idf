@@ -566,6 +566,84 @@ static void Keyboard_shows_the_end_of_long_text(void)
     wait(500);
 }
 
+/* Without anything black, unlike the real screens */
+static void create_nothing(lv_obj_t * screen) { (void)screen; }
+
+static const ui_screen_t EMPTY = { .name = "Empty", .create = create_nothing };
+
+/* The pictures of the last slide. They stay in memory after it */
+static const lv_img_dsc_t * s_pictures[2];
+
+static void find_pictures(void)
+{
+    ui_open(&EMPTY);  /* The stage with the pictures is LVGL's active screen while they slide */
+    for(int i = 0; i < 2; i++) s_pictures[i] = lv_img_get_src(lv_obj_get_child(lv_scr_act(), i));
+    wait(500);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static int count_pixels(const lv_img_dsc_t * picture, const lv_area_t * area, lv_color_t color)
+{
+    const lv_color_t * pixels = (const lv_color_t *)picture->data;
+    int count = 0;
+    for(int y = area->y1; y <= area->y2; y++) {
+        for(int x = area->x1; x <= area->x2; x++) count += pixels[y * W + x].full == color.full;
+    }
+    return count;
+}
+
+/* Text and the key preview are black. Nothing else in these places is */
+static void check_no_picture_has_the_password(void)
+{
+    const lv_area_t field = { 48, 54, 311, 79 }, preview = { 52, 53, 95, 102 };
+    for(int i = 0; i < 2; i++) {
+        CHECK(count_pixels(s_pictures[i], &field, ui_colors.text) == 0);
+        CHECK(count_pixels(s_pictures[i], &preview, ui_colors.text) == 0);
+    }
+}
+
+static void A_password_is_never_in_the_pictures(void)
+{
+    const lv_area_t key = { 20, 107, 44, 154 }, field = { 48, 54, 311, 79 };  /* Q */
+    find_pictures();
+
+    /* Text that is no secret does slide, which proves that this test looks in the right place */
+    open_keyboard("secret", 63, false);
+    ui_open(&EMPTY);
+    CHECK(count_pixels(s_pictures[0], &key, ui_colors.key) > 100);
+    CHECK(count_pixels(s_pictures[0], &field, ui_colors.text) > 100);
+    wait(500);
+    ui_open_now(&ui_WelcomeScreen);
+
+    for(int way = 0; way < 6; way++) {
+        ui_KeyboardScreen_open(&(ui_keyboard_t){ .text = "secret", .password = true });
+        check_no_picture_has_the_password();  /* Sliding in */
+        wait(500);
+        TAP_SHOW();
+        CHECK(strcmp(shown_text(), "secret") == 0);
+        if(way == 0) TAP_CANCEL();
+        if(way == 1) swipe(180, 70, 180, 5);
+        if(way == 2) TAP_RETURN();
+        if(way == 3) ui_open(&ui_QuickSettingsScreen);  /* Another overlay, such as a message */
+        if(way == 4) ui_open(&EMPTY);          /* Such as when an alarm rings */
+        if(way == 5) {
+            s_finger.point.x = 32;  /* The same, while Q is pressed */
+            s_finger.point.y = 130;
+            s_finger.state = LV_INDEV_STATE_PRESSED;
+            wait(100);
+            ui_open(&EMPTY);
+            CHECK(count_pixels(s_pictures[0], &key, ui_colors.key) < 100);
+        }
+        CHECK(!ui_is_open(&ui_KeyboardScreen));
+        check_no_picture_has_the_password();
+        wait(500);
+        s_finger.state = LV_INDEV_STATE_RELEASED;
+        wait(50);
+        check_no_picture_has_the_password();
+        ui_open_now(&ui_WelcomeScreen);
+    }
+}
+
 static void Closing_the_keyboard_cancels_and_wipes(void)
 {
     for(int way = 0; way < 4; way++) {
@@ -817,6 +895,7 @@ int main(void)
     RUN(Keyboard_hides_and_shows_a_password);
     RUN(Keyboard_shows_the_end_of_long_text);
     RUN(Closing_the_keyboard_cancels_and_wipes);
+    RUN(A_password_is_never_in_the_pictures);
     RUN(Keyboard_deletes);
     RUN(Keyboard_shift);
     RUN(Keys_reach_the_round_edge);
