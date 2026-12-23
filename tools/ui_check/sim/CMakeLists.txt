@@ -47,13 +47,13 @@ if(MSVC)
   target_compile_options(lvgl PUBLIC /utf-8 /MP /wd5287 PRIVATE /w)
 endif()
 
-function(add_sim target ui_dir scenarios)
+function(add_sim target main ui_dir scenarios)
   file(GLOB_RECURSE ui_sources CONFIGURE_DEPENDS "${ui_dir}/*.c")
   if(NOT ui_sources)
     message(STATUS "${target}: no .c files in ${ui_dir}, skipped")
     return()
   endif()
-  add_executable(${target} main.c "${scenarios}" ${ui_sources}
+  add_executable(${target} ${main} "${scenarios}" ${ui_sources}
                  "${REPO}/components/LVGL_Driver/ScreenCapture.c")
   # main/ui is always on the path: it owns components/ui_comp.h (UI_NAME).
   target_include_directories(${target} PRIVATE "${ui_dir}" "${CMAKE_CURRENT_LIST_DIR}"
@@ -61,5 +61,6 @@ function(add_sim target ui_dir scenarios)
   target_link_libraries(${target} PRIVATE lvgl)
 endfunction()
 
-add_sim(ui_sim "${UI_DIR}" "${TOOL}/scenarios.c")
-add_sim(ui_sim_fixture "${TOOL}/fixture/ui" "${TOOL}/fixture/scenarios.c")
+add_sim(ui_sim main.c "${UI_DIR}" "${TOOL}/scenarios.c")
+add_sim(ui_sim_fixture main.c "${TOOL}/fixture/ui" "${TOOL}/fixture/scenarios.c")
+add_sim(ui_test tests.c "${UI_DIR}" "${TOOL}/scenarios.c")

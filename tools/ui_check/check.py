@@ -4,6 +4,7 @@
   check.py HomeScreen:playing      check one screen (":default" if no state is given)
   check.py --all                   check every screen in screens.json
   check.py --render HomeScreen     only render, no comparison
+  check.py --test                  test swipes and the screen manager, and open and close every screen 200 times
   check.py --selftest              prove that the tool catches known mistakes
   check.py HomeScreen --device --port COM5
                                    compare a real device screenshot instead (pixels only)
@@ -77,7 +78,7 @@ def run_tool(args, what, timeout):
 
 
 def build(target):
-    if target == "ui_sim" and not list((REPO / "main/ui").rglob("*.c")):
+    if target in ("ui_sim", "ui_test") and not list((REPO / "main/ui").rglob("*.c")):
         raise CheckError("No screens implemented: main/ui has no .c files yet")
     configured = BUILD / "configured.stamp"  # CMakeCache.txt also exists after a failed configure
     if not configured.exists():
@@ -419,11 +420,20 @@ def selftest(config):
     return 0 if all(results.values()) else 1
 
 
+def test():
+    """Run sim/tests.c, showing its output as it runs."""
+    code = subprocess.run([build("ui_test")]).returncode
+    if code not in (0, 1):
+        raise CheckError(f"The tests crashed (exit code {code & 0xFFFFFFFF:#x})")
+    return code
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("screens", nargs="*", metavar="SCREEN[:STATE]")
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--render", action="store_true")
+    ap.add_argument("--test", action="store_true")
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--device", action="store_true")
     ap.add_argument("--port")
@@ -432,6 +442,8 @@ def main():
         ap.add_argument(flag)
     args = ap.parse_args()
     config = json.loads((HERE / "screens.json").read_text(encoding="utf-8"))
+    if args.test:
+        return test()
     if args.selftest:
         return selftest(config)
     if args.import_ref:
@@ -442,7 +454,7 @@ def main():
         if not names:
             raise CheckError("screens.json has no screens yet. Save a Figma frame with --import-ref first.")
     if not names:
-        ap.error("name a screen, or use --all or --selftest")
+        ap.error("name a screen, or use --all, --test or --selftest")
     if args.device and not args.port:
         ap.error("--device needs --port, for example --port COM5")
     exe = None if args.device else build("ui_sim")
