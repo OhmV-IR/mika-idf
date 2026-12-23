@@ -105,4 +105,4 @@ Figma variants named pressed, disabled, checked or focused become styles on `LV_
 
 With `auto_del` true, LVGL deletes the old screen itself. Reset its global pointers from an `LV_EVENT_DELETE` callback rather than also calling its destroy function.
 
-Animate position and opacity freely. Zoom and rotation of large images are slow without PSRAM.
+Animate position and opacity freely. Zoom and rotation of large images are slow.
