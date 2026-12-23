@@ -92,7 +92,7 @@ main/ui/
   screens/ui_<Name>.h/.c   one pair per Figma frame
   components/              reusable widgets
   images/  fonts/          generated files
-main/impl/ui_events.cpp    callbacks that call the C++ drivers
+main/impl/ui_events.cpp    callbacks that publish command events
 ```
 
 Create the files that are missing. CMake globs `main/ui/**/*.c` and `main/impl/*.cpp`, so a `.cpp` under `main/ui` is silently left out of the build.
