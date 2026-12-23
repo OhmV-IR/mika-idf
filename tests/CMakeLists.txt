@@ -3,7 +3,7 @@
 cmake_minimum_required(VERSION 3.25)
 project(mika_tests CXX)
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(Threads REQUIRED)
 enable_testing()
@@ -14,4 +14,13 @@ target_include_directories(app_tests PRIVATE "${MAIN}/include")
 target_link_libraries(app_tests PRIVATE Threads::Threads)
 target_compile_options(app_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>)
 add_test(NAME app_tests COMMAND app_tests)
-set_tests_properties(app_tests PROPERTIES TIMEOUT 60)
+
+# The ESP32 crashes if a global variable's constructor uses a lock, so here locks refuse to work until main()
+add_executable(startup_tests startup_tests.cpp "${MAIN}/impl/Events.cpp")
+target_include_directories(startup_tests PRIVATE "${MAIN}/include")
+target_link_libraries(startup_tests PRIVATE Threads::Threads)
+target_compile_options(startup_tests PRIVATE
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME startup_tests COMMAND startup_tests)
+
+set_tests_properties(app_tests startup_tests PROPERTIES TIMEOUT 60)

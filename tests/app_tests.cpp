@@ -144,6 +144,35 @@ static void Many_tasks_can_publish_at_once() {
     CHECK(wrong == 0);
 }
 
+static void Inboxes_can_come_and_go_while_others_publish() {
+    std::atomic<bool> stop(false);
+    std::thread publisher([&stop] {
+        while (!stop) {
+            Events_Publish(Clock(1));
+        }
+    });
+    std::atomic<int> missing(0);
+    std::vector<std::thread> threads;
+    for (int t = 0; t < 4; t++) {
+        threads.emplace_back([&missing] {
+            for (int i = 0; i < 500; i++) {
+                EventInbox older("older", {EVENT_BATTERY});
+                EventInbox newer("newer", {EVENT_CLOCK});
+                Event event;
+                if (!newer.Receive(&event, 5000)) {
+                    missing++;
+                }
+            }
+        });
+    }
+    for (std::thread& thread : threads) {
+        thread.join();
+    }
+    stop = true;
+    publisher.join();
+    CHECK(missing == 0);
+}
+
 static std::string s_started;
 
 static void Failing_service_does_not_stop_the_others() {
@@ -165,6 +194,7 @@ int main() {
     RUN(Destroyed_inbox_is_forgotten);
     RUN(Receive_waits_for_an_event);
     RUN(Many_tasks_can_publish_at_once);
+    RUN(Inboxes_can_come_and_go_while_others_publish);
     RUN(Failing_service_does_not_stop_the_others);
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures);
     return s_failures ? 1 : 0;

@@ -1,5 +1,6 @@
 #include "Events.h"
 
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <mutex>
@@ -8,8 +9,14 @@
 static_assert(std::is_trivially_copyable<Event>::value, "Event payloads must be plain data");
 static_assert(sizeof(Event) <= 64, "Event payloads must be small, see Events.h");
 
-static std::mutex s_mutex;  // Held while using anything below, or the contents of any inbox
-static EventInbox* s_inboxes = nullptr;
+// Held while using anything below, or the contents of any inbox. Must not be used before setup():
+// on the ESP32 it is itself a global that needs constructing, possibly after another file's inbox.
+static std::mutex s_mutex;
+
+// The exception: a new inbox is added without the lock, so that inboxes can be global variables.
+// constinit makes sure that it is ready before any constructor runs.
+static constinit std::atomic<EventInbox*> s_inboxes = nullptr;
+
 static Event s_latest[EVENT_TYPE_COUNT];
 static std::bitset<EVENT_TYPE_COUNT> s_published;
 
@@ -37,18 +44,23 @@ EventInbox::EventInbox(const char* name, std::initializer_list<EventType> types)
     for (EventType type : types) {
         this->types[type] = true;
     }
-    std::lock_guard<std::mutex> lock(s_mutex);
     next = s_inboxes;
-    s_inboxes = this;
+    while (!s_inboxes.compare_exchange_weak(next, this)) {
+        // Another task added one first, and next is now that one
+    }
 }
 
 EventInbox::~EventInbox() {
     std::lock_guard<std::mutex> lock(s_mutex);
-    EventInbox** link = &s_inboxes;
-    while (*link != this) {
-        link = &(*link)->next;
+    EventInbox* before = this;
+    if (s_inboxes.compare_exchange_strong(before, next)) {
+        return;
     }
-    *link = next;
+    // Not the newest one, so another one links to it. Only this function, under the lock, changes links
+    while (before->next != this) {
+        before = before->next;
+    }
+    before->next = next;
 }
 
 void EventInbox::Push(const Event& event) {

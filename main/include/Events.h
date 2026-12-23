@@ -33,7 +33,7 @@ struct Event {
 };
 
 // Sends the event to every inbox that asked for its type. Never waits for a receiver.
-// Safe from any task, but not from an interrupt.
+// Safe from any task, but not from an interrupt or the constructor of a global variable.
 void Events_Publish(const Event& event);
 
 // Copies the newest event of this type, for example to fill in a screen that just opened.
@@ -42,8 +42,9 @@ bool Events_Latest(EventType type, Event* event);
 
 constexpr uint32_t EVENT_WAIT_FOREVER = UINT32_MAX;
 
-// Holds the events one task has yet to handle. Make it a static variable, and call Receive from
-// that task only. If the task falls behind, the oldest events are dropped to make room.
+// Holds the events one task has yet to handle. Make it a static variable, in a file or in a
+// function, and call Receive from that task only. If the task falls behind, the oldest events are
+// dropped to make room.
 class EventInbox {
     public:
         static constexpr size_t CAPACITY = 16;
