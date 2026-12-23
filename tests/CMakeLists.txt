@@ -23,6 +23,13 @@ target_compile_options(startup_tests PRIVATE
     $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
 add_test(NAME startup_tests COMMAND startup_tests)
 
+add_executable(message_tests message_tests.cpp "${MAIN}/impl/Messages.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(message_tests PRIVATE "${MAIN}/include")
+target_link_libraries(message_tests PRIVATE Threads::Threads)
+target_compile_options(message_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME message_tests COMMAND message_tests)
+
 # Settings are global variables too
 add_executable(settings_tests settings_tests.cpp "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
 target_include_directories(settings_tests PRIVATE "${MAIN}/include")
@@ -39,4 +46,12 @@ target_compile_options(display_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-W
     $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
 add_test(NAME display_tests COMMAND display_tests)
 
-set_tests_properties(app_tests startup_tests settings_tests display_tests PROPERTIES TIMEOUT 60)
+add_executable(ui_task_tests ui_task_tests.cpp "${MAIN}/impl/UiTask.cpp" "${MAIN}/impl/Messages.cpp"
+    "${MAIN}/impl/DisplayService.cpp" "${MAIN}/impl/ScreenLogic.cpp" "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(ui_task_tests PRIVATE "${MAIN}/include" fakes)
+target_link_libraries(ui_task_tests PRIVATE Threads::Threads)
+target_compile_options(ui_task_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME ui_task_tests COMMAND ui_task_tests)
+
+set_tests_properties(app_tests startup_tests message_tests settings_tests display_tests ui_task_tests PROPERTIES TIMEOUT 60)
