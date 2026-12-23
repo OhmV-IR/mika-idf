@@ -1,3 +1,14 @@
+### How to flash without losing user data
+User data is what the device saves for you, such as to-dos, alarms and radio stations. It has its own 512 KB of the internal flash.
+
+| Command | Firmware | User data | Settings and Wi-Fi networks |
+|---|---|---|---|
+| `idf.py -p COM4 flash` | Replaced | Kept | Kept |
+| `idf.py -p COM4 erase-user-data` | Kept | **Erased** | Kept |
+| `idf.py -p COM4 erase-flash` | **Erased** | **Erased** | **Erased** |
+
+Replace `COM4` with your port. None of them touch the music on the SD card. After user data is erased, the device sets up empty storage the next time it starts. Changing the size or place of `storage` in `partitions.csv` also loses the user data.
+
 ### How to update UI
 The UI is hand-written LVGL code in `main/ui`. Check it against the Figma design on your PC, without flashing:
 
