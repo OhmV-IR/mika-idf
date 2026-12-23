@@ -36,7 +36,15 @@ jobs:
         run: |
           git config --global --add safe.directory "$PWD"
           . "$IDF_PATH/export.sh"
-          idf.py build
+          idf.py build 2>&1 | tee build.log
+
+      # Only for our own code, not libraries. static-analysis.yml has the other checks.
+      - name: Fail on compiler warnings
+        run: |
+          if grep -E "$PWD/(main|components)/[^ ]*: .*warning: " build.log | grep -vE '/components/(cbor|ESP32-audioI2S)/' | sort -u; then
+            echo "::error::GCC warned about the code above"
+            exit 1
+          fi
 
       # flash_args lists the address of each image. To flash, unzip and run in that folder:
       #   esptool.py --chip esp32s3 write_flash @flash_args

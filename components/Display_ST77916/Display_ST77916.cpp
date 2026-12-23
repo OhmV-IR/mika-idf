@@ -245,8 +245,10 @@ int QSPI_Init(void){
     .data5_io_num = -1,                      
     .data6_io_num = -1,                       
     .data7_io_num = -1,                      
+    .data_io_default_level = false,
     .max_transfer_sz = ESP_PANEL_HOST_SPI_MAX_TRANSFER_SIZE, 
     .flags = SPICOMMON_BUSFLAG_MASTER,       
+    .isr_cpu_id = ESP_INTR_CPU_AFFINITY_AUTO,
     .intr_flags = 0,                            
   };
   if(spi_bus_initialize(ESP_PANEL_HOST_SPI_ID_DEFAULT, &host_config, SPI_DMA_CH_AUTO) != ESP_OK){
@@ -265,11 +267,16 @@ int QSPI_Init(void){
     .user_ctx = NULL,                   
     .lcd_cmd_bits = ESP_PANEL_LCD_SPI_CMD_BITS,                 
     .lcd_param_bits = ESP_PANEL_LCD_SPI_PARAM_BITS,                
+    .cs_ena_pretrans = 0,
+    .cs_ena_posttrans = 0,
     .flags = {                          
+      .dc_high_on_cmd = 0,
       .dc_low_on_data = 0,            
+      .dc_low_on_param = 0,
       .octal_mode = 0,                
       .quad_mode = 1,                 
       .sio_mode = 0,                  
+      .psram_dma_direct = 0,
       .lsb_first = 0,                 
       .cs_high_active = 0,            
     },                                  
@@ -283,7 +290,10 @@ int QSPI_Init(void){
 
   printf("Install LCD driver of st77916\r\n");
   st77916_vendor_config_t vendor_config={  
+    .init_cmds = NULL,
+    .init_cmds_size = 0,
     .flags = {
+      .use_mipi_interface = 0,
       .use_qspi_interface = 1,
     },
   };
@@ -384,7 +394,7 @@ void Backlight_Init()
 
 void Set_Backlight(uint8_t Light)                     
 {
-  if(Light > Backlight_MAX || Light < 0)
+  if(Light > Backlight_MAX)
     printf("Set Backlight parameters in the range of 0 to 100 \r\n");
   else{
     uint32_t Backlight = Light*10;

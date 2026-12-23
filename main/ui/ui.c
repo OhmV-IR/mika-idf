@@ -33,7 +33,7 @@ bool ui_test_open_close(int times, const ui_screen_t * extra, void (*wait)(uint3
                         int32_t * blocks, int32_t * bytes)
 {
     const uint32_t slide_ms = 400;  /* Longer than a slide */
-    lv_mem_monitor_t before, after;
+    lv_mem_monitor_t before = {0}, after;
     for(int i = 0; i <= times; i++) {
         for(size_t s = 0; s < SCREEN_COUNT; s++) {
             /* Whichever screen is open, this closes it and opens another */

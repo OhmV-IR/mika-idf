@@ -5,7 +5,9 @@ FileHandle::FileHandle(FILE* raw) : rawHandle(raw){
 }
 
 FileHandle::~FileHandle() {
-    fclose(rawHandle);
+    if (rawHandle != NULL) {
+        fclose(rawHandle);
+    }
 }
 
 FileHandle::operator FILE*() const {

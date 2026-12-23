@@ -1,6 +1,6 @@
 #include "Touch_CST816.h"
 
-struct CST816_Touch touch_data = {0};
+struct CST816_Touch touch_data = {};
 uint8_t Touch_interrupts=0;
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -23,7 +23,7 @@ void ARDUINO_ISR_ATTR Touch_CST816_ISR(void) {
 
 uint8_t Touch_Init(void) {
   CST816_Touch_Reset();
-  uint16_t Verification = CST816_Read_cfg();
+  CST816_Read_cfg();
   CST816_AutoSleep(true);
    
   pinMode(CST816_INT_PIN, INPUT_PULLUP);
@@ -64,7 +64,6 @@ void CST816_AutoSleep(bool Sleep_State) {
 // updates Touch Points
 uint8_t Touch_Read_Data(void) {
   uint8_t buf[6] = {0};  // All zero, meaning no touch, if the read fails
-  uint8_t touchpad_cnt = 0;
   I2C_Read_Touch(CST816_ADDR, CST816_REG_GestureID, buf, 6);
   /* touched gesture */
   if (buf[0] != 0x00) 

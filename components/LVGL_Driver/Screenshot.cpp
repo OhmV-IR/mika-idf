@@ -118,6 +118,6 @@ void Screenshot_Flush(const lv_area_t *area, const lv_color_t *color_p)
   if (area->y2 == lv_disp_get_ver_res(NULL) - 1) frames++;
   if (!capturing) return;
   ScreenCapture_Tile(area->x1, area->y1, lv_area_get_width(area), lv_area_get_height(area),
-                     (const uint16_t *)color_p, Write_USB, NULL);
+                     reinterpret_cast<const uint16_t *>(color_p), Write_USB, NULL);
 }
 #endif

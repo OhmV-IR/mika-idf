@@ -1,0 +1,32 @@
+# Run by .github/workflows/static-analysis.yml, where every finding fails the build.
+# To silence a false alarm, put NOLINT(check-name) on the line, with a reason.
+
+# clang-analyzer finds leaks, use after free and null pointers. clang-diagnostic is the compiler's own warnings.
+# Left out:
+#   DeprecatedOrUnsafeBufferHandling: wants snprintf_s and memcpy_s, which the ESP32's C library doesn't have
+#   easily-swappable, narrowing, implicit-widening: mostly harmless code, such as pixel arithmetic
+#   multi-level-implicit-pointer: flags every memmove of an array of pointers
+#   missing-designated-field: GCC has this check too, without complaining about unions that have no name
+#   enum-size: only about saving a few bytes
+Checks: >
+  -*,
+  clang-diagnostic-*,
+  -clang-diagnostic-missing-designated-field-initializers,
+  clang-analyzer-*,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-multi-level-implicit-pointer-conversion,
+  concurrency-*,
+  performance-*,
+  -performance-enum-size
+WarningsAsErrors: '*'
+
+# Libraries and generated files. The workflow sets which headers to include.
+ExcludeHeaderFilterRegex: 'components/(cbor|ESP32-audioI2S)/|/ui/(fonts|images)/'
+
+# ESP-IDF passes -Werror and some options only GCC knows. Each would be a compile error in every file,
+# and clang-analyzer silently skips files that have one.
+ExtraArgs: ['-Wno-unknown-warning-option', '-Wno-error']
