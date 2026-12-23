@@ -1,7 +1,5 @@
 #include "RTC_PCF85063.h"
 
-datetime_t datetime= {0};
-
 static uint8_t decToBcd(int val);
 static int bcdToDec(uint8_t val);
 
@@ -35,10 +33,6 @@ void PCF85063_Init()
   // PCF85063_Set_All(Now_datetime);
 }
 
-void PCF85063_Loop(void)
-{
-  PCF85063_Read_Time(&datetime);
-}
 /******************************************************************************
 function:	Reset PCF85063
 parameter:
@@ -106,7 +100,7 @@ function:	Read Time And Date
 parameter:
 Info:		
 ******************************************************************************/
-void PCF85063_Read_Time(datetime_t *time)
+bool PCF85063_Read_Time(datetime_t *time)
 {
 	uint8_t buf[7] = {0};
 	esp_err_t ret = I2C_Read(PCF85063_ADDRESS, RTC_SECOND_ADDR, buf, sizeof(buf));
@@ -121,6 +115,7 @@ void PCF85063_Read_Time(datetime_t *time)
 		time->month = bcdToDec(buf[5] & 0x1F);
 		time->year = bcdToDec(buf[6]) + YEAR_OFFSET;
 	}
+	return ret == ESP_OK;
 }
 
 /******************************************************************************

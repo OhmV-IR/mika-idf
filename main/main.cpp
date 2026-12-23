@@ -1,18 +1,14 @@
-#include "Display_ST77916.h"
 #include "Audio_PCM5101.h"
-#include "RTC_PCF85063.h"
-#include "LVGL_Driver.h"
-#include "Screenshot.h"
 #include "SD_Card.h"
-#include "BAT_Driver.h"
+#include "TCA9554PWR.h"
 
-#include "ui.h"  // LVGL UI (main/ui)
+#include "ClockService.h"
+#include "PowerService.h"
+#include "Services.h"
+#include "UiTask.h"
 
 // https://www.youtube.com/nishad2m8
 // https://buymeacoffee.com/nishad2m8
-
-// Flag to track SD card status
-bool sd_card_available = false;
 
 extern "C" void esp_timer_impl_update_apb_freq(uint32_t apb_ticks_per_us) {
     static uint32_t last_apb_ticks_per_us = 0;
@@ -25,101 +21,73 @@ extern "C" void esp_timer_impl_update_apb_freq(uint32_t apb_ticks_per_us) {
     // do not affect its timing. This stub satisfies the Arduino component link requirement.
 }
 
-void Driver_Loop(void *parameter)
-{
-    // Main driver loop
-    while (1)
-    {
-        // Regular system tasks
-        PCF85063_Loop();
-        BAT_Get_Volts();
-        
-        vTaskDelay(pdMS_TO_TICKS(100));
-    }
-}
-
-void Driver_Init()
+static bool Board_Start()
 {
     Flash_test();
-    BAT_Init();
-    I2C_Init();
+    if (!I2C_Init()) {
+        return false;
+    }
     TCA9554PWR_Init(EXIO_BOARD_MODES);
-    Backlight_Init();
-    PCF85063_Init();
+    return true;
 }
 
+static bool SdCard_Start()
+{
+    SD_Result result = SD_Init();
+    switch (result) {
+        case SD_READY:
+            break;
+        case SD_NO_CARD:
+            printf("No SD card\n");
+            break;
+        case SD_UNREADABLE:
+            printf("SD card is unreadable, a FAT32 card is needed\n");
+            break;
+        case SD_DRIVER_ERROR:
+            printf("SD driver error\n");
+            break;
+    }
+    return result == SD_READY;
+}
+
+static bool Audio_Start()
+{
+    return Audio_Init() == ESP_OK;
+}
+
+// Started in this order. See "Adding a service" in docs/feature-design.md
+static const Service SERVICES[] = {
+    {"Board", Board_Start},      // The I2C bus and IO expander, used by most of the others
+    {"UI", Ui_Start},
+    {"Power", Power_Start},
+    {"Clock", Clock_Start},
+    {"SD card", SdCard_Start},   // Can take a few seconds
+    {"Audio", Audio_Start},
+};
+
+static void Log_Free_Memory()
+{
+    printf("Free memory: %u KB internal (largest block %u KB), %u KB PSRAM\n",
+           (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) / 1024),
+           (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) / 1024),
+           (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
+}
+
+// setup() and loop() run on the UI task, see UiTask.h
 void setup()
 {
     // Initialize serial communication first for debugging
     Serial.begin(115200);
     delay(500); // Give serial time to initialize
-    
-    // Initialize basic drivers
-    Driver_Init();
-    
-    // Initialize the LCD and backlight
-    LCD_Init();
-    Set_Backlight(100); // Set backlight to maximum
-    
-    Lvgl_Init();
 
-    // TODO: enable once main/ui has an implementation
-    // ui_init();
-    
-    // Initialize SD card with proper error handling
-    Serial.println("Initializing SD card...");
-    SD_Result sd_result = SD_Init();
-    sd_card_available = sd_result == SD_READY;
-    switch (sd_result) {
-        case SD_READY:
-            Serial.println("SD card ready");
-            break;
-        case SD_NO_CARD:
-            Serial.println("No SD card, continuing without it");
-            break;
-        case SD_UNREADABLE:
-            Serial.println("SD card is unreadable, a FAT32 card is needed. Continuing without it");
-            break;
-        case SD_DRIVER_ERROR:
-            Serial.println("SD driver error, continuing without SD card");
-            break;
-    }
-    
-    // Initialize audio with proper error handling
-    Serial.println("Initializing audio...");
-    esp_err_t audio_result = Audio_Init();
-    if (audio_result != ESP_OK) {
-        Serial.println("Audio initialization failed, continuing without audio");
-    }
-    
-    // Initialize microphone
-    // MIC_Init();
-    
-    // Create the driver task on core 0
-    // Events run on Core 0, Arduino runs on Core 1
-    xTaskCreatePinnedToCore(
-        Driver_Loop,
-        "DriverTask",
-        8192,        // Increased stack size for better stability
-        NULL,
-        3,
-        NULL,
-        0           // Core 0 for events
-    );
-        
-    Serial.println("Setup complete");
+    Services_Start(SERVICES, sizeof(SERVICES) / sizeof(SERVICES[0]));
+    Log_Free_Memory();
 }
 
-int Time_Loop = 0;
 void loop()
 {
-    // Update the LVGL UI
-    Lvgl_Loop();
+    Ui_Loop();
 
-#if CONFIG_UI_SCREENSHOT
-    Screenshot_Poll();
-#endif
-    
     // Small delay to prevent watchdog timeouts
     vTaskDelay(pdMS_TO_TICKS(5));
 }
