@@ -19,8 +19,8 @@ If `board.py` then names a ticket whose count is wrong, read that ticket's relat
 > Invoke the `implement-ticket` skill for ticket {id} ({subject}) and follow it in **delegated** mode.
 >
 > - Worktree: `{absolute path}`
-> - Branch: `{branch}`, already checked out there
-> - Finished tickets to build on: {number, subject, and the functions, events or files each one added; or "none"}
+> - Branch: `{branch}`, already checked out there, started from `{base}`
+> - Finished tickets to build on, including unmerged ones it is stacked on: {number, subject, and the functions, events or files each one added; or "none"}
 > - Being changed by others now, keep out: {files or areas; or "nothing"}
 > - Decisions from the user: {anything they said about this ticket; or "none"}
 
@@ -30,7 +30,7 @@ Later rounds go to the same worker with `SendMessage`: the reviewer's failures w
 
 > Review one finished ticket of mika-idf, ESP-IDF firmware for an ESP32-S3. Leave the source files, git and OpenProject unchanged.
 >
-> Fetch ticket {id} from OpenProject (`search_work_packages` with `id` and `level_of_detail: "full"`). The work is in `{absolute worktree path}`; see it with `git -C {path} diff {integration branch}...HEAD`. Your shell starts in a different checkout, so change into the worktree in every command.
+> Fetch ticket {id} from OpenProject (`search_work_packages` with `id` and `level_of_detail: "full"`). The work is in `{absolute worktree path}`; see it with `git -C {path} diff {base}...HEAD`, which leaves out any ticket it is stacked on. Your shell starts in a different checkout, so change into the worktree in every command.
 >
 > 1. For each acceptance criterion, find your own evidence, in the code or by running something. Verdict: pass, fail, or only the board can tell.
 > 2. Look for bugs the criteria miss, using the "On this device, watch for" list in `.claude/skills/implement-ticket/SKILL.md`.
