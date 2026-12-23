@@ -23,4 +23,11 @@ target_compile_options(startup_tests PRIVATE
     $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
 add_test(NAME startup_tests COMMAND startup_tests)
 
-set_tests_properties(app_tests startup_tests PROPERTIES TIMEOUT 60)
+add_executable(message_tests message_tests.cpp "${MAIN}/impl/Messages.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(message_tests PRIVATE "${MAIN}/include")
+target_link_libraries(message_tests PRIVATE Threads::Threads)
+target_compile_options(message_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME message_tests COMMAND message_tests)
+
+set_tests_properties(app_tests startup_tests message_tests PROPERTIES TIMEOUT 60)

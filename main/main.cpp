@@ -3,6 +3,7 @@
 #include "TCA9554PWR.h"
 
 #include "ClockService.h"
+#include "Messages.h"
 #include "PowerService.h"
 #include "Services.h"
 #include "UiTask.h"
@@ -39,6 +40,7 @@ static bool SdCard_Start()
             break;
         case SD_NO_CARD:
             printf("No SD card\n");
+            Message_Show("No SD card", "Put in a card to play music. The radio, alarms and to-dos still work.");
             break;
         case SD_UNREADABLE:
             printf("SD card is unreadable, a FAT32 card is needed\n");

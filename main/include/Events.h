@@ -15,11 +15,18 @@
 enum EventType : uint8_t {
     EVENT_BATTERY,  // Event::battery, every few seconds
     EVENT_CLOCK,    // Event::clock, every second
+    EVENT_MESSAGE,  // A message is waiting to be shown. Only for the UI task: use Messages.h to show one
+    EVENT_ANSWER,   // Event::answer, when the user answered a question. See Messages.h
     EVENT_TYPE_COUNT
 };
 
 struct BatteryState {
     float volts;
+};
+
+struct MessageAnswer {
+    uint32_t question;  // The number that Message_Ask returned
+    bool confirmed;
 };
 
 // Events are copied into every inbox, so keep payloads small and free of pointers. For anything
@@ -29,6 +36,7 @@ struct Event {
     union {
         BatteryState battery;
         struct tm clock;  // Local time. tm_yday and tm_isdst are not filled in
+        MessageAnswer answer;
     };
 };
 

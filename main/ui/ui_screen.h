@@ -5,6 +5,7 @@
  *
  * Only one screen and one overlay exist at a time, so each can use most of the 32 KB LVGL heap.
  * Opening a screen deletes the one before it. An overlay is shown on top of a screen, which stays.
+ * A message is shown on top of both, needs about 1 KB, and leaves them as they are.
  *
  * Call these from the UI task only.
  */
@@ -32,6 +33,7 @@ typedef struct {
     bool (*swipe)(lv_dir_t direction);
 
     bool overlay;                     /* Shown on top of the current screen, and closed by swiping up */
+    bool message;                     /* On top of the screen and the overlay. Only for ui_MessageDialog */
 } ui_screen_t;
 
 /* Opens a screen or overlay, sliding it in. A screen that is already in the history goes back to it. */
@@ -42,6 +44,9 @@ void ui_open_now(const ui_screen_t * screen);
 
 /* Closes the overlay if there is one, otherwise goes back to the previous screen, if any. */
 void ui_back(void);
+
+/* Closes the message. Only for ui_MessageDialog, because whoever asked for the message must be told. */
+void ui_close_message(void);
 
 /* True while the screen's widgets exist. Functions that change a screen from outside must check this first. */
 bool ui_is_open(const ui_screen_t * screen);

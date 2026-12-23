@@ -92,6 +92,11 @@ publish events, use a lock or driver, or start a task. Do that in `<Name>_Start`
 I2C devices are read and written with `I2C_Read` and `I2C_Write`, never with `Wire`, which mixes up reads from two tasks.
 Code that uses only standard C++, like the events, can be tested on the PC in `tests/`.
 
+**Showing a message.** Any task can call `Message_Show` to show an error, or `Message_Ask` to ask a question, whose answer
+arrives as an event. `main/include/Messages.h` has an example. Messages wait in a queue, repeats are merged, and each
+shows as `MessageDialog` on top of whatever is open, which stays as it was. An error closes by itself after 4 seconds plus
+0.07 for each letter. A question waits for its answer. Only something that opens later, such as an alarm, covers a message.
+
 **Adding a screen.** `main/ui/screens/ui_ClockScreen.c` is an example that shows a live value and pictures. The screen
 manager is described in `main/ui/ui_screen.h`.
 
@@ -120,6 +125,7 @@ Things to know:
   `RelaxSpiralScreen` and `ColorPickerScreen`, no swipe works there: neither back nor quick settings. Give such a screen
   another way out, such as a button that calls `ui_back()`.
 - After `ui_open` or `ui_back`, the screen that called it may no longer exist, so return without touching its widgets.
+- A touch that is going on when an overlay or a message opens is ignored until the finger is lifted.
 - Swipes, opening and closing are tested with `python tools/ui_check/check.py --test`.
 
 **Screen memory.** LVGL has 32 KB for widgets, of which the shared styles and the screen manager use about 2.5 KB. The
@@ -182,7 +188,7 @@ There is no Bluetooth work in Epic 1. The chip's Bluetooth Low Energy cannot car
 
 ### Error handling
 
-One shared message pop-up, used everywhere.
+One shared message pop-up, used everywhere. See "Showing a message" above.
 
 | Problem | Behaviour |
 |---|---|

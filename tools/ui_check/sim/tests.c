@@ -57,7 +57,8 @@ static void wait(uint32_t ms)
         lv_tick_inc(TICK_MS);
         lv_timer_handler();
         /* LVGL also counts the stage, which only holds pictures, and its two layers */
-        const uint32_t screens = lv_disp_get_default()->screen_cnt - 3, overlays = lv_obj_get_child_cnt(lv_layer_top());
+        const uint32_t screens = lv_disp_get_default()->screen_cnt - 3;
+        const uint32_t overlays = lv_obj_get_child_cnt(lv_layer_top()) - ui_is_open(&ui_MessageDialog);
         s_most_screens = LV_MAX(s_most_screens, screens);
         s_most_overlays = LV_MAX(s_most_overlays, overlays);
     }
@@ -374,6 +375,275 @@ static void An_overlay_that_opens_during_a_touch_stays(void)
     ui_open_now(&ui_WelcomeScreen);
 }
 
+/* ---- messages ---- */
+static int s_yes, s_no;
+
+static void on_closed(bool confirmed)
+{
+    if(confirmed) s_yes++;
+    else s_no++;
+}
+
+static const ui_message_t ERROR_MESSAGE = { .title = "No SD card", .text = "Put in a card to play music.", .closed = on_closed };
+static const ui_message_t QUESTION = { .title = "Factory reset?", .text = "This erases your settings.",
+                                       .button = "Erase", .cancel = "Cancel", .closed = on_closed };
+#define TAP(x, y)    swipe(x, y, x, y)
+#define TAP_OK()     TAP(180, 276)
+#define TAP_ERASE()  TAP(247, 276)
+#define TAP_NO()     TAP(113, 276)
+
+/* Opens it, and waits until it takes touches */
+static void open_message(const ui_message_t * message)
+{
+    s_yes = s_no = 0;
+    ui_MessageDialog_open(message);
+    wait(600);
+}
+
+static void press(int x, int y)
+{
+    s_finger.point.x = (lv_coord_t)x;
+    s_finger.point.y = (lv_coord_t)y;
+    s_finger.state = LV_INDEV_STATE_PRESSED;
+    wait(100);
+}
+
+static void lift(void)
+{
+    s_finger.state = LV_INDEV_STATE_RELEASED;
+    wait(100);
+}
+
+static void Lifting_a_finger_does_not_touch_what_just_opened(void)
+{
+    /* The button covers the screen, and so does the finger's place on both overlays */
+    ui_open_now(&BUTTON);
+    wait(100);  /* LVGL places the widgets when it draws them */
+    s_clicks = 0;
+    press(180, 180);
+    CHECK(lv_obj_has_state(lv_obj_get_child(lv_scr_act(), 0), LV_STATE_PRESSED));
+    ui_open(&DIALOG);  /* Its button is under the finger */
+    lift();
+    CHECK(ui_is_open(&DIALOG) && ui_is_open(&BUTTON) && s_clicks == 0);
+    TAP(180, 180);
+    CHECK(!ui_is_open(&DIALOG));
+
+    ui_open_now(&BUTTON);
+    wait(100);
+    press(247, 276);
+    ui_MessageDialog_open(&QUESTION);
+    wait(1000);
+    lift();
+    CHECK(ui_is_open(&ui_MessageDialog) && s_clicks == 0);
+    CHECK(!lv_obj_has_state(lv_obj_get_child(lv_scr_act(), 0), LV_STATE_PRESSED));
+    TAP_NO();
+    CHECK(!ui_is_open(&ui_MessageDialog));
+
+    TAP(180, 180);
+    CHECK(s_clicks == 1);  /* The button still works */
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void A_message_answers_only_to_its_own_taps(void)
+{
+    open_message(&QUESTION);
+    TAP(180, 40);
+    TAP(180, 220);
+    SWIPE_DOWN();
+    SWIPE_LEFT();
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_MessageDialog) && !ui_is_open(&ui_QuickSettingsScreen) && s_yes + s_no == 0);
+    TAP_ERASE();
+    CHECK(!ui_is_open(&ui_MessageDialog) && s_yes == 1 && s_no == 0);
+
+    open_message(&QUESTION);
+    TAP_NO();
+    CHECK(!ui_is_open(&ui_MessageDialog) && s_yes == 0 && s_no == 1);
+    open_message(&QUESTION);
+    SWIPE_UP();
+    CHECK(!ui_is_open(&ui_MessageDialog) && s_yes == 0 && s_no == 1);
+    open_message(&ERROR_MESSAGE);
+    TAP_OK();
+    CHECK(!ui_is_open(&ui_MessageDialog) && s_yes + s_no == 1);
+
+    /* A tap meant for what was there before, such as a key of the keyboard */
+    s_yes = s_no = 0;
+    ui_MessageDialog_open(&QUESTION);
+    wait(200);
+    press(247, 276);
+    wait(1000);
+    lift();
+    CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0);
+    TAP_ERASE();
+    CHECK(s_yes == 1);
+}
+
+static void Only_errors_close_by_themselves(void)
+{
+    open_message(&ERROR_MESSAGE);  /* 38 letters, so 4 + 38 * 0.07 = 6.7 seconds */
+    wait(5500);
+    CHECK(ui_is_open(&ui_MessageDialog));
+    wait(1500);
+    CHECK(!ui_is_open(&ui_MessageDialog) && s_no == 1);
+
+    ui_message_t longer = ERROR_MESSAGE;
+    longer.text = "The file is damaged or has a format that this speaker does not know. The next song plays now.";
+    open_message(&longer);
+    wait(9500);
+    CHECK(ui_is_open(&ui_MessageDialog));
+    wait(2000);
+    CHECK(!ui_is_open(&ui_MessageDialog));
+
+    open_message(&QUESTION);
+    wait(3600 * 1000);
+    CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0);
+    TAP_NO();
+    CHECK(s_no == 1);
+}
+
+static void An_error_that_closes_under_a_finger_presses_nothing(void)
+{
+    ui_open_now(&BUTTON);
+    s_clicks = 0;
+    open_message(&ERROR_MESSAGE);
+    press(180, 100);
+    wait(8000);
+    CHECK(!ui_is_open(&ui_MessageDialog));
+    lift();
+    CHECK(s_clicks == 0);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* Such as the keyboard, whose text is lost if it closes */
+static lv_obj_t * s_typing;
+static int s_typing_lost;
+
+static void create_typing(lv_obj_t * screen)
+{
+    s_typing = lv_label_create(screen);
+    lv_label_set_text(s_typing, "typed");
+}
+
+static void destroy_typing(void) { s_typing_lost++; }
+
+static const ui_screen_t TYPING = { .name = "Typing", .create = create_typing, .destroy = destroy_typing, .overlay = true };
+
+static void A_message_leaves_what_is_below_as_it_was(void)
+{
+    ui_open_now(&ui_ClockScreen);
+    ui_open_now(&TYPING);
+    lv_label_set_text(s_typing, "Blue7");
+    const uint32_t round_layer = lv_obj_get_child_cnt(lv_layer_top());
+    for(int i = 0; i < 3; i++) {
+        open_message(i == 1 ? &ERROR_MESSAGE : &QUESTION);
+        CHECK(ui_is_open(&TYPING) && ui_is_open(&ui_ClockScreen) && ui_is_open(&ui_MessageDialog));
+        if(i == 0) TAP_ERASE();
+        else if(i == 1) wait(10000);
+        else SWIPE_UP();
+        CHECK(ui_is_open(&TYPING) && !ui_is_open(&ui_MessageDialog) && s_typing_lost == 0);
+        CHECK(strcmp(lv_label_get_text(s_typing), "Blue7") == 0 && lv_obj_get_child_cnt(lv_layer_top()) == round_layer);
+    }
+    SWIPE_UP();  /* Swipes go to the overlay again */
+    CHECK(s_typing_lost == 1 && ui_is_open(&ui_ClockScreen));
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void A_message_during_a_slide(void)
+{
+    ui_open(&ui_ClockScreen);
+    wait(50);
+    ui_MessageDialog_open(&QUESTION);
+    wait(500);
+    CHECK(ui_is_open(&ui_MessageDialog) && ui_is_open(&ui_ClockScreen));
+    TAP_NO();
+    CHECK(!ui_is_open(&ui_MessageDialog) && lv_obj_get_child_cnt(lv_scr_act()) == 6);  /* The clock, not the stage */
+
+    /* While an overlay slides in, and then while it slides out */
+    ui_open(&ui_QuickSettingsScreen);
+    wait(50);
+    open_message(&QUESTION);
+    CHECK(lv_obj_get_child_cnt(lv_layer_top()) == 2);
+    TAP_NO();
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && !lv_obj_has_flag(lv_obj_get_child(lv_layer_top(), 0), LV_OBJ_FLAG_HIDDEN));
+    ui_back();
+    wait(50);
+    open_message(&QUESTION);
+    TAP_NO();
+    CHECK(!ui_is_open(&ui_QuickSettingsScreen) && lv_obj_get_child_cnt(lv_layer_top()) == 0);
+
+    /* The other way round: something slides while a message is open */
+    open_message(&QUESTION);
+    ui_back();
+    wait(500);
+    CHECK(ui_is_open(&ui_WelcomeScreen) && ui_is_open(&ui_MessageDialog));
+    TAP_NO();
+    CHECK(!ui_is_open(&ui_MessageDialog));
+}
+
+static void An_alarm_opens_above_a_message(void)
+{
+    open_message(&ERROR_MESSAGE);
+    ui_open(&TYPING);
+    wait(60 * 1000);
+    lv_obj_t * top = lv_obj_get_child(lv_layer_top(), -1);
+    CHECK(ui_is_open(&TYPING) && lv_obj_get_child(top, 0) == s_typing && !lv_obj_has_flag(top, LV_OBJ_FLAG_HIDDEN));
+    CHECK(ui_is_open(&ui_MessageDialog));  /* Nobody could read it yet */
+    SWIPE_UP();
+    CHECK(!ui_is_open(&TYPING) && ui_is_open(&ui_MessageDialog));
+    wait(8000);
+    CHECK(!ui_is_open(&ui_MessageDialog));
+}
+
+/* Names of files can be anything */
+static void Strange_texts_do_no_harm(void)
+{
+    static const char * const texts[] = { "", " ", "\n", "\n\n\n\n\n\n", "ends in a space ", "\xC3", "cut \xE2\x82", "\xFF\xFE \x80",
+                                          "OneWordThatIsSoLongThatItDoesNotFitOnOneLineAndHasNoPlaceToBreakItAnywhere" };
+    for(size_t i = 0; i < sizeof(texts) / sizeof(texts[0]); i++) {
+        open_message(&(ui_message_t){ .title = texts[i], .text = texts[i], .button = texts[i], .cancel = texts[i], .closed = on_closed });
+        TAP_ERASE();
+        CHECK(s_yes == 1);
+    }
+    open_message(&(ui_message_t){0});
+    TAP_OK();
+    CHECK(!ui_is_open(&ui_MessageDialog));
+}
+
+/* As UiTask.cpp does with messages that wait */
+static int s_waiting;
+
+static void open_next(bool confirmed)
+{
+    on_closed(confirmed);
+    if(s_waiting-- <= 0) return;
+    ui_message_t next = s_waiting % 2 ? ERROR_MESSAGE : QUESTION;
+    next.closed = open_next;
+    if(s_waiting % 7 == 0) next.text = "A text that is much longer than the four lines that fit on the screen, so that LVGL "
+                                           "has to cut it off and put dots at the end, for which it needs some memory too";
+    ui_MessageDialog_open(&next);
+}
+
+static void Hundreds_of_messages_lose_no_memory(void)
+{
+    lv_mem_monitor_t before, after;
+    for(int round = 0; round < 2; round++) {  /* The first may allocate things that are kept */
+        lv_mem_monitor(&before);
+        s_yes = s_no = 0;
+        s_waiting = 500;
+        open_next(false);
+        for(int i = 0; i < 500; i++) {
+            CHECK(ui_is_open(&ui_MessageDialog));
+            wait(600);
+            if(i % 3 == 0) SWIPE_UP();
+            else TAP(200, 276);  /* On both main buttons */
+        }
+        CHECK(!ui_is_open(&ui_MessageDialog) && s_yes == 333 && s_no == 168);
+        lv_mem_monitor(&after);
+    }
+    printf("  %d blocks and %d bytes more in use\n", (int)(after.used_cnt - before.used_cnt), (int)(before.free_size - after.free_size));
+    CHECK(after.used_cnt == before.used_cnt && after.free_size == before.free_size);
+}
+
 /* A drawing area over the whole screen, and one over the left half */
 static int s_drawn;
 
@@ -418,6 +688,7 @@ static void Dragging_a_widget_that_opted_out_is_not_a_swipe(void)
     CHECK(ui_is_open(&DRAWING) && !ui_is_open(&ui_QuickSettingsScreen));
 
     ui_open_now(&HALF_DRAWING);
+    wait(100);  /* LVGL places the widgets when it draws them */
     swipe(90, 10, 90, 300);
     CHECK(!ui_is_open(&ui_QuickSettingsScreen));
     swipe(270, 10, 270, 300);
@@ -540,6 +811,15 @@ int main(void)
     RUN(Touches_at_the_top_are_forgotten_when_they_end);
     RUN(Pulling_down_from_above_a_list);
     RUN(An_overlay_that_opens_during_a_touch_stays);
+    RUN(Lifting_a_finger_does_not_touch_what_just_opened);
+    RUN(A_message_answers_only_to_its_own_taps);
+    RUN(Only_errors_close_by_themselves);
+    RUN(An_error_that_closes_under_a_finger_presses_nothing);
+    RUN(A_message_leaves_what_is_below_as_it_was);
+    RUN(A_message_during_a_slide);
+    RUN(An_alarm_opens_above_a_message);
+    RUN(Strange_texts_do_no_harm);
+    RUN(Hundreds_of_messages_lose_no_memory);
     RUN(Dragging_a_widget_that_opted_out_is_not_a_swipe);
     RUN(Setters_and_names);
     RUN(Fonts_have_accented_letters);

@@ -3,12 +3,13 @@
 #include "Display_ST77916.h"
 #include "Events.h"
 #include "LVGL_Driver.h"
+#include "Messages.h"
 #include "Screenshot.h"
 
 #include "ui.h"  // LVGL UI (main/ui)
 
 // List every event the screens show
-static EventInbox s_inbox("UI", {EVENT_BATTERY, EVENT_CLOCK});
+static EventInbox s_inbox("UI", {EVENT_BATTERY, EVENT_CLOCK, EVENT_MESSAGE});
 
 // Passes a value to the screens that show it. Also called with the newest event of each type when a
 // screen opens, so only call functions here that set what a screen shows. They ignore closed screens.
@@ -46,6 +47,24 @@ static void OnEvent(const Event& event) {
     }
 }
 
+// Shows the message that has waited longest, unless one is open
+static void Show_Message() {
+    static Message message;
+    if (ui_is_open(&ui_MessageDialog) || !Messages_Next(&message)) {
+        return;
+    }
+    ui_message_t dialog = {};
+    dialog.title = message.title;
+    dialog.text = message.text;
+    dialog.button = message.button;
+    dialog.cancel = message.question ? message.cancel : NULL;
+    dialog.closed = [](bool confirmed) {
+        Messages_Closed(message.number, confirmed);
+        Show_Message();
+    };
+    ui_MessageDialog_open(&dialog);
+}
+
 bool Ui_Start() {
     Backlight_Init();
     bool lcd_ready = LCD_Init();
@@ -60,6 +79,7 @@ void Ui_Loop() {
     Event event;
     while (s_inbox.Receive(&event, 0)) {
         OnEvent(event);
+        Show_Message();  // After every event, because a full inbox may have dropped EVENT_MESSAGE
     }
     Lvgl_Loop();
 
