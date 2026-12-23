@@ -10,7 +10,7 @@ menu "MusicPuck Settings"
         bool "Send UI screenshots over USB"
         default n
         help
-            For development. Accepts "shot", "screen <name>" and "openclose <times>" on the USB port,
+            For development. Accepts "shot", "screen <name>", "openclose <times>" and "slides <times>" on the USB port,
             used by tools/ui_check/check.py --device.
 
     config UI_KEYBOARD_TEST

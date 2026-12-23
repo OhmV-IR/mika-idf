@@ -129,6 +129,25 @@ screen manager creates a screen when it opens and destroys it when it closes. Wh
 kept in 506 KB of PSRAM, because two screens never exist at once. Artwork is compiled into flash and read from there
 directly, so it does not need to be copied into RAM. Album art is decoded into PSRAM and only the visible covers are kept.
 
+**Slide speed.** Measured on the board with 40 slides between `WelcomeScreen` and `ClockScreen`, before and after ticket 1287:
+
+| | Before | After |
+|---|---|---|
+| Frames in a slide of 250 ms | 8.0 | 13.2 |
+| Making the pictures of the two screens, before the slide | 64 ms | 48 ms |
+| One frame | 34.3 ms | 19.6 ms |
+| of which drawing the two pictures | 18.5 ms | 8.7 ms |
+| of which swapping the bytes of each pixel, which the display needs | 3.9 ms | 2.8 ms |
+| of which waiting for the display | 4.3 ms | 2.2 ms |
+| of which between frames: touch, events and the 5 ms pause in `loop()` | 7.7 ms | 6.0 ms |
+| Sending a frame, mostly at the same time as the drawing | 11.5 ms | 8.5 ms |
+
+Copying the pictures out of PSRAM takes 4.4 ms of the drawing. To measure again, flash a build with
+`CONFIG_UI_SCREENSHOT=y` and run `python tools/ui_check/check.py --slides --device --port COM4`. A screen with more to
+draw takes longer to make a picture of, but its slide has as many frames. The display is sent to without waiting for its
+sync signal (GPIO18), so a frame can be shown while it is half replaced. After startup, normal firmware has
+110 KB of internal memory free instead of 93 KB, because the optimised display drivers take up less of it.
+
 ### Storage
 
 - Remove `FLASH_IN_PROJECT` from `main/CMakeLists.txt`. `idf.py flash` then leaves the 512 KB storage partition

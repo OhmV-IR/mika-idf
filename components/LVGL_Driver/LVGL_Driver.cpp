@@ -28,6 +28,9 @@ void Lvgl_Display_LCD(lv_disp_drv_t *disp_drv, const lv_area_t *area, lv_color_t
 #endif
   // Cast the lv_color_t pointer to a uint16_t pointer for the LCD driver
   LCD_addWindow(area->x1, area->y1, area->x2, area->y2, reinterpret_cast<uint16_t *>(color_p));
+#if CONFIG_UI_SCREENSHOT
+  if (lv_disp_flush_is_last(disp_drv)) Screenshot_Frame_Ends();
+#endif
   lv_disp_flush_ready(disp_drv);
 }
 
@@ -72,6 +75,9 @@ void Lvgl_Init(void)
   disp_drv.ver_res = LCD_HEIGHT;
   disp_drv.flush_cb = Lvgl_Display_LCD;
   disp_drv.draw_buf = &draw_buf;
+#if CONFIG_UI_SCREENSHOT
+  disp_drv.render_start_cb = Screenshot_Frame_Starts;
+#endif
   lv_disp_drv_register(&disp_drv);
 
   /* Initialize the input device driver */
