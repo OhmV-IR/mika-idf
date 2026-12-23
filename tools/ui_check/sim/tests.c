@@ -1458,12 +1458,21 @@ static void A_password_is_never_in_the_pictures(void)
     wait(500);
     ui_open_now(&ui_WelcomeScreen);
 
-    for(int way = 0; way < 6; way++) {
+    for(int i = 0; i < 9; i++) {
+        /* The last three have a message: it closed again, it is open, or it is open while something else is below */
+        const int way = i < 6 ? i : 4;
         ui_KeyboardScreen_open(&(ui_keyboard_t){ .text = "secret", .password = true });
         check_no_picture_has_the_password();  /* Sliding in */
         wait(500);
         TAP_SHOW();
         CHECK(strcmp(shown_text(), "secret") == 0);
+        if(i >= 6) {
+            open_message(&QUESTION);
+            check_no_picture_has_the_password();
+            if(i == 6) TAP_NO();
+            if(i == 8) ui_open(&ui_QuickSettingsScreen);
+            check_no_picture_has_the_password();
+        }
         if(way == 0) TAP_CANCEL();
         if(way == 1) swipe(180, 70, 180, 5);
         if(way == 2) TAP_RETURN();
@@ -1482,6 +1491,7 @@ static void A_password_is_never_in_the_pictures(void)
         wait(500);
         s_finger.state = LV_INDEV_STATE_RELEASED;
         wait(50);
+        ui_MessageDialog_close();
         check_no_picture_has_the_password();
         ui_open_now(&ui_WelcomeScreen);
     }
@@ -1615,6 +1625,146 @@ static void Typing_test_screen(void)
         if(i == 3) CHECK(strstr(results, "1: right") == results && !strstr(results, "2:"));
     }
     ui_open_now(&ui_WelcomeScreen);
+}
+
+/* ---- the keyboard with messages, and with a display that turns off ---- */
+static bool a_key_looks_pressed(void)
+{
+    lv_obj_t * screen = lv_obj_get_child(lv_layer_top(), 0);
+    for(uint32_t i = 0; i < lv_obj_get_child_cnt(screen); i++) {
+        if(lv_obj_has_state(lv_obj_get_child(screen, (int32_t)i), LV_STATE_PRESSED)) return true;
+    }
+    return false;
+}
+
+static void A_message_over_the_keyboard_keeps_the_text(void)
+{
+    open_keyboard(NULL, 63, true);
+    TAP_SHOW();
+    type("aB");
+    TAP_PAGE();
+    const char * text = shown_text();  /* The keyboard's own memory */
+    for(int way = 0; way < 4; way++) {
+        open_message(way == 1 ? &ERROR_MESSAGE : &QUESTION);
+        CHECK(ui_is_open(&ui_KeyboardScreen) && strcmp(text, "aB") == 0);
+        if(way == 0) TAP_ERASE();  /* Also the place of a key */
+        if(way == 1) wait(10000);
+        if(way == 2) TAP_NO();
+        if(way == 3) SWIPE_UP();
+        CHECK(!ui_is_open(&ui_MessageDialog) && ui_is_open(&ui_KeyboardScreen) && s_confirmed == 0);
+        CHECK(shown_text() == text && strcmp(text, "aB") == 0 && find_key('5') != NULL && !a_key_looks_pressed());
+    }
+
+    /* A finger that is on a key when the message opens, or on its place when the message closes, types nothing */
+    press(32, 130);
+    CHECK(a_key_looks_pressed());
+    ui_MessageDialog_open(&QUESTION);
+    wait(1000);
+    lift();
+    CHECK(ui_is_open(&ui_MessageDialog) && !a_key_looks_pressed());
+    press(32, 130);
+    ui_MessageDialog_close();
+    wait(1000);
+    lift();
+    CHECK(strcmp(text, "aB") == 0 && !a_key_looks_pressed());
+
+    /* Delete stops too */
+    press(300, 248);
+    ui_MessageDialog_open(&QUESTION);
+    wait(2000);
+    ui_MessageDialog_close();
+    wait(2000);
+    lift();
+    CHECK(strcmp(text, "aB") == 0);
+
+    type("1c");
+    TAP_RETURN();
+    CHECK(s_confirmed == 1 && strcmp(s_typed, "aB1c") == 0);
+    for(int i = 0; i < 4; i++) CHECK(text[i] == '\0');
+
+    /* Something that closes the keyboard below a message wipes the text too */
+    open_keyboard(NULL, 63, true);
+    TAP_SHOW();
+    type("aB");
+    text = shown_text();
+    open_message(&QUESTION);
+    ui_open(&ui_ClockScreen);
+    CHECK(!ui_is_open(&ui_KeyboardScreen) && ui_is_open(&ui_MessageDialog) && text[0] == '\0' && text[1] == '\0');
+    wait(500);
+    TAP_NO();
+    CHECK(s_confirmed == 0);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* tap() holds a key for 50 ms and lifts the finger for 50 ms */
+static void Fast_typing_loses_no_letters_after_a_message(void)
+{
+    static const char TEXT[] = "thequickbrownfoxjumpsoverthelazydog";
+    for(int way = 0; way < 3; way++) {
+        for(int pause = TICK_MS; pause <= 100; pause += TICK_MS) {  /* At every moment between two reads */
+            open_keyboard(NULL, 63, true);
+            type("ab");
+            open_message(&QUESTION);
+            if(way == 0) {
+                TAP_ERASE();
+                wait((uint32_t)pause);
+            }
+            if(way == 1) {
+                ui_MessageDialog_close();
+                wait((uint32_t)pause + 30);  /* LVGL must read once that there is no finger */
+            }
+            if(way == 2) {  /* Under a finger, which types nothing. The next one does */
+                press(32, 130);
+                ui_MessageDialog_close();
+                wait((uint32_t)pause);
+                s_finger.state = LV_INDEV_STATE_RELEASED;
+                wait(50);
+            }
+            CHECK(!ui_is_open(&ui_MessageDialog));
+            type(TEXT);
+            TAP_RETURN();
+            CHECK(strncmp(s_typed, "ab", 2) == 0 && strcmp(s_typed + 2, TEXT) == 0);
+        }
+    }
+}
+
+static void A_display_that_dims_or_turns_off_keeps_the_text(void)
+{
+    static const ui_light_t LIGHTS[] = { UI_LIGHT_DIMMED, UI_LIGHT_OFF };
+    static const int KEYS[][2] = { {32, 130}, {300, 248}, {183, 308}, {246, 308} };  /* Q, delete, space, return */
+    for(int i = 0; i < 2; i++) {
+        open_keyboard(NULL, 63, true);
+        TAP_SHOW();
+        type("abc");
+        for(int key = 0; key < 4; key++) {
+            /* The finger was there before */
+            press(KEYS[key][0], KEYS[key][1]);
+            CHECK(a_key_looks_pressed());
+            set_light(LIGHTS[i]);
+            wait(2000);
+            CHECK(!a_key_looks_pressed() && strcmp(shown_text(), "abc") == 0);
+            lift();
+            CHECK(s_light == LIGHTS[i]);
+
+            /* It wakes the display */
+            press(KEYS[key][0], KEYS[key][1]);
+            CHECK(s_light == UI_LIGHT_ON && !a_key_looks_pressed());
+            wait(2000);
+            lift();
+            CHECK(ui_is_open(&ui_KeyboardScreen) && s_confirmed == 0 && strcmp(shown_text(), "abc") == 0);
+
+            /* It turns on again by itself, while the finger stays */
+            press(KEYS[key][0], KEYS[key][1]);
+            set_light(LIGHTS[i]);
+            set_light(UI_LIGHT_ON);
+            wait(2000);
+            lift();
+            CHECK(ui_is_open(&ui_KeyboardScreen) && s_confirmed == 0 && strcmp(shown_text(), "abc") == 0);
+        }
+        type("d");
+        TAP_RETURN();
+        CHECK(s_confirmed == 1 && strcmp(s_typed, "abcd") == 0);
+    }
 }
 
 static bool open_and_close(int times, const ui_screen_t * extra)
@@ -1764,6 +1914,9 @@ int main(void)
     RUN(Sliding_over_keys_changes_the_key);
     RUN(Keyboard_can_open_again_when_it_closes);
     RUN(Typing_test_screen);
+    RUN(A_message_over_the_keyboard_keeps_the_text);
+    RUN(Fast_typing_loses_no_letters_after_a_message);
+    RUN(A_display_that_dims_or_turns_off_keeps_the_text);
     RUN(Setters_and_names);
     RUN(Fonts_have_accented_letters);
     RUN(Images_are_not_copied);
