@@ -1,7 +1,16 @@
 #include "TCA9554PWR.h"
 
+#include <mutex>
+
+// What the output and configuration registers should hold, starting at their power-on values.
+// Changes start from these copies, never from a register read: another task using Wire can replace
+// the byte before it is fetched, and a failed read returns 0xFF. Either would change the other pins.
+static uint8_t s_output = 0xFF;
+static uint8_t s_config = 0xFF;
+static std::mutex s_mutex;                                // Held while changing a copy and writing it to the chip
+
 /*****************************************************  Operation register REG   ****************************************************/   
-uint8_t Read_REG(uint8_t REG)                             // Read the value of the TCA9554PWR register REG
+static uint8_t Read_REG(uint8_t REG)                      // Read the value of the TCA9554PWR register REG
 {
   Wire.beginTransmission(TCA9554_ADDRESS);                
   Wire.write(REG);                                        
@@ -13,7 +22,7 @@ uint8_t Read_REG(uint8_t REG)                             // Read the value of t
   uint8_t bitsStatus = Wire.read();                        
   return bitsStatus;                                     
 }
-uint8_t Write_REG(uint8_t REG,uint8_t Data)              // Write Data to the REG register of the TCA9554PWR
+static uint8_t Write_REG(uint8_t REG,uint8_t Data)       // Write Data to the REG register of the TCA9554PWR
 {
   Wire.beginTransmission(TCA9554_ADDRESS);                
   Wire.write(REG);                                        
@@ -25,19 +34,33 @@ uint8_t Write_REG(uint8_t REG,uint8_t Data)              // Write Data to the RE
   }
   return 0;                                             
 }
-/********************************************************** Set EXIO mode **********************************************************/       
-void Mode_EXIO(uint8_t Pin,uint8_t State)                 // Set the mode of the TCA9554PWR Pin. The default is Output mode (output mode or input mode). State: 0= Output mode 1= input mode   
+// Change the bits in Mask to those in Value, leaving the other pins as they are
+static uint8_t Update_REG(uint8_t REG,uint8_t &Copy,uint8_t Mask,uint8_t Value)
 {
-  uint8_t bitsStatus = Read_REG(TCA9554_CONFIG_REG);      
-  uint8_t Data = (0x01 << (Pin-1)) | bitsStatus;   
-  uint8_t result = Write_REG(TCA9554_CONFIG_REG,Data); 
+  std::lock_guard<std::mutex> lock(s_mutex);
+  Copy = (Copy & ~Mask) | (Value & Mask);
+  return Write_REG(REG,Copy);
+}
+static bool Pin_Valid(uint8_t Pin)
+{
+  if(Pin >= EXIO_PIN1 && Pin <= EXIO_PIN8)
+    return true;
+  printf("Parameter error, please enter the correct parameter!\r\n");
+  return false;
+}
+/********************************************************** Set EXIO mode **********************************************************/       
+void Mode_EXIO(uint8_t Pin,uint8_t State)                 // Set the mode of one pin without affecting the other pins. State: 0= Output mode 1= input mode   
+{
+  if(!Pin_Valid(Pin))
+    return;
+  uint8_t result = Update_REG(TCA9554_CONFIG_REG,s_config,0x01 << (Pin-1),State ? 0xFF : 0x00);
   if (result != 0) { 
     printf("I/O Configuration Failure !!!\r\n");
   }
 }
-void Mode_EXIOS(uint8_t PinState)                         // Set the mode of the 7 pins from the TCA9554PWR with PinState   
+void Mode_EXIOS(uint8_t PinState)                         // Set the mode of all 8 pins, bit 0 is EXIO1   
 {
-  uint8_t result = Write_REG(TCA9554_CONFIG_REG,PinState);  
+  uint8_t result = Update_REG(TCA9554_CONFIG_REG,s_config,0xFF,PinState);  
   if (result != 0) {   
     printf("I/O Configuration Failure !!!\r\n");
   }
@@ -58,36 +81,34 @@ uint8_t Read_EXIOS(uint8_t REG = TCA9554_INPUT_REG)       // Read the level of a
 /********************************************************** Set the EXIO output status **********************************************************/  
 void Set_EXIO(uint8_t Pin,uint8_t State)                  // Sets the level state of the Pin without affecting the other pins
 {
-  uint8_t Data{};
-  if(State < 2 && Pin < 9 && Pin > 0){  
-    uint8_t bitsStatus = Read_EXIOS(TCA9554_OUTPUT_REG);
-    if(State == 1)                                     
-      Data = (0x01 << (Pin-1)) | bitsStatus; 
-    else if(State == 0)                  
-      Data = (~(0x01 << (Pin-1))) & bitsStatus;      
-    uint8_t result = Write_REG(TCA9554_OUTPUT_REG,Data);  
-    if (result != 0) {                         
-      printf("Failed to set GPIO!!!\r\n");
-    }
+  if(!Pin_Valid(Pin))
+    return;
+  uint8_t result = Update_REG(TCA9554_OUTPUT_REG,s_output,0x01 << (Pin-1),State ? 0xFF : 0x00);
+  if (result != 0) {                         
+    printf("Failed to set GPIO!!!\r\n");
   }
-  else                                           
-    printf("Parameter error, please enter the correct parameter!\r\n");
 }
-void Set_EXIOS(uint8_t PinState)                          // Set 7 pins to the PinState state such as :PinState=0x23, 0010 0011 state (the highest bit is not used)
+void Set_EXIOS(uint8_t PinState)                          // Set the level of all 8 pins, bit 0 is EXIO1
 {
-  uint8_t result = Write_REG(TCA9554_OUTPUT_REG,PinState); 
+  uint8_t result = Update_REG(TCA9554_OUTPUT_REG,s_output,0xFF,PinState); 
   if (result != 0) {                  
     printf("Failed to set GPIO!!!\r\n");
   }
 }
 /********************************************************** Flip EXIO state **********************************************************/  
-void Set_Toggle(uint8_t Pin)                              // Flip the level of the TCA9554PWR Pin
+void Set_Toggle(uint8_t Pin)                              // Flip the output level of the TCA9554PWR Pin
 {
-    uint8_t bitsStatus = Read_EXIO(Pin);                 
-    Set_EXIO(Pin,(bool)!bitsStatus); 
+  if(!Pin_Valid(Pin))
+    return;
+  std::lock_guard<std::mutex> lock(s_mutex);
+  s_output ^= 0x01 << (Pin-1);
+  if (Write_REG(TCA9554_OUTPUT_REG,s_output) != 0) {
+    printf("Failed to set GPIO!!!\r\n");
+  }
 }
 /********************************************************* TCA9554PWR Initializes the device ***********************************************************/  
-void TCA9554PWR_Init(uint8_t PinState)                  // Set the seven pins to PinState state, for example :PinState=0x23, 0010 0011 State  (Output mode or input mode) 0= Output mode 1= Input mode. The default value is output mode
+void TCA9554PWR_Init(uint8_t PinState)                  // Set the mode of all 8 pins, bit 0 is EXIO1: 0= Output mode 1= Input mode
 {                  
+  Set_EXIOS(0xFF);                                      // The chip keeps its registers when only the ESP32 restarts
   Mode_EXIOS(PinState);      
 }
