@@ -4,7 +4,8 @@
     "layout_px": 2,
     "channel_diff": 32,
     "screen_pct": 2.0,
-    "layer_pct": 20.0
+    "layer_pct": 20.0,
+    "title_pct": 25.0
   },
   "screens": {
     "WelcomeScreen": {

@@ -87,7 +87,7 @@ lv_obj_t * title = ui_CurvedTitle_create(screen, &(ui_curved_title_t){
 UI_NAME(title, "QuestionLine1");
 ```
 
-`main/ui/screens/ui_CurvedTitleTestScreens.c` has the call for each title the design had so far. For another text, add it to `CURVED_TITLES` in `main/ui/fonts/make_fonts.py` and run `python main/ui/fonts/make_fonts.py 56`, which gives the font its letters. `ui-check` fails and names the letter if you forget. The component follows a full ellipse, which is how all of these were drawn: if `ui-check` shows another shape, tell the user.
+`main/ui/screens/ui_CurvedTitleTestScreens.c` has the call for each title the design had so far. For another text, add it to `CURVED_TITLES` in `main/ui/fonts/make_fonts.py` and run `python main/ui/fonts/make_fonts.py 56`, which gives the font its letters. `ui-check` fails and names the letter if you forget. The component follows a full ellipse, which is how all of these were drawn. Once the frame is imported as the reference, `ui-check` compares the letters of every `text-path` layer with a stricter limit than other layers. It fails for another shape, text or position, so if the values are right and it still fails, tell the user.
 
 Done when every baked row has a non-empty C file of the expected dimensions, and no Figma URL remains in the source.
 
