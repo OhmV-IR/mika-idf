@@ -1,0 +1,54 @@
+/**
+ * @file ui_screen.h
+ * The screen manager: opens and closes screens, slides between them and handles swipes.
+ * "Adding a screen" in docs/feature-design.md shows how to use it.
+ *
+ * Only one screen and one overlay exist at a time, so each can use most of the 32 KB LVGL heap.
+ * Opening a screen deletes the one before it. An overlay is shown on top of a screen, which stays.
+ *
+ * Call these from the UI task only.
+ */
+#pragma once
+
+#include "lvgl.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct {
+    const char * name;                /* The Figma frame, such as "ClockScreen" */
+
+    /* Adds the content to an empty 360 x 360 object with the background colour. */
+    void (*create)(lv_obj_t * screen);
+
+    /* Optional: runs just before the content is deleted. Delete timers here. Widgets are deleted for you. */
+    void (*destroy)(void);
+
+    /* Optional: return true if the screen used the swipe. Otherwise a swipe right goes back.
+     * Swiping down opens quick settings, and is not passed on.
+     * A widget keeps drags for itself, in every direction, with
+     * lv_obj_clear_flag(widget, LV_OBJ_FLAG_GESTURE_BUBBLE); */
+    bool (*swipe)(lv_dir_t direction);
+
+    bool overlay;                     /* Shown on top of the current screen, and closed by swiping up */
+} ui_screen_t;
+
+/* Opens a screen or overlay, sliding it in. A screen that is already in the history goes back to it. */
+void ui_open(const ui_screen_t * screen);
+
+/* The same, without sliding. */
+void ui_open_now(const ui_screen_t * screen);
+
+/* Closes the overlay if there is one, otherwise goes back to the previous screen, if any. */
+void ui_back(void);
+
+/* True while the screen's widgets exist. Functions that change a screen from outside must check this first. */
+bool ui_is_open(const ui_screen_t * screen);
+
+/* Called once by ui_init(). swipe_down is the overlay that swiping down opens. */
+void ui_screen_init(const ui_screen_t * swipe_down);
+
+#ifdef __cplusplus
+}
+#endif

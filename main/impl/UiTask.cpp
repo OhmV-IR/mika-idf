@@ -10,9 +10,33 @@
 // List every event the screens show
 static EventInbox s_inbox("UI", {EVENT_BATTERY, EVENT_CLOCK});
 
-// Runs on the UI task, so it may call LVGL and the functions in main/ui
+// Passes a value to the screens that show it. Also called with the newest event of each type when a
+// screen opens, so only call functions here that set what a screen shows. They ignore closed screens.
+static void Show(const Event& event) {
+    switch (event.type) {
+        case EVENT_CLOCK:
+            ui_ClockScreen_set_time(event.clock.tm_hour, event.clock.tm_min);
+            break;
+        default:
+            break;
+    }
+}
+
+void ui_event_opened(void) {
+    Event event;
+    for (int type = 0; type < EVENT_TYPE_COUNT; type++) {
+        if (Events_Latest((EventType)type, &event)) {
+            Show(event);
+        }
+    }
+}
+
+// Runs once for each event, on the UI task, so it may call LVGL and the functions in main/ui.
+// Anything other than showing a value goes here, such as opening a screen when the battery is low.
 static void OnEvent(const Event& event) {
-    // There are no screens yet, so log the time and battery once a minute
+    Show(event);
+
+    // No screen shows the battery yet, so log it once a minute
     static int last_minute = -1;
     if (event.type == EVENT_CLOCK && event.clock.tm_min != last_minute) {
         last_minute = event.clock.tm_min;
@@ -28,9 +52,7 @@ bool Ui_Start() {
     Set_Backlight(100);
     Lvgl_Init();
 
-    // TODO: enable once main/ui has an implementation
-    // ui_init();
-
+    ui_init();
     return lcd_ready;
 }
 

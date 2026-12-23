@@ -6,7 +6,7 @@
 extern "C" {
 #endif
 
-// Handles "shot" and "screen <name>" from the USB port. Call from the task that runs Lvgl_Loop.
+// Handles "shot", "screen <name>" and "openclose <times>" from the USB port. Call from the task that runs Lvgl_Loop.
 void Screenshot_Poll(void);
 
 // Call from the flush callback before the pixels are modified. Does nothing unless capturing.

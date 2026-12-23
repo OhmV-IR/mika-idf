@@ -10,7 +10,7 @@
 #define LCD_HEIGHT    EXAMPLE_LCD_HEIGHT
 #define LVGL_BUF_LEN  (LCD_WIDTH * LCD_HEIGHT / 10)
 
-#define EXAMPLE_LVGL_TICK_PERIOD_MS  10
+#define EXAMPLE_LVGL_TICK_PERIOD_MS  2  // Animations move in steps of this, so 10 ms made them uneven
 
 #ifdef __cplusplus
 extern "C" {

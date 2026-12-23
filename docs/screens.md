@@ -67,6 +67,7 @@ they get their own screens.
 
 - All frames are 360 x 360. Keep content inside the circle.
 - Text is Mogra, 12 px or more: black, or the Figma variable `text blue` (`#435998`) for titles and secondary text.
+- Use the sizes and colours in `main/ui/ui_theme.h`, which already exist as LVGL fonts and styles.
 - Give every layer that matters a real name, because `ui-check` skips default ones such as `Rectangle 1`.
 - Put a rotated or flipped layer in an upright frame that has the real name, or its position is imported wrongly.
 - Shared components, below the screens on the page: `CheckRow` (58698:324) for lists with ticks, `Keyboard` (58698:452) and
@@ -79,10 +80,12 @@ to offer a choice of timer or alarm; a loose draft message, an alarm icon, two d
 
 | Font | Used for | Action |
 |---|---|---|
-| **Mogra Regular** | Nearly all text | Needed: [Google Fonts](https://fonts.google.com/specimen/Mogra) |
-| **Festive Regular** | "hello" on `WelcomeScreen` | Needed: [Google Fonts](https://fonts.google.com/specimen/Festive) |
+| **Mogra Regular** | Nearly all text | Converted in 12 sizes. From [Google Fonts](https://fonts.google.com/specimen/Mogra) |
+| **Festive Regular** | "hello" on `WelcomeScreen` | Converted at 78.75 px. From [Google Fonts](https://fonts.google.com/specimen/Festive) |
 | SF Pro, SF Compact | Only the kept copy of the original quick settings | Do not use. Apple licenses them for Apple platforms |
 | Roboto | A leftover number scroller | Not needed; use Mogra |
 | About 30 script fonts | Loose "Hello" samples | Not needed |
 
-Put the `.ttf` files and their licence files in `main/ui/fonts/`.
+The `.ttf` files and their licences are in `main/ui/fonts/`, with `make_fonts.py`, which converts them for LVGL and is
+where to add a size. The fonts have the accented letters of European languages, but no Greek, Cyrillic or Asian ones, so
+a song title in those shows boxes.

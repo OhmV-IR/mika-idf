@@ -1,0 +1,74 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Time",
+      "type": "text",
+      "box": [
+        136.12,
+        27.0,
+        169.88,
+        49.5
+      ]
+    },
+    {
+      "name": "Mascot1",
+      "type": "frame",
+      "box": [
+        145.13,
+        59.62,
+        151.52,
+        230.86
+      ]
+    },
+    {
+      "name": "Mascot2",
+      "type": "frame",
+      "box": [
+        11.25,
+        75.37,
+        150.84,
+        99.9
+      ]
+    },
+    {
+      "name": "Mascot3",
+      "type": "rounded-rectangle",
+      "box": [
+        82.12,
+        163.12,
+        75.38,
+        166.5
+      ]
+    },
+    {
+      "name": "Mascot4",
+      "type": "rounded-rectangle",
+      "box": [
+        261.0,
+        141.75,
+        90.0,
+        101.25
+      ]
+    },
+    {
+      "name": "Mascot5",
+      "type": "frame",
+      "box": [
+        162.0,
+        258.75,
+        116.36,
+        96.77
+      ]
+    }
+  ]
+}

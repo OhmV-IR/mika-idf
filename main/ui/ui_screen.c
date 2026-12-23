@@ -1,0 +1,285 @@
+#include "ui_screen.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+#include "ui_events.h"
+#include "ui_theme.h"
+
+#define SLIDE_MS       250
+#define TOP_EDGE       50   /* px. A pull down that starts here opens the overlay, even over a scrolling list */
+#define PULL_DISTANCE  50   /* px */
+#define HISTORY_LENGTH 16
+
+typedef struct {
+    const ui_screen_t * type;  /* NULL when nothing is open */
+    lv_obj_t * root;
+} slot_t;
+
+static slot_t s_screen, s_overlay;
+static const ui_screen_t * s_swipe_down;
+
+static const ui_screen_t * s_history[HISTORY_LENGTH];  /* The screens ui_back() returns to, newest last */
+static int s_history_count;
+
+/* ---- Sliding ----
+ * Two screens must not exist at once, so what slides is a picture of each. Drawing two pictures also takes the same
+ * short time for every screen. While they slide, the stage is LVGL's active screen and ignores touches. */
+typedef enum { SLIDE_FORWARD, SLIDE_BACK, SLIDE_OVERLAY_IN, SLIDE_OVERLAY_OUT } slide_t;
+
+/* Where each picture starts and ends, counted in screens. Picture 1 is on top. */
+static const struct {
+    struct { int8_t x0, y0, x1, y1; } picture[2];
+} SLIDES[] = {
+    [SLIDE_FORWARD]     = {{{0, 0, -1, 0}, {1, 0, 0, 0}}},
+    [SLIDE_BACK]        = {{{0, 0, 1, 0}, {-1, 0, 0, 0}}},
+    [SLIDE_OVERLAY_IN]  = {{{0, 0, 0, 0}, {0, -1, 0, 0}}},
+    [SLIDE_OVERLAY_OUT] = {{{0, 0, 0, 0}, {0, 0, 0, -1}}},
+};
+
+static lv_obj_t * s_stage;
+static lv_obj_t * s_picture[2];
+static lv_img_dsc_t s_picture_dsc[2];
+static void * s_pixels[2];
+static uint32_t s_pixels_size;
+static slide_t s_slide;
+static bool s_sliding;
+
+/* False if the slide must be skipped. Something see-through can't be slid, because a picture has no transparency. */
+static bool take_picture(int i, lv_obj_t * obj)
+{
+    if(!s_pixels[i] || lv_obj_get_style_bg_opa(obj, LV_PART_MAIN) < LV_OPA_COVER) return false;
+    if(lv_snapshot_take_to_buf(obj, LV_IMG_CF_TRUE_COLOR, &s_picture_dsc[i], s_pixels[i], s_pixels_size) != LV_RES_OK) {
+        return false;
+    }
+    lv_img_set_src(s_picture[i], &s_picture_dsc[i]);
+    return true;
+}
+
+static void slide_to(void * var, int32_t progress)
+{
+    LV_UNUSED(var);
+    const int32_t w = LV_HOR_RES, h = LV_VER_RES, end = LV_HOR_RES;
+    for(int i = 0; i < 2; i++) {
+        const int32_t x0 = SLIDES[s_slide].picture[i].x0 * w, x1 = SLIDES[s_slide].picture[i].x1 * w;
+        const int32_t y0 = SLIDES[s_slide].picture[i].y0 * h, y1 = SLIDES[s_slide].picture[i].y1 * h;
+        lv_obj_set_pos(s_picture[i], x0 + (x1 - x0) * progress / end, y0 + (y1 - y0) * progress / end);
+    }
+}
+
+static void end_slide(void)
+{
+    s_sliding = false;
+    if(s_overlay.root) lv_obj_clear_flag(s_overlay.root, LV_OBJ_FLAG_HIDDEN);
+    lv_scr_load(s_screen.root);
+}
+
+static void on_slide_ready(lv_anim_t * a)
+{
+    LV_UNUSED(a);
+    end_slide();
+}
+
+static void start_slide(slide_t slide)
+{
+    s_sliding = true;
+    s_slide = slide;
+    slide_to(NULL, 0);
+    if(s_overlay.root) lv_obj_add_flag(s_overlay.root, LV_OBJ_FLAG_HIDDEN);
+    lv_scr_load(s_stage);
+
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, &s_slide);
+    lv_anim_set_exec_cb(&a, slide_to);
+    lv_anim_set_values(&a, 0, LV_HOR_RES);
+    lv_anim_set_time(&a, SLIDE_MS);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_set_ready_cb(&a, on_slide_ready);
+    lv_anim_start(&a);
+}
+
+static void finish_slide(void)
+{
+    if(!s_sliding) return;
+    lv_anim_del(&s_slide, slide_to);
+    end_slide();
+}
+
+/* ---- Creating and deleting ---- */
+static void on_gesture(lv_event_t * e);
+
+static void create(slot_t * slot, const ui_screen_t * type, lv_obj_t * parent)
+{
+    lv_obj_t * root = lv_obj_create(parent);
+    lv_obj_remove_style_all(root);
+    lv_obj_add_style(root, &ui_style_screen, LV_PART_MAIN);
+    if(parent) lv_obj_set_size(root, LV_HOR_RES, LV_VER_RES);
+    lv_obj_clear_flag(root, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_GESTURE_BUBBLE);
+    lv_obj_add_flag(root, LV_OBJ_FLAG_PRESS_LOCK);  /* As widgets have, so a touch sends PRESSED once. See on_touch */
+    lv_obj_add_event_cb(root, on_gesture, LV_EVENT_GESTURE, slot);
+
+    slot->type = type;
+    slot->root = root;
+    type->create(root);
+    ui_event_opened();
+}
+
+static void destroy(slot_t * slot)
+{
+    if(!slot->root) return;
+    const slot_t closing = *slot;
+    slot->type = NULL;
+    slot->root = NULL;
+    if(closing.type->destroy) closing.type->destroy();
+    lv_obj_del(closing.root);
+}
+
+static void switch_screen(const ui_screen_t * type, slide_t slide, bool animate)
+{
+    finish_slide();
+    animate = animate && s_screen.root && take_picture(0, s_overlay.root ? s_overlay.root : s_screen.root);
+
+    lv_scr_load(s_stage);  /* LVGL must not be left without an active screen */
+    destroy(&s_overlay);
+    destroy(&s_screen);
+    create(&s_screen, type, NULL);
+
+    if(animate && take_picture(1, s_screen.root)) start_slide(slide);
+    else end_slide();
+}
+
+static void open_overlay(const ui_screen_t * type, bool animate)
+{
+    finish_slide();
+    if(!s_screen.root || s_overlay.type == type) return;
+    destroy(&s_overlay);
+    animate = animate && take_picture(0, s_screen.root);
+    create(&s_overlay, type, lv_layer_top());
+    if(animate && take_picture(1, s_overlay.root)) start_slide(SLIDE_OVERLAY_IN);
+}
+
+static void close_overlay(bool animate)
+{
+    finish_slide();
+    if(!s_overlay.root) return;
+    animate = animate && take_picture(0, s_screen.root) && take_picture(1, s_overlay.root);
+    destroy(&s_overlay);
+    if(animate) start_slide(SLIDE_OVERLAY_OUT);
+}
+
+/* ---- Opening and going back ---- */
+static void open(const ui_screen_t * type, bool animate)
+{
+    if(type->overlay) {
+        open_overlay(type, animate);
+        return;
+    }
+    if(type == s_screen.type) {
+        close_overlay(animate);
+        return;
+    }
+    for(int i = 0; i < s_history_count; i++) {
+        if(s_history[i] == type) {
+            s_history_count = i;
+            switch_screen(type, SLIDE_BACK, animate);
+            return;
+        }
+    }
+    if(s_screen.type) {
+        if(s_history_count == HISTORY_LENGTH) {
+            memmove(&s_history[0], &s_history[1], sizeof(s_history) - sizeof(s_history[0]));
+            s_history_count--;
+        }
+        s_history[s_history_count++] = s_screen.type;
+    }
+    switch_screen(type, SLIDE_FORWARD, animate);
+}
+
+void ui_open(const ui_screen_t * screen)
+{
+    open(screen, true);
+}
+
+void ui_open_now(const ui_screen_t * screen)
+{
+    open(screen, false);
+}
+
+void ui_back(void)
+{
+    if(s_overlay.root) close_overlay(true);
+    else if(s_history_count > 0) open(s_history[s_history_count - 1], true);
+}
+
+bool ui_is_open(const ui_screen_t * screen)
+{
+    return screen == s_screen.type || screen == s_overlay.type;
+}
+
+/* ---- Swipes ---- */
+static void on_gesture(lv_event_t * e)
+{
+    const slot_t * slot = lv_event_get_user_data(e);
+    const lv_dir_t direction = lv_indev_get_gesture_dir(lv_indev_get_act());
+    lv_indev_wait_release(lv_indev_get_act());  /* Or letting go would press whatever is under the finger */
+    if(slot == &s_screen && s_overlay.root) return;  /* An overlay opened by itself during the touch */
+
+    if(slot == &s_screen && direction == LV_DIR_BOTTOM) {
+        ui_open(s_swipe_down);
+        return;
+    }
+    if(slot->type->swipe && slot->type->swipe(direction)) return;
+    if(direction == (slot == &s_overlay ? LV_DIR_TOP : LV_DIR_RIGHT)) ui_back();
+}
+
+/* The object LVGL sends the gestures of this touch to: the screen, or a widget that keeps drags for itself */
+static lv_obj_t * gesture_target(void)
+{
+    lv_obj_t * obj = lv_indev_get_obj_act();
+    while(obj && lv_obj_has_flag(obj, LV_OBJ_FLAG_GESTURE_BUBBLE)) obj = lv_obj_get_parent(obj);
+    return obj;
+}
+
+/* LVGL sends no gesture while a list scrolls, so follow pulls from the top edge here. Runs for every touch event.
+ * Not every touch ends with an event, so everything remembered about one is set again when the next starts. */
+static void on_touch(lv_indev_drv_t * driver, uint8_t code)
+{
+    LV_UNUSED(driver);
+    static bool pulling;
+    static lv_point_t start;
+    lv_point_t now;
+    lv_indev_get_point(lv_indev_get_act(), &now);
+
+    if(code == LV_EVENT_PRESSED) {
+        start = now;
+        pulling = now.y < TOP_EDGE && s_screen.root && gesture_target() == s_screen.root;
+    }
+    else if(code == LV_EVENT_PRESSING && pulling && now.y - start.y > PULL_DISTANCE) {
+        pulling = false;
+        if(s_overlay.root || LV_ABS(now.x - start.x) > now.y - start.y) return;
+        lv_indev_wait_release(lv_indev_get_act());
+        ui_open(s_swipe_down);
+    }
+}
+
+void ui_screen_init(const ui_screen_t * swipe_down)
+{
+    s_swipe_down = swipe_down;
+
+    s_stage = lv_scr_act();  /* The empty screen LVGL starts with */
+    lv_obj_remove_style_all(s_stage);
+    lv_obj_add_style(s_stage, &ui_style_screen, LV_PART_MAIN);
+    lv_obj_clear_flag(s_stage, LV_OBJ_FLAG_SCROLLABLE);
+
+    /* 253 KB each. The device puts blocks this big in PSRAM. Without them screens still open, but don't slide */
+    s_pixels_size = LV_HOR_RES * LV_VER_RES * sizeof(lv_color_t);
+    for(int i = 0; i < 2; i++) {
+        s_picture[i] = lv_img_create(s_stage);
+        s_pixels[i] = malloc(s_pixels_size);
+    }
+
+    for(lv_indev_t * indev = lv_indev_get_next(NULL); indev; indev = lv_indev_get_next(indev)) {
+        indev->driver->feedback_cb = on_touch;
+    }
+}

@@ -8,7 +8,8 @@ These compile and then render wrong.
 
 - **Child origin.** A child's x/y starts inside the parent's border *and* padding. Figma's starts at the frame edge. For absolutely placed children, use a parent with zero padding, and subtract its `border_width` from x and y.
 - **Background opacity.** After `lv_obj_remove_style_all()`, `bg_opa` is transparent, so `bg_color` alone shows nothing. Set both.
-- **Line height.** LVGL adds space between lines: `text_line_space = figma_line_height - font->line_height`, often negative. `line_height` is in the font's `.c` file. A single-line label is `line_height` tall, so centre it in the Figma text box instead of copying the box's y.
+- **Line height.** The project's fonts have the line height Figma calls "Auto", so a label can use the Figma text box as it is. For any other line height, `text_line_space = figma_line_height - font->line_height`, often negative. `line_height` is in the font's `.c` file.
+- **Text outside its box.** A label cuts off text that is taller than its size, which Figma does not. Put the label in an object of the box's size with `LV_OBJ_FLAG_OVERFLOW_VISIBLE`, and give that object the `UI_NAME`. See `ui_WelcomeScreen.c`.
 - **Letter spacing.** `text_letter_space` takes whole pixels. Figma percentages convert as `font_size * pct / 100`, rounded.
 - **Group opacity.** `opa` applies to each descendant separately, so overlapping children show through one another. `opa_layered` blends the group as a whole but needs a 24 KB buffer from the 32 KB LVGL heap; if that fails it retries with a smaller, slower one. Use `opa` when nothing overlaps; otherwise precompute the blended colours or bake the group.
 - **Clipping.** Children are clipped to the parent's rectangle, not its rounded corners. `clip_corner` fixes that at a drawing cost. For a rounded photo, bake the corners into the PNG instead.
@@ -96,13 +97,12 @@ Figma variants named pressed, disabled, checked or focused become styles on `LV_
 | On tap | `LV_EVENT_CLICKED` |
 | While pressing | styles on `LV_STATE_PRESSED` |
 | Long press | `LV_EVENT_LONG_PRESSED` |
-| Swipe | `LV_EVENT_GESTURE` on the screen, then `lv_indev_get_gesture_dir(lv_indev_get_act())` |
-| Navigate, instant | `lv_scr_load(scr)` |
-| Navigate, dissolve | `lv_scr_load_anim(scr, LV_SCR_LOAD_ANIM_FADE_ON, ms, 0, auto_del)` |
-| Navigate, push or slide | `LV_SCR_LOAD_ANIM_MOVE_LEFT`, `_RIGHT`, `_TOP`, `_BOTTOM` |
-| Overlay | object on `lv_layer_top()` |
+| Swipe | `.swipe` in the screen's `ui_screen_t` |
+| Navigate | `ui_open(&ui_<Name>)`, which slides, or `ui_open_now(&ui_<Name>)` |
+| Back | `ui_back()` |
+| Overlay | a screen with `.overlay = true` |
 | Smart animate | one `lv_anim_t` per changing property |
 
-With `auto_del` true, LVGL deletes the old screen itself. Reset its global pointers from an `LV_EVENT_DELETE` callback rather than also calling its destroy function.
+Never call `lv_scr_load` or `lv_scr_load_anim`: the screen manager in `main/ui/ui_screen.c` decides which screen exists.
 
 Animate position and opacity freely. Zoom and rotation of large images are slow.

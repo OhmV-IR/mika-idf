@@ -4,9 +4,12 @@
   check.py HomeScreen:playing      check one screen (":default" if no state is given)
   check.py --all                   check every screen in screens.json
   check.py --render HomeScreen     only render, no comparison
+  check.py --test                  test swipes and the screen manager, and open and close every screen 200 times
   check.py --selftest              prove that the tool catches known mistakes
   check.py HomeScreen --device --port COM5
                                    compare a real device screenshot instead (pixels only)
+  check.py --test --device --port COM5
+                                   open and close every screen 200 times on the device
   check.py --import-ref HomeScreen --file-key KEY --node 1:2 --png f.png --metadata m.xml
                                    save a Figma frame as the reference
 
@@ -77,7 +80,7 @@ def run_tool(args, what, timeout):
 
 
 def build(target):
-    if target == "ui_sim" and not list((REPO / "main/ui").rglob("*.c")):
+    if target in ("ui_sim", "ui_test") and not list((REPO / "main/ui").rglob("*.c")):
         raise CheckError("No screens implemented: main/ui has no .c files yet")
     configured = BUILD / "configured.stamp"  # CMakeCache.txt also exists after a failed configure
     if not configured.exists():
@@ -85,6 +88,7 @@ def build(target):
         generator = ["-G", "Visual Studio 17 2022", "-A", "Win32"] if os.name == "nt" else ["-DCMAKE_C_FLAGS=-m32"]
         run_tool(["cmake", "-S", HERE / "sim", "-B", BUILD, *generator], "CMake configure", 600)
         configured.touch()
+    run_tool(["cmake", BUILD], "CMake configure", 600)  # finds new source files, which the build notices too late
     run_tool(["cmake", "--build", BUILD, "--config", "Release", "--parallel", "--target", target], "Build", 600)
     exe = target + (".exe" if os.name == "nt" else "")
     return next(p for p in (BUILD / "Release" / exe, BUILD / exe) if p.exists())
@@ -322,7 +326,8 @@ def decode_capture(text):
     return Image.frombytes("RGB", (w, h), bytes(pixels)), missing
 
 
-def capture(port, screen):
+def open_device(port):
+    """Open the board's USB port. Returns the port, and a function that sends a command and waits for the answer."""
     import serial
     try:
         link = serial.Serial()
@@ -342,6 +347,11 @@ def capture(port, screen):
                 return text
         raise CheckError(f"The device did not finish '{command}' within {timeout} s")
 
+    return link, ask
+
+
+def capture(port, screen):
+    link, ask = open_device(port)
     with link:
         if screen:
             reply = ask(f"screen {screen}", r"@SCREEN (OK|ERR)[^\n]*\n", 10)
@@ -419,11 +429,27 @@ def selftest(config):
     return 0 if all(results.values()) else 1
 
 
+def test(port, times=200):
+    """Run sim/tests.c, showing its output as it runs. On the device, only open and close every screen."""
+    if port:
+        link, ask = open_device(port)
+        with link:
+            print(f"Opening and closing every screen {times} times. This takes some minutes ...", flush=True)
+            reply = ask(f"openclose {times}", r"@TEST[^\n]*\n", 3600)
+        print(re.search(r"@TEST ([^\r\n]*)", reply).group(1))
+        return 0 if "@TEST No leak" in reply else 1
+    code = subprocess.run([build("ui_test")]).returncode
+    if code not in (0, 1):
+        raise CheckError(f"The tests crashed (exit code {code & 0xFFFFFFFF:#x})")
+    return code
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("screens", nargs="*", metavar="SCREEN[:STATE]")
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--render", action="store_true")
+    ap.add_argument("--test", action="store_true")
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--device", action="store_true")
     ap.add_argument("--port")
@@ -436,15 +462,17 @@ def main():
         return selftest(config)
     if args.import_ref:
         return import_ref(args, config)
+    if args.device and not args.port:
+        ap.error("--device needs --port, for example --port COM5")
+    if args.test:
+        return test(args.port if args.device else None)
     names = args.screens
     if args.all:
         names = [f"{s}:{st}" for s, states in config["screens"].items() for st in states]
         if not names:
             raise CheckError("screens.json has no screens yet. Save a Figma frame with --import-ref first.")
     if not names:
-        ap.error("name a screen, or use --all or --selftest")
-    if args.device and not args.port:
-        ap.error("--device needs --port, for example --port COM5")
+        ap.error("name a screen, or use --all, --test or --selftest")
     exe = None if args.device else build("ui_sim")
     if args.render:
         for name in names:

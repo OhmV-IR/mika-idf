@@ -1,0 +1,58 @@
+#include "ui.h"
+
+#include <string.h>
+
+/* Every screen, so that it can be opened by name and tested. */
+static const ui_screen_t * const SCREENS[] = {
+    &ui_WelcomeScreen,
+    &ui_ClockScreen,
+    &ui_QuickSettingsScreen,
+};
+#define SCREEN_COUNT (sizeof(SCREENS) / sizeof(SCREENS[0]))
+
+void ui_init(void)
+{
+    ui_theme_init();
+    ui_screen_init(&ui_QuickSettingsScreen);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+bool ui_show_screen(const char * name)
+{
+    for(size_t i = 0; i < SCREEN_COUNT; i++) {
+        if(strcmp(SCREENS[i]->name, name) == 0) {
+            ui_open_now(SCREENS[i]);
+            return true;
+        }
+    }
+    return false;
+}
+
+#if defined(UI_SIM) || CONFIG_UI_SCREENSHOT
+bool ui_test_open_close(int times, const ui_screen_t * extra, void (*wait)(uint32_t ms),
+                        int32_t * blocks, int32_t * bytes)
+{
+    const uint32_t slide_ms = 400;  /* Longer than a slide */
+    lv_mem_monitor_t before, after;
+    for(int i = 0; i <= times; i++) {
+        for(size_t s = 0; s < SCREEN_COUNT; s++) {
+            /* Whichever screen is open, this closes it and opens another */
+            ui_open(SCREENS[s]);
+            wait(slide_ms);
+        }
+        if(extra) {
+            ui_open(extra);
+            wait(slide_ms);
+        }
+        ui_open(SCREENS[0]);  /* Closes the overlay too */
+        wait(slide_ms);
+        if(i == 0) lv_mem_monitor(&before);  /* The first round may allocate things that are kept */
+    }
+    lv_mem_monitor(&after);
+
+    *blocks = (int32_t)(after.used_cnt - before.used_cnt);
+    *bytes = (int32_t)(before.free_size - after.free_size);
+    /* A leak keeps blocks, or makes one grow by at least 4 bytes, the smallest step, every round */
+    return *blocks <= 0 && (*bytes <= 0 || *bytes < 4 * times);
+}
+#endif

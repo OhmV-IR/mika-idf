@@ -6,5 +6,20 @@
     "screen_pct": 2.0,
     "layer_pct": 20.0
   },
-  "screens": {}
+  "screens": {
+    "WelcomeScreen": {
+      "default": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "129:273"
+      }
+    },
+    "ClockScreen": {
+      "default": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "129:270"
+      }
+    }
+  }
 }
