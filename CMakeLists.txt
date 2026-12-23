@@ -15,3 +15,8 @@ foreach(component lvgl__lvgl LVGL_Driver Display_ST77916 espressif__esp_lcd_st77
     target_compile_options(${library} PRIVATE -O2)
 endforeach()
 
+# This one of our own files also draws every pixel itself
+idf_component_get_property(main_library main COMPONENT_LIB)
+set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/main/ui/components/ui_CurvedTitle.c"
+                            TARGET_DIRECTORY ${main_library} PROPERTIES COMPILE_OPTIONS -O2)
+

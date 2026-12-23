@@ -76,6 +76,19 @@ A full-screen background is about 253 KB as `rgb565`. Compare the total with the
 
 **Fonts.** Mogra and Festive exist at every size the designs used so far, with accented letters. `ui_theme.h` lists them, and the text styles that use them. For another size, add it to `FONTS` in `main/ui/fonts/make_fonts.py`, run that, and declare the font in `ui_theme.h`. For another family, ask the user for the TTF file, since Figma does not export fonts, or for permission to use Mogra.
 
+**Curved text.** A `text-path` layer in the metadata is text on a curve. Do not bake it or turn labels: use `ui_CurvedTitle_create`, with the layer's own position and size, not rounded.
+
+```c
+/* Figma 110:215 */
+lv_obj_t * title = ui_CurvedTitle_create(screen, &(ui_curved_title_t){
+    .text = "How is your", .style = &ui_style_text_title, .size = 28.125f,
+    .x = 86.625f, .y = 22.5f, .width = 184.5f, .height = 87.75f,
+});
+UI_NAME(title, "QuestionLine1");
+```
+
+`main/ui/screens/ui_CurvedTitleTestScreens.c` has the call for each title the design had so far. For another text, add it to `CURVED_TITLES` in `main/ui/fonts/make_fonts.py` and run `python main/ui/fonts/make_fonts.py 56`, which gives the font its letters. `ui-check` fails and names the letter if you forget. The component follows a full ellipse, which is how all of these were drawn. Once the frame is imported as the reference, `ui-check` compares the letters of every `text-path` layer with a stricter limit than other layers. It fails for another shape, text or position, so if the values are right and it still fails, tell the user.
+
 Done when every baked row has a non-empty C file of the expected dimensions, and no Figma URL remains in the source.
 
 ## 5. Write the code

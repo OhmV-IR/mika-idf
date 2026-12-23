@@ -86,6 +86,9 @@ to offer a choice of timer or alarm; a loose draft message, an alarm icon, two d
 | Roboto | A leftover number scroller | Not needed; use Mogra |
 | About 30 script fonts | Loose "Hello" samples | Not needed |
 
+Curved titles use an extra Mogra font of 56 px that has only their letters. "Adding a screen" in
+[feature-design.md](feature-design.md) explains it.
+
 The `.ttf` files and their licences are in `main/ui/fonts/`, with `make_fonts.py`, which converts them for LVGL and is
 where to add a size. The fonts have the accented letters of European languages, but no Greek, Cyrillic or Asian ones, so
 a song title in those shows boxes.

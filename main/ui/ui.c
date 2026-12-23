@@ -2,6 +2,8 @@
 
 #include <string.h>
 
+#include "screens/ui_CurvedTitleTestScreens.h"
+
 /* Every screen, so that it can be opened by name and tested. */
 static const ui_screen_t * const SCREENS[] = {
     &ui_WelcomeScreen,
@@ -18,6 +20,9 @@ void ui_init(void)
     ui_open_now(&ui_WelcomeScreen);
 #if CONFIG_UI_KEYBOARD_TEST
     ui_open_now(&ui_KeyboardTestScreen);
+#endif
+#if CONFIG_UI_CURVED_TITLE_TEST
+    ui_open_now(&ui_CurvedTitleTestScreens[0]);
 #endif
 }
 

@@ -2,11 +2,13 @@
  * Tests for the screen manager, theme and fonts, with a pretend finger. Run by check.py --test.
  * Every screen in SCREENS in main/ui/ui.c is opened and closed 200 times, so new screens are tested too.
  */
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "ui_sim.h"
 #include "ui.h"
+#include "screens/ui_CurvedTitleTestScreens.h"
 
 #define W 360
 #define H 360
@@ -31,6 +33,20 @@ void ui_sim_name(lv_obj_t * obj, const char * name)
 {
     (void)obj;
     (void)name;
+}
+
+static bool s_expect_error;
+static char s_error[256];
+
+void ui_sim_error(const char * format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    vsnprintf(s_error, sizeof(s_error), format, args);
+    va_end(args);
+    if(s_expect_error) return;
+    printf("  error: %s\n", s_error);
+    s_failures++;
 }
 
 /* ---- the device ---- */
@@ -358,6 +374,83 @@ static void Images_are_not_copied(void)
         CHECK(lv_img_decoder_open(&decoded, &image, lv_color_black(), 0) == LV_RES_OK && decoded.img_data == pixels);
         lv_img_decoder_close(&decoded);
     }
+}
+
+/* Draws the open screen into memory, as a slide does, and counts the pixels of this colour */
+static int count_pixels(lv_color_t color)
+{
+    static lv_color_t pixels[W * H];
+    lv_img_dsc_t picture;
+    CHECK(lv_snapshot_take_to_buf(lv_scr_act(), LV_IMG_CF_TRUE_COLOR, &picture, pixels, sizeof(pixels)) == LV_RES_OK);
+    int count = 0;
+    for(int i = 0; i < W * H; i++) count += pixels[i].full == color.full;
+    return count;
+}
+
+static void Curved_title_is_in_the_picture_and_follows_the_theme(void)
+{
+    const lv_color_t blue = ui_colors.text_blue, red = lv_color_hex(0xFF0000);
+    ui_open_now(&ui_CurvedTitleTestScreens[3]);
+    CHECK(ui_CurvedTitle_drawings == 1);
+    CHECK(count_pixels(blue) > 500 && count_pixels(red) == 0);
+    ui_colors.text_blue = red;
+    ui_theme_apply();
+    CHECK(count_pixels(red) > 500 && count_pixels(blue) == 0);
+    ui_colors.text_blue = blue;
+    ui_theme_apply();
+    ui_open_now(&ui_WelcomeScreen);
+    CHECK(ui_CurvedTitle_drawings == 0);
+}
+
+static int s_draws;
+
+static void count_draw(lv_event_t * e)
+{
+    (void)e;
+    s_draws++;
+}
+
+static void Curved_title_is_not_drawn_again_while_nothing_changes(void)
+{
+    ui_open_now(&ui_CurvedTitleTestScreens[3]);
+    lv_obj_t * title = lv_obj_get_child(lv_scr_act(), 0);
+    lv_obj_add_event_cb(title, count_draw, LV_EVENT_DRAW_MAIN, NULL);
+    wait(100);
+    CHECK(s_draws > 0);
+    s_draws = 0;
+    wait(5000);
+    CHECK(s_draws == 0);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void Curved_title_without_memory_is_straight(void)
+{
+    ui_CurvedTitle_no_memory = true;
+    for(int i = 0; i < UI_CURVED_TITLE_TEST_COUNT; i++) {
+        ui_open(&ui_CurvedTitleTestScreens[i]);
+        wait(500);
+        CHECK(ui_is_open(&ui_CurvedTitleTestScreens[i]) && ui_CurvedTitle_drawings == 0);
+        CHECK(count_pixels(ui_colors.text_blue) > 200);
+    }
+    ui_CurvedTitle_no_memory = false;
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void create_wrong_title(lv_obj_t * screen)
+{
+    ui_CurvedTitle_create(screen, &(ui_curved_title_t){ .text = "Messagés", .style = &ui_style_text_title, .size = 28.125f,
+                                                        .x = 98, .y = 16, .width = 164, .height = 100 });
+}
+
+static void Curved_title_reports_a_missing_letter(void)
+{
+    static const ui_screen_t wrong = { .name = "Wrong title", .create = create_wrong_title };
+    s_expect_error = true;
+    ui_open_now(&wrong);
+    s_expect_error = false;
+    CHECK(strstr(s_error, "Messagés") && strstr(s_error, "U+00E9") && strstr(s_error, "make_fonts.py 56"));
+    CHECK(ui_CurvedTitle_drawings == 0 && count_pixels(ui_colors.text_blue) > 200);  /* The device shows it straight */
+    ui_open_now(&ui_WelcomeScreen);
 }
 
 /* A touch that ends without LVGL sending RELEASED must not be remembered */
@@ -845,6 +938,8 @@ static bool open_and_close(int times, const ui_screen_t * extra)
 static void Opening_and_closing_200_times_loses_no_memory(void)
 {
     CHECK(open_and_close(200, NULL));
+    for(int i = 0; i < UI_CURVED_TITLE_TEST_COUNT; i++) CHECK(open_and_close(200, &ui_CurvedTitleTestScreens[i]));
+    CHECK(ui_CurvedTitle_drawings == 0);
 }
 
 /* Like a new screen would be. It doesn't leak, but leaves the free memory in more pieces */
@@ -966,6 +1061,10 @@ int main(void)
     RUN(Setters_and_names);
     RUN(Fonts_have_accented_letters);
     RUN(Images_are_not_copied);
+    RUN(Curved_title_is_in_the_picture_and_follows_the_theme);
+    RUN(Curved_title_is_not_drawn_again_while_nothing_changes);
+    RUN(Curved_title_without_memory_is_straight);
+    RUN(Curved_title_reports_a_missing_letter);
     RUN(Opening_and_closing_200_times_loses_no_memory);
     RUN(Only_one_screen_and_overlay_ever_existed);
     RUN(Only_leaks_count_as_leaks);  /* Last, because it leaks */
