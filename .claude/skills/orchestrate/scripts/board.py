@@ -1,6 +1,6 @@
 """Work out which OpenProject tickets can start, from saved MCP output.
 
-python board.py --pages page1.txt page2.txt --edges edges.tsv --scope 1171 [1190 ...] [--ahead]
+python board.py --pages page1.txt page2.txt --edges edges.tsv --scope 1171 [1190 ...] [--ahead] [--open-prs 1190 ...]
 
 --pages  raw results of search_work_packages (level_of_detail full), one file per page
 --edges  tab-separated lines, written while reading list_work_package_relations:
@@ -8,6 +8,8 @@ python board.py --pages page1.txt page2.txt --edges edges.tsv --scope 1171 [1190
              <from> <type> <to> <description>     one per relation, exactly as returned
 --scope  ticket, Feature or Epic numbers; containers expand to everything below them
 --ahead  also accept blockers whose code is merged but which still wait for a board check
+--open-prs  tickets where only the merge is left; those they block can start, stacked on their branch.
+            One with a board check still blocks unless --ahead is given
 """
 import argparse
 import json
@@ -97,6 +99,7 @@ def main():
     parser.add_argument("--edges")
     parser.add_argument("--scope", nargs="+", type=int, required=True)
     parser.add_argument("--ahead", action="store_true")
+    parser.add_argument("--open-prs", nargs="+", type=int, default=[])
     parser.add_argument("--list", action="store_true", help="only print the tickets whose relations must be read")
     args = parser.parse_args()
 
@@ -114,7 +117,7 @@ def main():
             return {key}
         return set().union(*(leaves(c) for c in children.get(key, [])))
 
-    unknown = [k for k in args.scope if k not in tickets]
+    unknown = [k for k in args.scope + args.open_prs if k not in tickets]
     if unknown:
         sys.exit(f"Not in this project: {unknown}")
     scope = set().union(*(leaves(k) for k in args.scope))
@@ -132,6 +135,8 @@ def main():
 
     ok = DONE | (MERGED if args.ahead else set())
 
+    stackable = {k for k in args.open_prs if tickets[k]["status"] not in ok and (args.ahead or "board" not in tickets[k]["flags"])}
+
     def blockers(key):
         """Unfinished tickets that must finish first, including those blocking a parent."""
         found = set()
@@ -144,6 +149,8 @@ def main():
         return found - {key}
 
     waiting = {k: blockers(k) for k in todo}
+    stack_on = {k: sorted(w & stackable) for k, w in waiting.items()}
+    waiting = {k: w - stackable for k, w in waiting.items()}
     unlocks = {k: sum(k in w for w in waiting.values()) for k in todo}
 
     def order(key):
@@ -155,6 +162,8 @@ def main():
         extra = [f"{t['minutes']}m" if t["minutes"] else "", *t["flags"]]
         if unlocks[key]:
             extra.append(f"unlocks {unlocks[key]}")
+        if stack_on[key]:
+            extra.append("stack on " + ",".join(map(str, stack_on[key])))
         apart = [str(r) for r in relates.get(key, {}) if r in todo]
         if apart:
             extra.append("not alongside " + ",".join(apart))
