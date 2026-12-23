@@ -1,5 +1,6 @@
 #include "UiTask.h"
 
+#include "DisplayService.h"
 #include "Display_ST77916.h"
 #include "Events.h"
 #include "LVGL_Driver.h"
@@ -46,11 +47,18 @@ static void OnEvent(const Event& event) {
     }
 }
 
+// Tells the idle timer about touches, and keeps the one that wakes the screen from LVGL
+static void Read_Touch(lv_indev_drv_t* driver, lv_indev_data_t* data) {
+    Lvgl_Touchpad_Read(driver, data);
+    if (!Display_Touch(data->state == LV_INDEV_STATE_PR)) {
+        data->state = LV_INDEV_STATE_REL;
+    }
+}
+
 bool Ui_Start() {
-    Backlight_Init();
     bool lcd_ready = LCD_Init();
-    Set_Backlight(100);
     Lvgl_Init();
+    lv_indev_get_next(NULL)->driver->read_cb = Read_Touch;  // The touch panel is the only input device
 
     ui_init();
     return lcd_ready;

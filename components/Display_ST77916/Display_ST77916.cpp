@@ -383,23 +383,16 @@ void LCD_addWindow(uint16_t Xstart, uint16_t Ystart, uint16_t Xend, uint16_t Yen
 }
 
 
-uint8_t LCD_Backlight = 50;
 // backlight
 void Backlight_Init()
 {
-  ledcAttach(LCD_Backlight_PIN, Frequency, Resolution);   
-  ledcWrite(LCD_Backlight_PIN, Dutyfactor);  
-  Set_Backlight(LCD_Backlight);      //0~100                 
+  // Arduino's default is the 40 MHz crystal, which is too slow for this frequency and resolution together
+  if (!ledcSetClockSource(LEDC_USE_APB_CLK) || !ledcAttach(LCD_Backlight_PIN, Frequency, Resolution)) {
+    printf("Failed to set up the backlight\r\n");
+  }
 }
 
-void Set_Backlight(uint8_t Light)                     
+void Set_Backlight(uint32_t duty)
 {
-  if(Light > Backlight_MAX)
-    printf("Set Backlight parameters in the range of 0 to 100 \r\n");
-  else{
-    uint32_t Backlight = Light*10;
-    if(Backlight == 1000)
-      Backlight = 1024;
-    ledcWrite(LCD_Backlight_PIN, Backlight);
-  }
+  ledcWrite(LCD_Backlight_PIN, duty);
 }

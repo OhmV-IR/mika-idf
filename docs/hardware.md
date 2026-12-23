@@ -66,6 +66,9 @@ Sold as Standard, BOX (speaker box and battery) and BOX-EN (speaker box, no batt
 | RST | EXIO2 |
 | Backlight PWM, active high | GPIO5 |
 
+On V1, GPIO5 switches the backlight's ground through a small transistor (DMG1012T) with 1K before it. A 10K resistor to
+ground keeps the backlight off until the firmware turns it on.
+
 ### I2C bus
 
 SCL = GPIO10, SDA = GPIO11, with 10K pull-ups on the board. All I2C devices share this bus,

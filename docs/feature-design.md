@@ -166,7 +166,10 @@ directly, so it does not need to be copied into RAM. Album art is decoded into P
 ### Volume, brightness and quick settings
 
 - One pop-up with volume and brightness sliders, applied live and saved. Includes mute.
-- Brightness has a minimum of about 5%, so the screen cannot be made unreadable.
+- Brightness has a minimum of about 5%, so the screen cannot be made unreadable. Its steps look even to the eye, so 50%
+  is 18% of the light.
+- One idle timer dims the screen, turns it off and wakes it. A screen or service that needs the display awake, or must
+  be seen while it is off, uses `main/include/DisplayService.h`. The touch that wakes the screen never reaches LVGL.
 - The V1 schematic has a small analog volume part (R42). If the speaker is too quiet at full software volume,
   look for it on the board and adjust it once.
 
@@ -256,7 +259,7 @@ One shared message pop-up, used everywhere.
 
 ### Screensaver
 
-- After 20 seconds idle: dimmed `ClockScreen`. After longer on battery: backlight off, music continues.
+- After 20 seconds idle: dimmed `ClockScreen`. After 5 minutes: backlight off, music continues. Both can be changed.
 - Any touch or button press wakes it, and that first touch does nothing else.
 
 ## Epic 3: Secondary features
