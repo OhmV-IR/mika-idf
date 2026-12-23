@@ -284,6 +284,25 @@ static void A_slide_shows_both_screens_as_they_are(void)
     }
 }
 
+/* Runs first, because the very first slide starts from different positions than later ones */
+static void The_overlay_slides_over_the_screen(void)
+{
+    static lv_color_t welcome[H][W], sliding[H][W];
+    wait(100);
+    memcpy(welcome, s_shown, sizeof(welcome));
+    ui_open(&ui_QuickSettingsScreen);
+    wait(100);
+    memcpy(sliding, s_shown, sizeof(sliding));
+    wait(400);
+    int rows = 1;  /* How much of the overlay had come in from the top. s_shown is now the whole overlay */
+    while(rows < H && (memcmp(sliding, s_shown[H - rows], (size_t)rows * sizeof(sliding[0])) != 0
+                       || memcmp(sliding[rows], welcome[rows], (size_t)(H - rows) * sizeof(sliding[0])) != 0)) rows++;
+    CHECK(rows < H);
+    ui_back();
+    wait(500);
+    CHECK(memcmp(welcome, s_shown, sizeof(welcome)) == 0);
+}
+
 static void A_see_through_overlay_can_open_a_screen(void)
 {
     ui_open(&DIALOG);
@@ -457,6 +476,7 @@ static void Dragging_a_widget_that_opted_out_is_not_a_swipe(void)
     CHECK(ui_is_open(&DRAWING) && !ui_is_open(&ui_QuickSettingsScreen));
 
     ui_open_now(&HALF_DRAWING);
+    wait(100);  /* LVGL places the widgets when it draws them */
     swipe(90, 10, 90, 300);
     CHECK(!ui_is_open(&ui_QuickSettingsScreen));
     swipe(270, 10, 270, 300);
@@ -569,6 +589,7 @@ int main(void)
     wait(100);
 
 #define RUN(test) (printf("%s\n", #test), test())
+    RUN(The_overlay_slides_over_the_screen);
     RUN(Swiping_between_screens);
     RUN(Swiping_down_opens_the_overlay_from_any_screen);
     RUN(A_scrolling_list_still_scrolls);
