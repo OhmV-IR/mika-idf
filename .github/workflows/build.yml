@@ -1,0 +1,52 @@
+name: Build firmware
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build firmware
+    # Branches in this repository are already built on push, so only build pull requests from forks.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # Keep this version in step with the Jenkinsfile.
+    container: espressif/idf:v5.5.6
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      # The lock file stores local components as absolute paths from the PC that wrote it.
+      # If the path isn't valid here, the component manager ignores the whole lock file
+      # and picks the newest versions of every dependency.
+      - name: Point dependencies.lock at this checkout
+        run: |
+          sed -i -E "s|path: .*[\\/]components[\\/]([^\\/]+)$|path: $PWD/components/\1|" dependencies.lock
+          grep 'path: ' dependencies.lock
+
+      - name: Build
+        run: |
+          git config --global --add safe.directory "$PWD"
+          . "$IDF_PATH/export.sh"
+          idf.py build
+
+      # flash_args lists the address of each image. To flash, unzip and run in that folder:
+      #   esptool.py --chip esp32s3 write_flash @flash_args
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mika-idf-firmware
+          path: |
+            build/*.bin
+            build/*.map
+            build/bootloader/bootloader.bin
+            build/partition_table/partition-table.bin
+            build/flash_args
+          if-no-files-found: error
