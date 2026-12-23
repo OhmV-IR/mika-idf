@@ -37,11 +37,14 @@ void ui_sim_name(lv_obj_t * obj, const char * name)
 static lv_color_t s_buf1[W * H / 10], s_buf2[W * H / 10];
 static lv_indev_data_t s_finger;
 static uint32_t s_most_screens, s_most_overlays;
+static lv_color_t s_shown[H][W];  /* What is on the display */
 
 static void flush(lv_disp_drv_t * drv, const lv_area_t * area, lv_color_t * pixels)
 {
-    (void)area;
-    (void)pixels;
+    const int width = lv_area_get_width(area);
+    for(int y = area->y1; y <= area->y2; y++, pixels += width) {
+        memcpy(&s_shown[y][area->x1], pixels, width * sizeof(lv_color_t));
+    }
     lv_disp_flush_ready(drv);
 }
 
@@ -243,6 +246,42 @@ static void Opening_during_a_slide(void)
     wait(500);
     ui_open_now(&ui_WelcomeScreen);
     CHECK(lv_obj_get_child_cnt(lv_layer_top()) == 0);
+}
+
+/* True if the display shows left, moved to the side by this many pixels, and right next to it */
+static bool shows(lv_color_t left[H][W], lv_color_t right[H][W], int moved)
+{
+    for(int y = 0; y < H; y++) {
+        if(memcmp(&s_shown[y][0], &left[y][moved], (W - moved) * sizeof(lv_color_t)) != 0) return false;
+        if(memcmp(&s_shown[y][W - moved], &right[y][0], moved * sizeof(lv_color_t)) != 0) return false;
+    }
+    return true;
+}
+
+static void A_slide_shows_both_screens_as_they_are(void)
+{
+    static lv_color_t welcome[H][W], clock[H][W];
+    ui_open_now(&ui_ClockScreen);
+    wait(100);
+    memcpy(clock, s_shown, sizeof(clock));
+    ui_back();
+    wait(500);
+    memcpy(welcome, s_shown, sizeof(welcome));
+
+    for(int back = 0; back < 2; back++) {
+        if(back) ui_back();
+        else ui_open(&ui_ClockScreen);
+        int last = 0, positions = 0;
+        for(int t = 0; t < 300; t += TICK_MS) {
+            wait(TICK_MS);
+            int moved = 0;
+            while(moved <= W && !shows(welcome, clock, moved)) moved++;
+            CHECK(moved <= W);  /* Nothing else may be visible, such as a gap between the pictures */
+            if(moved != last) positions++;
+            last = moved;
+        }
+        CHECK(last == (back ? 0 : W) && positions > 10);
+    }
 }
 
 static void A_see_through_overlay_can_open_a_screen(void)
@@ -536,6 +575,7 @@ int main(void)
     RUN(Swiping_presses_nothing_but_tapping_does);
     RUN(Back_returns_the_way_you_came);
     RUN(Opening_during_a_slide);
+    RUN(A_slide_shows_both_screens_as_they_are);
     RUN(A_see_through_overlay_can_open_a_screen);
     RUN(Touches_at_the_top_are_forgotten_when_they_end);
     RUN(Pulling_down_from_above_a_list);

@@ -40,7 +40,7 @@ static const struct {
 static lv_obj_t * s_stage;
 static lv_obj_t * s_picture[2];
 static lv_img_dsc_t s_picture_dsc[2];
-static void * s_pixels[2];
+static lv_color_t * s_pixels[2];
 static uint32_t s_pixels_size;
 static slide_t s_slide;
 static bool s_sliding;
@@ -61,14 +61,51 @@ static inline void tell_picture(bool starts) { LV_UNUSED(starts); }
 static inline void tell_slide(bool starts) { LV_UNUSED(starts); }
 #endif
 
+/* Draws obj, which has the size of the screen, into pixels. The same as lv_snapshot_take_to_buf, but that sets every
+ * pixel through a callback, which takes several times as long as LVGL's normal drawing. */
+static bool draw_into(lv_color_t * pixels, lv_obj_t * obj)
+{
+    lv_area_t area;
+    lv_obj_update_layout(obj);
+    lv_obj_get_coords(obj, &area);
+    if(lv_area_get_size(&area) * sizeof(lv_color_t) != s_pixels_size) return false;
+
+    const lv_disp_drv_t * screen = lv_obj_get_disp(obj)->driver;
+    lv_draw_ctx_t * ctx = lv_mem_alloc(screen->draw_ctx_size);
+    if(!ctx) return false;
+
+    /* A display that exists only while drawing, and whose memory is the picture */
+    lv_disp_drv_t driver;
+    lv_disp_drv_init(&driver);
+    driver.hor_res = LV_HOR_RES;
+    driver.ver_res = LV_VER_RES;
+    driver.draw_ctx = ctx;
+    lv_disp_t disp;
+    lv_memset_00(&disp, sizeof(disp));
+    disp.driver = &driver;
+    screen->draw_ctx_init(&driver, ctx);
+    ctx->buf = pixels;
+    ctx->buf_area = &area;
+    ctx->clip_area = &area;
+
+    lv_disp_t * before = _lv_refr_get_disp_refreshing();
+    _lv_refr_set_disp_refreshing(&disp);
+    lv_obj_redraw(ctx, obj);
+    _lv_refr_set_disp_refreshing(before);
+
+    screen->draw_ctx_deinit(&driver, ctx);
+    lv_mem_free(ctx);
+    return true;
+}
+
 /* False if the slide must be skipped. Something see-through can't be slid, because a picture has no transparency. */
 static bool take_picture(int i, lv_obj_t * obj)
 {
     if(!s_pixels[i] || lv_obj_get_style_bg_opa(obj, LV_PART_MAIN) < LV_OPA_COVER) return false;
     tell_picture(true);
-    const lv_res_t result = lv_snapshot_take_to_buf(obj, LV_IMG_CF_TRUE_COLOR, &s_picture_dsc[i], s_pixels[i], s_pixels_size);
+    const bool drawn = draw_into(s_pixels[i], obj);
     tell_picture(false);
-    if(result != LV_RES_OK) return false;
+    if(!drawn) return false;
     lv_img_set_src(s_picture[i], &s_picture_dsc[i]);
     return true;
 }
@@ -298,6 +335,11 @@ void ui_screen_init(const ui_screen_t * swipe_down)
     for(int i = 0; i < 2; i++) {
         s_picture[i] = lv_img_create(s_stage);
         s_pixels[i] = malloc(s_pixels_size);
+        s_picture_dsc[i].header.cf = LV_IMG_CF_TRUE_COLOR;
+        s_picture_dsc[i].header.w = LV_HOR_RES;
+        s_picture_dsc[i].header.h = LV_VER_RES;
+        s_picture_dsc[i].data_size = s_pixels_size;
+        s_picture_dsc[i].data = (const uint8_t *)s_pixels[i];
     }
 
     for(lv_indev_t * indev = lv_indev_get_next(NULL); indev; indev = lv_indev_get_next(indev)) {
