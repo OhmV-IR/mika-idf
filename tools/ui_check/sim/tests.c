@@ -724,19 +724,15 @@ static void create_nothing(lv_obj_t * screen) { (void)screen; }
 static const ui_screen_t EMPTY = { .name = "Empty", .create = create_nothing };
 
 /* The pictures of the last slide. They stay in memory after it */
-static const lv_img_dsc_t * s_pictures[2];
+static const lv_color_t * s_pictures[2];
 
 static void find_pictures(void)
 {
-    ui_open(&EMPTY);  /* The stage with the pictures is LVGL's active screen while they slide */
-    for(int i = 0; i < 2; i++) s_pictures[i] = lv_img_get_src(lv_obj_get_child(lv_scr_act(), i));
-    wait(500);
-    ui_open_now(&ui_WelcomeScreen);
+    for(int i = 0; i < 2; i++) s_pictures[i] = ui_screen_picture(i);
 }
 
-static int count_pixels(const lv_img_dsc_t * picture, const lv_area_t * area, lv_color_t color)
+static int count_pixels_in(const lv_color_t * pixels, const lv_area_t * area, lv_color_t color)
 {
-    const lv_color_t * pixels = (const lv_color_t *)picture->data;
     int count = 0;
     for(int y = area->y1; y <= area->y2; y++) {
         for(int x = area->x1; x <= area->x2; x++) count += pixels[y * W + x].full == color.full;
@@ -749,8 +745,8 @@ static void check_no_picture_has_the_password(void)
 {
     const lv_area_t field = { 48, 54, 311, 79 }, preview = { 52, 53, 95, 102 };
     for(int i = 0; i < 2; i++) {
-        CHECK(count_pixels(s_pictures[i], &field, ui_colors.text) == 0);
-        CHECK(count_pixels(s_pictures[i], &preview, ui_colors.text) == 0);
+        CHECK(count_pixels_in(s_pictures[i], &field, ui_colors.text) == 0);
+        CHECK(count_pixels_in(s_pictures[i], &preview, ui_colors.text) == 0);
     }
 }
 
@@ -762,8 +758,8 @@ static void A_password_is_never_in_the_pictures(void)
     /* Text that is no secret does slide, which proves that this test looks in the right place */
     open_keyboard("secret", 63, false);
     ui_open(&EMPTY);
-    CHECK(count_pixels(s_pictures[0], &key, ui_colors.key) > 100);
-    CHECK(count_pixels(s_pictures[0], &field, ui_colors.text) > 100);
+    CHECK(count_pixels_in(s_pictures[0], &key, ui_colors.key) > 100);
+    CHECK(count_pixels_in(s_pictures[0], &field, ui_colors.text) > 100);
     wait(500);
     ui_open_now(&ui_WelcomeScreen);
 
@@ -784,7 +780,7 @@ static void A_password_is_never_in_the_pictures(void)
             s_finger.state = LV_INDEV_STATE_PRESSED;
             wait(100);
             ui_open(&EMPTY);
-            CHECK(count_pixels(s_pictures[0], &key, ui_colors.key) < 100);
+            CHECK(count_pixels_in(s_pictures[0], &key, ui_colors.key) < 100);
         }
         CHECK(!ui_is_open(&ui_KeyboardScreen));
         check_no_picture_has_the_password();
