@@ -3,8 +3,8 @@
 Status: work packages created in OpenProject (project `mika-idf`). Figma is the source of truth for layout; this list
 only names and describes. Epics are explained in [feature-design.md](feature-design.md).
 
-- **Drawn in Figma** (27): one LVGL ticket each.
-- **Not drawn yet** (12): one Figma ticket and one LVGL ticket each.
+- **Drawn in Figma** (28): one LVGL ticket each.
+- **Not drawn yet** (11): one Figma ticket and one LVGL ticket each.
 
 ## Drawn in Figma
 
