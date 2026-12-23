@@ -19,9 +19,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+      # unix32 because the ESP32 is 32-bit. Without it, cppcheck uses the type sizes of the PC it runs on
       - name: Run cppcheck
         run: |
-          pipx run --spec cppcheck==1.5.3 cppcheck --enable=warning,performance,portability --check-level=exhaustive \
+          pipx run --spec cppcheck==1.5.3 cppcheck --platform=unix32 --enable=warning,performance,portability --check-level=exhaustive \
             --inline-suppr --suppress=missingInclude --quiet --error-exitcode=1 -j 4 \
             -i components/cbor -i components/ESP32-audioI2S -i main/ui/fonts -i main/ui/images \
             main components
