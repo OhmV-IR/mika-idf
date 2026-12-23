@@ -425,6 +425,277 @@ static void Dragging_a_widget_that_opted_out_is_not_a_swipe(void)
     ui_open_now(&ui_WelcomeScreen);
 }
 
+/* ---- the keyboard ---- */
+static char s_typed[UI_KEYBOARD_MAX_LENGTH + 1];
+static int s_confirmed;
+
+static void on_confirmed(const char * text)
+{
+    s_confirmed++;
+    lv_snprintf(s_typed, sizeof(s_typed), "%s", text);
+    CHECK(!ui_is_open(&ui_KeyboardScreen));
+}
+
+static void open_keyboard(const char * text, int max_length, bool password)
+{
+    s_confirmed = 0;
+    s_typed[0] = '\0';
+    ui_KeyboardScreen_open(&(ui_keyboard_t){ .prompt = "Prompt", .text = text, .max_length = (uint16_t)max_length,
+                                             .password = password, .confirmed = on_confirmed });
+    wait(500);
+    CHECK(ui_is_open(&ui_KeyboardScreen));
+}
+
+static void tap(int x, int y)
+{
+    s_finger.point.x = (lv_coord_t)x;
+    s_finger.point.y = (lv_coord_t)y;
+    s_finger.state = LV_INDEV_STATE_PRESSED;
+    wait(50);
+    s_finger.state = LV_INDEV_STATE_RELEASED;
+    wait(50);
+}
+
+#define TAP_SHIFT()  tap(48, 248)
+#define TAP_DELETE() tap(300, 248)
+#define TAP_PAGE()   tap(120, 308)
+#define TAP_SPACE()  tap(183, 308)
+#define TAP_SHOW()   tap(272, 43)
+#define TAP_CANCEL() tap(87, 43)
+#define TAP_RETURN() do { tap(246, 308); wait(500); } while(0)
+
+static lv_obj_t * find_key(char character)
+{
+    lv_obj_t * screen = lv_obj_get_child(lv_layer_top(), 0);
+    for(uint32_t i = 0; screen && i < lv_obj_get_child_cnt(screen); i++) {
+        lv_obj_t * obj = lv_obj_get_child(screen, (int32_t)i);
+        if(!lv_obj_check_type(obj, &lv_label_class) || lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) continue;
+        const char * text = lv_label_get_text(obj);
+        if(text[0] == character && text[1] == '\0') return obj;
+    }
+    return NULL;
+}
+
+/* What the user reads above the keys */
+static const char * shown_text(void)
+{
+    lv_obj_t * screen = lv_obj_get_child(lv_layer_top(), 0);
+    for(uint32_t i = 0; i < lv_obj_get_child_cnt(screen); i++) {
+        lv_obj_t * obj = lv_obj_get_child(screen, (int32_t)i);
+        if(lv_obj_get_child_cnt(obj) == 2) return lv_label_get_text(lv_obj_get_child(obj, 0));
+    }
+    return "";
+}
+
+static void type(const char * text)
+{
+    for(; *text; text++) {
+        if(*text == ' ') {
+            TAP_SPACE();
+            continue;
+        }
+        lv_obj_t * key = find_key(*text);
+        for(int i = 0; !key && i < 4; i++) {  /* Look on the other pages */
+            if(i % 2 == 0) TAP_SHIFT();
+            else TAP_PAGE();
+            key = find_key(*text);
+        }
+        if(!key) {
+            printf("  no key types '%c'\n", *text);
+            s_failures++;
+            continue;
+        }
+        tap((key->coords.x1 + key->coords.x2) / 2, (key->coords.y1 + key->coords.y2) / 2);
+    }
+}
+
+static void Keyboard_types_every_password_character(void)
+{
+    char all[96] = "";
+    for(int i = 0; i < 95; i++) all[i] = (char)(' ' + i);
+    open_keyboard(NULL, 127, true);
+    type(all);
+    TAP_RETURN();
+    CHECK(s_confirmed == 1 && strcmp(s_typed, all) == 0);
+    CHECK(!ui_is_open(&ui_KeyboardScreen) && ui_is_open(&ui_WelcomeScreen));
+}
+
+static void Keyboard_stops_at_the_maximum_length(void)
+{
+    open_keyboard(NULL, 5, false);
+    type("abcdefg");
+    TAP_RETURN();
+    CHECK(strcmp(s_typed, "abcde") == 0);
+    open_keyboard("abcdefg", 5, false);
+    TAP_RETURN();
+    CHECK(strcmp(s_typed, "abcde") == 0);
+    open_keyboard(NULL, 0, false);  /* As long as possible */
+    for(int i = 0; i < UI_KEYBOARD_MAX_LENGTH + 3; i++) TAP_SPACE();
+    TAP_RETURN();
+    CHECK(strlen(s_typed) == UI_KEYBOARD_MAX_LENGTH);
+}
+
+static void Keyboard_hides_and_shows_a_password(void)
+{
+    open_keyboard(NULL, 63, true);
+    type("aB1");
+    CHECK(strcmp(shown_text(), "•••") == 0);
+    TAP_SHOW();
+    CHECK(strcmp(shown_text(), "aB1") == 0);
+    TAP_SHOW();
+    CHECK(strcmp(shown_text(), "•••") == 0);
+    TAP_RETURN();
+    CHECK(strcmp(s_typed, "aB1") == 0);
+}
+
+/* The end of the text and the cursor stay inside the field */
+static void Keyboard_shows_the_end_of_long_text(void)
+{
+    open_keyboard(NULL, 63, false);
+    for(int i = 0; i < 62; i++) {
+        TAP_SPACE();
+        lv_obj_t * screen = lv_obj_get_child(lv_layer_top(), 0), * field = NULL;
+        for(uint32_t c = 0; c < lv_obj_get_child_cnt(screen); c++) {
+            if(lv_obj_get_child_cnt(lv_obj_get_child(screen, (int32_t)c)) == 2) field = lv_obj_get_child(screen, (int32_t)c);
+        }
+        const lv_area_t * label = &lv_obj_get_child(field, 0)->coords, * cursor = &lv_obj_get_child(field, 1)->coords;
+        CHECK(cursor->x1 == label->x2 + 1 && cursor->x2 <= field->coords.x2);
+        CHECK(label->x1 >= field->coords.x1 || cursor->x2 >= field->coords.x2 - 2);
+    }
+    TAP_CANCEL();
+    wait(500);
+}
+
+static void Closing_the_keyboard_cancels_and_wipes(void)
+{
+    for(int way = 0; way < 4; way++) {
+        open_keyboard(NULL, 63, true);
+        TAP_SHOW();
+        type("secret");
+        const char * text = shown_text();  /* The keyboard's own memory, not a copy */
+        CHECK(strcmp(text, "secret") == 0);
+        if(way == 0) TAP_CANCEL();
+        if(way == 1) swipe(180, 70, 180, 5);
+        if(way == 2) ui_open(&ui_ClockScreen);  /* Such as when an alarm rings */
+        if(way == 3) TAP_RETURN();
+        wait(500);
+        CHECK(!ui_is_open(&ui_KeyboardScreen) && s_confirmed == (way == 3));
+        for(int i = 0; i < 6; i++) CHECK(text[i] == '\0');
+        ui_open_now(&ui_WelcomeScreen);
+    }
+    open_keyboard(NULL, 63, false);
+    CHECK(shown_text()[0] == '\0');
+    TAP_CANCEL();
+    wait(500);
+}
+
+static void Keyboard_deletes(void)
+{
+    open_keyboard("abcdefghijkl", 63, false);
+    TAP_DELETE();
+    CHECK(strcmp(shown_text(), "abcdefghijk") == 0);
+    s_finger.state = LV_INDEV_STATE_PRESSED;  /* Hold it */
+    wait(700);
+    s_finger.state = LV_INDEV_STATE_RELEASED;
+    wait(50);
+    CHECK(strlen(shown_text()) < 10 && strlen(shown_text()) > 3);
+    for(int i = 0; i < 15; i++) TAP_DELETE();
+    CHECK(shown_text()[0] == '\0');
+    TAP_RETURN();
+    CHECK(s_confirmed == 1 && s_typed[0] == '\0');
+}
+
+static void Keyboard_shift(void)
+{
+    open_keyboard(NULL, 63, false);  /* Starts with a capital, unlike a password */
+    tap(32, 130);
+    tap(32, 130);
+    TAP_SHIFT();
+    tap(32, 130);
+    tap(32, 130);
+    TAP_SHIFT();
+    TAP_SHIFT();  /* Locks */
+    tap(32, 130);
+    tap(32, 130);
+    TAP_SHIFT();
+    tap(32, 130);
+    TAP_SHIFT();
+    wait(500);
+    TAP_SHIFT();  /* Too late to lock */
+    tap(32, 130);
+    TAP_RETURN();
+    CHECK(strcmp(s_typed, "QqQqQQqq") == 0);
+}
+
+static void Keys_reach_the_round_edge(void)
+{
+    open_keyboard(NULL, 63, true);
+    tap(22, 105);
+    tap(338, 105);
+    tap(3, 185);
+    tap(356, 185);
+    tap(85, 330);   /* 123 */
+    tap(22, 130);
+    tap(20, 260);   /* #+= */
+    tap(338, 130);
+    tap(340, 260);  /* Delete */
+    tap(338, 130);
+    tap(105, 340);  /* ABC */
+    tap(183, 355);  /* Space */
+    CHECK(ui_is_open(&ui_KeyboardScreen));
+    tap(275, 330);  /* Return */
+    wait(500);
+    CHECK(s_confirmed == 1 && strcmp(s_typed, "qpal1= ") == 0);
+}
+
+static void Sliding_over_keys_changes_the_key(void)
+{
+    open_keyboard(NULL, 63, true);
+    swipe(32, 130, 63, 130);     /* Q to W */
+    swipe(32, 130, 40, 132);     /* The finger only rolled */
+    swipe(316, 130, 316, 20);    /* Off the keyboard, so nothing is typed */
+    swipe(40, 190, 300, 190);    /* Would be a swipe elsewhere. A to L */
+    swipe(48, 190, 48, 330);     /* A to 123 */
+    CHECK(ui_is_open(&ui_KeyboardScreen) && !ui_is_open(&ui_QuickSettingsScreen));
+    CHECK(find_key('5') != NULL);
+    TAP_RETURN();
+    CHECK(strcmp(s_typed, "wql") == 0);
+}
+
+static void on_too_short(const char * text)
+{
+    s_confirmed++;
+    ui_KeyboardScreen_open(&(ui_keyboard_t){ .prompt = "Too short", .text = text, .confirmed = on_confirmed });
+}
+
+static void Keyboard_can_open_again_when_it_closes(void)
+{
+    s_confirmed = 0;
+    ui_KeyboardScreen_open(&(ui_keyboard_t){ .prompt = "Password", .password = true, .confirmed = on_too_short });
+    wait(500);
+    type("abc");
+    TAP_RETURN();
+    CHECK(ui_is_open(&ui_KeyboardScreen) && strcmp(shown_text(), "abc") == 0);
+    type("d");
+    TAP_RETURN();
+    CHECK(s_confirmed == 2 && strcmp(s_typed, "abcd") == 0 && !ui_is_open(&ui_KeyboardScreen));
+}
+
+static void Typing_test_screen(void)
+{
+    ui_open_now(&ui_KeyboardTestScreen);
+    for(int i = 0; i < 4; i++) {
+        tap(180, 250);
+        wait(500);
+        type(i == 1 ? "Blue" : "Blue7!kite_42#mQ");
+        TAP_RETURN();
+        const char * results = lv_label_get_text(lv_obj_get_child(lv_scr_act(), 4));
+        if(i == 2) CHECK(strstr(results, "1: right") && strstr(results, "\n2: wrong") && strstr(results, "\n3: right"));
+        if(i == 3) CHECK(strstr(results, "1: right") == results && !strstr(results, "2:"));
+    }
+    ui_open_now(&ui_WelcomeScreen);
+}
+
 static bool open_and_close(int times, const ui_screen_t * extra)
 {
     int32_t blocks, bytes;
@@ -541,6 +812,17 @@ int main(void)
     RUN(Pulling_down_from_above_a_list);
     RUN(An_overlay_that_opens_during_a_touch_stays);
     RUN(Dragging_a_widget_that_opted_out_is_not_a_swipe);
+    RUN(Keyboard_types_every_password_character);
+    RUN(Keyboard_stops_at_the_maximum_length);
+    RUN(Keyboard_hides_and_shows_a_password);
+    RUN(Keyboard_shows_the_end_of_long_text);
+    RUN(Closing_the_keyboard_cancels_and_wipes);
+    RUN(Keyboard_deletes);
+    RUN(Keyboard_shift);
+    RUN(Keys_reach_the_round_edge);
+    RUN(Sliding_over_keys_changes_the_key);
+    RUN(Keyboard_can_open_again_when_it_closes);
+    RUN(Typing_test_screen);
     RUN(Setters_and_names);
     RUN(Fonts_have_accented_letters);
     RUN(Images_are_not_copied);

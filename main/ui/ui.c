@@ -7,6 +7,7 @@ static const ui_screen_t * const SCREENS[] = {
     &ui_WelcomeScreen,
     &ui_ClockScreen,
     &ui_QuickSettingsScreen,
+    &ui_KeyboardScreen,
 };
 #define SCREEN_COUNT (sizeof(SCREENS) / sizeof(SCREENS[0]))
 
@@ -15,6 +16,9 @@ void ui_init(void)
     ui_theme_init();
     ui_screen_init(&ui_QuickSettingsScreen);
     ui_open_now(&ui_WelcomeScreen);
+#if CONFIG_UI_KEYBOARD_TEST
+    ui_open_now(&ui_KeyboardTestScreen);
+#endif
 }
 
 bool ui_show_screen(const char * name)
