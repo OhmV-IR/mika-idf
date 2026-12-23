@@ -1,14 +1,16 @@
 #include "UiTask.h"
 
+#include "DisplayService.h"
 #include "Display_ST77916.h"
 #include "Events.h"
 #include "LVGL_Driver.h"
+#include "Messages.h"
 #include "Screenshot.h"
 
 #include "ui.h"  // LVGL UI (main/ui)
 
 // List every event the screens show
-static EventInbox s_inbox("UI", {EVENT_BATTERY, EVENT_CLOCK});
+static EventInbox s_inbox("UI", {EVENT_BATTERY, EVENT_CLOCK, EVENT_MESSAGE});
 
 // Passes a value to the screens that show it. Also called with the newest event of each type when a
 // screen opens, so only call functions here that set what a screen shows. They ignore closed screens.
@@ -54,11 +56,60 @@ static void OnEvent(const Event& event) {
     }
 }
 
+// Shows the message that has waited longest, unless one is open. That wakes the screen, or the message would be missed.
+// While one is open, others do not wake the screen: if it is off, nobody has read the open one either.
+static void Show_Message() {
+    static Message message;
+    if (ui_is_open(&ui_MessageDialog) || !Messages_Next(&message)) {
+        return;
+    }
+    ui_message_t dialog = {};
+    dialog.title = message.title;
+    dialog.text = message.text;
+    dialog.button = message.button;
+    dialog.cancel = message.question ? message.cancel : NULL;
+    dialog.closed = [](bool confirmed) {
+        Messages_Closed(message.number, confirmed);
+        Show_Message();
+    };
+    Display_Wake();
+    ui_MessageDialog_open(&dialog);
+}
+
+// Tells the message how bright the screen is. Not done when EVENT_SCREEN arrives, because a full inbox may have dropped it
+static void Update_Light() {
+    Event event;
+    if (!Events_Latest(EVENT_SCREEN, &event)) {
+        return;
+    }
+    switch (event.screen) {
+        case SCREEN_ACTIVE:
+            ui_MessageDialog_set_light(UI_LIGHT_ON);
+            break;
+        case SCREEN_DIMMED:
+            ui_MessageDialog_set_light(UI_LIGHT_DIMMED);
+            break;
+        case SCREEN_OFF:
+            ui_MessageDialog_set_light(UI_LIGHT_OFF);
+            break;
+    }
+}
+
+// Tells the idle timer about touches, and keeps those from LVGL that must do nothing, such as one that wakes the screen
+static void Read_Touch(lv_indev_drv_t* driver, lv_indev_data_t* data) {
+    Lvgl_Touchpad_Read(driver, data);
+    if (!Display_Touch(data->state == LV_INDEV_STATE_PR)) {
+        data->state = LV_INDEV_STATE_REL;
+        // If LVGL already had the touch, because the screen turned off during it, this makes sure it is not a click
+        lv_indev_wait_release(lv_indev_get_act());
+        ui_MessageDialog_ignore_finger();  // It does not use LVGL's clicks
+    }
+}
+
 bool Ui_Start() {
-    Backlight_Init();
     bool lcd_ready = LCD_Init();
-    Set_Backlight(100);
     Lvgl_Init();
+    lv_indev_get_next(NULL)->driver->read_cb = Read_Touch;  // The touch panel is the only input device
 
     ui_init();
     return lcd_ready;
@@ -68,7 +119,9 @@ void Ui_Loop() {
     Event event;
     while (s_inbox.Receive(&event, 0)) {
         OnEvent(event);
+        Show_Message();  // After every event, because a full inbox may have dropped EVENT_MESSAGE
     }
+    Update_Light();
     Lvgl_Loop();
 
 #if CONFIG_UI_SCREENSHOT

@@ -15,6 +15,7 @@
  */
 #include "ui_sim.h"
 #include "ui.h"
+#include "screens/ui_CurvedTitleTestScreens.h"
 
 void ui_event_opened(void) {}
 
@@ -25,13 +26,182 @@ static lv_obj_t * open(const ui_screen_t * screen)
     return lv_scr_act();
 }
 
+/* Only the title of each frame. Their references are the Figma frames with the rest painted in the background colour */
+static lv_obj_t * title_cover_flow(void) { return open(&ui_CurvedTitleTestScreens[0]); }
+static lv_obj_t * title_to_do(void) { return open(&ui_CurvedTitleTestScreens[1]); }
+static lv_obj_t * title_mood_intro(void) { return open(&ui_CurvedTitleTestScreens[2]); }
+static lv_obj_t * title_mood_picker(void) { return open(&ui_CurvedTitleTestScreens[3]); }
+static lv_obj_t * title_messages(void) { return open(&ui_CurvedTitleTestScreens[4]); }
+static lv_obj_t * title_relax_start(void) { return open(&ui_CurvedTitleTestScreens[5]); }
+
 static lv_obj_t * welcome(void) { return open(&ui_WelcomeScreen); }
 static lv_obj_t * clock_screen(void) { return open(&ui_ClockScreen); }
 static lv_obj_t * quick_settings(void) { return open(&ui_QuickSettingsScreen); }
 
+/* Below an overlay, so that the layers of a real screen are not compared with the overlay's */
+static void create_nothing(lv_obj_t * screen) { (void)screen; }
+static const ui_screen_t EMPTY = { .name = "Empty", .create = create_nothing };
+
+static lv_obj_t * keyboard(const char * prompt, const char * text, bool password)
+{
+    lv_obj_t * screen = open(&EMPTY);
+    ui_KeyboardScreen_open(&(ui_keyboard_t){ .prompt = prompt, .text = text, .max_length = 63, .password = password });
+    return screen;
+}
+
+/* A pretend finger, to press keys with */
+static lv_indev_data_t s_finger;
+
+static void read_finger(lv_indev_drv_t * drv, lv_indev_data_t * data)
+{
+    (void)drv;
+    *data = s_finger;
+}
+
+static void touch(int x, int y, lv_indev_state_t state)
+{
+    static lv_indev_drv_t driver;
+    if(!driver.read_cb) {
+        lv_indev_drv_init(&driver);
+        driver.type = LV_INDEV_TYPE_POINTER;
+        driver.read_cb = read_finger;
+        lv_indev_drv_register(&driver);
+        /* Let the keyboard finish sliding in */
+        for(int i = 0; i < 50; i++) { lv_tick_inc(10); lv_timer_handler(); }
+    }
+    s_finger.point.x = (lv_coord_t)x;
+    s_finger.point.y = (lv_coord_t)y;
+    s_finger.state = state;
+    for(int i = 0; i < 5; i++) { lv_tick_inc(10); lv_timer_handler(); }
+}
+
+static void tap(int x, int y)
+{
+    touch(x, y, LV_INDEV_STATE_PRESSED);
+    touch(x, y, LV_INDEV_STATE_RELEASED);
+}
+
+#define TAP_SHIFT()   tap(48, 248)
+#define TAP_PAGE()    tap(120, 308)
+#define TAP_SHOW()    tap(272, 43)
+
+/* In Figma. The other states have no frame of their own */
+static lv_obj_t * keyboard_default(void) { return keyboard(NULL, NULL, false); }
+
+static lv_obj_t * keyboard_letters(void) { return keyboard("New to-do", "Water the plants", false); }
+
+static lv_obj_t * keyboard_capitals_locked(void)
+{
+    lv_obj_t * screen = keyboard("New to-do", "Water the plants", false);
+    TAP_SHIFT();
+    TAP_SHIFT();
+    return screen;
+}
+
+static lv_obj_t * keyboard_digits(void)
+{
+    lv_obj_t * screen = keyboard("New to-do", "Water the plants", false);
+    TAP_PAGE();
+    return screen;
+}
+
+static lv_obj_t * keyboard_symbols(void)
+{
+    lv_obj_t * screen = keyboard_digits();
+    TAP_SHIFT();
+    return screen;
+}
+
+static lv_obj_t * keyboard_password_hidden(void) { return keyboard("Password for Home Wi-Fi", "Blue7!kite_42#mQ", true); }
+
+static lv_obj_t * keyboard_password_shown(void)
+{
+    lv_obj_t * screen = keyboard_password_hidden();
+    TAP_SHOW();
+    return screen;
+}
+
+static const char LONG_PASSWORD[] = "This password has 63 characters, which is the most Wi-Fi allows";
+
+static lv_obj_t * keyboard_long_hidden(void) { return keyboard("Password for a network with a very long name", LONG_PASSWORD, true); }
+
+static lv_obj_t * keyboard_long_shown(void)
+{
+    lv_obj_t * screen = keyboard_long_hidden();
+    TAP_SHOW();
+    return screen;
+}
+
+/* With the finger still down */
+static lv_obj_t * keyboard_pressed(void)
+{
+    lv_obj_t * screen = keyboard_password_hidden();
+    touch(32, 130, LV_INDEV_STATE_PRESSED);
+    return screen;
+}
+
+static lv_obj_t * keyboard_test(void) { return open(&ui_KeyboardTestScreen); }
+
+static lv_obj_t * message(const char * title, const char * text, const char * button, const char * cancel)
+{
+    lv_obj_t * screen = open(&EMPTY);
+    ui_MessageDialog_open(&(ui_message_t){ .title = title, .text = text, .button = button, .cancel = cancel });
+    return screen;
+}
+
+/* In Figma. The other states have no frame of their own */
+static lv_obj_t * message_error(void)
+{
+    return message("No SD card", "Put in a card to play music. The radio, alarms and to-dos still work.", "OK", NULL);
+}
+
+static lv_obj_t * message_confirm(void)
+{
+    return message("Factory reset?", "This erases your settings, Wi-Fi, alarms and to-dos. Music on the SD card stays.",
+                   "Erase", "Cancel");
+}
+
+static lv_obj_t * message_short(void) { return message("Can't play", "Yellow", NULL, NULL); }
+
+static lv_obj_t * message_four_lines(void)
+{
+    return message("Can't play this song", "The file is damaged or has a format that this speaker does not know. The next song plays now.",
+                   NULL, NULL);
+}
+
+static lv_obj_t * message_too_long(void)
+{
+    return message("A title that is much too long for one line",
+                   "Café del Mar – Ångström über Zürich, with a name so long that even four lines are not enough to show "
+                   "all of it, because somebody put the whole story of the album in the file name",
+                   "Understood, thanks", "Not now, maybe later");
+}
+
 const ui_scenario_t ui_scenarios[] = {
     { "WelcomeScreen", "default", welcome },
+    { "CurvedTitle", "cover_flow", title_cover_flow },
+    { "CurvedTitle", "to_do", title_to_do },
+    { "CurvedTitle", "mood_intro", title_mood_intro },
+    { "CurvedTitle", "mood_picker", title_mood_picker },
+    { "CurvedTitle", "messages", title_messages },
+    { "CurvedTitle", "relax_start", title_relax_start },
     { "ClockScreen", "default", clock_screen },
     { "QuickSettingsScreen", "default", quick_settings },  /* Placeholder, so it is not in screens.json yet */
+    { "KeyboardScreen", "default", keyboard_default },
+    { "KeyboardScreen", "letters", keyboard_letters },
+    { "KeyboardScreen", "capitals_locked", keyboard_capitals_locked },
+    { "KeyboardScreen", "digits", keyboard_digits },
+    { "KeyboardScreen", "symbols", keyboard_symbols },
+    { "KeyboardScreen", "password_hidden", keyboard_password_hidden },
+    { "KeyboardScreen", "password_shown", keyboard_password_shown },
+    { "KeyboardScreen", "long_hidden", keyboard_long_hidden },
+    { "KeyboardScreen", "long_shown", keyboard_long_shown },
+    { "KeyboardScreen", "pressed", keyboard_pressed },
+    { "KeyboardTestScreen", "default", keyboard_test },  /* Not part of normal firmware */
+    { "MessageDialog", "error", message_error },
+    { "MessageDialog", "confirm", message_confirm },
+    { "MessageDialog", "short", message_short },
+    { "MessageDialog", "four_lines", message_four_lines },
+    { "MessageDialog", "too_long", message_too_long },
     { 0 }
 };

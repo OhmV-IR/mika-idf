@@ -24,6 +24,7 @@ Import a reference again only when the design changed in Figma.
 
 1. Run `python tools/ui_check/check.py HomeScreen:playing`.
 2. Fix `layout` lines first; they are exact pixel offsets and usually cause the `pixels` lines too. Then fix colours, fonts and images.
+   A line about "the letters' pixels" is a curved title (a `text-path` layer in Figma). It has a strict limit of its own: check its text, size and the position and size of its layer.
 3. Open `out/<screen>.<state>/side_by_side.png` and look at it. Do this at least once before calling a screen done, even if it passes: small icons, wrong text and wrong font weights can slip under the limits.
 4. When every changed screen passes, run `--all` to catch side effects, then `--test`. That swipes between screens with a pretend finger, and opens and closes every screen in `SCREENS` 200 times to find memory leaks.
 
@@ -46,7 +47,7 @@ The board needs firmware built with `CONFIG_UI_SCREENSHOT=y`, and the serial mon
 ```
 python tools/ui_check/check.py HomeScreen --device --port COM5
 ```
-This asks the firmware to show the screen through `ui_show_screen()` and compares pixels only. It cannot select a state, so put the device in that state first. `--test --device --port COM5` opens and closes every screen 200 times on the device. It shows what LVGL sends to the panel, not the panel's real colour or brightness.
+This asks the firmware to show the screen through `ui_show_screen()` and compares pixels only. It cannot select a state, so put the device in that state first. `--test --device --port COM5` opens and closes every screen 200 times on the device, and `--slides --device --port COM5` measures what the time of a slide between two screens goes to. A screenshot shows what LVGL sends to the panel, not the panel's real colour or brightness.
 
 ## If something looks wrong with the tool
 

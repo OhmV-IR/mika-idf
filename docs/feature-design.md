@@ -55,7 +55,6 @@ All were found by reading the code and have not been tested on a device.
 |---|---|
 | `Audio_Init` reports success even if the audio library did not start | The failure goes unnoticed |
 | Audio runs inside a system timer callback | Slow reads stall other timers. It needs its own task |
-| Wi-Fi password is read from the SSID file | Saved passwords cannot work |
 
 ### App structure
 
@@ -92,6 +91,25 @@ publish events, use a lock or driver, or start a task. Do that in `<Name>_Start`
 I2C devices are read and written with `I2C_Read` and `I2C_Write`, never with `Wire`, which mixes up reads from two tasks.
 Code that uses only standard C++, like the events, can be tested on the PC in `tests/`.
 
+**Showing a message.** Any task can call `Message_Show` to show an error, or `Message_Ask` to ask a question, whose answer
+arrives as an event. `main/include/Messages.h` has an example. Messages wait in a queue, repeats are merged, and each
+shows as `MessageDialog` on top of whatever is open, which stays as it was. An error closes by itself after 4 seconds plus
+0.07 for each letter. A question waits for its answer. Only something that opens later, such as an alarm, covers a message.
+Showing a message wakes the screen, but does not keep it on. While the screen is off, an error's time stands still, and it
+starts again when the screen wakes. A finger that was there when the screen dimmed, turned off or woke answers nothing.
+
+**Adding a setting.** A setting is one line in `main/include/Settings.h`, with its type (`IntSetting`, `BoolSetting` or
+`TextSetting`), key, default and range. That file also explains how settings behave.
+
+- The service that uses it applies `Get()` when it starts, and again after each `EVENT_SETTING` about it. Whoever changes
+  it, such as a slider's function in `main/impl`, only calls `Set`, which is quick enough for the UI task.
+- `Events_Latest` knows only the setting that changed last. A screen that shows settings needs all of them filled in from
+  `Get()` when it opens, in `ui_event_opened` in `main/impl/UiTask.cpp`.
+- Each setting is stored on its own, so a power cut can keep one change and lose another made at the same time. Put
+  values that belong together, such as a network's name and password, in one `TextSetting`.
+- Settings are for choices. A value that keeps changing by itself would hold up the writing of all of them.
+- Values are never logged, because they can be passwords. Keep it that way.
+
 **Adding a screen.** `main/ui/screens/ui_ClockScreen.c` is an example that shows a live value and pictures. The screen
 manager is described in `main/ui/ui_screen.h`.
 
@@ -114,12 +132,22 @@ Things to know:
   swiping up. If its background is see-through, such as for a dialog, it appears at once instead of sliding.
 - **Colours, text styles and fonts** are in `main/ui/ui_theme.h`, which says how to add one. A new font size also goes
   in `main/ui/fonts/make_fonts.py`.
+- **Curved titles** that follow the round edge, on `CoverFlowScreen`, `ToDoScreen`, `MoodIntroScreen`, `MoodPickerScreen`,
+  `MessagesScreen` and `RelaxStartScreen`: `ui_CurvedTitle_create` in `main/ui/components/ui_CurvedTitle.h`, with the
+  position and size of the text-path layer in Figma. `main/ui/screens/ui_CurvedTitleTestScreens.c` has the call for each
+  of these. The title is drawn once, into about 6 KB of PSRAM that is freed with the screen, and follows theme changes. Its
+  font holds only the letters of existing titles: add a new title to `CURVED_TITLES` in `main/ui/fonts/make_fonts.py` and
+  run `python main/ui/fonts/make_fonts.py 56`. `ui-check` fails if a letter is missing; the device then shows it straight.
 - **Dragging:** a widget that is dragged, such as a slider or an area to draw on, needs
   `lv_obj_clear_flag(widget, LV_OBJ_FLAG_GESTURE_BUBBLE)`, or a drag also counts as a swipe. It then keeps every drag
   that starts on it or on anything inside it, also at the top edge. When it covers the whole screen, as on
   `RelaxSpiralScreen` and `ColorPickerScreen`, no swipe works there: neither back nor quick settings. Give such a screen
   another way out, such as a button that calls `ui_back()`.
+- **Asking for text:** `ui_KeyboardScreen_open` shows the on-screen keyboard over the current screen, and calls a function
+  with the text when the user confirms. `main/ui/screens/ui_KeyboardScreen.h` has an example.
 - After `ui_open` or `ui_back`, the screen that called it may no longer exist, so return without touching its widgets.
+- A touch that is going on when an overlay or a message opens or closes is ignored until the finger is lifted. On a real
+  touch panel a failed read looks like a lifted finger, so where a wrong tap does harm, see how `MessageDialog` checks it.
 - Swipes, opening and closing are tested with `python tools/ui_check/check.py --test`.
 
 **Screen memory.** LVGL has 32 KB for widgets, of which the shared styles and the screen manager use about 2.5 KB. The
@@ -127,20 +155,42 @@ screen manager creates a screen when it opens and destroys it when it closes. Wh
 kept in 506 KB of PSRAM, because two screens never exist at once. Artwork is compiled into flash and read from there
 directly, so it does not need to be copied into RAM. Album art is decoded into PSRAM and only the visible covers are kept.
 
+**Slide speed.** Measured on the board with 40 slides between `WelcomeScreen` and `ClockScreen`, before and after ticket 1287:
+
+| | Before | After |
+|---|---|---|
+| Frames in a slide of 250 ms | 8.0 | 13.2 |
+| Making the pictures of the two screens, before the slide | 64 ms | 48 ms |
+| One frame | 34.3 ms | 19.6 ms |
+| of which drawing the two pictures | 18.5 ms | 8.7 ms |
+| of which swapping the bytes of each pixel, which the display needs | 3.9 ms | 2.8 ms |
+| of which waiting for the display | 4.3 ms | 2.2 ms |
+| of which between frames: touch, events and the 5 ms pause in `loop()` | 7.7 ms | 6.0 ms |
+| Sending a frame, mostly at the same time as the drawing | 11.5 ms | 8.5 ms |
+
+Copying the pictures out of PSRAM takes 4.4 ms of the drawing. To measure again, flash a build with
+`CONFIG_UI_SCREENSHOT=y` and run `python tools/ui_check/check.py --slides --device --port COM4`. A screen with more to
+draw takes longer to make a picture of, but its slide has as many frames. The display is sent to without waiting for its
+sync signal (GPIO18), so a frame can be shown while it is half replaced. After startup, normal firmware has
+110 KB of internal memory free instead of 93 KB, because the optimised display drivers take up less of it.
+
 ### Storage
 
-- Remove `FLASH_IN_PROJECT` from `main/CMakeLists.txt`. `idf.py flash` then leaves the 512 KB storage partition
-  alone, so **the normal flash command preserves user data**.
-- Add a separate, clearly named command that erases user data, and a factory reset in settings.
+- `idf.py flash` leaves the 512 KB storage partition alone, so **the normal flash command preserves user data**.
+- `idf.py erase-user-data` erases only that partition. A factory reset in settings will clear settings and networks too.
 - Settings and Wi-Fi networks go in NVS (20 KB), which normal flashing already preserves.
-- To-dos, alarms, radio stations and similar go in the storage partition as small files.
-- `idf.py erase-flash`, or a change to the partition layout, still wipes everything.
+- To-dos, alarms, radio stations and similar go in the storage partition as small files. Save and load them with
+  `Storage_Save` and `Storage_Load` from `main/include/Storage.h`. An interrupted save keeps the previous version.
+- The partition is formatted only when it is blank or damaged beyond use. After a failed read, too little memory or a
+  firmware downgrade, the device runs without it, erases nothing, and tries again at the next start.
+- `idf.py erase-flash` still wipes everything. A smaller partition is not used until its size is restored or it is erased.
+  A larger one works at its old size. After moving its start, run `idf.py erase-user-data`: see the README.
 
 ### Wi-Fi
 
 - Scan, choose a network, type the password, and get a clear result: connected, wrong password, or not found.
 - Remembers about 8 networks and joins the strongest one. Networks can be forgotten.
-- Runs in the background; the current code blocks for up to 10 seconds.
+- Runs in the background.
 - **Limits:** 2.4 GHz only (iPhone hotspots need "Maximize Compatibility"). No hotel-style login pages or company
   networks that need a username. Typing on a 1.85" keyboard needs an early usability test.
 
@@ -154,7 +204,10 @@ directly, so it does not need to be copied into RAM. Album art is decoded into P
 ### Volume, brightness and quick settings
 
 - One pop-up with volume and brightness sliders, applied live and saved. Includes mute.
-- Brightness has a minimum of about 5%, so the screen cannot be made unreadable.
+- Brightness has a minimum of about 5%, so the screen cannot be made unreadable. Its steps look even to the eye, so 50%
+  is 18% of the light.
+- One idle timer dims the screen, turns it off and wakes it. A screen or service that needs the display awake, or must
+  be seen while it is off, uses `main/include/DisplayService.h`. The touch that wakes the screen never reaches LVGL.
 - The V1 schematic has a small analog volume part (R42). If the speaker is too quiet at full software volume,
   look for it on the board and adjust it once.
 
@@ -183,7 +236,7 @@ There is no Bluetooth work in Epic 1. The chip's Bluetooth Low Energy cannot car
 
 ### Error handling
 
-One shared message pop-up, used everywhere.
+One shared message pop-up, used everywhere. See "Showing a message" above.
 
 | Problem | Behaviour |
 |---|---|
@@ -245,7 +298,7 @@ One shared message pop-up, used everywhere.
 
 ### Screensaver
 
-- After 20 seconds idle: dimmed `ClockScreen`. After longer on battery: backlight off, music continues.
+- After 20 seconds idle: dimmed `ClockScreen`. After 5 minutes: backlight off, music continues. Both can be changed.
 - Any touch or button press wakes it, and that first touch does nothing else.
 
 ## Epic 3: Secondary features

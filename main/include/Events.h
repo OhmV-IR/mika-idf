@@ -15,8 +15,16 @@
 enum EventType : uint8_t {
     EVENT_BATTERY,  // Event::battery, every few seconds
     EVENT_CLOCK,    // Event::clock, every second
+    EVENT_SETTING,  // Event::setting, when it has changed. See Settings.h
+    EVENT_SCREEN,   // Event::screen, when it dims, turns off or wakes. See DisplayService.h
+    EVENT_MESSAGE,  // A message is waiting to be shown. Only for the UI task: use Messages.h to show one
+    EVENT_ANSWER,   // Event::answer, when the user answered a question. See Messages.h
     EVENT_TYPE_COUNT
 };
+
+class Setting;
+
+enum ScreenState : uint8_t { SCREEN_ACTIVE, SCREEN_DIMMED, SCREEN_OFF };
 
 constexpr int BATTERY_UNKNOWN = -1;
 
@@ -25,13 +33,21 @@ struct BatteryState {
     int percent;  // Rough, 0 to 100. BATTERY_UNKNOWN if the voltage makes no sense, such as with the switch off
 };
 
-// Events are copied into every inbox, so keep payloads small and free of pointers. For anything
+struct MessageAnswer {
+    uint32_t question;  // The number that Message_Ask returned
+    bool confirmed;
+};
+
+// Events are copied into every inbox, so keep payloads small and free of pointers to data that can go away. For anything
 // big, such as a song title, publish that it changed and let the service hand out a copy.
 struct Event {
     EventType type;
     union {
         BatteryState battery;
         struct tm clock;  // Local time. tm_yday and tm_isdst are not filled in
+        const Setting* setting;  // Which one. Its Get has the new value
+        ScreenState screen;
+        MessageAnswer answer;
     };
 };
 

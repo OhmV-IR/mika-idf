@@ -10,6 +10,8 @@
                                    compare a real device screenshot instead (pixels only)
   check.py --test --device --port COM5
                                    open and close every screen 200 times on the device
+  check.py --slides --device --port COM5
+                                   measure what the time of a slide between two screens goes to
   check.py --import-ref HomeScreen --file-key KEY --node 1:2 --png f.png --metadata m.xml
                                    save a Figma frame as the reference
 
@@ -28,6 +30,7 @@ import time
 import venv
 import xml.etree.ElementTree as ET
 import zlib
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -251,6 +254,44 @@ def compare_pixels(ref, got, layers, mask, limits):
     return problems, total_pct, bad
 
 
+def compare_titles(ref, got, layers, mask, limit):
+    """Compare the letters of curved titles, which are text-path layers in Figma, one by one.
+
+    They are so thin that the limits for whole layers would accept a title that is missing or says something else.
+    Counts the pixels that are part of a letter in only one of the two images, as a percentage of all letter pixels.
+    """
+    from PIL import Image, ImageChops, ImageDraw
+    distance = lambda a, b: sum(abs(x - y) for x, y in zip(a, b))
+    problems = []
+    for layer in layers:
+        if layer["type"] != "text-path":
+            continue
+        # The letters stand on the upper half of the ellipse in the layer's box. This leaves room for 28 px text
+        x, y, w, h = layer["box"]
+        band = Image.new("L", SIZE, 0)
+        draw = ImageDraw.Draw(band)
+        draw.ellipse((x - 14, y - 14, x + w + 14, y + h + 14), fill=255)
+        draw.ellipse((x + 20, y + 20, x + w - 20, y + h - 20), fill=0)
+        draw.rectangle((0, y + h / 2, *SIZE), fill=0)
+        inside = ImageChops.multiply(band, mask).tobytes()
+        if not any(inside):
+            continue
+        want, have = ([p for p, i in zip(im.get_flattened_data(), inside) if i] for im in (ref, got))
+        background = Counter(want).most_common(1)[0][0]
+        others = Counter(p for p in want if distance(p, background) > 96).most_common(1)
+        if not others:
+            problems.append({"layer": layer["name"], "score": 100, "message": "no letters found in the Figma image"})
+            continue
+        text = others[0][0]
+        near = distance(text, background) / 2
+        want, have = ([distance(p, text) < near for p in pixels] for pixels in (want, have))
+        pct = 100 * sum(a != b for a, b in zip(want, have)) / (sum(want) + sum(have))
+        if pct > limit:
+            problems.append({"layer": layer["name"], "score": pct, "message":
+                             f"{pct:.0f}% of the letters' pixels are missing, extra or in another place (limit {limit:g}%)"})
+    return problems
+
+
 def save_images(out, ref, got, bad, layers, tree):
     from PIL import Image, ImageDraw
     dim = got.point(lambda v: v // 3)
@@ -272,7 +313,9 @@ def save_images(out, ref, got, bad, layers, tree):
 def compare(out, ref, got, layers, tree, config, ignore):
     limits = config["limits"]
     layout = compare_layout(layers, tree, limits["layout_px"]) if tree else []
-    pixels, pct, bad = compare_pixels(ref, got, layers, make_mask(config["mask"], ignore), limits)
+    mask = make_mask(config["mask"], ignore)
+    pixels, pct, bad = compare_pixels(ref, got, layers, mask, limits)
+    pixels += compare_titles(ref, got, layers, mask, limits["title_pct"])
     save_images(out, ref, got, bad, layers, tree)
     by_score = lambda p: -p["score"]
     report = {"pass": not (layout or pixels), "pixels_differing_pct": round(pct, 2),
@@ -392,6 +435,20 @@ def check(name, config, exe, port):
     return report["pass"]
 
 
+def notices_wrong_titles(config):
+    """Move every curved title in the Figma references by 3 px, and leave it out."""
+    from PIL import Image, ImageChops
+    mask, limit, results = make_mask(config["mask"], []), config["limits"]["title_pct"], []
+    for file in sorted(REFS.glob("*.json")):
+        titles = [l for l in json.loads(file.read_text(encoding="utf-8"))["layers"] if l["type"] == "text-path"]
+        if titles:
+            ref = load_png(file.with_suffix(".png"))
+            wrong = [ImageChops.offset(ref, x, y) for x, y in ((3, 0), (-3, 0), (0, 3), (0, -3))] + [Image.new("RGB", SIZE)]
+            results += [len(compare_titles(ref, image, titles, mask, limit)) == len(titles) for image in wrong]
+            results.append(not compare_titles(ref, ref, titles, mask, limit))
+    return bool(results) and all(results)
+
+
 def selftest(config):
     from PIL import ImageChops
     exe = build("ui_sim_fixture")
@@ -416,6 +473,7 @@ def selftest(config):
             and reports["moved"]["layout"][0]["message"] == "6 px too low",
         "wrong colour is named": "PlayButton" in names("color", "pixels") and not names("color", "layout"),
         "missing label is named": names("missing", "layout") == ["Title"],
+        "curved title that is missing or 3 px off is noticed": notices_wrong_titles(config),
         "two renders are identical": not ImageChops.difference(shots["good"][0], shots["again"][0]).getbbox(),
         "device format decodes to the same image": not lost
             and not ImageChops.difference(shots["good"][0], decoded).getbbox(),
@@ -444,12 +502,22 @@ def test(port, times=200):
     return code
 
 
+def slides(port, times=20):
+    """Print what the device measures while it slides between two screens and back."""
+    link, ask = open_device(port)
+    with link:
+        reply = ask(f"slides {times}", r"@SLIDES END", 60 + 2 * times)
+    print(re.search(r"@SLIDES BEGIN\s*(.*?)\s*@SLIDES END", reply, re.S).group(1).replace("\r", ""))
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("screens", nargs="*", metavar="SCREEN[:STATE]")
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--render", action="store_true")
     ap.add_argument("--test", action="store_true")
+    ap.add_argument("--slides", action="store_true")
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--device", action="store_true")
     ap.add_argument("--port")
@@ -464,6 +532,10 @@ def main():
         return import_ref(args, config)
     if args.device and not args.port:
         ap.error("--device needs --port, for example --port COM5")
+    if args.slides:
+        if not args.device:
+            ap.error("--slides only works with --device, because the PC's speed says nothing about the board's")
+        return slides(args.port)
     if args.test:
         return test(args.port if args.device else None)
     names = args.screens
@@ -472,7 +544,7 @@ def main():
         if not names:
             raise CheckError("screens.json has no screens yet. Save a Figma frame with --import-ref first.")
     if not names:
-        ap.error("name a screen, or use --all, --test or --selftest")
+        ap.error("name a screen, or use --all, --test, --slides or --selftest")
     exe = None if args.device else build("ui_sim")
     if args.render:
         for name in names:

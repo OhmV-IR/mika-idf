@@ -4,6 +4,8 @@
   python main/ui/fonts/make_fonts.py          make every font
   python main/ui/fonts/make_fonts.py 28       make only the fonts whose name ends in _28
 
+To add a curved title (see components/ui_CurvedTitle.h): add it to CURVED_TITLES, and make the font 56 again.
+
 To add a size: add its Figma size to FONTS, run this, and declare the new font in ui_theme.h.
 Use the size exactly as Figma shows it, such as 28.125: a rounded size makes long text too wide.
 
@@ -28,6 +30,11 @@ FONTS = {
 # (Mogra has no no-break space, 0xA0, so that one draws an ordinary space.)
 CHARACTERS = "0x20-0x7E, 0x20=>0xA0, 0xA1-0x17F, 0x2013, 0x2014, 0x2018-0x201E, 0x2022, 0x2026, 0x20AC"
 
+# A font twice the size of the largest curved title. It has only the letters of these titles, which take 13 KB of flash
+# instead of about 190
+CURVED_TITLES = ["Cover flow", "TO DO LIST", "How is your", "Messages", "Tap to start"]
+CURVED_TITLE_SIZE = 56.25
+
 
 def table(font, tag):
     """Where a table of the .ttf file starts."""
@@ -38,7 +45,7 @@ def table(font, tag):
     raise SystemExit(f"error: the font has no {tag.decode()} table")
 
 
-def make(family, size):
+def make(family, size, characters=CHARACTERS):
     font = bytearray((HERE / family / f"{family}-Regular.ttf").read_bytes())
     pixels = int(size + 0.5)
     name = f"ui_font_{family.lower()}_{pixels}"
@@ -54,7 +61,7 @@ def make(family, size):
         ttf.write_bytes(font)
         subprocess.run(["npx", "--yes", CONVERTER, "--font", str(ttf), "--size", str(pixels), "--bpp", "4",
                         "--no-compress", "--format", "lvgl", "--lv-include", "lvgl.h",
-                        "-r", CHARACTERS, "-o", str(out)],
+                        "-r", characters, "-o", str(out)],
                        check=True, shell=sys.platform == "win32")
         code = out.read_text(encoding="utf-8")
 
@@ -76,6 +83,8 @@ def main():
         for size in sizes:
             if not wanted or str(int(size + 0.5)) in wanted:
                 make(family, size)
+    if not wanted or str(int(CURVED_TITLE_SIZE + 0.5)) in wanted:
+        make("Mogra", CURVED_TITLE_SIZE, ", ".join(hex(ord(letter)) for letter in sorted(set("".join(CURVED_TITLES)))))
 
 
 if __name__ == "__main__":

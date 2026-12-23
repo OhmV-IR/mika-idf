@@ -3,8 +3,12 @@
 #include "TCA9554PWR.h"
 
 #include "ClockService.h"
+#include "DisplayService.h"
+#include "Messages.h"
 #include "PowerService.h"
 #include "Services.h"
+#include "Settings.h"
+#include "Storage.h"
 #include "UiTask.h"
 
 // https://www.youtube.com/nishad2m8
@@ -39,6 +43,7 @@ static bool SdCard_Start()
             break;
         case SD_NO_CARD:
             printf("No SD card\n");
+            Message_Show("No SD card", "Put in a card to play music. The radio, alarms and to-dos still work.");
             break;
         case SD_UNREADABLE:
             printf("SD card is unreadable, a FAT32 card is needed\n");
@@ -58,7 +63,10 @@ static bool Audio_Start()
 // Started in this order. See "Adding a service" in docs/feature-design.md
 static const Service SERVICES[] = {
     {"Board", Board_Start},      // The I2C bus and IO expander, used by most of the others
+    {"Storage", Storage_Start},  // Before the services that load their data from it
+    {"Settings", Settings_Start},  // Before the services that use them
     {"UI", Ui_Start},
+    {"Display", Display_Start},  // Turns the backlight on, so after the display is set up
     {"Power", Power_Start},
     {"Clock", Clock_Start},
     {"SD card", SdCard_Start},   // Can take a few seconds

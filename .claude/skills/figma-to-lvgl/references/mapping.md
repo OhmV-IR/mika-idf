@@ -62,6 +62,7 @@ Large shadows are redrawn in software on every refresh. Bake any that sit under 
 | Figma | LVGL |
 |---|---|
 | Text layer | `lv_label`; set `text_font` and `text_color` |
+| `text-path` layer | `ui_CurvedTitle_create`, see step 4 of the skill |
 | Alignment in a fixed box | set the width, then `text_align` |
 | Truncate with ellipsis | set width and height, then `lv_label_set_long_mode(l, LV_LABEL_LONG_DOT)` |
 | Long live text, such as a song title | `LV_LABEL_LONG_SCROLL_CIRCULAR` |

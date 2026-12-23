@@ -14,9 +14,13 @@ extern "C" {
 #include "ui_screen.h"
 #include "ui_theme.h"
 #include "components/ui_comp.h"
+#include "components/ui_CurvedTitle.h"
 
 /* Screens. Also add each one to SCREENS in ui.c */
 #include "screens/ui_ClockScreen.h"
+#include "screens/ui_KeyboardScreen.h"
+#include "screens/ui_KeyboardTestScreen.h"
+#include "screens/ui_MessageDialog.h"
 #include "screens/ui_QuickSettingsScreen.h"
 #include "screens/ui_WelcomeScreen.h"
 
@@ -26,6 +30,16 @@ LV_IMG_DECLARE(ui_img_mascot2);
 LV_IMG_DECLARE(ui_img_mascot3);
 LV_IMG_DECLARE(ui_img_mascot4);
 LV_IMG_DECLARE(ui_img_mascot5);
+LV_IMG_DECLARE(ui_img_mascot_small);
+LV_IMG_DECLARE(ui_img_speech_bubble);
+
+/* Icons, one colour each. Set it with img_recolor */
+LV_IMG_DECLARE(ui_img_cancel);
+LV_IMG_DECLARE(ui_img_delete);
+LV_IMG_DECLARE(ui_img_hide);
+LV_IMG_DECLARE(ui_img_return);
+LV_IMG_DECLARE(ui_img_shift);
+LV_IMG_DECLARE(ui_img_show);
 
 /* Sets up the theme and screen manager, and opens the first screen. */
 void ui_init(void);
@@ -41,6 +55,9 @@ bool ui_show_screen(const char * name);
  * bytes: how much less of it is free. A few are normal, because memory in more pieces needs more bookkeeping. */
 bool ui_test_open_close(int times, const ui_screen_t * extra, void (*wait)(uint32_t ms),
                         int32_t * blocks, int32_t * bytes);
+
+/* For measuring: slides between two full screens and back this many times. See ui_screen_watch for picture and slide */
+void ui_test_slides(int times, void (*wait)(uint32_t ms), void (*picture)(bool starts), void (*slide)(bool starts));
 #endif
 
 #ifdef __cplusplus

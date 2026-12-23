@@ -2,11 +2,15 @@
 
 #include <string.h>
 
+#include "screens/ui_CurvedTitleTestScreens.h"
+
 /* Every screen, so that it can be opened by name and tested. */
 static const ui_screen_t * const SCREENS[] = {
     &ui_WelcomeScreen,
     &ui_ClockScreen,
     &ui_QuickSettingsScreen,
+    &ui_KeyboardScreen,
+    &ui_MessageDialog,
 };
 #define SCREEN_COUNT (sizeof(SCREENS) / sizeof(SCREENS[0]))
 
@@ -15,6 +19,12 @@ void ui_init(void)
     ui_theme_init();
     ui_screen_init(&ui_QuickSettingsScreen);
     ui_open_now(&ui_WelcomeScreen);
+#if CONFIG_UI_KEYBOARD_TEST
+    ui_open_now(&ui_KeyboardTestScreen);
+#endif
+#if CONFIG_UI_CURVED_TITLE_TEST
+    ui_open_now(&ui_CurvedTitleTestScreens[0]);
+#endif
 }
 
 bool ui_show_screen(const char * name)
@@ -29,23 +39,25 @@ bool ui_show_screen(const char * name)
 }
 
 #if defined(UI_SIM) || CONFIG_UI_SCREENSHOT
+#define WAIT_FOR_SLIDE_MS 400  /* Longer than a slide */
+
 bool ui_test_open_close(int times, const ui_screen_t * extra, void (*wait)(uint32_t ms),
                         int32_t * blocks, int32_t * bytes)
 {
-    const uint32_t slide_ms = 400;  /* Longer than a slide */
     lv_mem_monitor_t before = {0}, after;
     for(int i = 0; i <= times; i++) {
         for(size_t s = 0; s < SCREEN_COUNT; s++) {
             /* Whichever screen is open, this closes it and opens another */
             ui_open(SCREENS[s]);
-            wait(slide_ms);
+            wait(WAIT_FOR_SLIDE_MS);
         }
         if(extra) {
             ui_open(extra);
-            wait(slide_ms);
+            wait(WAIT_FOR_SLIDE_MS);
         }
+        ui_MessageDialog_close();
         ui_open(SCREENS[0]);  /* Closes the overlay too */
-        wait(slide_ms);
+        wait(WAIT_FOR_SLIDE_MS);
         if(i == 0) lv_mem_monitor(&before);  /* The first round may allocate things that are kept */
     }
     lv_mem_monitor(&after);
@@ -54,5 +66,19 @@ bool ui_test_open_close(int times, const ui_screen_t * extra, void (*wait)(uint3
     *bytes = (int32_t)(before.free_size - after.free_size);
     /* A leak keeps blocks, or makes one grow by at least 4 bytes, the smallest step, every round */
     return *blocks <= 0 && (*bytes <= 0 || *bytes < 4 * times);
+}
+
+void ui_test_slides(int times, void (*wait)(uint32_t ms), void (*picture)(bool starts), void (*slide)(bool starts))
+{
+    ui_open_now(&ui_WelcomeScreen);
+    wait(WAIT_FOR_SLIDE_MS);
+    ui_screen_watch(picture, slide);
+    for(int i = 0; i < times; i++) {
+        ui_open(&ui_ClockScreen);
+        wait(WAIT_FOR_SLIDE_MS);
+        ui_back();
+        wait(WAIT_FOR_SLIDE_MS);
+    }
+    ui_screen_watch(NULL, NULL);
 }
 #endif

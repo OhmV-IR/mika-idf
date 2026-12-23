@@ -28,4 +28,35 @@ target_include_directories(battery_tests PRIVATE "${MAIN}/include")
 target_compile_options(battery_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>)
 add_test(NAME battery_tests COMMAND battery_tests)
 
-set_tests_properties(app_tests startup_tests battery_tests PROPERTIES TIMEOUT 60)
+add_executable(message_tests message_tests.cpp "${MAIN}/impl/Messages.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(message_tests PRIVATE "${MAIN}/include")
+target_link_libraries(message_tests PRIVATE Threads::Threads)
+target_compile_options(message_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME message_tests COMMAND message_tests)
+
+# Settings are global variables too
+add_executable(settings_tests settings_tests.cpp "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(settings_tests PRIVATE "${MAIN}/include")
+target_link_libraries(settings_tests PRIVATE Threads::Threads)
+target_compile_options(settings_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME settings_tests COMMAND settings_tests)
+
+add_executable(display_tests display_tests.cpp "${MAIN}/impl/DisplayService.cpp" "${MAIN}/impl/ScreenLogic.cpp"
+    "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(display_tests PRIVATE "${MAIN}/include" fakes)
+target_link_libraries(display_tests PRIVATE Threads::Threads)
+target_compile_options(display_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME display_tests COMMAND display_tests)
+
+add_executable(ui_task_tests ui_task_tests.cpp "${MAIN}/impl/UiTask.cpp" "${MAIN}/impl/Messages.cpp"
+    "${MAIN}/impl/DisplayService.cpp" "${MAIN}/impl/ScreenLogic.cpp" "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(ui_task_tests PRIVATE "${MAIN}/include" fakes)
+target_link_libraries(ui_task_tests PRIVATE Threads::Threads)
+target_compile_options(ui_task_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME ui_task_tests COMMAND ui_task_tests)
+
+set_tests_properties(app_tests startup_tests battery_tests message_tests settings_tests display_tests ui_task_tests PROPERTIES TIMEOUT 60)
