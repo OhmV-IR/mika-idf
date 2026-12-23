@@ -3,10 +3,12 @@
  *
  * The voltage drops under load and rises while charging, and nothing on the board tells which it is.
  * So the two values in BatteryState are filtered differently:
- *   volts    follows the battery in about a minute, load included. Use it to shut down in time.
+ *   volts    follows the battery in about a minute, load included. Use it to shut down in time, but
+ *            ignore it while percent is BATTERY_UNKNOWN: with the switch off on USB it is near zero.
  *   percent  is based on the highest voltage of the last minutes, when the load was lightest, and
- *            changes no faster than a battery can. It only climbs once the voltage proves that the
- *            battery is charging, and still reads high then.
+ *            changes no faster than a battery can. It climbs once the voltage shows that the battery is
+ *            charging, which can take 10 minutes or more, and often reads high then. A worn battery may
+ *            rarely climb by a point without charging. See CHARGING_RISE in BatteryGauge.cpp.
  *
  * Uses only standard C++, so tests/ can run it on a PC.
  */
@@ -34,6 +36,7 @@ class BatteryGauge {
         BatteryState AddReading(float volts);
         float WithoutWildReading(float volts);
         void Restart(float volts);
+        bool KeepsRising() const;
         void UpdatePercent();
 
         float samples[SAMPLES_PER_READING] = {};
@@ -47,6 +50,7 @@ class BatteryGauge {
         float highest[MINUTES] = {};  // The highest smoothed voltage of each of the last minutes
         size_t minute = 0;
         size_t minute_readings = 0;
+        size_t raised_minutes = 0;  // Since the voltage rose enough that it may be charging
         float lowest = 0;       // The lowest smoothed voltage since it last charged
         bool unproven = false;  // Started a while ago, perhaps on the charger, so percent may be far too high
 };

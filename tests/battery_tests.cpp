@@ -99,6 +99,7 @@ class Device {
         BatteryGauge gauge;
         BatteryState state = {};
         int climbs = 0;      // Number of times the percentage went up
+        int climbed = 0;     // The most it rose above its lowest value
         int max_change = 0;  // In one reading
         double max_low = 0, max_high = 0;  // How far the percentage was below and above the true one
 
@@ -118,6 +119,8 @@ class Device {
                 }
                 if (before >= 0) {
                     climbs += state.percent > before;
+                    lowest = climbs == 0 ? state.percent : std::min(lowest, state.percent);
+                    climbed = std::max(climbed, state.percent - lowest);
                     max_change = std::max(max_change, std::abs(state.percent - before));
                     max_low = std::max(max_low, charge - state.percent);
                     max_high = std::max(max_high, state.percent - charge);
@@ -140,6 +143,7 @@ class Device {
 
         double ohm;
         int readings = 0;
+        int lowest = 0;
 };
 
 static constexpr double QUIET = 0.15;  // Amps
@@ -200,17 +204,17 @@ static void Constant_heavy_load_reaches_zero_in_time() {
 
 // Random load of 0.1 to 1 A that lasts up to 30 minutes at a time, so it can stay heavy for hours.
 // The error is then large with a high resistance, but the percentage must still not climb or jump.
-static void Whole_discharge_never_climbs_or_jumps() {
+static void Whole_discharge_hardly_climbs_and_never_jumps() {
     for (double ohm : OHMS) {
         double low = 0, high = 0;
         int last = 0;
-        for (int run = 0; run < 10; run++) {
+        for (int run = 0; run < 20; run++) {
             Device device(100, ohm);
             device.Run(15, QUIET);
             while (device.charge > 0) {
                 device.Run(1 + rand() % 30, 0.1 + 0.9 * rand() / RAND_MAX);
             }
-            CHECK(device.climbs == 0);
+            CHECK(device.climbed <= (ohm < 0.3 ? 0 : 1));  // One point is accepted for a worn battery
             CHECK(device.max_change <= 1);
             low = std::max(low, device.max_low);
             high = std::max(high, device.max_high);
@@ -256,6 +260,34 @@ static void Charging_climbs_to_full_and_unplugging_does_not_climb() {
     }
 }
 
+// Unplugged at any moment, also before the percentage started to climb
+static void Partial_charge_is_close_after_unplugging() {
+    for (bool music : {false, true}) {
+        for (double ohm : {0.08, 0.1, 0.12, 0.15, 0.2, 0.25, 0.3}) {
+            double low = 0, high = 0;
+            for (double charge : {5, 15, 30, 50, 70, 85}) {
+                for (int minutes : {1, 3, 5, 8, 15, 30, 60}) {
+                    Device device(charge, ohm);
+                    device.Run(20, QUIET);
+                    for (int minute = 0; minute < minutes; minute++) {
+                        device.Run(1, music ? 0.15 + 0.45 * rand() / RAND_MAX : QUIET, true);
+                    }
+                    device.Run(2, QUIET);
+                    device.climbs = 0;  // Close to full, catching up takes a little longer
+                    device.Run(18, QUIET);
+                    CHECK(device.climbs == 0);
+                    low = std::max(low, -device.Error());
+                    high = std::max(high, device.Error());
+                }
+            }
+            printf("  %.2f ohm%s: 20 minutes later up to %.0f points low, %.0f high\n", ohm, music ? " with music" : "",
+                   low, high);
+            CHECK(low <= (music ? 30 : 12));
+            CHECK(high <= (ohm <= 0.15 ? 18 : 30));
+        }
+    }
+}
+
 // The voltage is all it knows then, so it starts too high
 static void Start_on_the_charger_is_corrected_after_unplugging() {
     for (double ohm : OHMS) {
@@ -292,8 +324,9 @@ int main() {
     RUN(Minutes_of_heavy_load_neither_stick_nor_climb);
     RUN(An_hour_of_heavy_load);
     RUN(Constant_heavy_load_reaches_zero_in_time);
-    RUN(Whole_discharge_never_climbs_or_jumps);
+    RUN(Whole_discharge_hardly_climbs_and_never_jumps);
     RUN(Charging_climbs_to_full_and_unplugging_does_not_climb);
+    RUN(Partial_charge_is_close_after_unplugging);
     RUN(Start_on_the_charger_is_corrected_after_unplugging);
     RUN(Nonsense_is_unknown);
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures);

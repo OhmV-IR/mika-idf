@@ -21,7 +21,7 @@ enum EventType : uint8_t {
 constexpr int BATTERY_UNKNOWN = -1;
 
 struct BatteryState {
-    float volts;  // Averaged over about a minute. The plain reading while the percentage is unknown
+    float volts;  // Averaged over about a minute. While percent is BATTERY_UNKNOWN, ignore it: it may be near zero
     int percent;  // Rough, 0 to 100. BATTERY_UNKNOWN if the voltage makes no sense, such as with the switch off
 };
 

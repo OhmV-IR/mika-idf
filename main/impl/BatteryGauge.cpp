@@ -12,10 +12,17 @@ static constexpr float HIGHEST_REAL_VOLTS = 4.5f;
 // Each reading moves the smoothed voltage by this part of the difference, so it follows in about a minute
 static constexpr float SMOOTHING = 1.0f / 12;
 
-// When the load drops, such as when music stops, the voltage recovers by at most 0.3 V: 1 A through
-// 0.3 ohm of battery and wiring. A bigger rise can only be the charger, until the voltage drops again.
-static constexpr float CHARGING_RISE = 0.33f;
-static constexpr float CHARGING_END_DROP = 0.05f;
+// How far the voltage must rise above its lowest to be charging. A rise of 0.33 V is certain: when the
+// load drops, the voltage recovers by at most 0.3 V, which is 1 A through 0.3 ohm of battery and wiring.
+// A healthy battery rises less than that at 2 A, so 0.20 V is enough if the voltage then keeps rising
+// for 6 minutes. Accepted, to notice charging sooner: a worn battery, of about 0.3 ohm, may rarely climb
+// by one point, or even more rarely by two or three, when a heavy load drops in steps. Charging at 1 A
+// often rises less than 0.20 V, so the percentage stays low for a while.
+static constexpr float CHARGING_RISE = 0.20f;
+static constexpr float CERTAIN_RISE = 0.33f;
+static constexpr float CHARGING_END_DROP = 0.04f;
+static constexpr size_t RISING_MINUTES = 3;  // It must rise by RISING_VOLTS in this time, twice in a row
+static constexpr float RISING_VOLTS = 0.006f;
 // Close to full there is no room for such a rise. A battery that is not charging only gets here when full.
 static constexpr float FULL_VOLTS = 4.15f;
 
@@ -100,22 +107,34 @@ void BatteryGauge::Restart(float volts) {
     smoothed = lowest = volts;
     percent = Battery_Percent(volts);
     std::fill(std::begin(highest), std::end(highest), volts);
-    minute = minute_readings = 0;
+    minute = minute_readings = raised_minutes = 0;
     unproven = true;
+}
+
+// A battery that recovers from a load settles within minutes. One that is charging keeps rising.
+bool BatteryGauge::KeepsRising() const {
+    float before = highest[(minute + MINUTES - RISING_MINUTES) % MINUTES];
+    float long_before = highest[(minute + MINUTES - 2 * RISING_MINUTES) % MINUTES];
+    return raised_minutes > 2 * RISING_MINUTES && smoothed > before + RISING_VOLTS &&
+           before > long_before + RISING_VOLTS;
 }
 
 void BatteryGauge::UpdatePercent() {
     if (++minute_readings > READINGS_PER_MINUTE) {
         minute_readings = 1;
         minute = (minute + 1) % MINUTES;
+        raised_minutes++;
         highest[minute] = smoothed;
     }
     highest[minute] = std::max(highest[minute], smoothed);
     float lightest_load = *std::max_element(std::begin(highest), std::end(highest));
 
     // While charging, `lowest` is pulled up behind the voltage, so that a small drop ends the charging
-    lowest = std::max(std::min(lowest, smoothed), smoothed - CHARGING_RISE - CHARGING_END_DROP);
-    bool charging = smoothed > lowest + CHARGING_RISE || smoothed >= FULL_VOLTS;
+    lowest = std::max(std::min(lowest, smoothed), smoothed - CERTAIN_RISE - CHARGING_END_DROP);
+    if (smoothed <= lowest + CHARGING_RISE) {
+        raised_minutes = 0;
+    }
+    bool charging = smoothed > lowest + CERTAIN_RISE || smoothed >= FULL_VOLTS || KeepsRising();
 
     float up_to = Battery_Percent(smoothed);
     float down_to = Battery_Percent(lightest_load);
@@ -123,9 +142,12 @@ void BatteryGauge::UpdatePercent() {
         percent = std::min(up_to, percent + CLIMB / READINGS_PER_MINUTE);
     } else if (down_to < percent) {
         percent = std::max(down_to, percent - (unproven ? FALL_UNPROVEN : FALL) / READINGS_PER_MINUTE);
-        // Once it follows a voltage that is no longer dropping, the charger's part is gone
-        if (percent <= down_to && lightest_load - smoothed < 0.03f) {
-            unproven = false;
-        }
+    }
+
+    // On the charger, the voltage would by now be worth well over the percentage it started with.
+    // If it is not, and the voltage is not dropping from being unplugged either, the charger has no part in it.
+    bool settled = std::fabs(down_to - percent) < 2 && lightest_load - smoothed < 0.03f;
+    if (readings > MINUTES * READINGS_PER_MINUTE && settled && smoothed < FULL_VOLTS) {
+        unproven = false;
     }
 }
