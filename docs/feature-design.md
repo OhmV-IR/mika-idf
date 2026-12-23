@@ -143,7 +143,8 @@ directly, so it does not need to be copied into RAM. Album art is decoded into P
 Copying the pictures out of PSRAM takes 4.4 ms of the drawing. To measure again, flash a build with
 `CONFIG_UI_SCREENSHOT=y` and run `python tools/ui_check/check.py --slides --device --port COM4`. A screen with more to
 draw takes longer to make a picture of, but its slide has as many frames. The display is sent to without waiting for its
-sync signal (GPIO18), so a frame can be shown while it is half replaced.
+sync signal (GPIO18), so a frame can be shown while it is half replaced. After startup, normal firmware has
+110 KB of internal memory free instead of 93 KB, because the optimised display drivers take up less of it.
 
 ### Storage
 
