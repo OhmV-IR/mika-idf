@@ -114,6 +114,12 @@ Things to know:
   swiping up. If its background is see-through, such as for a dialog, it appears at once instead of sliding.
 - **Colours, text styles and fonts** are in `main/ui/ui_theme.h`, which says how to add one. A new font size also goes
   in `main/ui/fonts/make_fonts.py`.
+- **Curved titles** that follow the round edge, on `CoverFlowScreen`, `ToDoScreen`, `MoodIntroScreen`, `MoodPickerScreen`,
+  `MessagesScreen` and `RelaxStartScreen`: `ui_CurvedTitle_create` in `main/ui/components/ui_CurvedTitle.h`, with the
+  position and size of the text-path layer in Figma. `main/ui/screens/ui_CurvedTitleTestScreens.c` has the call for each
+  of these. The title is drawn once, into about 6 KB of PSRAM that is freed with the screen, and follows theme changes. Its
+  font holds only the letters of existing titles: add a new title to `CURVED_TITLES` in `main/ui/fonts/make_fonts.py` and
+  run `python main/ui/fonts/make_fonts.py 56`. `ui-check` fails if a letter is missing; the device then shows it straight.
 - **Dragging:** a widget that is dragged, such as a slider or an area to draw on, needs
   `lv_obj_clear_flag(widget, LV_OBJ_FLAG_GESTURE_BUBBLE)`, or a drag also counts as a swipe. It then keeps every drag
   that starts on it or on anything inside it, also at the top edge. When it covers the whole screen, as on

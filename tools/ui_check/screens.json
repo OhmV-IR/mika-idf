@@ -14,6 +14,38 @@
         "nodeId": "129:273"
       }
     },
+    "CurvedTitle": {
+      "cover_flow": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "113:327"
+      },
+      "to_do": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "102:276"
+      },
+      "mood_intro": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "112:302"
+      },
+      "mood_picker": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "110:215"
+      },
+      "messages": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "110:282"
+      },
+      "relax_start": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "110:203"
+      }
+    },
     "ClockScreen": {
       "default": {
         "ignore": [],

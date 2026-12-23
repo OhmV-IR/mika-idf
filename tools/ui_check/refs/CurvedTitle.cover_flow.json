@@ -1,0 +1,14 @@
+{
+  "layers": [
+    {
+      "name": "ScreenTitle",
+      "type": "text-path",
+      "box": [
+        97.88,
+        22.5,
+        174.38,
+        69.75
+      ]
+    }
+  ]
+}

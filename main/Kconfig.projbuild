@@ -19,6 +19,13 @@ menu "MusicPuck Settings"
         help
             Measured in milliseconds, must not be negative
 
+    config UI_CURVED_TITLE_TEST
+        bool "Start with the curved titles, one per screen"
+        default n
+        help
+            For development. Shows how the titles look, how long drawing one takes, and how smoothly they slide.
+            sdkconfig.curved-title-test has the command that builds it.
+
     config WIFI_SSID_REFRESH_INTERVAL
         int "Time between ssid list refreshes in settings(ms)"
         default 7500
