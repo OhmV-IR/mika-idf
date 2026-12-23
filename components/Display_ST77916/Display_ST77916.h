@@ -34,7 +34,8 @@
 #define EXAMPLE_LCD_BK_LIGHT_ON_LEVEL       (1)
 #define EXAMPLE_LCD_BK_LIGHT_OFF_LEVEL !EXAMPLE_LCD_BK_LIGHT_ON_LEVEL
 
-#define ESP_PANEL_HOST_SPI_MAX_TRANSFER_SIZE   (2048)
+// A tenth of the screen, which is what LVGL draws at a time. Sending it in one go saves interrupts and pauses
+#define ESP_PANEL_HOST_SPI_MAX_TRANSFER_SIZE   (EXAMPLE_LCD_WIDTH * EXAMPLE_LCD_HEIGHT / 10 * EXAMPLE_LCD_COLOR_BITS / 8)
 
 extern uint8_t LCD_Backlight;
 
