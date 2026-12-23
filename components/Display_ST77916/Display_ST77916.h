@@ -4,11 +4,11 @@
 #include "Touch_CST816.h"
 
 #define LCD_Backlight_PIN   5
-#define PWM_Channel     1       // PWM Channel   
-#define Frequency       20000   // PWM frequencyconst        
-#define Resolution      10       // PWM resolution ratio     MAX:13
-#define Dutyfactor      500     // PWM Dutyfactor      
-#define Backlight_MAX   100
+// The backlight's PWM: the highest frequency that 12 bits allow, 80 MHz / 4096. 12 bits, because the lowest brightness is
+// on for only 0.6% of the time. A lower frequency would allow more, but people can hear those, and it could reach the speaker
+#define Frequency       19531   // Hz
+#define Resolution      12      // Bits
+#define Backlight_MAX   (1 << Resolution)
 
 #define EXAMPLE_LCD_WIDTH                   (360)
 #define EXAMPLE_LCD_HEIGHT                  (360)
@@ -37,8 +37,6 @@
 // A tenth of the screen, which is what LVGL draws at a time. Sending it in one go saves interrupts and pauses
 #define ESP_PANEL_HOST_SPI_MAX_TRANSFER_SIZE   (EXAMPLE_LCD_WIDTH * EXAMPLE_LCD_HEIGHT / 10 * EXAMPLE_LCD_COLOR_BITS / 8)
 
-extern uint8_t LCD_Backlight;
-
 void ST77916_Init();
 
 bool LCD_Init();  // False if the panel could not be set up
@@ -56,5 +54,5 @@ LCD_Times LCD_Get_Times(void);
 #endif
 
 // backlight
-void Backlight_Init();
-void Set_Backlight(uint8_t Light);  
+bool Backlight_Init();                 // It stays off until Set_Backlight. If it returns false, it is fully on instead
+void Set_Backlight(uint32_t duty);     // How long it is on, from 0 to Backlight_MAX. DisplayService.cpp decides

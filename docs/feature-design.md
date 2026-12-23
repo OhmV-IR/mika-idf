@@ -55,7 +55,6 @@ All were found by reading the code and have not been tested on a device.
 |---|---|
 | `Audio_Init` reports success even if the audio library did not start | The failure goes unnoticed |
 | Audio runs inside a system timer callback | Slow reads stall other timers. It needs its own task |
-| Wi-Fi password is read from the SSID file | Saved passwords cannot work |
 
 ### App structure
 
@@ -91,6 +90,18 @@ publish events, use a lock or driver, or start a task. Do that in `<Name>_Start`
 
 I2C devices are read and written with `I2C_Read` and `I2C_Write`, never with `Wire`, which mixes up reads from two tasks.
 Code that uses only standard C++, like the events, can be tested on the PC in `tests/`.
+
+**Adding a setting.** A setting is one line in `main/include/Settings.h`, with its type (`IntSetting`, `BoolSetting` or
+`TextSetting`), key, default and range. That file also explains how settings behave.
+
+- The service that uses it applies `Get()` when it starts, and again after each `EVENT_SETTING` about it. Whoever changes
+  it, such as a slider's function in `main/impl`, only calls `Set`, which is quick enough for the UI task.
+- `Events_Latest` knows only the setting that changed last. A screen that shows settings needs all of them filled in from
+  `Get()` when it opens, in `ui_event_opened` in `main/impl/UiTask.cpp`.
+- Each setting is stored on its own, so a power cut can keep one change and lose another made at the same time. Put
+  values that belong together, such as a network's name and password, in one `TextSetting`.
+- Settings are for choices. A value that keeps changing by itself would hold up the writing of all of them.
+- Values are never logged, because they can be passwords. Keep it that way.
 
 **Adding a screen.** `main/ui/screens/ui_ClockScreen.c` is an example that shows a live value and pictures. The screen
 manager is described in `main/ui/ui_screen.h`.
@@ -156,18 +167,21 @@ sync signal (GPIO18), so a frame can be shown while it is half replaced. After s
 
 ### Storage
 
-- Remove `FLASH_IN_PROJECT` from `main/CMakeLists.txt`. `idf.py flash` then leaves the 512 KB storage partition
-  alone, so **the normal flash command preserves user data**.
-- Add a separate, clearly named command that erases user data, and a factory reset in settings.
+- `idf.py flash` leaves the 512 KB storage partition alone, so **the normal flash command preserves user data**.
+- `idf.py erase-user-data` erases only that partition. A factory reset in settings will clear settings and networks too.
 - Settings and Wi-Fi networks go in NVS (20 KB), which normal flashing already preserves.
-- To-dos, alarms, radio stations and similar go in the storage partition as small files.
-- `idf.py erase-flash`, or a change to the partition layout, still wipes everything.
+- To-dos, alarms, radio stations and similar go in the storage partition as small files. Save and load them with
+  `Storage_Save` and `Storage_Load` from `main/include/Storage.h`. An interrupted save keeps the previous version.
+- The partition is formatted only when it is blank or damaged beyond use. After a failed read, too little memory or a
+  firmware downgrade, the device runs without it, erases nothing, and tries again at the next start.
+- `idf.py erase-flash` still wipes everything. A smaller partition is not used until its size is restored or it is erased.
+  A larger one works at its old size. After moving its start, run `idf.py erase-user-data`: see the README.
 
 ### Wi-Fi
 
 - Scan, choose a network, type the password, and get a clear result: connected, wrong password, or not found.
 - Remembers about 8 networks and joins the strongest one. Networks can be forgotten.
-- Runs in the background; the current code blocks for up to 10 seconds.
+- Runs in the background.
 - **Limits:** 2.4 GHz only (iPhone hotspots need "Maximize Compatibility"). No hotel-style login pages or company
   networks that need a username. Typing on a 1.85" keyboard needs an early usability test.
 
@@ -181,7 +195,10 @@ sync signal (GPIO18), so a frame can be shown while it is half replaced. After s
 ### Volume, brightness and quick settings
 
 - One pop-up with volume and brightness sliders, applied live and saved. Includes mute.
-- Brightness has a minimum of about 5%, so the screen cannot be made unreadable.
+- Brightness has a minimum of about 5%, so the screen cannot be made unreadable. Its steps look even to the eye, so 50%
+  is 18% of the light.
+- One idle timer dims the screen, turns it off and wakes it. A screen or service that needs the display awake, or must
+  be seen while it is off, uses `main/include/DisplayService.h`. The touch that wakes the screen never reaches LVGL.
 - The V1 schematic has a small analog volume part (R42). If the speaker is too quiet at full software volume,
   look for it on the board and adjust it once.
 
@@ -271,7 +288,7 @@ One shared message pop-up, used everywhere.
 
 ### Screensaver
 
-- After 20 seconds idle: dimmed `ClockScreen`. After longer on battery: backlight off, music continues.
+- After 20 seconds idle: dimmed `ClockScreen`. After 5 minutes: backlight off, music continues. Both can be changed.
 - Any touch or button press wakes it, and that first touch does nothing else.
 
 ## Epic 3: Secondary features
