@@ -88,7 +88,8 @@ bool TypedSetting<T>::Write() {
     T new_value = {};
     {
         std::lock_guard<std::mutex> lock(s_mutex);
-        if (!changed) {
+        // After a reset during this save, the next save erases everything first. Writing now would lose the change then
+        if (!changed || s_erase) {
             return true;
         }
         new_value = value;

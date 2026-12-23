@@ -7,8 +7,11 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <functional>
 #include <map>
 #include <mutex>
+#include <random>
+#include <set>
 #include <string>
 #include <thread>
 #include <variant>
@@ -40,6 +43,16 @@ static std::atomic<bool> s_store_works = true;
 static std::atomic<bool> s_store_waits = false;  // Holds up every write, as slow flash would
 static std::atomic<bool> s_write_waiting = false;
 
+// Called before and after every step of writing or erasing, to do what another task might do at that moment.
+// Only for the thread that sets it, so not for the settings task.
+static thread_local std::function<void()> s_meanwhile;
+
+static void Meanwhile() {
+    if (s_meanwhile) {
+        s_meanwhile();
+    }
+}
+
 bool SettingsStore_Open() {
     return s_store_works;
 }
@@ -62,12 +75,15 @@ static bool Write(const char* key, const T& value) {
         std::this_thread::sleep_for(milliseconds(1));
     }
     s_write_waiting = false;
-    std::lock_guard<std::mutex> lock(s_store_mutex);
-    if (s_store_works) {
+    Meanwhile();
+    bool works = s_store_works;
+    if (works) {
+        std::lock_guard<std::mutex> lock(s_store_mutex);
         s_stored[key] = value;
         s_writes++;
     }
-    return s_store_works;
+    Meanwhile();
+    return works;
 }
 
 bool SettingsStore_Read(const char* key, int32_t* value) { return Read(key, value); }
@@ -75,12 +91,19 @@ bool SettingsStore_Read(const char* key, std::string* value) { return Read(key, 
 bool SettingsStore_Write(const char* key, int32_t value) { return Write(key, value); }
 bool SettingsStore_Write(const char* key, const std::string& value) { return Write(key, value); }
 
+// One by one, as NVS does
 bool SettingsStore_Erase() {
-    std::lock_guard<std::mutex> lock(s_store_mutex);
-    if (s_store_works) {
-        s_stored.clear();
+    while (true) {
+        Meanwhile();
+        if (!s_store_works) {
+            return false;
+        }
+        std::lock_guard<std::mutex> lock(s_store_mutex);
+        if (s_stored.empty()) {
+            return true;
+        }
+        s_stored.erase(s_stored.begin());
     }
-    return s_store_works;
 }
 
 static int Writes() {
@@ -305,6 +328,89 @@ static void Change_during_a_write_is_written_next() {
     }
 }
 
+static void Change_after_a_reset_during_a_write_is_kept() {
+    s_int.Set(42);
+    s_text.Set("before");
+    s_meanwhile = [] {
+        s_meanwhile = nullptr;  // Only once. The save still has to come to the other setting
+        Settings_Reset();
+        s_int.Set(43);
+        s_text.Set("after");
+    };
+    Settings_Save();
+    CHECK(Settings_Save());
+    CHECK(Settings_Start());
+    CHECK(s_int.Get() == 43 && s_text.Get() == "after");
+}
+
+// Sets, resets, saves and failures in a random order, also in the middle of a save. Power could be cut at any of these
+// moments, so it checks each time what a restart would load
+static void Restart_never_loads_a_wrong_value() {
+    struct Tested {
+        std::function<std::string()> get;
+        std::function<void(int)> set;
+        std::function<std::string()> stored;      // What a restart would load
+        std::set<std::string> since_saved = {};  // Every value it had since the last save that worked
+    };
+    auto stored_int = [](const char* key, int32_t value) {
+        SettingsStore_Read(key, &value);
+        return std::to_string(value);
+    };
+    Tested tested[] = {
+        {[] { return std::to_string(s_int.Get()); }, [](int n) { s_int.Set(5 + n); },
+         [&] { return stored_int("test_int", 20); }},
+        {[] { return std::to_string((int)s_bool.Get()); }, [](int n) { s_bool.Set(n % 2 == 0); },
+         [&] { return stored_int("test_bool", 1); }},
+        {[] { return s_text.Get(); }, [](int n) { s_text.Set(std::to_string(n)); },
+         [] {
+             std::string value = "nothing";
+             SettingsStore_Read("test_text", &value);
+             return value;
+         }},
+    };
+    std::mt19937 random(1196);
+    int wrong = 0, resets = 0, failures = 0;
+
+    auto note_values = [&] {
+        for (Tested& setting : tested) {
+            setting.since_saved.insert(setting.get());
+        }
+    };
+    auto do_something = [&] {
+        unsigned action = random() % 16;
+        if (action < 6) {
+            tested[random() % 3].set((int)(random() % 200));
+        } else if (action == 6) {
+            Settings_Reset();
+            resets++;
+        } else if (action == 7) {
+            s_store_works = random() % 3 != 0;
+        }
+        note_values();
+        for (Tested& setting : tested) {
+            wrong += setting.since_saved.count(setting.stored()) == 0;
+        }
+    };
+    note_values();
+    for (int round = 0; round < 20000; round++) {
+        s_meanwhile = do_something;
+        for (unsigned i = random() % 4; i > 0; i--) {
+            do_something();
+            failures += !Settings_Save();
+        }
+        s_meanwhile = nullptr;
+        s_store_works = true;
+        wrong += !Settings_Save();
+        for (Tested& setting : tested) {
+            const std::string value = setting.get();
+            wrong += setting.stored() != value;
+            setting.since_saved = {value};
+        }
+    }
+    printf("  %d resets, %d failed saves, %d wrong\n", resets, failures, wrong);
+    CHECK(wrong == 0 && resets > 1000 && failures > 1000);
+}
+
 static void Many_tasks_can_change_settings_at_once() {
     std::atomic<bool> stop(false);
     std::atomic<int> wrong(0);
@@ -371,6 +477,8 @@ int main() {
     RUN(Failed_write_is_kept_for_later);
     RUN(Without_a_store_settings_still_work);
     RUN(Change_during_a_write_is_written_next);
+    RUN(Change_after_a_reset_during_a_write_is_kept);
+    RUN(Restart_never_loads_a_wrong_value);
     RUN(Many_tasks_can_change_settings_at_once);
     RUN(Written_once_after_the_last_change);
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures.load());

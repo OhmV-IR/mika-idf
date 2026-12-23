@@ -9,7 +9,8 @@ static nvs_handle_t s_handle = 0;  // While it is 0, every function below fails
 
 bool SettingsStore_Open() {
     // Arduino has done this before setup(), and then it does nothing. Never erase NVS here if it fails: Wi-Fi uses it
-    // too, and a full NVS is not an error. Arduino itself erases NVS if it is damaged or from a newer NVS version.
+    // too, and a full NVS is not an error. Arduino itself erases NVS if its format is from a newer ESP-IDF, or if it
+    // has no free page left, such as after making the partition smaller. NVS always keeps one free, even when full.
     esp_err_t result = nvs_flash_init();
     if (result == ESP_OK) {
         result = nvs_open("settings", NVS_READWRITE, &s_handle);
