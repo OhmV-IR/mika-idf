@@ -18,8 +18,11 @@ enum EventType : uint8_t {
     EVENT_TYPE_COUNT
 };
 
+constexpr int BATTERY_UNKNOWN = -1;
+
 struct BatteryState {
-    float volts;
+    float volts;  // Averaged over about a minute. The plain reading while the percentage is unknown
+    int percent;  // Rough, 0 to 100. BATTERY_UNKNOWN if the voltage makes no sense, such as with the switch off
 };
 
 // Events are copied into every inbox, so keep payloads small and free of pointers. For anything

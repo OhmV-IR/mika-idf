@@ -23,4 +23,9 @@ target_compile_options(startup_tests PRIVATE
     $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
 add_test(NAME startup_tests COMMAND startup_tests)
 
-set_tests_properties(app_tests startup_tests PROPERTIES TIMEOUT 60)
+add_executable(battery_tests battery_tests.cpp "${MAIN}/impl/BatteryGauge.cpp")
+target_include_directories(battery_tests PRIVATE "${MAIN}/include")
+target_compile_options(battery_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>)
+add_test(NAME battery_tests COMMAND battery_tests)
+
+set_tests_properties(app_tests startup_tests battery_tests PROPERTIES TIMEOUT 60)
