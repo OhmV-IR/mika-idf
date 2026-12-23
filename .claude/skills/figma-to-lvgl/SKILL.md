@@ -18,7 +18,7 @@ A translation is finished when the **`ui-check`** skill has compared the rendere
 ## 1. Ground yourself in the project
 
 - Confirm the LVGL version in `main/idf_component.yml`. This skill is written for 8.3; if the major version has changed, check every API name against the installed headers in `managed_components/lvgl__lvgl/src`.
-- Read `main/ui/ui.h`, `ui_events.h`, `components/ui_comp.h` and the existing screens. Reuse their components, styles, images and fonts.
+- Read "Adding a screen" in `docs/feature-design.md`, then `main/ui/ui.h`, `ui_theme.h`, `ui_screen.h`, `ui_events.h`, `components/ui_comp.h` and the existing screens. Reuse their components, styles, images and fonts.
 - Check the `CONFIG_LV_*` values in `sdkconfig` for any widget or font you plan to use.
 - Invoke the `ui-check` skill now. Its rules shape the code you write in step 5, and its loop is step 6.
 - Run the firmware build (step 7) before editing, so that failures which were already there are known.
@@ -70,15 +70,11 @@ python "${CLAUDE_SKILL_DIR}/scripts/png2lvgl.py" icon.png --name ui_img_play --f
 | `rgb565` | Opaque images and backgrounds | 2 |
 | `rgb565a` | Multi-colour images with transparency | 3 |
 
+Check that the PNG really is transparent where it should be: this file's canvas is pink, and `download_assets` puts that colour behind a layer. If it did, call `get_screenshot` on the node with `contentsOnly: true` instead, and check that the size it returns is the layer's own.
+
 A full-screen background is about 253 KB as `rgb565`. Compare the total with the app partition in `partitions.csv`. Add `LV_IMG_DECLARE(ui_img_play);` to `ui.h`. Bake a background without its live children: export the background node rather than the whole frame.
 
-**Fonts.** Montserrat Medium is built in at even sizes from 8 to 48. For any other family, weight or size, ask the user for the TTF/OTF file, since Figma does not export fonts, or for permission to substitute Montserrat. Convert with:
-
-```
-npx lv_font_conv --font Inter-SemiBold.ttf --size 20 --bpp 4 --format lvgl --lv-include lvgl.h -r 0x20-0x7E -o main/ui/fonts/ui_font_inter_semibold_20.c
-```
-
-Widen `-r` to cover every character the design and its live data can show; accented song titles are the usual miss. Add `LV_FONT_DECLARE(ui_font_inter_semibold_20);` to `ui.h`.
+**Fonts.** Mogra and Festive exist at every size the designs used so far, with accented letters. `ui_theme.h` lists them, and the text styles that use them. For another size, add it to `FONTS` in `main/ui/fonts/make_fonts.py`, run that, and declare the font in `ui_theme.h`. For another family, ask the user for the TTF file, since Figma does not export fonts, or for permission to use Mogra.
 
 Done when every baked row has a non-empty C file of the expected dimensions, and no Figma URL remains in the source.
 
@@ -86,8 +82,9 @@ Done when every baked row has a non-empty C file of the expected dimensions, and
 
 ```
 main/ui/
-  ui.h / ui.c              asset declarations; ui_init(), ui_destroy()
-  ui_theme.h / ui_theme.c  tokens from get_variable_defs; shared lv_style_t
+  ui.h / ui.c              image declarations; the list of screens; ui_init()
+  ui_theme.h / ui_theme.c  colours, fonts and shared lv_style_t
+  ui_screen.h / .c         the screen manager: ui_open(), ui_back(), swipes
   ui_events.h              callback declarations
   screens/ui_<Name>.h/.c   one pair per Figma frame
   components/              reusable widgets
@@ -100,50 +97,57 @@ Create the files that are missing. CMake globs `main/ui/**/*.c` and `main/impl/*
 ```c
 #include "../ui.h"
 
-lv_obj_t * ui_HomeScreen = NULL;
-lv_obj_t * ui_HomeScreen_play = NULL;
+static lv_obj_t * s_title;  /* Valid only while the screen is open */
 
-void ui_HomeScreen_screen_init(void)
+static void create(lv_obj_t * screen)
 {
-    ui_HomeScreen = lv_obj_create(NULL);
-    lv_obj_remove_style_all(ui_HomeScreen);
-    lv_obj_add_style(ui_HomeScreen, &ui_style_screen, LV_PART_MAIN);
-    lv_obj_clear_flag(ui_HomeScreen, LV_OBJ_FLAG_SCROLLABLE);
+    UI_NAME(screen, "Background");
+
+    /* Figma 12:33 */
+    s_title = lv_label_create(screen);
+    lv_obj_add_style(s_title, &ui_style_text_label, 0);
+    lv_obj_add_style(s_title, &ui_style_text_black, 0);
+    lv_label_set_text(s_title, "Yellow");
+    lv_obj_set_pos(s_title, 144, 9);
+    lv_obj_set_size(s_title, 140, 29);
+    UI_NAME(s_title, "Title");
 
     /* Figma 12:34 */
-    ui_HomeScreen_play = lv_btn_create(ui_HomeScreen);
-    lv_obj_remove_style_all(ui_HomeScreen_play);
-    lv_obj_add_style(ui_HomeScreen_play, &ui_style_play, LV_PART_MAIN);
-    lv_obj_add_style(ui_HomeScreen_play, &ui_style_play_pressed, LV_PART_MAIN | LV_STATE_PRESSED);
-    lv_obj_set_size(ui_HomeScreen_play, 54, 54);
-    lv_obj_align(ui_HomeScreen_play, LV_ALIGN_CENTER, 0, -33);
-    lv_obj_add_event_cb(ui_HomeScreen_play, ui_event_play_pause, LV_EVENT_CLICKED, NULL);
-    UI_NAME(ui_HomeScreen_play, "Play button");
+    lv_obj_t * play = lv_btn_create(screen);
+    lv_obj_remove_style_all(play);
+    lv_obj_set_size(play, 54, 54);
+    lv_obj_align(play, LV_ALIGN_CENTER, 0, -33);
+    lv_obj_add_event_cb(play, ui_event_play_pause, LV_EVENT_CLICKED, NULL);
+    UI_NAME(play, "PlayButton");
 
-    lv_obj_t * icon = lv_img_create(ui_HomeScreen_play);
+    lv_obj_t * icon = lv_img_create(play);
     lv_img_set_src(icon, &ui_img_play);
-    lv_obj_set_style_img_recolor(icon, UI_COLOR_ON_ACCENT, LV_PART_MAIN);
-    lv_obj_set_style_img_recolor_opa(icon, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_img_recolor(icon, ui_colors.accent, 0);
+    lv_obj_set_style_img_recolor_opa(icon, LV_OPA_COVER, 0);
     lv_obj_center(icon);
 }
 
-void ui_HomeScreen_screen_destroy(void)
+void ui_NowPlayingScreen_set_title(const char * title)
 {
-    if(ui_HomeScreen) lv_obj_del(ui_HomeScreen);
-    ui_HomeScreen = NULL;
-    ui_HomeScreen_play = NULL;
+    if(!ui_is_open(&ui_NowPlayingScreen)) return;
+    lv_label_set_text(s_title, title);
 }
+
+const ui_screen_t ui_NowPlayingScreen = {
+    .name = "NowPlayingScreen",
+    .create = create,
+};
 ```
 
 - **Start clean.** Call `lv_obj_remove_style_all()` on each designed widget, or the default theme's padding, borders and shadows show through. It also strips the indicator and knob of bars, sliders, arcs and switches, so style each of those parts afterwards.
 - **Link every layer.** Call `UI_NAME(obj, "Figma layer name")` on the object for each named layer, so `ui-check` can compare the two. Put the node ID in a comment above it, so a later design change can be traced. Named layers inside a baked asset have no object of their own, so `ui-check` reports them as missing: link the asset's outer layer, and list the inner ones in the report as covered by the image.
-- **Share styles.** Anything used twice is an `lv_style_t` in `ui_theme.c`, static in lifetime and initialised once from `ui_init()` before any screen. Local styles cost heap per widget.
-- **Spend the heap carefully.** All live screens share the 32 KB. Create a screen when it is needed and destroy it after leaving, rather than building every screen in `ui_init()`.
-- **Stay on the LVGL task.** LVGL is not thread-safe here and runs from `loop()`. Other tasks publish events, which arrive on the LVGL task in `OnEvent` in `main/impl/UiTask.cpp`; call the screen's setters from there. See "Adding a service" in `docs/feature-design.md`.
-- **Expose live data.** Give changing content a setter such as `ui_HomeScreen_set_title(const char *)`, using the Figma text as its initial value.
+- **Share styles.** Colours come from `ui_colors` and text styles from `ui_theme.h`, so that a theme can change them. A style used by two screens goes in `ui_theme.c`. Local styles cost heap per widget.
+- **Spend the heap carefully.** The current screen and one overlay share the 32 KB. The screen manager deletes a screen when another opens, so keep anything that must survive that outside the screen.
+- **Stay on the LVGL task.** LVGL is not thread-safe here and runs from `loop()`. Other tasks publish events, which arrive on the LVGL task in `Show` in `main/impl/UiTask.cpp`; call the screen's setters from there. See "Adding a service" in `docs/feature-design.md`.
+- **Expose live data.** Give changing content a setter such as `ui_NowPlayingScreen_set_title(const char *)`, using the Figma text as its initial value.
 - **Leave behaviour honest.** When a control's action is unknown, write a stub with a `TODO` and list it in the report.
 
-The first screen also needs `ui_init()` enabled in `Ui_Start` in `main/impl/UiTask.cpp`, where it is commented out, and `ui_show_screen()` implemented as declared in `ui.h`.
+Add the screen to `ui.h` and to `SCREENS` in `ui.c`. Some screens exist as placeholders, which say so at the top of their file: replace the content, and remove that comment.
 
 Done when every native and baked row of the mapping table is present in the code, and every named layer has a `UI_NAME`.
 
@@ -154,7 +158,7 @@ Follow the `ui-check` skill for every screen you created or changed, one scenari
 1. Import the frame as the reference, straight from Figma. The reference is the design, never your own render.
 2. Run its loop: check, fix the code, check again, within the round limits it sets.
 3. Open `side_by_side.png` yourself and walk the mapping table row by row: text, font weight, icons, colours and stacking order. This also covers what the tool cannot see, such as unnamed layers and small details under its limits.
-4. Run `--all` to catch side effects on other screens.
+4. Run `--all` to catch side effects on other screens, and `--test` to check swipes and that the screen leaks no memory.
 
 Reach a pass by fixing the translation. If a difference comes from a **dropped** row or a substituted font, leave it failing and report it; the user decides whether to accept it.
 

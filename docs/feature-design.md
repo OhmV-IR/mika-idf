@@ -79,9 +79,9 @@ Services do the work and publish events; screens show state and send commands. O
 2. Add it to `SERVICES` in `main/main.cpp`, after the services it needs. They start in that order, and one that
    fails is logged and skipped, so check that yours copes when one it uses is missing.
 3. Add its events to `main/include/Events.h`, and publish them with `Events_Publish`.
-4. To show an event on a screen, add it to the inbox in `main/impl/UiTask.cpp` and handle it in `OnEvent` there. That
-   runs on the UI task, the only one that may call LVGL. A screen that opens later gets the current value with
-   `Events_Latest`.
+4. To show an event on a screen, add it to the inbox in `main/impl/UiTask.cpp` and pass it to the screen in `Show`
+   there. That runs on the UI task, the only one that may call LVGL. When a screen opens, `Show` is called with the
+   newest event of every type, so the screen starts with current values.
 5. A command from a screen is also an event, which only the service that carries it out receives. That service has an
    `EventInbox` of its own and waits in `Receive`, so the screen never waits for the work.
 
@@ -92,9 +92,37 @@ publish events, use a lock or driver, or start a task. Do that in `<Name>_Start`
 I2C devices are read and written with `I2C_Read` and `I2C_Write`, never with `Wire`, which mixes up reads from two tasks.
 Code that uses only standard C++, like the events, can be tested on the PC in `tests/`.
 
-**Screen memory.** LVGL has 32 KB for widgets. A screen manager creates a screen when it opens and destroys it
-when it closes. Artwork is compiled into flash and read from there directly, so it does not need to be copied
-into RAM. Album art is decoded into PSRAM and only the visible covers are kept.
+**Adding a screen.** `main/ui/screens/ui_ClockScreen.c` is an example that shows a live value and pictures. The screen
+manager is described in `main/ui/ui_screen.h`.
+
+1. Write `main/ui/screens/ui_<Name>.h` and `.c`, where `<Name>` is the Figma frame's name. Define a
+   `const ui_screen_t ui_<Name>` with the name and a `create` function. `create` gets an empty object of 360 x 360 that
+   already has the background colour, and adds the content to it.
+2. Include the header in `main/ui/ui.h` and add the screen to `SCREENS` in `main/ui/ui.c`. That lets `ui-check`, device
+   screenshots and the open and close test find it.
+3. Open it with `ui_open(&ui_<Name>)`. Swiping right goes back, as does `ui_back()`. A screen that uses swipes itself
+   sets `swipe`. Swiping down opens quick settings from every screen.
+4. For live values, write a function such as `ui_<Name>_set_time`, which starts with
+   `if(!ui_is_open(&ui_<Name>)) return;`, and call it from `Show` in `main/impl/UiTask.cpp`.
+5. A button calls a function declared in `main/ui/ui_events.h` and implemented in `main/impl`, which publishes a command
+   event.
+6. If `create` starts a timer, set `destroy` and delete the timer there. Widgets are deleted for you.
+
+Things to know:
+
+- **Overlays** are the same with `.overlay = true`. An overlay is shown on top of the current screen and closed by
+  swiping up. If its background is see-through, such as for a dialog, it appears at once instead of sliding.
+- **Colours, text styles and fonts** are in `main/ui/ui_theme.h`, which says how to add one. A new font size also goes
+  in `main/ui/fonts/make_fonts.py`.
+- **Dragging:** a widget that is dragged, such as a slider or something to draw on, needs
+  `lv_obj_clear_flag(widget, LV_OBJ_FLAG_GESTURE_BUBBLE)`, or a drag also counts as a swipe.
+- After `ui_open` or `ui_back`, the screen that called it may no longer exist, so return without touching its widgets.
+- Swipes, opening and closing are tested with `python tools/ui_check/check.py --test`.
+
+**Screen memory.** LVGL has 32 KB for widgets, of which the shared styles and the screen manager use about 2.5 KB. The
+screen manager creates a screen when it opens and destroys it when it closes. What slides is a picture of each screen,
+kept in 506 KB of PSRAM, because two screens never exist at once. Artwork is compiled into flash and read from there
+directly, so it does not need to be copied into RAM. Album art is decoded into PSRAM and only the visible covers are kept.
 
 ### Storage
 
@@ -349,14 +377,15 @@ is on, that pairing works from the main board, and whether real headphones repor
 | # | Item | Status |
 |---|---|---|
 | 1 | Figma Education plan | Done. The design file is in the Education team with a Full seat, and reading and writing both work |
-| 2 | Font files | Two needed, see [screens.md](screens.md) |
+| 2 | Font files | Done, see [screens.md](screens.md) |
 | 3 | Epic 3 details for mood, messages, relax and themes | Decide when Epic 3 starts; give each a short design ticket |
 
 ## Testing
 
 - Each driver and feature ticket lists what to check on the real board before it is closed.
 - Code that does not need the hardware has tests in `tests/`. From that folder: `cmake --workflow --preset test`.
-- Screens are checked against Figma with `ui-check`.
+- Screens are checked against Figma with `ui-check`. `python tools/ui_check/check.py --test` tests swiping between them,
+  and that opening and closing each one 200 times loses no memory.
 - End of Epic 2: a long playback test with Wi-Fi on and screens changing, watching for dropouts and memory loss.
 
 ## Sources
