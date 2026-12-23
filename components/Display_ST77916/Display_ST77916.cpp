@@ -202,15 +202,18 @@ static const st77916_lcd_init_cmd_t vendor_specific_init_new[] = {
   {0x29, (uint8_t []){0x00}, 1, 0},  
 };
 
+esp_lcd_panel_handle_t panel_handle = NULL;
+
 void ST7701_Reset(){
   Set_EXIO(EXIO_PIN2,Low);
   vTaskDelay(pdMS_TO_TICKS(10));
   Set_EXIO(EXIO_PIN2,High);
   vTaskDelay(pdMS_TO_TICKS(50));
 }
-void LCD_Init() {        
+bool LCD_Init() {        
   ST77916_Init();
   Touch_Init();
+  return panel_handle != NULL;
 }
 
 static void test_draw_bitmap(esp_lcd_panel_handle_t panel_handle)
@@ -231,7 +234,6 @@ static void test_draw_bitmap(esp_lcd_panel_handle_t panel_handle)
   free(color);
 }
 
-esp_lcd_panel_handle_t panel_handle = NULL;
 int QSPI_Init(void){
   static const spi_bus_config_t host_config = {            
     .data0_io_num = ESP_PANEL_LCD_SPI_IO_DATA0,                    

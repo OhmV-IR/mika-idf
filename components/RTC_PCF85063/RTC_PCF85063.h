@@ -71,17 +71,14 @@ typedef struct {
 }datetime_t;
 
 
-extern datetime_t datetime;
-
 void PCF85063_Init(void);
-void PCF85063_Loop(void);
 void PCF85063_Reset(void);
 
 void PCF85063_Set_Time(datetime_t time);
 void PCF85063_Set_Date(datetime_t date);
 void PCF85063_Set_All(datetime_t time);
 
-void PCF85063_Read_Time(datetime_t *time);
+bool PCF85063_Read_Time(datetime_t *time);  // False if the chip did not answer; time is then unchanged
 
 
 void PCF85063_Enable_Alarm(void);

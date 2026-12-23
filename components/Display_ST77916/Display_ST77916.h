@@ -39,7 +39,7 @@ extern uint8_t LCD_Backlight;
 
 void ST77916_Init();
 
-void LCD_Init();
+bool LCD_Init();  // False if the panel could not be set up
 void LCD_addWindow(uint16_t Xstart, uint16_t Ystart, uint16_t Xend, uint16_t Yend,uint16_t* color);
 
 // backlight

@@ -72,6 +72,26 @@ Services do the work and publish events; screens show state and send commands. O
 | Clock | Time, time zone, alarms, timer |
 | Settings | Saved preferences, written a few seconds after the last change |
 
+**Adding a service.** Power (`main/impl/PowerService.cpp`) is the shortest example.
+
+1. Write `main/include/<Name>Service.h` and `main/impl/<Name>Service.cpp` with a `bool <Name>_Start()`. It sets up its
+   hardware, starts a task with `Service_StartTask` if it needs one, and returns false if the service cannot work.
+2. Add it to `SERVICES` in `main/main.cpp`, after the services it needs. They start in that order, and one that
+   fails is logged and skipped, so check that yours copes when one it uses is missing.
+3. Add its events to `main/include/Events.h`, and publish them with `Events_Publish`.
+4. To show an event on a screen, add it to the inbox in `main/impl/UiTask.cpp` and handle it in `OnEvent` there. That
+   runs on the UI task, the only one that may call LVGL. A screen that opens later gets the current value with
+   `Events_Latest`.
+5. A command from a screen is also an event, which only the service that carries it out receives. That service has an
+   `EventInbox` of its own and waits in `Receive`, so the screen never waits for the work.
+
+An `EventInbox` can safely be a static variable at the top of a file, and one there misses no events. Other global
+variables are constructed before FreeRTOS runs and in no fixed order between files, so their constructors must not
+publish events, use a lock or driver, or start a task. Do that in `<Name>_Start` instead.
+
+I2C devices are read and written with `I2C_Read` and `I2C_Write`, never with `Wire`, which mixes up reads from two tasks.
+Code that uses only standard C++, like the events, can be tested on the PC in `tests/`.
+
 **Screen memory.** LVGL has 32 KB for widgets. A screen manager creates a screen when it opens and destroys it
 when it closes. Artwork is compiled into flash and read from there directly, so it does not need to be copied
 into RAM. Album art is decoded into PSRAM and only the visible covers are kept.
@@ -335,6 +355,7 @@ is on, that pairing works from the main board, and whether real headphones repor
 ## Testing
 
 - Each driver and feature ticket lists what to check on the real board before it is closed.
+- Code that does not need the hardware has tests in `tests/`. From that folder: `cmake --workflow --preset test`.
 - Screens are checked against Figma with `ui-check`.
 - End of Epic 2: a long playback test with Wi-Fi on and screens changing, watching for dropouts and memory loss.
 

@@ -1,0 +1,72 @@
+/**
+ * Events: how services tell the rest of the app that something changed, and how screens ask
+ * services to do something. "Adding a service" in docs/feature-design.md shows how to use them.
+ *
+ * Uses only standard C++, so tests/ can run it on a PC.
+ */
+#pragma once
+#include <bitset>
+#include <condition_variable>
+#include <cstddef>
+#include <cstdint>
+#include <ctime>
+#include <initializer_list>
+
+enum EventType : uint8_t {
+    EVENT_BATTERY,  // Event::battery, every few seconds
+    EVENT_CLOCK,    // Event::clock, every second
+    EVENT_TYPE_COUNT
+};
+
+struct BatteryState {
+    float volts;
+};
+
+// Events are copied into every inbox, so keep payloads small and free of pointers. For anything
+// big, such as a song title, publish that it changed and let the service hand out a copy.
+struct Event {
+    EventType type;
+    union {
+        BatteryState battery;
+        struct tm clock;  // Local time. tm_yday and tm_isdst are not filled in
+    };
+};
+
+// Sends the event to every inbox that asked for its type. Never waits for a receiver.
+// Safe from any task, but not from an interrupt or the constructor of a global variable.
+void Events_Publish(const Event& event);
+
+// Copies the newest event of this type, for example to fill in a screen that just opened.
+// False if there has not been one yet. Safe from any task.
+bool Events_Latest(EventType type, Event* event);
+
+constexpr uint32_t EVENT_WAIT_FOREVER = UINT32_MAX;
+
+// Holds the events one task has yet to handle. Make it a static variable, in a file or in a
+// function, and call Receive from that task only. If the task falls behind, the oldest events are
+// dropped to make room.
+class EventInbox {
+    public:
+        static constexpr size_t CAPACITY = 16;
+
+        EventInbox(const char* name, std::initializer_list<EventType> types);
+        ~EventInbox();
+        EventInbox(const EventInbox&) = delete;
+        EventInbox& operator=(const EventInbox&) = delete;
+
+        // Takes the oldest event, waiting up to wait_ms for one. False if none came.
+        bool Receive(Event* event, uint32_t wait_ms);
+
+    private:
+        friend void Events_Publish(const Event& event);
+        void Push(const Event& event);
+
+        const char* const name;
+        std::bitset<EVENT_TYPE_COUNT> types;
+        std::condition_variable arrived;
+        Event queue[CAPACITY];
+        size_t first = 0;
+        size_t count = 0;
+        size_t dropped = 0;
+        EventInbox* next = nullptr;
+};

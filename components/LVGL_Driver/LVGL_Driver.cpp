@@ -59,11 +59,6 @@ void example_increase_lvgl_tick(void *arg)
     lv_tick_inc(EXAMPLE_LVGL_TICK_PERIOD_MS);
 }
 
-void example_increase_lvgl_Loop_tick(void *arg)
-{
-  lv_timer_handler(); /* let the GUI do its work */
-}
-
 void Lvgl_Init(void)
 {
   lv_init();

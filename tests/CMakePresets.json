@@ -1,0 +1,22 @@
+{
+  "version": 6,
+  "configurePresets": [
+    { "name": "test", "binaryDir": "${sourceDir}/build" }
+  ],
+  "buildPresets": [
+    { "name": "test", "configurePreset": "test", "configuration": "Debug" }
+  ],
+  "testPresets": [
+    { "name": "test", "configurePreset": "test", "configuration": "Debug", "output": { "outputOnFailure": true } }
+  ],
+  "workflowPresets": [
+    {
+      "name": "test",
+      "steps": [
+        { "type": "configure", "name": "test" },
+        { "type": "build", "name": "test" },
+        { "type": "test", "name": "test" }
+      ]
+    }
+  ]
+}
