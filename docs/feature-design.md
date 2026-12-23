@@ -55,7 +55,6 @@ All were found by reading the code and have not been tested on a device.
 |---|---|
 | `Audio_Init` reports success even if the audio library did not start | The failure goes unnoticed |
 | Audio runs inside a system timer callback | Slow reads stall other timers. It needs its own task |
-| Wi-Fi password is read from the SSID file | Saved passwords cannot work |
 
 ### App structure
 
@@ -141,18 +140,21 @@ directly, so it does not need to be copied into RAM. Album art is decoded into P
 
 ### Storage
 
-- Remove `FLASH_IN_PROJECT` from `main/CMakeLists.txt`. `idf.py flash` then leaves the 512 KB storage partition
-  alone, so **the normal flash command preserves user data**.
-- Add a separate, clearly named command that erases user data, and a factory reset in settings.
+- `idf.py flash` leaves the 512 KB storage partition alone, so **the normal flash command preserves user data**.
+- `idf.py erase-user-data` erases only that partition. A factory reset in settings will clear settings and networks too.
 - Settings and Wi-Fi networks go in NVS (20 KB), which normal flashing already preserves.
-- To-dos, alarms, radio stations and similar go in the storage partition as small files.
-- `idf.py erase-flash`, or a change to the partition layout, still wipes everything.
+- To-dos, alarms, radio stations and similar go in the storage partition as small files. Save and load them with
+  `Storage_Save` and `Storage_Load` from `main/include/Storage.h`. An interrupted save keeps the previous version.
+- The partition is formatted only when it is blank or damaged beyond use. After a failed read, too little memory or a
+  firmware downgrade, the device runs without it, erases nothing, and tries again at the next start.
+- `idf.py erase-flash` still wipes everything. A smaller partition is not used until its size is restored or it is erased.
+  A larger one works at its old size. After moving its start, run `idf.py erase-user-data`: see the README.
 
 ### Wi-Fi
 
 - Scan, choose a network, type the password, and get a clear result: connected, wrong password, or not found.
 - Remembers about 8 networks and joins the strongest one. Networks can be forgotten.
-- Runs in the background; the current code blocks for up to 10 seconds.
+- Runs in the background.
 - **Limits:** 2.4 GHz only (iPhone hotspots need "Maximize Compatibility"). No hotel-style login pages or company
   networks that need a username. Typing on a 1.85" keyboard needs an early usability test.
 

@@ -206,14 +206,14 @@ to regenerate `sdkconfig` from it.
 | CPU speed | 240 MHz |
 | SD card filenames | Up to 255 characters, as UTF-8 |
 
-**PSRAM cannot be read or written while flash is being written.** A task that writes flash (NVS, SPIFFS,
+**PSRAM cannot be read or written while flash is being written.** A task that writes flash (NVS, LittleFS,
 updates) needs its stack in internal memory, which is what `xTaskCreate` gives it. An interrupt that must
 run during the write needs its code in IRAM and its data in internal memory.
 
 ## Flash layout
 
 From `partitions.csv`, filling the 16 MB exactly: two OTA app slots of 7.69 MB each and a
-512 KB SPIFFS partition, plus NVS, OTA data and PHY data.
+512 KB LittleFS partition for user data, plus NVS, OTA data and PHY data.
 
 ## Not confirmed
 
