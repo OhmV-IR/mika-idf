@@ -6,6 +6,7 @@
 #include "PowerService.h"
 #include "Services.h"
 #include "Settings.h"
+#include "Storage.h"
 #include "UiTask.h"
 
 // https://www.youtube.com/nishad2m8
@@ -59,6 +60,7 @@ static bool Audio_Start()
 // Started in this order. See "Adding a service" in docs/feature-design.md
 static const Service SERVICES[] = {
     {"Board", Board_Start},      // The I2C bus and IO expander, used by most of the others
+    {"Storage", Storage_Start},  // Before the services that load their data from it
     {"Settings", Settings_Start},  // Before the services that use them
     {"UI", Ui_Start},
     {"Power", Power_Start},
