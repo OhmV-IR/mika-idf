@@ -5,8 +5,8 @@
 
 static constexpr std::chrono::minutes LONGEST_AWAKE(15);
 
-// The touch panel can miss a finger for a moment. Without this, the rest of the touch that woke the screen would then
-// count as a new one
+// The touch panel can miss a finger for a moment. Without this, the rest of a touch would then count as a new one, and
+// wake the screen or press something
 static constexpr std::chrono::milliseconds LIFTED_FOR(100);
 
 static constexpr float DIMMED_PART = 0.3f;
@@ -19,9 +19,16 @@ void IdleTimer::Update(std::chrono::seconds dim_after, std::chrono::seconds off_
     }
     const Time::duration idle = now - idle_since;  // Negative while something keeps the screen awake
     if (idle >= off_after) {
-        state = SCREEN_OFF;
+        Leave_Active(SCREEN_OFF);
     } else if (idle >= dim_after && state == SCREEN_ACTIVE) {
-        state = SCREEN_DIMMED;
+        Leave_Active(SCREEN_DIMMED);
+    }
+}
+
+void IdleTimer::Leave_Active(ScreenState new_state) {
+    state = new_state;
+    if (finger != Finger::NONE) {
+        finger = Finger::IGNORED;
     }
 }
 
@@ -33,7 +40,7 @@ bool IdleTimer::Wake(Time now) {
 }
 
 void IdleTimer::TurnOff() {
-    state = SCREEN_OFF;
+    Leave_Active(SCREEN_OFF);
 }
 
 void IdleTimer::KeepAwake(AwakeReason reason, std::chrono::seconds time, Time now) {
@@ -47,16 +54,19 @@ void IdleTimer::KeepAwake(AwakeReason reason, std::chrono::seconds time, Time no
 
 bool IdleTimer::Touch(bool pressed, Time now) {
     if (pressed) {
-        finger_seen = now;
+        lifting = false;
         if (finger == Finger::NONE) {
-            finger = Wake(now) ? Finger::WAKING : Finger::USING;
-        } else if (state == SCREEN_ACTIVE) {  // A finger that was there when the screen was turned off leaves it off
+            finger = Wake(now) ? Finger::IGNORED : Finger::USING;
+        } else if (state == SCREEN_ACTIVE) {  // A finger that was there when the screen turned off leaves it off
             last_use = now;
         }
-    } else if (finger == Finger::USING || now - finger_seen >= LIFTED_FOR) {
+    } else if (!lifting) {
+        lifting = true;
+        lifting_since = now;
+    } else if (now - lifting_since >= LIFTED_FOR) {
         finger = Finger::NONE;
     }
-    return finger == Finger::USING;
+    return finger != Finger::IGNORED;
 }
 
 float Screen_Level(ScreenState state, int32_t brightness) {

@@ -57,9 +57,14 @@ bool SettingsStore_Erase() { return true; }
 
 static std::atomic<uint32_t> s_duty = 0;
 static std::atomic<uint32_t> s_biggest_step = 0;
+static std::atomic<bool> s_backlight_works = true;
 static std::atomic<bool> s_tasks_start = true;
+static std::atomic<int> s_tasks = 0;
 
-void Backlight_Init() { s_duty = 0; }
+bool Backlight_Init() {
+    s_duty = 0;
+    return s_backlight_works;
+}
 void Set_Backlight(uint32_t duty) {
     const uint32_t before = s_duty.exchange(duty);
     const uint32_t step = duty > before ? duty - before : before - duty;
@@ -70,6 +75,7 @@ void Set_Backlight(uint32_t duty) {
 
 bool Service_StartTask(const char*, void (*run)(), uint32_t, unsigned) {
     if (s_tasks_start) {
+        s_tasks++;
         std::thread(run).detach();
     }
     return s_tasks_start;
@@ -99,7 +105,7 @@ struct Device {
         bool got_it = false;
         for (milliseconds t = 0ms; t < time; t += 30ms) {
             now += 30ms;
-            got_it = idle.Touch(pressed, now) || got_it;
+            got_it = (idle.Touch(pressed, now) && pressed) || got_it;
             idle.Update(dim_after, off_after, now);
         }
         return got_it;
@@ -169,13 +175,69 @@ static void Button_wakes_and_turns_off() {
     CHECK(device.idle.Wake(device.now));
     CHECK(device.After(19s) == SCREEN_ACTIVE);
 
+}
+
+// The finger was there already, so only a new touch wakes the screen. A finger is often missed for one read
+static void Finger_that_stays_when_the_screen_turns_off() {
+    for (bool missed_before : {false, true}) {
+        Device device;
+        CHECK(device.Finger(true, 300ms));
+        if (missed_before) {
+            device.Finger(false, 30ms);
+        }
+        device.idle.TurnOff();
+        bool got_it = false;
+        for (int i = 0; i < 3600; i++) {  // An hour
+            got_it = device.Finger(true, 990ms) || got_it;
+            got_it = device.Finger(false, 30ms) || got_it;
+        }
+        CHECK(!got_it);
+        CHECK(device.idle.State() == SCREEN_OFF);
+        device.Finger(false, 150ms);
+        CHECK(device.idle.State() == SCREEN_OFF);
+        CHECK(!device.Tap());
+        CHECK(device.idle.State() == SCREEN_ACTIVE);
+        CHECK(device.Tap());
+    }
+}
+
+// Lifting it must not look like the end of a tap to the screen's content
+static void Finger_that_is_lifted_when_the_screen_turns_off() {
+    Device device;
+    CHECK(device.Finger(true, 60ms));
+    device.idle.TurnOff();
+    CHECK(!device.idle.Touch(false, device.now + 30ms));
+}
+
+// The screen turned off by the button, and on again, while the finger stayed
+static void Finger_that_stays_when_the_screen_turns_off_and_on() {
+    Device device;
     device.Finger(true, 300ms);
     device.idle.TurnOff();
-    device.Finger(true, 3s);  // The finger was there already, so it does not turn the screen on
-    device.Finger(false, 150ms);
-    CHECK(device.idle.State() == SCREEN_OFF);
-    CHECK(!device.Tap());
+    device.idle.Wake(device.now);
+    CHECK(!device.Finger(true, 990ms) && !device.Finger(false, 30ms) && !device.Finger(true, 990ms));
     CHECK(device.idle.State() == SCREEN_ACTIVE);
+    device.Finger(false, 150ms);
+    CHECK(device.Tap());
+}
+
+// A finger keeps the screen awake, unless the UI task is too busy to read the touch panel for that long
+static void Finger_that_stays_when_the_screen_dims() {
+    for (bool missed_first : {false, true}) {
+        Device device;
+        device.Finger(true, 300ms);
+        CHECK(device.After(20s) == SCREEN_DIMMED);
+        if (missed_first) {
+            device.Finger(false, 30ms);
+        }
+        for (int i = 0; i < 60; i++) {
+            CHECK(!device.Finger(true, 990ms) && !device.Finger(false, 30ms));
+        }
+        CHECK(device.idle.State() == SCREEN_DIMMED);
+        device.Finger(false, 150ms);
+        CHECK(!device.Tap());
+        CHECK(device.idle.State() == SCREEN_ACTIVE);
+    }
 }
 
 static void Two_features_keep_it_awake() {
@@ -297,10 +359,16 @@ static bool Received(EventInbox& inbox, ScreenState state, uint32_t wait_ms = 0)
 
 static void Service_controls_the_backlight() {
     EventInbox inbox("test", {EVENT_SCREEN});
+    s_backlight_works = false;
+    CHECK(!Display_Start());  // Backlight_Init has left the backlight on, and nothing may change that
+    CHECK(s_tasks == 0 && s_duty == 0);
+    s_backlight_works = true;
+
     s_tasks_start = false;
     CHECK(!Display_Start());
     CHECK(s_duty == Duty(SCREEN_ACTIVE));  // Without its task, the screen is still on
     CHECK(Received(inbox, SCREEN_ACTIVE));
+    CHECK(!Received(inbox, SCREEN_ACTIVE));
     s_tasks_start = true;
 
     SETTING_BRIGHTNESS.Set(60);
@@ -356,6 +424,10 @@ int main() {
     RUN(First_touch_only_wakes);
     RUN(Waking_touch_that_is_missed_for_a_moment_is_still_the_same);
     RUN(Button_wakes_and_turns_off);
+    RUN(Finger_that_stays_when_the_screen_turns_off);
+    RUN(Finger_that_is_lifted_when_the_screen_turns_off);
+    RUN(Finger_that_stays_when_the_screen_turns_off_and_on);
+    RUN(Finger_that_stays_when_the_screen_dims);
     RUN(Two_features_keep_it_awake);
     RUN(Feature_that_never_lets_go);
     RUN(Keeping_awake_neither_wakes_nor_prevents_turning_off);

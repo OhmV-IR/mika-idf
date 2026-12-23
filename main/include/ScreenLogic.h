@@ -26,13 +26,16 @@ class IdleTimer {
     private:
         enum class Finger : uint8_t {
             NONE,
-            USING,   // Its touch goes to the screen's content
-            WAKING,  // Its touch woke the screen, and does nothing else
+            USING,    // Its touch goes to the screen's content
+            IGNORED,  // It woke the screen, or was there when the screen dimmed or turned off
         };
+
+        void Leave_Active(ScreenState new_state);
 
         ScreenState state = SCREEN_ACTIVE;
         Finger finger = Finger::NONE;
-        Time finger_seen;
+        bool lifting = false;  // The last read saw no finger
+        Time lifting_since;
         Time last_use;
         Time awake_until[AWAKE_REASON_COUNT];
 };

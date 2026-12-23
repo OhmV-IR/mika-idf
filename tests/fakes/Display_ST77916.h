@@ -4,5 +4,5 @@
 
 #define Backlight_MAX 4096
 
-void Backlight_Init();
+bool Backlight_Init();
 void Set_Backlight(uint32_t duty);

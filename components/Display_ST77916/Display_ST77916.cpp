@@ -4,6 +4,7 @@
 #include <string.h>
 #include "esp_intr_alloc.h"
 #include "driver/spi_master.h"
+#include "driver/gpio.h"
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_st77916.h"
 
@@ -384,12 +385,18 @@ void LCD_addWindow(uint16_t Xstart, uint16_t Ystart, uint16_t Xend, uint16_t Yen
 
 
 // backlight
-void Backlight_Init()
+bool Backlight_Init()
 {
   // Arduino's default is the 40 MHz crystal, which is too slow for this frequency and resolution together
   if (!ledcSetClockSource(LEDC_USE_APB_CLK) || !ledcAttach(LCD_Backlight_PIN, Frequency, Resolution)) {
-    printf("Failed to set up the backlight\r\n");
+    printf("Failed to set up the backlight's PWM, so it stays fully on\r\n");
+    // Not digitalWrite, which adds 37 KB of driver for an RGB LED that this board doesn't have
+    gpio_reset_pin((gpio_num_t)LCD_Backlight_PIN);
+    gpio_set_direction((gpio_num_t)LCD_Backlight_PIN, GPIO_MODE_OUTPUT);
+    gpio_set_level((gpio_num_t)LCD_Backlight_PIN, 1);
+    return false;
   }
+  return true;
 }
 
 void Set_Backlight(uint32_t duty)

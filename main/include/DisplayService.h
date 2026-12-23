@@ -21,7 +21,7 @@ enum AwakeReason : uint8_t {
     AWAKE_REASON_COUNT
 };
 
-// Turns the backlight on and starts the idle timer.
+// Turns the backlight on and starts the idle timer. If it fails, the screen just stays on, if possible.
 bool Display_Start();
 
 // Something used the device or needs to be seen, such as a button press, an alarm or a warning. Makes the screen active
@@ -40,6 +40,7 @@ void Display_TurnOff();
 // the others still keep the screen awake.
 void Display_KeepAwake(AwakeReason reason, std::chrono::seconds time);
 
-// For UiTask.cpp, which calls it each time it reads the touch panel. True if the screen's content may have the touch.
-// The touch that wakes the screen is kept from it until the finger is lifted.
+// For UiTask.cpp, which calls it each time it reads the touch panel. False if the screen's content must not notice this
+// touch, or its end: it woke the screen, or the finger was there when the screen dimmed or turned off. That lasts until
+// the finger is lifted, which also does not wake the screen.
 bool Display_Touch(bool pressed);

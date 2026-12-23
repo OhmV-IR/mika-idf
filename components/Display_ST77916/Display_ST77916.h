@@ -41,5 +41,5 @@ bool LCD_Init();  // False if the panel could not be set up
 void LCD_addWindow(uint16_t Xstart, uint16_t Ystart, uint16_t Xend, uint16_t Yend,uint16_t* color);
 
 // backlight
-void Backlight_Init();                 // It stays off until Set_Backlight
+bool Backlight_Init();                 // It stays off until Set_Backlight. If it returns false, it is fully on instead
 void Set_Backlight(uint32_t duty);     // How long it is on, from 0 to Backlight_MAX. DisplayService.cpp decides
