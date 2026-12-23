@@ -77,6 +77,7 @@ static void slide_to(void * var, int32_t progress)
 {
     LV_UNUSED(var);
     const int32_t w = LV_HOR_RES, h = LV_VER_RES, end = LV_HOR_RES;
+    progress &= ~1;  /* An odd number of pixels to the side makes LVGL copy the picture byte by byte, which is slow */
     for(int i = 0; i < 2; i++) {
         const int32_t x0 = SLIDES[s_slide].picture[i].x0 * w, x1 = SLIDES[s_slide].picture[i].x1 * w;
         const int32_t y0 = SLIDES[s_slide].picture[i].y0 * h, y1 = SLIDES[s_slide].picture[i].y1 * h;
@@ -287,8 +288,9 @@ void ui_screen_init(const ui_screen_t * swipe_down)
     s_swipe_down = swipe_down;
 
     s_stage = lv_scr_act();  /* The empty screen LVGL starts with */
+    /* The pictures always cover the whole stage, so don't spend time on filling what is behind them */
     lv_obj_remove_style_all(s_stage);
-    lv_obj_add_style(s_stage, &ui_style_screen, LV_PART_MAIN);
+    lv_disp_set_bg_opa(NULL, LV_OPA_TRANSP);
     lv_obj_clear_flag(s_stage, LV_OBJ_FLAG_SCROLLABLE);
 
     /* 253 KB each. The device puts blocks this big in PSRAM. Without them screens still open, but don't slide */
