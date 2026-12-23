@@ -1,8 +1,10 @@
 #include "Screenshot.h"
 
 #if CONFIG_UI_SCREENSHOT
+#include <stdlib.h>
 #include <string.h>
 #include "driver/usb_serial_jtag.h"
+#include "LVGL_Driver.h"
 #include "ScreenCapture.h"
 
 // Uses the chip's native USB port directly: on this board the USB-C connector goes
@@ -10,8 +12,10 @@
 
 // Implement this in main/ui/ui.c to let "screen <name>" switch screens
 extern "C" __attribute__((weak)) bool ui_show_screen(const char *name);
+extern "C" __attribute__((weak)) int32_t ui_test_open_close(int times, void (*wait)(uint32_t ms));
 
 static bool capturing = false;
+static uint32_t frames = 0;
 static bool host_gone = false;
 
 static void Write_USB(const char *text, void *ctx)
@@ -39,11 +43,40 @@ static void Send_Screenshot(void)
   ScreenCapture_End(Write_USB, NULL);
 }
 
+static void Run_LVGL_For(uint32_t ms)
+{
+  uint32_t start = millis();
+  while (millis() - start < ms) {
+    Lvgl_Loop();
+    vTaskDelay(pdMS_TO_TICKS(5)); // the same as loop() in main.cpp
+  }
+}
+
+// Opens and closes every screen, and reports what that cost
+static void Test_Open_Close(int times)
+{
+  size_t internal = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+  size_t psram = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+  frames = 0;
+  uint32_t start = millis();
+  int lost = ui_test_open_close(times, Run_LVGL_For);
+  uint32_t seconds = (millis() - start) / 1000;
+  char report[200];
+  snprintf(report, sizeof(report),
+           "\n@TEST %d times: lost %d bytes of LVGL heap, %d internal, %d PSRAM. %u frames in %u s. %u bytes of stack never used\n",
+           times, lost, (int)(internal - heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
+           (int)(psram - heap_caps_get_free_size(MALLOC_CAP_SPIRAM)), (unsigned)frames, (unsigned)seconds,
+           (unsigned)uxTaskGetStackHighWaterMark(NULL));
+  Write_USB(report, NULL);
+}
+
 static void Run_Command(const char *command)
 {
   host_gone = false;
   if (strcmp(command, "shot") == 0) {
     Send_Screenshot();
+  } else if (strncmp(command, "openclose ", 10) == 0 && ui_test_open_close) {
+    Test_Open_Close(atoi(command + 10));
   } else if (strncmp(command, "screen ", 7) == 0) {
     if (!ui_show_screen) {
       Write_USB("\n@SCREEN ERR ui_show_screen is not implemented\n", NULL);
@@ -80,6 +113,7 @@ void Screenshot_Poll(void)
 
 void Screenshot_Flush(const lv_area_t *area, const lv_color_t *color_p)
 {
+  if (area->y2 == lv_disp_get_ver_res(NULL) - 1) frames++;
   if (!capturing) return;
   ScreenCapture_Tile(area->x1, area->y1, lv_area_get_width(area), lv_area_get_height(area),
                      (const uint16_t *)color_p, Write_USB, NULL);
