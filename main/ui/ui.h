@@ -14,6 +14,7 @@ extern "C" {
 #include "ui_screen.h"
 #include "ui_theme.h"
 #include "components/ui_comp.h"
+#include "components/ui_CurvedTitle.h"
 
 /* Screens. Also add each one to SCREENS in ui.c */
 #include "screens/ui_ClockScreen.h"

@@ -8,6 +8,7 @@
 test-template/
 testtemplate/
 managed_components/
+build-curved-title-test/
 build/
 build-clang/
 EXPORT_HERE
