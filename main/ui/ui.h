@@ -44,6 +44,9 @@ bool ui_show_screen(const char * name);
  * bytes: how much less of it is free. A few are normal, because memory in more pieces needs more bookkeeping. */
 bool ui_test_open_close(int times, const ui_screen_t * extra, void (*wait)(uint32_t ms),
                         int32_t * blocks, int32_t * bytes);
+
+/* For measuring: slides between two full screens and back this many times. See ui_screen_watch for picture and slide */
+void ui_test_slides(int times, void (*wait)(uint32_t ms), void (*picture)(bool starts), void (*slide)(bool starts));
 #endif
 
 #ifdef __cplusplus

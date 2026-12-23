@@ -38,37 +38,106 @@ static const struct {
 };
 
 static lv_obj_t * s_stage;
-static lv_obj_t * s_picture[2];
-static lv_img_dsc_t s_picture_dsc[2];
-static void * s_pixels[2];
+static lv_color_t * s_pixels[2];  /* The pictures */
+static lv_area_t s_place[2];      /* Where they are now */
 static uint32_t s_pixels_size;
 static slide_t s_slide;
 static bool s_sliding;
+
+#if defined(UI_SIM) || CONFIG_UI_SCREENSHOT
+static void (*s_on_picture)(bool starts);
+static void (*s_on_slide)(bool starts);
+
+void ui_screen_watch(void (*picture)(bool starts), void (*slide)(bool starts))
+{
+    s_on_picture = picture;
+    s_on_slide = slide;
+}
+static void tell_picture(bool starts) { if(s_on_picture) s_on_picture(starts); }
+static void tell_slide(bool starts) { if(s_on_slide) s_on_slide(starts); }
+#else
+static inline void tell_picture(bool starts) { LV_UNUSED(starts); }
+static inline void tell_slide(bool starts) { LV_UNUSED(starts); }
+#endif
+
+/* Draws obj, which has the size of the screen, into pixels. The same as lv_snapshot_take_to_buf, but that sets every
+ * pixel through a callback, which takes a third longer than LVGL's normal drawing. */
+static bool draw_into(lv_color_t * pixels, lv_obj_t * obj)
+{
+    lv_area_t area;
+    lv_obj_update_layout(obj);
+    lv_obj_get_coords(obj, &area);
+    if(lv_area_get_size(&area) * sizeof(lv_color_t) != s_pixels_size) return false;
+
+    const lv_disp_drv_t * screen = lv_obj_get_disp(obj)->driver;
+    lv_draw_ctx_t * ctx = lv_mem_alloc(screen->draw_ctx_size);
+    if(!ctx) return false;
+
+    /* A display that exists only while drawing, and whose memory is the picture */
+    lv_disp_drv_t driver;
+    lv_disp_drv_init(&driver);
+    driver.hor_res = LV_HOR_RES;
+    driver.ver_res = LV_VER_RES;
+    driver.draw_ctx = ctx;
+    lv_disp_t disp;
+    lv_memset_00(&disp, sizeof(disp));
+    disp.driver = &driver;
+    screen->draw_ctx_init(&driver, ctx);
+    ctx->buf = pixels;
+    ctx->buf_area = &area;
+    ctx->clip_area = &area;
+
+    lv_disp_t * before = _lv_refr_get_disp_refreshing();
+    _lv_refr_set_disp_refreshing(&disp);
+    lv_obj_redraw(ctx, obj);
+    _lv_refr_set_disp_refreshing(before);
+
+    screen->draw_ctx_deinit(&driver, ctx);
+    lv_mem_free(ctx);
+    return true;
+}
 
 /* False if the slide must be skipped. Something see-through can't be slid, because a picture has no transparency. */
 static bool take_picture(int i, lv_obj_t * obj)
 {
     if(!s_pixels[i] || lv_obj_get_style_bg_opa(obj, LV_PART_MAIN) < LV_OPA_COVER) return false;
-    if(lv_snapshot_take_to_buf(obj, LV_IMG_CF_TRUE_COLOR, &s_picture_dsc[i], s_pixels[i], s_pixels_size) != LV_RES_OK) {
-        return false;
+    tell_picture(true);
+    const bool drawn = draw_into(s_pixels[i], obj);
+    tell_picture(false);
+    return drawn;
+}
+
+/* Draws the part of the pictures that LVGL asks for. They are not lv_img objects, because LVGL draws the screen in
+ * ten parts, and finding out again for each part how to draw two images took longer than copying their pixels. */
+static void draw_pictures(lv_event_t * e)
+{
+    lv_draw_ctx_t * ctx = lv_event_get_draw_ctx(e);
+    lv_draw_img_dsc_t dsc;
+    lv_draw_img_dsc_init(&dsc);
+    for(int i = _lv_area_is_in(ctx->clip_area, &s_place[1], 0) ? 1 : 0; i < 2; i++) {
+        lv_draw_img_decoded(ctx, &dsc, &s_place[i], (const uint8_t *)s_pixels[i], LV_IMG_CF_TRUE_COLOR);
     }
-    lv_img_set_src(s_picture[i], &s_picture_dsc[i]);
-    return true;
 }
 
 static void slide_to(void * var, int32_t progress)
 {
     LV_UNUSED(var);
     const int32_t w = LV_HOR_RES, h = LV_VER_RES, end = LV_HOR_RES;
+    progress &= ~1;  /* An odd number of pixels to the side makes LVGL copy the picture byte by byte, which is slow */
     for(int i = 0; i < 2; i++) {
         const int32_t x0 = SLIDES[s_slide].picture[i].x0 * w, x1 = SLIDES[s_slide].picture[i].x1 * w;
         const int32_t y0 = SLIDES[s_slide].picture[i].y0 * h, y1 = SLIDES[s_slide].picture[i].y1 * h;
-        lv_obj_set_pos(s_picture[i], x0 + (x1 - x0) * progress / end, y0 + (y1 - y0) * progress / end);
+        const lv_coord_t x = (lv_coord_t)(x0 + (x1 - x0) * progress / end), y = (lv_coord_t)(y0 + (y1 - y0) * progress / end);
+        if(x == s_place[i].x1 && y == s_place[i].y1) continue;
+        lv_obj_invalidate_area(s_stage, &s_place[i]);
+        lv_area_set(&s_place[i], x, y, (lv_coord_t)(x + w - 1), (lv_coord_t)(y + h - 1));
+        lv_obj_invalidate_area(s_stage, &s_place[i]);
     }
 }
 
 static void end_slide(void)
 {
+    if(s_sliding) tell_slide(false);
     s_sliding = false;
     if(s_overlay.root) lv_obj_clear_flag(s_overlay.root, LV_OBJ_FLAG_HIDDEN);
     lv_scr_load(s_screen.root);
@@ -82,6 +151,7 @@ static void on_slide_ready(lv_anim_t * a)
 
 static void start_slide(slide_t slide)
 {
+    tell_slide(true);
     s_sliding = true;
     s_slide = slide;
     slide_to(NULL, 0);
@@ -296,15 +366,17 @@ void ui_screen_init(const ui_screen_t * swipe_down)
     s_swipe_down = swipe_down;
 
     s_stage = lv_scr_act();  /* The empty screen LVGL starts with */
+    /* The pictures always cover the whole stage, so don't spend time on filling what is behind them */
     lv_obj_remove_style_all(s_stage);
-    lv_obj_add_style(s_stage, &ui_style_screen, LV_PART_MAIN);
+    lv_disp_set_bg_opa(NULL, LV_OPA_TRANSP);
     lv_obj_clear_flag(s_stage, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_event_cb(s_stage, draw_pictures, LV_EVENT_DRAW_MAIN, NULL);
 
     /* 253 KB each. The device puts blocks this big in PSRAM. Without them screens still open, but don't slide */
     s_pixels_size = LV_HOR_RES * LV_VER_RES * sizeof(lv_color_t);
     for(int i = 0; i < 2; i++) {
-        s_picture[i] = lv_img_create(s_stage);
         s_pixels[i] = malloc(s_pixels_size);
+        lv_area_set(&s_place[i], 0, 0, LV_HOR_RES - 1, LV_VER_RES - 1);
     }
 
     for(lv_indev_t * indev = lv_indev_get_next(NULL); indev; indev = lv_indev_get_next(indev)) {

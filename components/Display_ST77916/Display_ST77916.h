@@ -1,4 +1,5 @@
 #pragma once
+#include "sdkconfig.h"
 #include "TCA9554PWR.h"
 #include "Touch_CST816.h"
 
@@ -33,12 +34,24 @@
 #define EXAMPLE_LCD_BK_LIGHT_ON_LEVEL       (1)
 #define EXAMPLE_LCD_BK_LIGHT_OFF_LEVEL !EXAMPLE_LCD_BK_LIGHT_ON_LEVEL
 
-#define ESP_PANEL_HOST_SPI_MAX_TRANSFER_SIZE   (2048)
+// A tenth of the screen, which is what LVGL draws at a time. Sending it in one go saves interrupts and pauses
+#define ESP_PANEL_HOST_SPI_MAX_TRANSFER_SIZE   (EXAMPLE_LCD_WIDTH * EXAMPLE_LCD_HEIGHT / 10 * EXAMPLE_LCD_COLOR_BITS / 8)
 
 void ST77916_Init();
 
 bool LCD_Init();  // False if the panel could not be set up
 void LCD_addWindow(uint16_t Xstart, uint16_t Ystart, uint16_t Xend, uint16_t Yend,uint16_t* color);
+
+#if CONFIG_UI_SCREENSHOT
+// What LCD_addWindow has spent time on since startup, in microseconds. For measuring slides, see Screenshot.cpp
+typedef struct {
+  uint32_t swapping;  // Swapping the two bytes of each pixel
+  uint32_t waiting;   // Waiting until the display has taken the pixels before these, and handing over the new ones
+  uint32_t sending;   // Pixels being on their way to the display, which goes on while the processor does other work
+} LCD_Times;
+
+LCD_Times LCD_Get_Times(void);
+#endif
 
 // backlight
 bool Backlight_Init();                 // It stays off until Set_Backlight. If it returns false, it is fully on instead

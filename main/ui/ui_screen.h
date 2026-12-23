@@ -54,6 +54,12 @@ bool ui_is_open(const ui_screen_t * screen);
 /* Called once by ui_init(). swipe_down is the overlay that swiping down opens. */
 void ui_screen_init(const ui_screen_t * swipe_down);
 
+#if defined(UI_SIM) || CONFIG_UI_SCREENSHOT
+/* For measuring: calls picture before and after making the picture of a screen, and slide when one starts and ends.
+ * NULL stops it. */
+void ui_screen_watch(void (*picture)(bool starts), void (*slide)(bool starts));
+#endif
+
 #ifdef __cplusplus
 }
 #endif
