@@ -125,7 +125,8 @@ Things to know:
   `RelaxSpiralScreen` and `ColorPickerScreen`, no swipe works there: neither back nor quick settings. Give such a screen
   another way out, such as a button that calls `ui_back()`.
 - After `ui_open` or `ui_back`, the screen that called it may no longer exist, so return without touching its widgets.
-- A touch that is going on when an overlay or a message opens is ignored until the finger is lifted.
+- A touch that is going on when an overlay or a message opens or closes is ignored until the finger is lifted. On a real
+  touch panel a failed read looks like a lifted finger, so where a wrong tap does harm, see how `MessageDialog` checks it.
 - Swipes, opening and closing are tested with `python tools/ui_check/check.py --test`.
 
 **Screen memory.** LVGL has 32 KB for widgets, of which the shared styles and the screen manager use about 2.5 KB. The

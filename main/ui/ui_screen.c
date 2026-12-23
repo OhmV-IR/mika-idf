@@ -171,6 +171,7 @@ static void close_overlay(bool animate)
     finish_slide();
     if(!s_overlay.root) return;
     animate = animate && take_picture(0, s_screen.root) && take_picture(1, s_overlay.root);
+    ignore_touch();
     destroy(&s_overlay);
     if(animate) start_slide(SLIDE_OVERLAY_OUT);
 }

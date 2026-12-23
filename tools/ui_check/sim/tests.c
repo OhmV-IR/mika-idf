@@ -36,6 +36,17 @@ void ui_sim_name(lv_obj_t * obj, const char * name)
 /* ---- the device ---- */
 static lv_color_t s_buf1[W * H / 10], s_buf2[W * H / 10];
 static lv_indev_data_t s_finger;
+static int s_reads_to_miss;  /* So many reads fail, as on the real touch panel now and then */
+static bool s_last_read_missed;
+static bool s_was_busy;      /* Since the last read, the UI task had no time for LVGL */
+
+/* Where a finger was seen during a touch */
+typedef struct {
+    uint32_t went_down;
+    bool seen;           /* False if every read during the touch failed */
+    bool left_erase;     /* It was seen outside the main button of a question */
+} touch_t;
+static touch_t s_touch, s_touch_before;
 static uint32_t s_most_screens, s_most_overlays;
 
 static void flush(lv_disp_drv_t * drv, const lv_area_t * area, lv_color_t * pixels)
@@ -49,6 +60,17 @@ static void read_finger(lv_indev_drv_t * drv, lv_indev_data_t * data)
 {
     (void)drv;
     *data = s_finger;
+    s_was_busy = false;
+    s_last_read_missed = s_reads_to_miss > 0;
+    if(s_last_read_missed) {
+        s_reads_to_miss--;
+        data->state = LV_INDEV_STATE_RELEASED;
+    }
+    if(data->state == LV_INDEV_STATE_PRESSED) {
+        const lv_area_t erase = { 186, 252, 307, 299 };
+        s_touch.seen = true;
+        if(!_lv_area_is_point_on(&erase, &data->point, 0)) s_touch.left_erase = true;
+    }
 }
 
 static void wait(uint32_t ms)
@@ -411,7 +433,16 @@ static void press(int x, int y)
 static void lift(void)
 {
     s_finger.state = LV_INDEV_STATE_RELEASED;
-    wait(100);
+    wait(200);
+}
+
+static void slide_slowly(int x, int y)
+{
+    while(s_finger.point.x != x || s_finger.point.y != y) {
+        s_finger.point.x = (lv_coord_t)(s_finger.point.x + (s_finger.point.x < x) - (s_finger.point.x > x));
+        s_finger.point.y = (lv_coord_t)(s_finger.point.y + (s_finger.point.y < y) - (s_finger.point.y > y));
+        wait(20);
+    }
 }
 
 static void Lifting_a_finger_does_not_touch_what_just_opened(void)
@@ -552,8 +583,7 @@ static void A_message_during_a_slide(void)
 {
     ui_open(&ui_ClockScreen);
     wait(50);
-    ui_MessageDialog_open(&QUESTION);
-    wait(500);
+    open_message(&QUESTION);
     CHECK(ui_is_open(&ui_MessageDialog) && ui_is_open(&ui_ClockScreen));
     TAP_NO();
     CHECK(!ui_is_open(&ui_MessageDialog) && lv_obj_get_child_cnt(lv_scr_act()) == 6);  /* The clock, not the stage */
@@ -592,6 +622,263 @@ static void An_alarm_opens_above_a_message(void)
     CHECK(!ui_is_open(&TYPING) && ui_is_open(&ui_MessageDialog));
     wait(8000);
     CHECK(!ui_is_open(&ui_MessageDialog));
+}
+
+static void Sliding_off_a_button_answers_nothing(void)
+{
+    const int to[][2] = { {113, 276}, {247, 200}, {330, 276}, {180, 276} };
+    for(int i = 0; i < 4; i++) {
+        for(int back = 0; back < 2; back++) {
+            open_message(&QUESTION);
+            press(247, 276);
+            slide_slowly(to[i][0], to[i][1]);
+            if(back) slide_slowly(247, 276);
+            lift();
+            CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0);
+            TAP_NO();
+            CHECK(s_no == 1);
+        }
+    }
+    /* A finger may move on the button */
+    open_message(&QUESTION);
+    press(200, 265);
+    slide_slowly(230, 285);
+    lift();
+    CHECK(s_yes == 1);
+}
+
+/* Its stop button is above Erase */
+static void stop_alarm(lv_event_t * e)
+{
+    (void)e;
+    ui_back();
+}
+
+static void create_alarm(lv_obj_t * screen)
+{
+    lv_obj_t * button = lv_btn_create(screen);
+    lv_obj_set_pos(button, 100, 240);
+    lv_obj_set_size(button, 220, 70);
+    lv_obj_add_event_cb(button, stop_alarm, LV_EVENT_CLICKED, NULL);
+}
+
+static const ui_screen_t ALARM = { .name = "Alarm", .create = create_alarm, .overlay = true };
+
+static void An_alarm_that_closes_above_a_question_answers_nothing(void)
+{
+    /* By itself, under a finger that rests on its button */
+    open_message(&QUESTION);
+    ui_open(&ALARM);
+    wait(1000);
+    press(247, 276);
+    ui_back();
+    wait(1000);
+    lift();
+    CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0);
+
+    /* By a double tap, at several speeds */
+    for(int pause = 40; pause <= 440; pause += 40) {
+        ui_open(&ALARM);
+        wait(1000);
+        press(247, 276);
+        s_finger.state = LV_INDEV_STATE_RELEASED;
+        wait((uint32_t)pause);
+        CHECK(!ui_is_open(&ALARM));
+        press(247, 276);
+        lift();
+        CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0);
+    }
+
+    /* While a finger is on Erase, or was just lifted from it */
+    for(int lifted = 0; lifted < 2; lifted++) {
+        wait(600);
+        press(247, 276);
+        if(lifted) {
+            s_finger.state = LV_INDEV_STATE_RELEASED;
+            wait(50);
+        }
+        ui_open(&ALARM);
+        wait(50);
+        ui_back();
+        lift();
+        CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0);
+    }
+    wait(600);
+    TAP_ERASE();
+    CHECK(s_yes == 1);
+}
+
+static void A_missed_read_is_not_a_lifted_finger(void)
+{
+    /* The finger was there before the question */
+    s_yes = s_no = 0;
+    press(247, 276);
+    ui_MessageDialog_open(&QUESTION);
+    for(int misses = 1; misses <= 3; misses++) {
+        wait(1000);
+        s_reads_to_miss = misses;
+    }
+    wait(1000);
+    lift();
+    CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0);
+
+    /* A swipe that seems to start later is no answer either */
+    press(247, 340);
+    ui_MessageDialog_close();
+    s_no = 0;
+    ui_MessageDialog_open(&QUESTION);
+    wait(1000);
+    s_reads_to_miss = 1;
+    wait(100);
+    swipe(247, 340, 247, 100);
+    CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0);
+
+    /* Missed reads do not spoil a tap, and do not end it */
+    for(int misses = 1; misses <= 3; misses++) {
+        open_message(&QUESTION);
+        press(247, 276);
+        s_reads_to_miss = misses;
+        wait(300);
+        CHECK(ui_is_open(&ui_MessageDialog));
+        lift();
+        CHECK(s_yes == 1);
+    }
+}
+
+/* A user, a touch panel, alarms and messages that do anything at any time. What is true is remembered here, apart from
+ * what the dialog believes, and every yes must agree with it. */
+static uint32_t s_random = 1;
+static uint32_t s_uncovered;
+static bool s_is_covered;
+static int s_random_yes, s_random_no, s_wrong;
+static bool s_asking;
+
+static int choose(int choices)
+{
+    s_random ^= s_random << 13;
+    s_random ^= s_random >> 17;
+    s_random ^= s_random << 5;
+    return (int)(s_random % (uint32_t)choices);
+}
+
+static void open_any(void);
+
+static void on_any_closed(bool confirmed)
+{
+    if(s_asking && confirmed) {
+        s_random_yes++;
+        /* A touch that no read has seen yet does not count. Up to 3 reads fail, so that can take
+         * 120 ms, and s_uncovered can be a tick late */
+        const touch_t * touch = s_touch.seen ? &s_touch : &s_touch_before;
+        const bool lifted = s_finger.state == LV_INDEV_STATE_RELEASED || !s_touch.seen;
+        const bool in_time = (int32_t)(touch->went_down - s_uncovered) >= 500 - 120 - TICK_MS;
+        if(!lifted || touch->left_erase || s_is_covered || !in_time) {
+            s_wrong++;
+            printf("  wrong: lifted %d, left the button %d, covered %d, %d ms after it was visible\n", lifted, touch->left_erase,
+                   s_is_covered, (int)(touch->went_down - s_uncovered));
+        }
+    }
+    else if(s_asking) s_random_no++;
+    if(choose(2)) open_any();  /* The next in the queue */
+}
+
+static void open_any(void)
+{
+    if(ui_is_open(&ui_MessageDialog)) return;
+    s_asking = choose(4) != 0;
+    ui_message_t message = s_asking ? QUESTION : ERROR_MESSAGE;
+    message.closed = on_any_closed;
+    ui_MessageDialog_open(&message);
+    s_is_covered = false;
+    s_uncovered = lv_tick_get();
+}
+
+static void step(void)
+{
+    wait(TICK_MS);
+    if(s_is_covered && !ui_is_open(&ALARM)) {
+        s_is_covered = false;
+        s_uncovered = lv_tick_get();
+    }
+}
+
+static void open_alarm(void)
+{
+    if(ui_is_open(&ALARM)) return;
+    ui_open(&ALARM);
+    s_is_covered = ui_is_open(&ui_MessageDialog);
+}
+
+static void Only_a_clean_tap_says_yes_whatever_happens(void)
+{
+    static const ui_screen_t * const BELOW[] = { &ui_WelcomeScreen, &ui_ClockScreen, &BUTTON };
+    int taps = 0, x_speed = 0, y_speed = 0, stays = 0;
+    s_random_yes = s_random_no = s_wrong = 0;
+    ui_open_now(&ui_WelcomeScreen);
+    for(int i = 0; i < 400000; i++) {
+        /* The finger goes down mostly near Erase, stays 40 ms to 2 s, and moves slowly, fast or not at all */
+        if(stays-- <= 0) {
+            const bool down = s_finger.state == LV_INDEV_STATE_RELEASED;
+            stays = 4 + choose(choose(2) ? 20 : 200);
+            if(down) {
+                s_finger.point.x = (lv_coord_t)(choose(4) ? 170 + choose(160) : choose(W));
+                s_finger.point.y = (lv_coord_t)(choose(4) ? 240 + choose(70) : choose(H));
+                const int speed = choose(3);
+                x_speed = speed ? choose(2 * speed * speed + 1) - speed * speed : 0;
+                y_speed = speed ? choose(2 * speed * speed + 1) - speed * speed : 0;
+                if(s_touch.seen) s_touch_before = s_touch;
+                s_touch = (touch_t){ .went_down = lv_tick_get() };
+            }
+            s_finger.state = down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+        }
+        else if(s_finger.state == LV_INDEV_STATE_PRESSED && i % 3 == 0) {
+            s_finger.point.x = (lv_coord_t)LV_CLAMP(0, s_finger.point.x + x_speed, W - 1);
+            s_finger.point.y = (lv_coord_t)LV_CLAMP(0, s_finger.point.y + y_speed, H - 1);
+        }
+        /* Never more than 3 reads fail in a row. The UI task is sometimes busy, but not at the same time */
+        if(choose(60) == 0 && !s_last_read_missed && !s_was_busy) s_reads_to_miss = 1 + choose(3);
+        if(choose(150) == 0 && !s_last_read_missed && s_reads_to_miss == 0) {
+            lv_tick_inc((uint32_t)choose(600));
+            s_was_busy = true;
+        }
+        if(choose(80) == 0) open_any();
+        /* One of these at a time, because an alarm that closes before it was drawn covers nothing */
+        if(choose(200) == 0) open_alarm();
+        else if(choose(100) == 0 && ui_is_open(&ALARM)) ui_back();
+        else if(choose(500) == 0) ui_open(BELOW[choose(3)]);
+        step();
+
+        /* Now and then things calm down, and then a clean tap must work, also when some reads fail */
+        if(i % 400 == 0) {
+            s_finger.state = LV_INDEV_STATE_RELEASED;
+            s_reads_to_miss = 0;
+            wait(500);
+            if(ui_is_open(&ALARM)) ui_back();
+            while(ui_is_open(&ui_MessageDialog)) ui_MessageDialog_close();
+            const int yes = s_yes;
+            ui_MessageDialog_open(&QUESTION);
+            wait(700);
+            press(190 + choose(114), 256 + choose(40));
+            CHECK(s_yes == yes);
+            s_reads_to_miss = choose(4);
+            wait((uint32_t)choose(1000));
+            CHECK(s_yes == yes && ui_is_open(&ui_MessageDialog));
+            s_finger.state = LV_INDEV_STATE_RELEASED;
+            wait(250);
+            CHECK(s_yes == yes + 1 && !ui_is_open(&ui_MessageDialog));
+            taps++;
+            stays = 0;
+        }
+    }
+    s_finger.state = LV_INDEV_STATE_RELEASED;
+    s_reads_to_miss = 0;
+    wait(500);
+    while(ui_is_open(&ui_MessageDialog)) ui_MessageDialog_close();
+    ui_open_now(&ui_WelcomeScreen);
+    wait(500);
+    printf("  %d clean taps, and %d yes and %d no at random\n", taps, s_random_yes, s_random_no);
+    CHECK(s_wrong == 0);
+    CHECK(s_random_yes > 100 && s_random_no > 100);
 }
 
 /* Names of files can be anything */
@@ -818,6 +1105,10 @@ int main(void)
     RUN(A_message_leaves_what_is_below_as_it_was);
     RUN(A_message_during_a_slide);
     RUN(An_alarm_opens_above_a_message);
+    RUN(Sliding_off_a_button_answers_nothing);
+    RUN(An_alarm_that_closes_above_a_question_answers_nothing);
+    RUN(A_missed_read_is_not_a_lifted_finger);
+    RUN(Only_a_clean_tap_says_yes_whatever_happens);
     RUN(Strange_texts_do_no_harm);
     RUN(Hundreds_of_messages_lose_no_memory);
     RUN(Dragging_a_widget_that_opted_out_is_not_a_swipe);

@@ -1,20 +1,45 @@
 #include "../ui.h"
 
+#include <string.h>
+
 /* An error stays long enough to notice it and read it slowly: 9 seconds for "No SD card" */
 #define NOTICE_MS      4000
 #define READ_LETTER_MS 70
 
-#define TOO_EARLY_MS   500  /* A touch this soon after the dialog appeared was meant for what was there before */
+#define TOO_EARLY_MS   500  /* A touch this soon after the dialog became visible was meant for what was there before */
 #define MAX_LINES      4
-#define TICK_MS        250
+
+/* Reading the touch panel can fail, which looks as if the finger is gone. It counts as lifted after this long, and after
+ * this many reads, because the UI task can be too busy to read for a while. */
+#define LIFTED_MS      100
+#define LIFTED_READS   4
+
+#define WATCH_MS       10   /* Less than LVGL's time between two reads of the touch panel, so that none is missed */
 
 static ui_message_t s_message;  /* Its strings are valid only in create() */
 
 /* Valid only while the dialog is open */
 static lv_obj_t * s_dialog;
-static lv_timer_t * s_timer;    /* NULL for a question */
-static int32_t s_time_left;     /* ms */
-static uint32_t s_opened;
+static lv_obj_t * s_main, * s_cancel;  /* The buttons. s_cancel is NULL for an error */
+static lv_timer_t * s_timer;
+static int32_t s_time_left;            /* ms, for an error */
+static uint32_t s_watched;             /* When on_watch last ran */
+static bool s_covered;                 /* By something that opened later, such as an alarm */
+static uint32_t s_visible_since;
+
+/* ---- The finger ----
+ * An answer may erase everything, so it is not left to LVGL's clicks. Those also come when the finger slid off the button
+ * or was there before the button was, and when a read of the touch panel fails while the finger rests on it. Here a
+ * button counts only if the finger went down on it after the dialog was visible for a while, stayed on it, and is really
+ * gone. Otherwise nothing happens. */
+static struct {
+    bool down;
+    bool in_time;         /* It went down when the dialog had been visible for long enough, and nothing covered that since */
+    lv_obj_t * button;    /* The one it went down on, or NULL when it left that or swiped */
+    int missed;           /* How many reads in a row saw no finger */
+    uint32_t missed_since;
+    uint32_t read;        /* When the touch panel was last read */
+} s_finger;
 
 /* ---- Closing ---- */
 static void destroy(void)
@@ -31,34 +56,83 @@ static void close(bool confirmed)
     if(closed) closed(confirmed);
 }
 
-static void on_main(lv_event_t * e)
-{
-    LV_UNUSED(e);
-    close(true);
-}
-
-static void on_cancel(lv_event_t * e)
-{
-    LV_UNUSED(e);
-    close(false);
-}
-
 static bool swipe(lv_dir_t direction)
 {
-    if(direction == LV_DIR_TOP) close(false);
+    s_finger.button = NULL;
+    if(direction == LV_DIR_TOP && s_finger.in_time) close(false);
     return true;
 }
 
-static void on_press(lv_event_t * e)
+/* ---- Watching the finger ---- */
+static bool is_on(const lv_obj_t * button, const lv_point_t * point)
 {
-    if(lv_tick_elaps(s_opened) < TOO_EARLY_MS) lv_indev_wait_release(lv_event_get_indev(e));
+    lv_area_t area;
+    if(!button) return false;
+    lv_obj_get_coords(button, &area);
+    return _lv_area_is_point_on(&area, point, 0);
 }
 
-static void on_tick(lv_timer_t * timer)
+/* Returns the button that was pressed, if any, once for each touch */
+static lv_obj_t * watch_finger(void)
 {
-    /* Time does not count while something that opened later covers the dialog, such as an alarm */
-    if(lv_obj_get_index(s_dialog) + 1 < lv_obj_get_child_cnt(lv_obj_get_parent(s_dialog))) return;
-    s_time_left -= (int32_t)timer->period;
+    const lv_indev_t * indev = lv_indev_get_next(NULL);  /* The touch panel is the only input device */
+    if(!indev || indev->driver->read_timer->last_run == s_finger.read) return NULL;
+    const uint32_t read_before = s_finger.read;  /* A new finger can have come at any time since then */
+    s_finger.read = indev->driver->read_timer->last_run;
+
+    /* What was read, even while the screen manager ignores the touch */
+    if(indev->proc.state == LV_INDEV_STATE_PRESSED) {
+        const lv_point_t * point = &indev->proc.types.pointer.act_point;
+        if(!s_finger.down) {
+            s_finger.down = true;
+            s_finger.in_time = (int32_t)(read_before - s_visible_since) >= TOO_EARLY_MS;
+            s_finger.button = !s_finger.in_time ? NULL : is_on(s_main, point) ? s_main : is_on(s_cancel, point) ? s_cancel : NULL;
+        }
+        else if(!is_on(s_finger.button, point)) {
+            s_finger.button = NULL;
+        }
+        s_finger.missed = 0;
+        return NULL;
+    }
+
+    if(!s_finger.down) return NULL;
+    if(s_finger.missed++ == 0) s_finger.missed_since = s_finger.read;
+    if(s_finger.missed < LIFTED_READS || s_finger.read - s_finger.missed_since < LIFTED_MS) return NULL;
+    s_finger.down = false;
+    return s_finger.button;
+}
+
+/* A button looks pressed while letting go would press it */
+static void show_pressed(lv_obj_t * button)
+{
+    if(!button) return;
+    if(s_finger.down && s_finger.button == button) lv_obj_add_state(button, LV_STATE_PRESSED);
+    else lv_obj_clear_state(button, LV_STATE_PRESSED);
+}
+
+static void on_watch(lv_timer_t * timer)
+{
+    LV_UNUSED(timer);
+    const int32_t passed = (int32_t)lv_tick_elaps(s_watched);
+    s_watched = lv_tick_get();
+
+    const bool was_covered = s_covered;
+    s_covered = lv_obj_get_index(s_dialog) + 1 < lv_obj_get_child_cnt(lv_obj_get_parent(s_dialog));
+    if(s_covered || was_covered) {
+        s_visible_since = s_watched;
+        s_finger.in_time = false;
+        s_finger.button = NULL;
+    }
+
+    const lv_obj_t * pressed = watch_finger();
+    show_pressed(s_main);
+    show_pressed(s_cancel);
+    if(pressed) {
+        close(pressed == s_main);
+        return;
+    }
+    if(s_cancel || s_covered) return;  /* A question waits, and an error that nobody can read does too */
+    s_time_left -= LV_MIN(passed, 250);  /* Less if the UI was too busy to show anything */
     if(s_time_left <= 0) close(false);
 }
 
@@ -97,19 +171,18 @@ static lv_obj_t * add_picture(lv_obj_t * screen, const lv_img_dsc_t * image, lv_
 }
 
 /* Returns its label */
-static lv_obj_t * add_button(lv_obj_t * screen, lv_coord_t x, const char * text, lv_color_t color, lv_event_cb_t clicked)
+static lv_obj_t * add_button(lv_obj_t * screen, lv_coord_t x, const char * text, lv_color_t color)
 {
     const lv_coord_t width = 122, height = 48;
-    lv_obj_t * button = lv_btn_create(screen);
+    lv_obj_t * button = lv_obj_create(screen);
     lv_obj_remove_style_all(button);
+    lv_obj_clear_flag(button, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);  /* on_watch takes care of touches */
     lv_obj_set_style_bg_color(button, color, 0);
     lv_obj_set_style_bg_color(button, ui_colors.accent, LV_STATE_PRESSED);
     lv_obj_set_style_bg_opa(button, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(button, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_pos(button, x, 252);
     lv_obj_set_size(button, width, height);
-    lv_obj_add_event_cb(button, on_press, LV_EVENT_PRESSED, NULL);
-    lv_obj_add_event_cb(button, clicked, LV_EVENT_CLICKED, NULL);
 
     lv_obj_t * label = add_text(button, &ui_style_text_key, text);
     lv_point_t size;
@@ -126,8 +199,10 @@ static void create(lv_obj_t * screen)
     const char * text = s_message.text ? s_message.text : "";
 
     s_dialog = screen;
-    s_opened = lv_tick_get();
-    lv_obj_add_event_cb(screen, on_press, LV_EVENT_PRESSED, NULL);
+    s_covered = false;
+    s_visible_since = s_watched = lv_tick_get();
+    memset(&s_finger, 0, sizeof(s_finger));
+    s_finger.down = true;  /* Until proved otherwise, a finger has been there since before the dialog */
     UI_NAME(screen, "Background");
 
     /* Figma 58713:237, 58713:238, 58713:239 */
@@ -156,22 +231,21 @@ static void create(lv_obj_t * screen)
     UI_NAME(text_label, "Message");
 
     /* Figma 58713:242, and 58713:251 and 58713:253 for a question */
+    s_cancel = NULL;
     if(question) {
-        lv_obj_t * cancel = add_button(screen, 52, s_message.cancel, ui_colors.accent_soft, on_cancel);
-        UI_NAME(lv_obj_get_parent(cancel), "CancelButton");
+        lv_obj_t * cancel = add_button(screen, 52, s_message.cancel, ui_colors.accent_soft);
+        s_cancel = lv_obj_get_parent(cancel);
+        UI_NAME(s_cancel, "CancelButton");
         UI_NAME(cancel, "CancelLabel");
-        LV_UNUSED(cancel);
     }
-    lv_obj_t * main = add_button(screen, question ? 186 : 119, s_message.button ? s_message.button : "OK",
-                                 ui_colors.text_blue, on_main);
+    lv_obj_t * main = add_button(screen, question ? 186 : 119, s_message.button ? s_message.button : "OK", ui_colors.text_blue);
     lv_obj_set_style_text_color(main, ui_colors.background, 0);
-    UI_NAME(lv_obj_get_parent(main), "MainButton");
+    s_main = lv_obj_get_parent(main);
+    UI_NAME(s_main, "MainButton");
     UI_NAME(main, "MainLabel");
 
-    if(!question) {
-        s_time_left = NOTICE_MS + READ_LETTER_MS * (int32_t)(_lv_txt_get_encoded_length(title) + _lv_txt_get_encoded_length(text));
-        s_timer = lv_timer_create(on_tick, TICK_MS, NULL);
-    }
+    s_time_left = NOTICE_MS + READ_LETTER_MS * (int32_t)(_lv_txt_get_encoded_length(title) + _lv_txt_get_encoded_length(text));
+    s_timer = lv_timer_create(on_watch, WATCH_MS, NULL);
 
     LV_UNUSED(mascot);
     LV_UNUSED(bubble);
