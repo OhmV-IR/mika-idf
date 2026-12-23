@@ -4,12 +4,11 @@
 
 static constexpr const char* WIFI_SSID_PATH = "/spiffs/wifi/ssid.txt";
 static constexpr const char* WIFI_PASSWD_PATH = "/spiffs/wifi/pass.txt";
-static constexpr const char* LOG_TAG = "WifiConfiguration";
 
 
 WifiConfiguration::WifiConfiguration(const std::string& cfgSsid, const std::string& passwd){
-    strcpy(ssid, cfgSsid.c_str());
-    strcpy(pass, passwd.c_str());
+    strlcpy(ssid, cfgSsid.c_str(), sizeof(ssid));
+    strlcpy(pass, passwd.c_str(), sizeof(pass));
 }
 
 WifiConfiguration::WifiConfiguration(){

@@ -23,6 +23,7 @@ esp_err_t Audio_Init() {
     esp_timer_handle_t audio_tick_timer = NULL;
     const esp_timer_create_args_t audio_tick_timer_args = {
       .callback = &example_increase_audio_tick,
+      .arg = NULL,
       .dispatch_method = ESP_TIMER_TASK,  
       .name = "audio_tick",
       .skip_unhandled_events = true       
@@ -154,10 +155,10 @@ uint32_t Music_Duration() {
   uint32_t Audio_duration = audio.getAudioFileDuration(); 
   // Audio_duration = 360;
   if(Audio_duration > 60)
-    printf("Audio duration is %ld minutes and %ld seconds\r\n", Audio_duration/60, Audio_duration%60);
+    printf("Audio duration is %u minutes and %u seconds\r\n", (unsigned)(Audio_duration/60), (unsigned)(Audio_duration%60));
   else{
     if(Audio_duration != 0)
-      printf("Audio duration is %ld seconds\r\n", Audio_duration);
+      printf("Audio duration is %u seconds\r\n", (unsigned)Audio_duration);
     else
       printf("Fail : Failed to obtain the audio duration.\r\n");
   }

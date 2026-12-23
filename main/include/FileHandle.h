@@ -8,6 +8,9 @@ class FileHandle {
     public:
         FileHandle(FILE* file);
         ~FileHandle();
+        // A copy would close the same file twice
+        FileHandle(const FileHandle&) = delete;
+        FileHandle& operator=(const FileHandle&) = delete;
 
         bool IsValid() const;
 

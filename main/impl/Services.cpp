@@ -9,7 +9,7 @@ void Services_Start(const Service* services, size_t count) {
         bool started = false;
         try {
             started = services[i].start();
-        } catch (...) {
+        } catch (...) {  // NOLINT(bugprone-empty-catch): reported below
             // Most likely out of memory. The other services may still fit
         }
         printf("%s: %s\n", services[i].name, started ? "started" : "FAILED to start, continuing without it");

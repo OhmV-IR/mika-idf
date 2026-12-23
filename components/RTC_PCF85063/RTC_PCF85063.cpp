@@ -3,8 +3,6 @@
 static uint8_t decToBcd(int val);
 static int bcdToDec(uint8_t val);
 
-const unsigned char MonthStr[12][4] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov","Dec"};
-
 /******************************************************************************
 function:	PCF85063 initialized
 parameter:

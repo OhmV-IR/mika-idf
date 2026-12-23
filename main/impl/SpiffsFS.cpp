@@ -1,7 +1,7 @@
 #include "SpiffsFS.h"
 #include <esp_spiffs.h>
 #include <esp_log.h>
-#include <string.h>
+#include <string>
 
 static const char* LOG_TAG = "SPIFFS_ACCESSOR";
 static constexpr int MAX_SPIFFS_FILE_HANDLES = 20;
@@ -34,8 +34,6 @@ SpiffsFS::SpiffsFS(){
 }
 
 FileHandle SpiffsFS::OpenFile(const char* path, const char* mode){
-    int totalSize = strlen(path) + sizeof("/spiffs/");
-    char* finalPath = (char*)malloc(totalSize);
-    snprintf(finalPath, totalSize, "%s%s", "/spiffs/", path);
-    return FileHandle(fopen(finalPath, mode));
+    std::string finalPath = std::string("/spiffs/") + path;
+    return FileHandle(fopen(finalPath.c_str(), mode));
 }
