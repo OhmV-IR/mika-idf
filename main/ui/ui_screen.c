@@ -45,13 +45,30 @@ static uint32_t s_pixels_size;
 static slide_t s_slide;
 static bool s_sliding;
 
+#if defined(UI_SIM) || CONFIG_UI_SCREENSHOT
+static void (*s_on_picture)(bool starts);
+static void (*s_on_slide)(bool starts);
+
+void ui_screen_watch(void (*picture)(bool starts), void (*slide)(bool starts))
+{
+    s_on_picture = picture;
+    s_on_slide = slide;
+}
+static void tell_picture(bool starts) { if(s_on_picture) s_on_picture(starts); }
+static void tell_slide(bool starts) { if(s_on_slide) s_on_slide(starts); }
+#else
+static inline void tell_picture(bool starts) { LV_UNUSED(starts); }
+static inline void tell_slide(bool starts) { LV_UNUSED(starts); }
+#endif
+
 /* False if the slide must be skipped. Something see-through can't be slid, because a picture has no transparency. */
 static bool take_picture(int i, lv_obj_t * obj)
 {
     if(!s_pixels[i] || lv_obj_get_style_bg_opa(obj, LV_PART_MAIN) < LV_OPA_COVER) return false;
-    if(lv_snapshot_take_to_buf(obj, LV_IMG_CF_TRUE_COLOR, &s_picture_dsc[i], s_pixels[i], s_pixels_size) != LV_RES_OK) {
-        return false;
-    }
+    tell_picture(true);
+    const lv_res_t result = lv_snapshot_take_to_buf(obj, LV_IMG_CF_TRUE_COLOR, &s_picture_dsc[i], s_pixels[i], s_pixels_size);
+    tell_picture(false);
+    if(result != LV_RES_OK) return false;
     lv_img_set_src(s_picture[i], &s_picture_dsc[i]);
     return true;
 }
@@ -69,6 +86,7 @@ static void slide_to(void * var, int32_t progress)
 
 static void end_slide(void)
 {
+    if(s_sliding) tell_slide(false);
     s_sliding = false;
     if(s_overlay.root) lv_obj_clear_flag(s_overlay.root, LV_OBJ_FLAG_HIDDEN);
     lv_scr_load(s_screen.root);
@@ -82,6 +100,7 @@ static void on_slide_ready(lv_anim_t * a)
 
 static void start_slide(slide_t slide)
 {
+    tell_slide(true);
     s_sliding = true;
     s_slide = slide;
     slide_to(NULL, 0);

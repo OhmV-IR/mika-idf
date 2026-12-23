@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "esp_intr_alloc.h"
+#include "esp_timer.h"
 #include "driver/spi_master.h"
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_st77916.h"
@@ -204,6 +205,41 @@ static const st77916_lcd_init_cmd_t vendor_specific_init_new[] = {
 
 esp_lcd_panel_handle_t panel_handle = NULL;
 
+#if CONFIG_UI_SCREENSHOT
+static LCD_Times times;
+static portMUX_TYPE times_lock = portMUX_INITIALIZER_UNLOCKED;  // The end of sending is an interrupt
+static int sending = 0;                                         // How many LCD_addWindow calls are still being sent
+static int64_t sending_since;
+
+static void Sending_Starts(void)
+{
+  portENTER_CRITICAL(&times_lock);
+  if (sending++ == 0) sending_since = esp_timer_get_time();
+  portEXIT_CRITICAL(&times_lock);
+}
+
+static bool IRAM_ATTR Sending_Ends(esp_lcd_panel_io_handle_t, esp_lcd_panel_io_event_data_t *, void *)
+{
+  portENTER_CRITICAL_ISR(&times_lock);
+  if (sending > 0) {  // Not for the test picture, which is not sent by LCD_addWindow
+    int64_t now = esp_timer_get_time();
+    times.sending += (uint32_t)(now - sending_since);
+    sending_since = now;
+    sending--;
+  }
+  portEXIT_CRITICAL_ISR(&times_lock);
+  return false;
+}
+
+LCD_Times LCD_Get_Times(void)
+{
+  portENTER_CRITICAL(&times_lock);
+  LCD_Times now = times;
+  portEXIT_CRITICAL(&times_lock);
+  return now;
+}
+#endif
+
 void ST7701_Reset(){
   Set_EXIO(EXIO_PIN2,Low);
   vTaskDelay(pdMS_TO_TICKS(10));
@@ -314,6 +350,9 @@ int QSPI_Init(void){
   } 
   // panel_io_spi_del(io_handle);
   io_config.pclk_hz = ESP_PANEL_LCD_SPI_CLK_HZ;
+#if CONFIG_UI_SCREENSHOT
+  io_config.on_color_trans_done = Sending_Ends;
+#endif
   if(esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)ESP_PANEL_HOST_SPI_ID_DEFAULT, &io_config, &io_handle) != ESP_OK){
     printf("Failed to set LCD communication parameters -- SPI\r\n");
     return 0;
@@ -364,6 +403,9 @@ void ST77916_Init() {
 
 void LCD_addWindow(uint16_t Xstart, uint16_t Ystart, uint16_t Xend, uint16_t Yend,uint16_t* color)
 { 
+#if CONFIG_UI_SCREENSHOT
+  int64_t start = esp_timer_get_time();
+#endif
   uint32_t size = (Xend - Xstart +1 ) * (Yend - Ystart + 1);
   for (size_t i = 0; i < size; i++) {
     color[i] = (((color[i] >> 8) & 0xFF) | ((color[i] << 8) & 0xFF00));
@@ -379,7 +421,15 @@ void LCD_addWindow(uint16_t Xstart, uint16_t Ystart, uint16_t Xend, uint16_t Yen
     Yend = EXAMPLE_LCD_HEIGHT;
     
   // printf("Xstart = %d    Ystart = %d    Xend = %d    Yend = %d \r\n",Xstart, Ystart, Xend, Yend);
+#if CONFIG_UI_SCREENSHOT
+  int64_t swapped = esp_timer_get_time();
+  Sending_Starts();
+#endif
   esp_lcd_panel_draw_bitmap(panel_handle, Xstart, Ystart, Xend, Yend, color);                     // x_end End index on x-axis (x_end not included)
+#if CONFIG_UI_SCREENSHOT
+  times.swapping += (uint32_t)(swapped - start);
+  times.waiting += (uint32_t)(esp_timer_get_time() - swapped);
+#endif
 }
 
 

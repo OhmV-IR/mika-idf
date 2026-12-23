@@ -1,4 +1,5 @@
 #pragma once
+#include "sdkconfig.h"
 #include "TCA9554PWR.h"
 #include "Touch_CST816.h"
 
@@ -41,6 +42,17 @@ void ST77916_Init();
 
 bool LCD_Init();  // False if the panel could not be set up
 void LCD_addWindow(uint16_t Xstart, uint16_t Ystart, uint16_t Xend, uint16_t Yend,uint16_t* color);
+
+#if CONFIG_UI_SCREENSHOT
+// What LCD_addWindow has spent time on since startup, in microseconds. For measuring slides, see Screenshot.cpp
+typedef struct {
+  uint32_t swapping;  // Swapping the two bytes of each pixel
+  uint32_t waiting;   // Waiting until the display has taken the pixels before these, and handing over the new ones
+  uint32_t sending;   // Pixels being on their way to the display, which goes on while the processor does other work
+} LCD_Times;
+
+LCD_Times LCD_Get_Times(void);
+#endif
 
 // backlight
 void Backlight_Init();

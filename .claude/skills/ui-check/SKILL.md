@@ -46,7 +46,7 @@ The board needs firmware built with `CONFIG_UI_SCREENSHOT=y`, and the serial mon
 ```
 python tools/ui_check/check.py HomeScreen --device --port COM5
 ```
-This asks the firmware to show the screen through `ui_show_screen()` and compares pixels only. It cannot select a state, so put the device in that state first. `--test --device --port COM5` opens and closes every screen 200 times on the device. It shows what LVGL sends to the panel, not the panel's real colour or brightness.
+This asks the firmware to show the screen through `ui_show_screen()` and compares pixels only. It cannot select a state, so put the device in that state first. `--test --device --port COM5` opens and closes every screen 200 times on the device, and `--slides --device --port COM5` measures what the time of a slide between two screens goes to. A screenshot shows what LVGL sends to the panel, not the panel's real colour or brightness.
 
 ## If something looks wrong with the tool
 
