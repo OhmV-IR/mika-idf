@@ -8,3 +8,10 @@ include_directories("${CMAKE_CURRENT_LIST_DIR}/main")
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(mika-idf)
+
+# The project is built without optimisation, which makes drawing too slow for smooth animations
+foreach(component lvgl__lvgl LVGL_Driver Display_ST77916)
+    idf_component_get_property(library ${component} COMPONENT_LIB)
+    target_compile_options(${library} PRIVATE -O2)
+endforeach()
+

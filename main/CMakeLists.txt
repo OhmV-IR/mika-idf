@@ -1,7 +1,7 @@
 file(GLOB MAIN_SOURCES "${CMAKE_CURRENT_LIST_DIR}/impl/*.cpp")
 list(APPEND MAIN_SOURCES "${CMAKE_CURRENT_LIST_DIR}/main.cpp")
 
-# LVGL UI sources (none yet)
+# LVGL UI sources
 file(GLOB_RECURSE UI_SOURCES "${CMAKE_CURRENT_LIST_DIR}/ui/*.c")
 list(APPEND MAIN_SOURCES ${UI_SOURCES})
 
