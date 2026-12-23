@@ -42,9 +42,17 @@ static void OnEvent(const Event& event) {
     static int last_minute = -1;
     if (event.type == EVENT_CLOCK && event.clock.tm_min != last_minute) {
         last_minute = event.clock.tm_min;
-        Event battery;
-        float volts = Events_Latest(EVENT_BATTERY, &battery) ? battery.battery.volts : 0;
-        printf("UI: %02d:%02d, battery %.2f V\n", event.clock.tm_hour, event.clock.tm_min, volts);
+        Event latest;
+        BatteryState battery = {0, BATTERY_UNKNOWN};
+        if (Events_Latest(EVENT_BATTERY, &latest)) {
+            battery = latest.battery;
+        }
+        printf("UI: %02d:%02d, battery %.2f V, ", event.clock.tm_hour, event.clock.tm_min, battery.volts);
+        if (battery.percent == BATTERY_UNKNOWN) {
+            printf("unknown %%\n");
+        } else {
+            printf("%d%%\n", battery.percent);
+        }
     }
 }
 
