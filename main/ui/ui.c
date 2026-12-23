@@ -7,6 +7,7 @@ static const ui_screen_t * const SCREENS[] = {
     &ui_WelcomeScreen,
     &ui_ClockScreen,
     &ui_QuickSettingsScreen,
+    &ui_MessageDialog,
 };
 #define SCREEN_COUNT (sizeof(SCREENS) / sizeof(SCREENS[0]))
 
@@ -45,6 +46,7 @@ bool ui_test_open_close(int times, const ui_screen_t * extra, void (*wait)(uint3
             ui_open(extra);
             wait(WAIT_FOR_SLIDE_MS);
         }
+        ui_MessageDialog_close();
         ui_open(SCREENS[0]);  /* Closes the overlay too */
         wait(WAIT_FOR_SLIDE_MS);
         if(i == 0) lv_mem_monitor(&before);  /* The first round may allocate things that are kept */

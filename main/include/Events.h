@@ -17,6 +17,8 @@ enum EventType : uint8_t {
     EVENT_CLOCK,    // Event::clock, every second
     EVENT_SETTING,  // Event::setting, when it has changed. See Settings.h
     EVENT_SCREEN,   // Event::screen, when it dims, turns off or wakes. See DisplayService.h
+    EVENT_MESSAGE,  // A message is waiting to be shown. Only for the UI task: use Messages.h to show one
+    EVENT_ANSWER,   // Event::answer, when the user answered a question. See Messages.h
     EVENT_TYPE_COUNT
 };
 
@@ -28,6 +30,11 @@ struct BatteryState {
     float volts;
 };
 
+struct MessageAnswer {
+    uint32_t question;  // The number that Message_Ask returned
+    bool confirmed;
+};
+
 // Events are copied into every inbox, so keep payloads small and free of pointers to data that can go away. For anything
 // big, such as a song title, publish that it changed and let the service hand out a copy.
 struct Event {
@@ -37,6 +44,7 @@ struct Event {
         struct tm clock;  // Local time. tm_yday and tm_isdst are not filled in
         const Setting* setting;  // Which one. Its Get has the new value
         ScreenState screen;
+        MessageAnswer answer;
     };
 };
 
