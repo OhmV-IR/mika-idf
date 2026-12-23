@@ -22,8 +22,6 @@ static const ui_screen_t * s_swipe_down;
 static const ui_screen_t * s_history[HISTORY_LENGTH];  /* The screens ui_back() returns to, newest last */
 static int s_history_count;
 
-static bool s_pulling_from_top;
-
 /* ---- Sliding ----
  * Two screens must not exist at once, so what slides is a picture of each. Drawing two pictures also takes the same
  * short time for every screen. While they slide, the stage is LVGL's active screen and ignores touches. */
@@ -118,6 +116,7 @@ static void create(slot_t * slot, const ui_screen_t * type, lv_obj_t * parent)
     lv_obj_add_style(root, &ui_style_screen, LV_PART_MAIN);
     if(parent) lv_obj_set_size(root, LV_HOR_RES, LV_VER_RES);
     lv_obj_clear_flag(root, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_GESTURE_BUBBLE);
+    lv_obj_add_flag(root, LV_OBJ_FLAG_PRESS_LOCK);  /* As widgets have, so a touch sends PRESSED once. See on_touch */
     lv_obj_add_event_cb(root, on_gesture, LV_EVENT_GESTURE, slot);
 
     slot->type = type;
@@ -223,7 +222,6 @@ static void on_gesture(lv_event_t * e)
 {
     const slot_t * slot = lv_event_get_user_data(e);
     const lv_dir_t direction = lv_indev_get_gesture_dir(lv_indev_get_act());
-    s_pulling_from_top = false;
     lv_indev_wait_release(lv_indev_get_act());  /* Or letting go would press whatever is under the finger */
 
     if(slot == &s_screen && direction == LV_DIR_BOTTOM) {
@@ -234,24 +232,31 @@ static void on_gesture(lv_event_t * e)
     if(direction == (slot == &s_overlay ? LV_DIR_TOP : LV_DIR_RIGHT)) ui_back();
 }
 
-/* LVGL sends no gesture while a list scrolls, so follow pulls from the top edge here. Runs for every touch event. */
+/* The object LVGL sends the gestures of this touch to: the screen, or a widget that keeps drags for itself */
+static lv_obj_t * gesture_target(void)
+{
+    lv_obj_t * obj = lv_indev_get_obj_act();
+    while(obj && lv_obj_has_flag(obj, LV_OBJ_FLAG_GESTURE_BUBBLE)) obj = lv_obj_get_parent(obj);
+    return obj;
+}
+
+/* LVGL sends no gesture while a list scrolls, so follow pulls from the top edge here. Runs for every touch event.
+ * Not every touch ends with an event, so everything remembered about one is set again when the next starts. */
 static void on_touch(lv_indev_drv_t * driver, uint8_t code)
 {
     LV_UNUSED(driver);
+    static bool pulling;
     static lv_point_t start;
     lv_point_t now;
     lv_indev_get_point(lv_indev_get_act(), &now);
 
-    if(code == LV_EVENT_PRESSED && now.y < TOP_EDGE) {
+    if(code == LV_EVENT_PRESSED) {
         start = now;
-        s_pulling_from_top = true;
+        pulling = now.y < TOP_EDGE && s_screen.root && gesture_target() == s_screen.root;
     }
-    else if(code == LV_EVENT_RELEASED) {
-        s_pulling_from_top = false;
-    }
-    else if(code == LV_EVENT_PRESSING && s_pulling_from_top && now.y - start.y > PULL_DISTANCE) {
-        s_pulling_from_top = false;
-        if(s_overlay.root || LV_ABS(now.x - start.x) > now.y - start.y) return;
+    else if(code == LV_EVENT_PRESSING && pulling && now.y - start.y > PULL_DISTANCE) {
+        pulling = false;
+        if(LV_ABS(now.x - start.x) > now.y - start.y) return;
         lv_indev_wait_release(lv_indev_get_act());
         ui_open(s_swipe_down);
     }

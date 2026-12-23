@@ -101,7 +101,7 @@ manager is described in `main/ui/ui_screen.h`.
 2. Include the header in `main/ui/ui.h` and add the screen to `SCREENS` in `main/ui/ui.c`. That lets `ui-check`, device
    screenshots and the open and close test find it.
 3. Open it with `ui_open(&ui_<Name>)`. Swiping right goes back, as does `ui_back()`. A screen that uses swipes itself
-   sets `swipe`. Swiping down opens quick settings from every screen.
+   sets `swipe`. Swiping down opens quick settings from every screen, apart from widgets that keep drags (see below).
 4. For live values, write a function such as `ui_<Name>_set_time`, which starts with
    `if(!ui_is_open(&ui_<Name>)) return;`, and call it from `Show` in `main/impl/UiTask.cpp`.
 5. A button calls a function declared in `main/ui/ui_events.h` and implemented in `main/impl`, which publishes a command
@@ -114,8 +114,11 @@ Things to know:
   swiping up. If its background is see-through, such as for a dialog, it appears at once instead of sliding.
 - **Colours, text styles and fonts** are in `main/ui/ui_theme.h`, which says how to add one. A new font size also goes
   in `main/ui/fonts/make_fonts.py`.
-- **Dragging:** a widget that is dragged, such as a slider or something to draw on, needs
-  `lv_obj_clear_flag(widget, LV_OBJ_FLAG_GESTURE_BUBBLE)`, or a drag also counts as a swipe.
+- **Dragging:** a widget that is dragged, such as a slider or an area to draw on, needs
+  `lv_obj_clear_flag(widget, LV_OBJ_FLAG_GESTURE_BUBBLE)`, or a drag also counts as a swipe. It then keeps every drag
+  that starts on it or on anything inside it, also at the top edge. When it covers the whole screen, as on
+  `RelaxSpiralScreen` and `ColorPickerScreen`, no swipe works there: neither back nor quick settings. Give such a screen
+  another way out, such as a button that calls `ui_back()`.
 - After `ui_open` or `ui_back`, the screen that called it may no longer exist, so return without touching its widgets.
 - Swipes, opening and closing are tested with `python tools/ui_check/check.py --test`.
 

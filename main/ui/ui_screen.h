@@ -26,7 +26,9 @@ typedef struct {
     void (*destroy)(void);
 
     /* Optional: return true if the screen used the swipe. Otherwise a swipe right goes back.
-     * Swiping down on a screen always opens quick settings, and is not passed on. */
+     * Swiping down opens quick settings, and is not passed on.
+     * A widget keeps drags for itself, in every direction, with
+     * lv_obj_clear_flag(widget, LV_OBJ_FLAG_GESTURE_BUBBLE); */
     bool (*swipe)(lv_dir_t direction);
 
     bool overlay;                     /* Shown on top of the current screen, and closed by swiping up */
