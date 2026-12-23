@@ -1,0 +1,344 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Keyboard",
+      "type": "instance",
+      "box": [
+        0.0,
+        79.88,
+        353.25,
+        254.25
+      ]
+    },
+    {
+      "name": "Key Q",
+      "type": "instance",
+      "box": [
+        19.88,
+        106.88,
+        24.86,
+        47.25
+      ]
+    },
+    {
+      "name": "Key W",
+      "type": "instance",
+      "box": [
+        51.49,
+        106.88,
+        24.86,
+        47.25
+      ]
+    },
+    {
+      "name": "Key E",
+      "type": "instance",
+      "box": [
+        83.1,
+        106.88,
+        24.86,
+        47.25
+      ]
+    },
+    {
+      "name": "Key R",
+      "type": "instance",
+      "box": [
+        114.72,
+        106.88,
+        24.86,
+        47.25
+      ]
+    },
+    {
+      "name": "Key T",
+      "type": "instance",
+      "box": [
+        146.33,
+        106.88,
+        24.86,
+        47.25
+      ]
+    },
+    {
+      "name": "Key Y",
+      "type": "instance",
+      "box": [
+        177.94,
+        106.88,
+        24.86,
+        47.25
+      ]
+    },
+    {
+      "name": "Key U",
+      "type": "instance",
+      "box": [
+        209.55,
+        106.88,
+        24.86,
+        47.25
+      ]
+    },
+    {
+      "name": "Key I",
+      "type": "instance",
+      "box": [
+        241.17,
+        106.88,
+        24.86,
+        47.25
+      ]
+    },
+    {
+      "name": "Key O",
+      "type": "instance",
+      "box": [
+        272.78,
+        106.88,
+        24.86,
+        47.25
+      ]
+    },
+    {
+      "name": "Key P",
+      "type": "instance",
+      "box": [
+        304.39,
+        106.88,
+        24.86,
+        47.25
+      ]
+    },
+    {
+      "name": "Key A",
+      "type": "instance",
+      "box": [
+        43.89,
+        166.13,
+        23.04,
+        47.25
+      ]
+    },
+    {
+      "name": "Key S",
+      "type": "instance",
+      "box": [
+        73.68,
+        166.13,
+        23.04,
+        47.25
+      ]
+    },
+    {
+      "name": "Key D",
+      "type": "instance",
+      "box": [
+        103.47,
+        166.13,
+        23.04,
+        47.25
+      ]
+    },
+    {
+      "name": "Key F",
+      "type": "instance",
+      "box": [
+        133.26,
+        166.13,
+        23.04,
+        47.25
+      ]
+    },
+    {
+      "name": "Key G",
+      "type": "instance",
+      "box": [
+        163.05,
+        166.13,
+        23.04,
+        47.25
+      ]
+    },
+    {
+      "name": "Key H",
+      "type": "instance",
+      "box": [
+        192.84,
+        166.13,
+        23.04,
+        47.25
+      ]
+    },
+    {
+      "name": "Key J",
+      "type": "instance",
+      "box": [
+        222.63,
+        166.13,
+        23.04,
+        47.25
+      ]
+    },
+    {
+      "name": "Key K",
+      "type": "instance",
+      "box": [
+        252.42,
+        166.13,
+        23.04,
+        47.25
+      ]
+    },
+    {
+      "name": "Key L",
+      "type": "instance",
+      "box": [
+        282.21,
+        166.13,
+        23.04,
+        47.25
+      ]
+    },
+    {
+      "name": "Key Shift",
+      "type": "instance",
+      "box": [
+        19.88,
+        225.38,
+        57.0,
+        47.25
+      ]
+    },
+    {
+      "name": "Key Z",
+      "type": "instance",
+      "box": [
+        92.26,
+        225.38,
+        17.73,
+        47.25
+      ]
+    },
+    {
+      "name": "Key X",
+      "type": "instance",
+      "box": [
+        116.74,
+        225.38,
+        17.73,
+        47.25
+      ]
+    },
+    {
+      "name": "Key C",
+      "type": "instance",
+      "box": [
+        141.22,
+        225.38,
+        17.73,
+        47.25
+      ]
+    },
+    {
+      "name": "Key V",
+      "type": "instance",
+      "box": [
+        165.7,
+        225.38,
+        17.73,
+        47.25
+      ]
+    },
+    {
+      "name": "Key B",
+      "type": "instance",
+      "box": [
+        190.18,
+        225.38,
+        17.73,
+        47.25
+      ]
+    },
+    {
+      "name": "Key N",
+      "type": "instance",
+      "box": [
+        214.66,
+        225.38,
+        17.73,
+        47.25
+      ]
+    },
+    {
+      "name": "Key M",
+      "type": "instance",
+      "box": [
+        239.14,
+        225.38,
+        17.73,
+        47.25
+      ]
+    },
+    {
+      "name": "Key Delete",
+      "type": "instance",
+      "box": [
+        272.25,
+        225.38,
+        57.0,
+        47.25
+      ]
+    },
+    {
+      "name": "Key 123",
+      "type": "instance",
+      "box": [
+        73.88,
+        284.64,
+        91.12,
+        47.25
+      ]
+    },
+    {
+      "name": "Key Space",
+      "type": "instance",
+      "box": [
+        171.75,
+        284.64,
+        22.5,
+        47.25
+      ]
+    },
+    {
+      "name": "Key Return",
+      "type": "instance",
+      "box": [
+        201.0,
+        284.64,
+        91.12,
+        47.25
+      ]
+    },
+    {
+      "name": "CancelButton",
+      "type": "instance",
+      "box": [
+        74.25,
+        30.38,
+        27.0,
+        27.0
+      ]
+    }
+  ]
+}

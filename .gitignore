@@ -11,6 +11,7 @@ managed_components/
 build-curved-title-test/
 build/
 build-clang/
+build-keyboard-test/
 EXPORT_HERE
 !EXPORT_HERE/dummy
 components/ui/src/dummy

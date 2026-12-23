@@ -143,6 +143,8 @@ Things to know:
   that starts on it or on anything inside it, also at the top edge. When it covers the whole screen, as on
   `RelaxSpiralScreen` and `ColorPickerScreen`, no swipe works there: neither back nor quick settings. Give such a screen
   another way out, such as a button that calls `ui_back()`.
+- **Asking for text:** `ui_KeyboardScreen_open` shows the on-screen keyboard over the current screen, and calls a function
+  with the text when the user confirms. `main/ui/screens/ui_KeyboardScreen.h` has an example.
 - After `ui_open` or `ui_back`, the screen that called it may no longer exist, so return without touching its widgets.
 - A touch that is going on when an overlay or a message opens or closes is ignored until the finger is lifted. On a real
   touch panel a failed read looks like a lifted finger, so where a wrong tap does harm, see how `MessageDialog` checks it.

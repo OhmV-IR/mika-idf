@@ -58,6 +58,9 @@ void ui_screen_init(const ui_screen_t * swipe_down);
 /* For measuring: calls picture before and after making the picture of a screen, and slide when one starts and ends.
  * NULL stops it. */
 void ui_screen_watch(void (*picture)(bool starts), void (*slide)(bool starts));
+
+/* For tests: the pixels of picture 0 or 1 of the last slide. They stay in memory after it. */
+const lv_color_t * ui_screen_picture(int i);
 #endif
 
 #ifdef __cplusplus

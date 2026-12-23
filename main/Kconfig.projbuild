@@ -13,6 +13,13 @@ menu "MusicPuck Settings"
             For development. Accepts "shot", "screen <name>", "openclose <times>" and "slides <times>" on the USB port,
             used by tools/ui_check/check.py --device.
 
+    config UI_KEYBOARD_TEST
+        bool "Start with a typing test of the on-screen keyboard"
+        default n
+        help
+            For development. Type a password three times, and see if it was right and how long it took.
+            sdkconfig.keyboard-test has the command that builds it.
+
     config BACKGROUND_CHANGE_PERIOD
         int "Time between background changes(ms)"
         default 30000

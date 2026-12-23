@@ -25,6 +25,7 @@ typedef struct {
     lv_color_t icon;         /* Dark icons and outlines */
     lv_color_t track;        /* The empty part of sliders, progress bars and rings */
     lv_color_t key;          /* Keyboard keys */
+    lv_color_t keyboard;     /* Behind the keys */
     lv_color_t mood_sad;
     lv_color_t mood_neutral;
     lv_color_t mood_happy;
