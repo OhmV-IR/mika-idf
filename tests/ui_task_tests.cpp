@@ -198,7 +198,7 @@ static void A_screen_that_opens_shows_the_present_values() {
     Event battery = {EVENT_BATTERY, {}};
     battery.battery = {3.9f, 64};
     Event storage = {EVENT_STORAGE, {}};
-    storage.storage = {CARD_UNREADABLE, 1, 2, true, 3, 4};
+    storage.storage = {STORAGE_CARD_UNREADABLE, 1, 2, true, 3, 4};
     Events_Publish(battery);
     Events_Publish(storage);
     SETTING_BRIGHTNESS.Set(35);

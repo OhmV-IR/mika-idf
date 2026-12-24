@@ -610,19 +610,19 @@ static StorageState Measure() {
 
 static void Storage_is_measured_when_asked() {
     StorageState storage = Measure();
-    CHECK(storage.card == CARD_READY);
+    CHECK(storage.card == STORAGE_CARD_READY);
     CHECK(storage.card_used_kb == 12u << 20 && storage.card_free_kb == 1012u << 20);
     CHECK(storage.internal_ready && storage.internal_used_kb == 36 && storage.internal_free_kb == 476);
 
     s_storage_works = false;
     s_card = SD_NO_CARD;
     storage = Measure();
-    CHECK(storage.card == CARD_NONE && storage.card_used_kb == 0 && storage.card_free_kb == 0);
+    CHECK(storage.card == STORAGE_CARD_NONE && storage.card_used_kb == 0 && storage.card_free_kb == 0);
     CHECK(!storage.internal_ready && storage.internal_used_kb == 0 && storage.internal_free_kb == 0);
     s_card = SD_UNREADABLE;
-    CHECK(Measure().card == CARD_UNREADABLE);
+    CHECK(Measure().card == STORAGE_CARD_UNREADABLE);
     s_card = SD_DRIVER_ERROR;
-    CHECK(Measure().card == CARD_UNKNOWN);
+    CHECK(Measure().card == STORAGE_CARD_UNKNOWN);
     s_card = SD_READY;
     s_storage_works = true;
 }

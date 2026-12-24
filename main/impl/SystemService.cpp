@@ -15,13 +15,13 @@ static EventInbox s_inbox("System", {EVENT_MEASURE_STORAGE, EVENT_FACTORY_RESET,
 static CardState Card_State(SD_Result result) {
     switch (result) {
         case SD_READY:
-            return CARD_READY;
+            return STORAGE_CARD_READY;
         case SD_NO_CARD:
-            return CARD_NONE;
+            return STORAGE_CARD_NONE;
         case SD_UNREADABLE:
-            return CARD_UNREADABLE;
+            return STORAGE_CARD_UNREADABLE;
         default:
-            return CARD_UNKNOWN;
+            return STORAGE_CARD_UNKNOWN;
     }
 }
 
@@ -33,7 +33,7 @@ static void Measure_Storage() {
     uint64_t card_used = 0;
     uint64_t card_total = 0;
     storage.card = Card_State(SD_GetUsage(&card_used, &card_total));
-    if (storage.card == CARD_READY) {
+    if (storage.card == STORAGE_CARD_READY) {
         storage.card_used_kb = (uint32_t)(card_used / 1024);
         storage.card_free_kb = (uint32_t)((card_total - card_used) / 1024);
     }

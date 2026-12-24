@@ -16,11 +16,11 @@ static EventInbox s_inbox("UI", {EVENT_BATTERY, EVENT_CLOCK, EVENT_MESSAGE, EVEN
 
 static ui_card_t Card(CardState card) {
     switch (card) {
-        case CARD_READY:
+        case STORAGE_CARD_READY:
             return UI_CARD_READY;
-        case CARD_NONE:
+        case STORAGE_CARD_NONE:
             return UI_CARD_NONE;
-        case CARD_UNREADABLE:
+        case STORAGE_CARD_UNREADABLE:
             return UI_CARD_UNREADABLE;
         default:
             return UI_CARD_UNKNOWN;

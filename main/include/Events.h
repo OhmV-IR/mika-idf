@@ -45,15 +45,15 @@ struct MessageAnswer {
 };
 
 enum CardState : uint8_t {
-    CARD_READY,
-    CARD_NONE,
-    CARD_UNREADABLE,  // Not FAT32, or damaged
-    CARD_UNKNOWN,     // A fault on our side
+    STORAGE_CARD_READY,
+    STORAGE_CARD_NONE,
+    STORAGE_CARD_UNREADABLE,  // Not FAT32, or damaged
+    STORAGE_CARD_UNKNOWN,     // A fault on our side
 };
 
 struct StorageState {
     CardState card;
-    uint32_t card_used_kb, card_free_kb;  // Only if it is CARD_READY
+    uint32_t card_used_kb, card_free_kb;  // Only if it is STORAGE_CARD_READY
     bool internal_ready;
     uint32_t internal_used_kb, internal_free_kb;  // Only if it is ready
 };

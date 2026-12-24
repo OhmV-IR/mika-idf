@@ -150,6 +150,13 @@ LICENCES = {
         "It contains Mbed TLS, Copyright The Mbed TLS Contributors, which is used under the same licence.", APACHE],
     "FreeRTOS": [comment(IDF / "freertos/FreeRTOS-Kernel/tasks.c", "FreeRTOS Kernel V", "DEALINGS IN THE SOFTWARE")],
     "lwIP": [whole(IDF / "lwip/lwip/COPYING")],
+    "wpa_supplicant": [
+        "Makes the Wi-Fi connection safe.",
+        whole(NOTICES / "wpa-supplicant.txt")],  # https://w1.fi/cgit/hostap/plain/wpa_supplicant/README
+    "FreeBSD net80211": [
+        "Part of Espressif's Wi-Fi driver.",
+        whole(NOTICES / "freebsd-net80211.txt")],  # https://github.com/freebsd/freebsd-src/blob/main/sys/net80211/ieee80211.c
+    "HTTP parser": [comment(IDF / "http_parser/LICENSE.txt", "Based on src/http", "IN THE SOFTWARE.")],
     "Newlib": [whole(IDF / "newlib/COPYING.NEWLIB")],
     "LittleFS": [
         "esp_littlefs:", whole(MANAGED / "joltwallet__littlefs/LICENSE"),
@@ -180,6 +187,7 @@ FROM_ELSEWHERE = re.compile(
 LIBRARIES = {
     "ESP32-audioI2S": "ESP32-audioI2S", "lvgl__lvgl": "LVGL", "espressif__arduino-esp32": "Arduino core",
     "joltwallet__littlefs": "LittleFS", "freertos": "FreeRTOS", "lwip": "lwIP", "c": "Newlib", "m": "Newlib",
+    "wpa_supplicant": "wpa_supplicant", "net80211": "FreeBSD net80211", "http_parser": "HTTP parser",
     "sdmmc": "SD card driver", "fatfs": "FatFs", "xtensa": "Xtensa", "xt_hal": "Xtensa",
     # The compiler's own libraries. Their licence asks for nothing in firmware made with it
     "gcc": None, "stdc++": None,
