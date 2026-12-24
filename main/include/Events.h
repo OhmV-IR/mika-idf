@@ -29,8 +29,11 @@ class Setting;
 
 enum ScreenState : uint8_t { SCREEN_ACTIVE, SCREEN_DIMMED, SCREEN_OFF };
 
+constexpr int BATTERY_UNKNOWN = -1;
+
 struct BatteryState {
-    float volts;
+    float volts;  // Averaged over about a minute. While percent is BATTERY_UNKNOWN, ignore it: it may be near zero
+    int percent;  // Rough, 0 to 100. BATTERY_UNKNOWN if the voltage makes no sense, such as with the switch off
 };
 
 struct MessageAnswer {

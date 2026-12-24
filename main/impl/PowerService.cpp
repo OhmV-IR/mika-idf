@@ -1,17 +1,19 @@
 #include "PowerService.h"
 
 #include "BAT_Driver.h"
+#include "BatteryGauge.h"
 #include "Events.h"
 #include "Services.h"
 
-static constexpr uint32_t READ_PERIOD_MS = 5000;
+static BatteryGauge s_gauge;
 
 static void Power_Run() {
     while (true) {
         Event event = {EVENT_BATTERY, {}};
-        event.battery.volts = BAT_Get_Volts();
-        Events_Publish(event);
-        vTaskDelay(pdMS_TO_TICKS(READ_PERIOD_MS));
+        if (s_gauge.AddSample(BAT_Get_Volts(), &event.battery)) {
+            Events_Publish(event);
+        }
+        vTaskDelay(pdMS_TO_TICKS(BatteryGauge::SAMPLE_PERIOD_MS));
     }
 }
 

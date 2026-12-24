@@ -230,7 +230,8 @@ BOOT is the only button firmware can read.
 
 ### Power
 
-- A rough battery % works today with no changes, but reads high while charging.
+- `EVENT_BATTERY` has the voltage and a rough battery %, which reads high while charging. It is unknown when the
+  reading makes no sense, such as with the slide switch off.
 - Low battery: warn, then save state, stop playback and enter deep sleep at a safe voltage.
 - The slide switch is the only true off.
 
