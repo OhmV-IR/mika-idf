@@ -80,6 +80,11 @@ bool SettingsStore_Erase() {
     return works;
 }
 
+static bool s_flash_erase_works = true;
+bool SettingsStore_EraseFlash() {
+    return Do("flash", s_flash_erase_works);
+}
+
 bool Storage_GetUsage(size_t* used, size_t* total) {
     *used = 36 * 1024;
     *total = 512 * 1024;
@@ -226,7 +231,20 @@ static void A_failure_is_told_and_nothing_restarts() {
     CHECK(!message.question && std::string(message.title) == "Reset not finished");
     CHECK(Done() == "settings, user data failed");
     Messages_Closed(message.number, false);
+
+    Fill();
+    s_flash_erase_works = false;
+    Say_Yes();
+    message = Wait_For_Message();
+    CHECK(!message.question && std::string(message.title) == "Reset not finished");
+    CHECK(Done() == "settings, user data, settings, flash failed" && s_flash.empty());
+    Messages_Closed(message.number, false);
     CHECK(s_restarts == 0);
+    s_flash_erase_works = true;
+
+    // Settings still work, and so does the next try, which the last test does
+    SETTING_VOLUME.Set(33);
+    CHECK(Settings_Save() && s_flash["volume"] == 33);
 }
 
 static void Everything_is_in_flash_before_the_restart() {
@@ -234,9 +252,13 @@ static void Everything_is_in_flash_before_the_restart() {
     s_changes_during_erase = 5;  // By another service
     Say_Yes();
     CHECK(Wait_For_Restart(1));
-    CHECK(Done() == "settings, user data, settings, restart");
+    CHECK(Done() == "settings, user data, settings, flash, restart");
     CHECK(!s_user_data && s_flash.empty());
     CHECK(SETTING_VOLUME.Get() == 50 && SETTING_BRIGHTNESS.Get() == 100);
+
+    // Changed by another service before the device is really off
+    SETTING_VOLUME.Set(90);
+    CHECK(!Settings_Save() && s_flash.empty());
     CHECK(Wait_For_Message(100ms).number == 0);
     s_changes_during_erase = 0;
 }

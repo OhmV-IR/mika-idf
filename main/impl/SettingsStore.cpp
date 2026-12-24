@@ -2,6 +2,7 @@
 
 #include <cstdio>
 
+#include "esp_partition.h"
 #include "nvs.h"
 #include "nvs_flash.h"
 
@@ -57,7 +58,63 @@ bool SettingsStore_Write(const char* key, const std::string& value) {
     return Check(result == ESP_OK ? nvs_commit(s_handle) : result, "save", key);
 }
 
+// After a write that failed, NVS can refuse everything until it is opened again. Only for when all settings are to be
+// erased: if opening it does not help, this erases the whole partition
+static void Reopen() {
+    for (int attempt = 0; attempt < 3; attempt++) {
+        s_handle = 0;
+        nvs_flash_deinit();  // Also closes the handles of others
+        if (attempt > 0) {
+            nvs_flash_erase();
+        }
+        // Only writing shows if it works
+        if (SettingsStore_Open() && nvs_set_i32(s_handle, "probe", 1) == ESP_OK &&
+            nvs_erase_key(s_handle, "probe") == ESP_OK && nvs_commit(s_handle) == ESP_OK) {
+            return;
+        }
+    }
+    s_handle = 0;  // So that the next SettingsStore_Erase tries this again
+}
+
 bool SettingsStore_Erase() {
-    esp_err_t result = nvs_erase_all(s_handle);
-    return Check(result == ESP_OK ? nvs_commit(s_handle) : result, "erase", "the stored values");
+    for (int attempt = 0; attempt < 2; attempt++) {
+        esp_err_t result = nvs_erase_all(s_handle);
+        if (Check(result == ESP_OK ? nvs_commit(s_handle) : result, "erase", "the stored values")) {
+            return true;
+        }
+        Reopen();
+    }
+    return false;
+}
+
+// Overwrites the partition with zeros and then erases it
+static esp_err_t Wipe(const esp_partition_t* partition) {
+    static const uint8_t ZEROS[256] = {};
+    // Erasing sets bits to 1. If power is cut during that, a value that is marked as erased, with zeros, could count again.
+    // Writing sets bits to 0, so that cannot happen here, and after it nothing is left that could come back
+    for (size_t offset = 0; offset < partition->size; offset += sizeof(ZEROS)) {
+        const esp_err_t result = esp_partition_write(partition, offset, ZEROS, sizeof(ZEROS));
+        if (result != ESP_OK) {
+            return result;
+        }
+    }
+    return esp_partition_erase_range(partition, 0, partition->size);
+}
+
+bool SettingsStore_EraseFlash() {
+    const esp_partition_t* partition =
+        esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_NVS, NVS_DEFAULT_PART_NAME);
+    if (partition == NULL) {
+        return false;
+    }
+    s_handle = 0;
+    nvs_flash_deinit();  // Also closes the handles of others, so nothing can write to the partition from now on
+    const esp_err_t result = Wipe(partition);
+    if (result == ESP_OK) {
+        printf("Settings: erased the flash\n");
+        return true;
+    }
+    printf("Settings: could not erase the flash (%s)\n", esp_err_to_name(result));
+    Reopen();
+    return false;
 }

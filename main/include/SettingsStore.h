@@ -16,3 +16,9 @@ bool SettingsStore_Write(const char* key, const std::string& value);
 
 // Erases every setting, also ones that this firmware does not know.
 bool SettingsStore_Erase();
+
+// SettingsStore_Erase only marks the values as erased, and they can still be read from the chip. This really erases the
+// whole NVS partition, including what others keep in it. If true, NVS is closed and everything that uses it fails until
+// the restart. If false, NVS is open again if possible, but what was in it may be gone.
+// Call SettingsStore_Erase first: then no old value can come back if power is cut during this.
+bool SettingsStore_EraseFlash();

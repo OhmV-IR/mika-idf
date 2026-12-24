@@ -106,6 +106,16 @@ bool SettingsStore_Erase() {
     }
 }
 
+static bool s_flash_erase_works = true;
+bool SettingsStore_EraseFlash() {
+    Meanwhile();
+    if (s_flash_erase_works) {
+        std::lock_guard<std::mutex> lock(s_store_mutex);
+        s_stored.clear();
+    }
+    return s_flash_erase_works;
+}
+
 static int Writes() {
     std::lock_guard<std::mutex> lock(s_store_mutex);
     return s_writes;
@@ -464,6 +474,41 @@ static void Written_once_after_the_last_change() {
     CHECK(!Is_Stored("test_int"));
 }
 
+// By another task, at every step of the reset and after it
+static void Nothing_is_saved_after_the_flash_is_erased() {
+    s_int.Set(43);
+    CHECK(s_text.Set("a password") && Settings_Save() && Is_Stored("test_text"));
+
+    // If it fails, settings go on working, and none of the old values is left
+    s_flash_erase_works = false;
+    CHECK(!Settings_EraseFlash());
+    CHECK(s_int.Get() == 20 && !Is_Stored("test_int") && !Is_Stored("test_text"));
+    s_int.Set(44);
+    CHECK(Settings_Save() && Stored_Int() == 44);
+    s_store_works = false;
+    CHECK(!Settings_EraseFlash());
+    s_store_works = true;
+    CHECK(Settings_Save() && !Is_Stored("test_int"));
+
+    s_int.Set(45);
+    CHECK(Settings_Save());
+    s_flash_erase_works = true;
+    std::atomic<bool> stop(false);
+    std::thread changer([&stop] {
+        for (int i = 0; !stop; i++) {
+            s_text.Set("new " + std::to_string(i % 100000));
+            Settings_Save();
+        }
+    });
+    CHECK(Settings_EraseFlash());
+    std::this_thread::sleep_for(milliseconds(4000));  // Longer than the settings task waits
+    CHECK(!Is_Stored("test_int") && !Is_Stored("test_text"));
+    stop = true;
+    changer.join();
+    s_int.Set(46);
+    CHECK(!Settings_Save() && !Is_Stored("test_int"));
+}
+
 int main() {
     g_started = true;  // See refusing_mutex.h
 #define RUN(test) (printf("%s\n", #test), Start_Fresh(), test())
@@ -481,6 +526,7 @@ int main() {
     RUN(Restart_never_loads_a_wrong_value);
     RUN(Many_tasks_can_change_settings_at_once);
     RUN(Written_once_after_the_last_change);
+    RUN(Nothing_is_saved_after_the_flash_is_erased);  // Last, because nothing opens the store again
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures.load());
     fflush(stdout);
     std::_Exit(s_failures ? 1 : 0);  // The settings task is still running

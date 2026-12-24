@@ -38,6 +38,7 @@ bool SettingsStore_Read(const char*, std::string*) { return false; }
 bool SettingsStore_Write(const char*, int32_t) { return true; }
 bool SettingsStore_Write(const char*, const std::string&) { return true; }
 bool SettingsStore_Erase() { return true; }
+bool SettingsStore_EraseFlash() { return true; }
 
 bool Backlight_Init() { return true; }
 void Set_Backlight(uint32_t) {}

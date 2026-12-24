@@ -54,6 +54,7 @@ bool SettingsStore_Write(const char* key, int32_t value) {
 }
 bool SettingsStore_Write(const char*, const std::string&) { return true; }
 bool SettingsStore_Erase() { return true; }
+bool SettingsStore_EraseFlash() { return true; }
 
 static std::atomic<uint32_t> s_duty = 0;
 static std::atomic<uint32_t> s_biggest_step = 0;

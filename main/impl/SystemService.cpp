@@ -57,6 +57,8 @@ static bool Erase_Settings() {
 // Never touches the SD card
 static void Erase_Everything() {
     printf("Factory reset\n");
+    // 1206: call Wifi_Cancel() here. Otherwise a network that is being joined can be saved after the settings were erased,
+    // and stays if the reset then fails and does not restart
     if (!Erase_Settings()) {
         Message_Show("Reset failed", "Your settings could not be erased. The rest was not touched. Please try again.");
         return;
@@ -65,8 +67,9 @@ static void Erase_Everything() {
         Message_Show("Reset not finished", "Your settings are erased, but maybe not your alarms and to-dos. Please try again.");
         return;
     }
-    // Again, because that took a while, and something may have changed a setting in the meantime
-    if (!Erase_Settings()) {
+    // Again, because that took a while, and something may have changed a setting in the meantime. This time so that nothing
+    // can be read from the chip any more, which also closes NVS for everybody, so it comes last
+    if (!Settings_EraseFlash()) {
         Message_Show("Reset not finished", "Your alarms and to-dos are erased, but maybe not all settings. Please try again.");
         return;
     }

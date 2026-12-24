@@ -135,3 +135,9 @@ bool Settings_Save();
 
 // Restores every default, at once. The stored values are erased 3 seconds later, or by Settings_Save.
 void Settings_Reset();
+
+// For the factory reset, as its last step: a reset that also really erases the flash, because the stored values, such as
+// passwords, can otherwise still be read from the chip. If true, no setting is saved any more, so restart now. If false,
+// settings go on working, with their defaults, and the stored values are erased later if possible.
+// If power is cut during this, each setting is as it was or has its default. Waits for flash, as Settings_Save does.
+bool Settings_EraseFlash();
