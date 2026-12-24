@@ -28,6 +28,15 @@ target_include_directories(battery_tests PRIVATE "${MAIN}/include")
 target_compile_options(battery_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>)
 add_test(NAME battery_tests COMMAND battery_tests)
 
+add_executable(input_tests input_tests.cpp "${MAIN}/impl/InputService.cpp" "${MAIN}/impl/ButtonGestures.cpp"
+    "${MAIN}/impl/DisplayService.cpp" "${MAIN}/impl/ScreenLogic.cpp" "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(input_tests PRIVATE "${MAIN}/include" fakes)
+target_link_libraries(input_tests PRIVATE Threads::Threads)
+target_compile_options(input_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME input_tests COMMAND input_tests)
+set_tests_properties(input_tests PROPERTIES TIMEOUT 120)
+
 add_executable(message_tests message_tests.cpp "${MAIN}/impl/Messages.cpp" "${MAIN}/impl/Events.cpp")
 target_include_directories(message_tests PRIVATE "${MAIN}/include")
 target_link_libraries(message_tests PRIVATE Threads::Threads)

@@ -4,6 +4,7 @@
 
 #include "ClockService.h"
 #include "DisplayService.h"
+#include "InputService.h"
 #include "Messages.h"
 #include "PowerService.h"
 #include "Services.h"
@@ -67,6 +68,7 @@ static const Service SERVICES[] = {
     {"Settings", Settings_Start},  // Before the services that use them
     {"UI", Ui_Start},
     {"Display", Display_Start},  // Turns the backlight on, so after the display is set up
+    {"Input", Input_Start},      // Uses the display, and comes before the SD card so that it works soon
     {"Power", Power_Start},
     {"Clock", Clock_Start},
     {"SD card", SdCard_Start},   // Can take a few seconds

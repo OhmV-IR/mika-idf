@@ -19,6 +19,7 @@ enum EventType : uint8_t {
     EVENT_SCREEN,   // Event::screen, when it dims, turns off or wakes. See DisplayService.h
     EVENT_MESSAGE,  // A message is waiting to be shown. Only for the UI task: use Messages.h to show one
     EVENT_ANSWER,   // Event::answer, when the user answered a question. See Messages.h
+    EVENT_BUTTON,   // Event::button, when a button was pressed. See InputService.h
     EVENT_TYPE_COUNT
 };
 
@@ -38,6 +39,14 @@ struct MessageAnswer {
     bool confirmed;
 };
 
+enum Button : uint8_t { BUTTON_BOOT, BUTTON_COUNT };
+enum PressKind : uint8_t { PRESS_SINGLE, PRESS_DOUBLE, PRESS_LONG, PRESS_KIND_COUNT };
+
+struct ButtonPress {
+    Button button;
+    PressKind kind;
+};
+
 // Events are copied into every inbox, so keep payloads small and free of pointers to data that can go away. For anything
 // big, such as a song title, publish that it changed and let the service hand out a copy.
 struct Event {
@@ -48,6 +57,7 @@ struct Event {
         const Setting* setting;  // Which one. Its Get has the new value
         ScreenState screen;
         MessageAnswer answer;
+        ButtonPress button;
     };
 };
 

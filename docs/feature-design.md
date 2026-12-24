@@ -221,6 +221,11 @@ BOOT is the only button firmware can read.
 | Double | Play / pause |
 | Long | Screen on / off |
 
+- Each press is an `EVENT_BUTTON`. The long press already works. A receiver of the others handles the event itself in
+  `OnEvent`, not in `Show`, which also gets old events.
+- Any press wakes a dimmed or dark screen and does nothing else. So a double press then counts as a single one.
+- To add a button, add it to `Button` in `Events.h` and to `BUTTONS` in `main/impl/InputService.cpp`.
+
 **Limit:** holding BOOT while powering on enters download mode, so the device looks dead until restarted.
 
 ### Power
