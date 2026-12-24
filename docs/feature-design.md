@@ -70,6 +70,7 @@ Services do the work and publish events; screens show state and send commands. O
 | Display | Brightness, idle timer, screensaver |
 | Clock | Time, time zone, alarms, timer |
 | Settings | Saved preferences, written a few seconds after the last change |
+| System | How full the storage is, and the factory reset |
 
 **Adding a service.** Power (`main/impl/PowerService.cpp`) is the shortest example.
 
@@ -150,6 +151,21 @@ Things to know:
   touch panel a failed read looks like a lifted finger, so where a wrong tap does harm, see how `MessageDialog` checks it.
 - Swipes, opening and closing are tested with `python tools/ui_check/check.py --test`.
 
+**Adding a settings page.** `SettingsScreen` lists the pages in `PAGES` in `main/ui/screens/ui_SettingsScreen.c`.
+
+1. Write the page like any other screen, such as `ui_StorageScreen.c`. If it is a list, make it with
+   `main/ui/components/ui_SettingsList.h`, which has the title, the rows, the slider and the scrolling of the design.
+2. Include its header in `main/ui/ui.h`, and add one line to `PAGES`: its label, the row's name in Figma, its icon and the
+   screen. The order is Wi-Fi, Display, Sound, Clock, Storage, About, and the icons of all six are there. Do not add it to
+   `SCREENS` too. Screens that open from the page, such as a list of networks, do go there.
+3. If it shows settings, fill them in from `Show_Settings` in `main/impl/UiTask.cpp`.
+
+Nothing opens the settings in normal firmware until there is an app menu, which calls `ui_open(&ui_SettingsScreen)`.
+`sdkconfig.settings-test` builds firmware that starts with a button for it.
+
+**Licences.** Settings show the licence of every font and library under About. After adding or updating one, build the
+firmware and run `python main/ui/licences/make_licences.py`. It says so if a library in the firmware has no entry yet.
+
 **Screen memory.** LVGL has 32 KB for widgets, of which the shared styles and the screen manager use about 2.5 KB. The
 screen manager creates a screen when it opens and destroys it when it closes. What slides is a picture of each screen,
 kept in 506 KB of PSRAM, because two screens never exist at once. Artwork is compiled into flash and read from there
@@ -177,7 +193,10 @@ sync signal (GPIO18), so a frame can be shown while it is half replaced. After s
 ### Storage
 
 - `idf.py flash` leaves the 512 KB storage partition alone, so **the normal flash command preserves user data**.
-- `idf.py erase-user-data` erases only that partition. A factory reset in settings will clear settings and networks too.
+- `idf.py erase-user-data` erases only that partition.
+- The factory reset in settings erases that partition and all of `Settings.h`, and restarts once both are done. A power cut
+  before that leaves a working device with a part of its data, so reset it again. Anything stored elsewhere needs its own
+  line in `SystemService.cpp`, such as the networks ESP-IDF stores by itself: tell it not to, with `WIFI_STORAGE_RAM`.
 - Settings and Wi-Fi networks go in NVS (20 KB), which normal flashing already preserves.
 - To-dos, alarms, radio stations and similar go in the storage partition as small files. Save and load them with
   `Storage_Save` and `Storage_Load` from `main/include/Storage.h`. An interrupted save keeps the previous version.

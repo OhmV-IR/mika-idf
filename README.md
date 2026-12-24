@@ -6,6 +6,7 @@ User data is what the device saves for you, such as to-dos, alarms and radio sta
 | `idf.py -p COM4 flash` | Replaced | Kept | Kept |
 | `idf.py -p COM4 erase-user-data` | Kept | **Erased** | Kept |
 | `idf.py -p COM4 erase-flash` | **Erased** | **Erased** | **Erased** |
+| "Factory reset" on the device, in settings under About | Kept | **Erased** | **Erased** |
 
 Replace `COM4` with your port. None of them touch the music on the SD card. After user data is erased, the device sets up empty storage the next time it starts.
 
