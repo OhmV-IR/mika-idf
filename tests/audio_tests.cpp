@@ -209,10 +209,10 @@ static void Test_Gain() {
     }
     CHECK(Audio_Gain(1000, false) == Audio_Gain(100, false));
 
-    // The sums in AudioEngine.cpp, for the loudest sound there is: both speakers must stay below half their power
-    const float volts = 2.1f * 2 * 11 / 15 * Audio_Gain(100, false);
-    CHECK(2 * volts * volts / 8 < 2.0f / 2);
-    CHECK(2 * volts * volts / 4 < 5.0f / 2);
+    // The sums in AudioEngine.cpp, for the loudest sound there is and a DAC that is 6% too loud
+    const float volts = 2.1f * 1.06f * 2 * 11 / 15 * Audio_Gain(100, false);
+    CHECK(2 * volts * volts / 8 < 0.55f * 2);
+    CHECK(2 * volts * volts / 4 < 0.55f * 5);
 }
 
 static void Test_No_Clicks() {

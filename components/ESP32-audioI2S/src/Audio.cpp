@@ -453,6 +453,7 @@ void Audio::setDefaults() {
     m_f_stream = false;
     m_f_decode_ready = false;
     m_f_eof = false;
+    m_f_inputEnded = false;
     m_f_ID3v1TagFound = false;
     m_f_lockInBuffer = false;
     m_f_acceptRanges = false;
@@ -4045,6 +4046,7 @@ ps_ptr<char> Audio::m3u8redirection(uint8_t* codec) {
 }
 // —————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
 void Audio::processLocalFile() {
+    if (m_f_running && m_dataMode == AUDIO_LOCALFILE && !m_audiofile) m_f_inputEnded = true; // it could not be opened
     if (!(m_audiofile && m_f_running && m_dataMode == AUDIO_LOCALFILE)) return; // guard
 
     m_prlf.availableBytes = 0;
@@ -4070,11 +4072,14 @@ void Audio::processLocalFile() {
         m_audioDataReadPtr = m_prlf.newFilePos;
         m_resumeFilePos = -1;
         m_f_allDataReceived = false;
+        m_f_inputEnded = false;
         return;
     }
 
     m_prlf.availableBytes = min(InBuff.writeSpace(), (size_t)(m_audioFileSize - m_audioFilePosition));
     m_prlf.bytesAddedToBuffer = audioFileRead(InBuff.getWritePtr(), min(m_prlf.availableBytes, (uint32_t)UINT16_MAX));
+    // A slow card makes the read take longer. It only returns nothing at the end of the file or after an error, and both are final
+    if (m_audioFilePosition >= m_audioFileSize || (m_prlf.availableBytes > 0 && m_prlf.bytesAddedToBuffer <= 0)) m_f_inputEnded = true;
     if (m_prlf.bytesAddedToBuffer > 0) { InBuff.bytesWritten(m_prlf.bytesAddedToBuffer); }
     if (m_audioDataSize && m_audioFilePosition >= m_audioDataSize) {
         if (!m_f_allDataReceived) m_f_allDataReceived = true;

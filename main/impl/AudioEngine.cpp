@@ -7,15 +7,16 @@
 // The upper volume limit, which protects the speaker. This is the one place to change it.
 //
 // Its label is not known yet: Waveshare lists it both as 4 ohm 5 W and as 8 ohm 2 W. Worked out from the V1 schematic:
-//   - The DAC's loudest sine wave is 2.1 V RMS.
+//   - The DAC's loudest sine wave is 2.1 V RMS, which can be up to 6% off (PCM5101A datasheet, TI SLAS859C).
 //   - The amplifier multiplies that by 2 x (R40 + part of R42) / (R39 + rest of R42), with R39 = 15K, R40 = 1K and
 //     R42 = 10K. With R42 turned fully up that is 2 x 11 / 15 = 1.47, so the speaker gets at most 3.08 V RMS.
 //   - The worst sound is a square wave, which has twice the power of a sine wave as high: 2 x 3.08 x 3.08 / ohms.
 //     At 0 dB that is 2.4 W into 8 ohm, more than the 2 W it can take, and 4.7 W into 4 ohm.
-//   - -4 dB multiplies power by 0.4: 0.95 W into 8 ohm and 1.9 W into 4 ohm. Whatever is played and however R42 is
-//     turned, that is less than half of what either speaker can take, which leaves room for inaccurate parts.
+//   - -4 dB multiplies power by 0.4: 0.95 W into 8 ohm and 1.9 W into 4 ohm, or 1.1 W and 2.1 W if the DAC is 6% too
+//     loud. Whatever is played and however R42 is turned, that is about half of what either speaker can take, or less.
 //
-// Once the label has been read: 0 is still safe for 4 ohm 5 W. For 8 ohm 2 W keep -4, or go up to -1 with no room left.
+// Once the label has been read: 0 is safe for 4 ohm 5 W, because the amplifier (NS8002) is only rated for 2.4 W into
+// 4 ohm. For 8 ohm 2 W keep -4, or go up to -2, which can reach 1.7 W.
 static constexpr float LIMIT_DB = -4.0f;
 
 static constexpr float FADE_SECONDS = 0.03f;      // From silent to full, when starting and stopping

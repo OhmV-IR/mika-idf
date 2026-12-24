@@ -124,6 +124,9 @@ class Audio {
     // left and right in turn. It may wait for up to 0.2 s after stopSong was called. Use this instead of setPinout.
     typedef void (*pcm_output_t)(const int32_t* samples, size_t frames, uint32_t sampleRate);
     bool             beginWithoutI2S(pcm_output_t output);
+    // mika-idf: true once nothing more can be read from the local file: its end, or the card failed or was removed. The
+    // library itself only stops at the size it expects, so it waits forever if there is less.
+    bool             inputEnded() { return m_f_inputEnded; }
     bool             pauseResume();
     bool             isRunning() { return m_f_running; }
     void             loop();
@@ -344,6 +347,7 @@ class Audio {
     NetworkClient*      m_client = nullptr;
 
     pcm_output_t      m_pcm_output = nullptr; // mika-idf: see beginWithoutI2S
+    bool              m_f_inputEnded = false; // mika-idf: see inputEnded
     SemaphoreHandle_t mutex_playAudioData;
     SemaphoreHandle_t mutex_audioTask;
     SemaphoreHandle_t mutex_audioTaskIsDecoding;

@@ -23,6 +23,7 @@ static constexpr size_t FRAME_BYTES = 2 * sizeof(int32_t);
 static constexpr size_t BUFFER_BYTES = 24000 * FRAME_BYTES;  // Half a second at 48000 Hz, in PSRAM
 static constexpr size_t ENOUGH_BYTES = 7200 * FRAME_BYTES;   // Wait for this much before starting, and after running out
 static constexpr std::chrono::milliseconds READ_PERIOD(5);   // How often the library may read the card
+static constexpr std::chrono::seconds STUCK_AFTER(1);        // Without progress, after everything has been read
 
 enum Phase : uint8_t {
     PHASE_STOPPED,
@@ -32,10 +33,13 @@ enum Phase : uint8_t {
 };
 
 static Audio* s_audio = nullptr;  // Used by the file task only
+static bool s_ended = false;      // The same. True once the whole file has been read
 static StreamBufferHandle_t s_buffer = nullptr;
 static StaticStreamBuffer_t s_buffer_control;
 static std::atomic<uint32_t> s_rate = 0;
 static std::atomic<bool> s_discard = false;  // Tells the decoder not to wait for room in the buffer
+static std::atomic<bool> s_emptying = false;  // The decoder waits until all sound at the old sample rate has been taken
+static std::atomic<uint32_t> s_active = 0;    // Counts up while the decoder has sound, also while it waits for room
 
 // Held while using the three below, and while changing s_phase
 static std::mutex s_mutex;
@@ -49,14 +53,18 @@ static std::atomic<Phase> s_phase = PHASE_STOPPED;
 
 static void Decoded(const int32_t* samples, size_t frames, uint32_t rate) {
     if (rate != s_rate) {
+        s_emptying = true;
         while (!s_discard && xStreamBufferIsEmpty(s_buffer) == pdFALSE) {
+            s_active++;
             vTaskDelay(pdMS_TO_TICKS(5));
         }
         s_rate = rate;
+        s_emptying = false;
     }
     const uint8_t* from = reinterpret_cast<const uint8_t*>(samples);
     size_t left = frames * FRAME_BYTES;
     while (!s_discard) {
+        s_active++;
         const size_t sent = xStreamBufferSend(s_buffer, from, left, 0);
         from += sent;
         left -= sent;
@@ -81,6 +89,7 @@ static void Open(const std::string& path) {
     s_audio->stopSong();
     xStreamBufferReset(s_buffer);  // Nobody uses it now: the library has stopped, and the source only reads while decoding
     s_rate = 0;
+    s_ended = false;
     s_discard = false;
     if (path.empty()) {
         return;
@@ -91,6 +100,23 @@ static void Open(const std::string& path) {
         printf("Audio: cannot open %s\n", path.c_str());
         Set_Phase(PHASE_DECODED);
     }
+}
+
+// True if the decoder waits for more of the file, but there is none: the card was removed, or the file is shorter than it
+// says. A slow card is never the reason, because this only counts from when nothing more can be read.
+static bool Is_Stuck() {
+    static uint32_t active = 0;
+    static uint32_t undecoded = 0;
+    static std::chrono::steady_clock::time_point since;
+
+    const auto now = std::chrono::steady_clock::now();
+    const bool was_ended = std::exchange(s_ended, s_audio->inputEnded());
+    const uint32_t active_before = std::exchange(active, s_active.load());
+    const uint32_t undecoded_before = std::exchange(undecoded, s_audio->inBufferFilled());
+    if (!was_ended || !s_ended || active != active_before || undecoded != undecoded_before) {
+        since = now;
+    }
+    return now - since > STUCK_AFTER;
 }
 
 static void File_Run() {
@@ -113,6 +139,10 @@ static void File_Run() {
             Open(path);
         } else {
             s_audio->loop();
+            if (s_audio->isRunning() && Is_Stuck()) {
+                printf("Audio: the file ended early. Was the card removed?\n");
+                s_audio->stopSong();
+            }
             if (!s_audio->isRunning()) {
                 Set_Phase(PHASE_DECODED);
             }
@@ -142,13 +172,14 @@ class FileSource final : public AudioSource {
             if (!Has_Sound()) {
                 return 0;
             }
-            const bool more_comes = s_phase == PHASE_DECODING;  // Before looking in the buffer, as it may change now
+            const bool emptying = s_emptying;
+            const bool more_comes = s_phase == PHASE_DECODING && !emptying;  // Before looking in the buffer, as it may change now
             const size_t available = xStreamBufferBytesAvailable(s_buffer);
             if (more_comes && available < (waiting ? ENOUGH_BYTES : frames * FRAME_BYTES)) {
                 waiting = true;  // A short pause is better than many tiny ones
                 return 0;
             }
-            waiting = false;
+            waiting = emptying;  // What comes next has another sample rate
             return xStreamBufferReceive(s_buffer, samples, frames * FRAME_BYTES, 0) / FRAME_BYTES;
         }
 

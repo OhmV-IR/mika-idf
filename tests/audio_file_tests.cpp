@@ -19,10 +19,14 @@ static int s_failures = 0;
         }                                                                   \
     } while (0)
 
-const FakeFile FAKE_FILES[3] = {
+const FakeFile FAKE_FILES[7] = {
     {"/long.mp3", 48000, 200000, 1000000},  // Far more than the buffer holds
     {"/other.mp3", 44100, 100000, 5000000},
     {"/short.wav", 8000, 500, 9000000},  // Less than it waits for before starting
+    {"/rate.ogg", 48000, 60000, 1000000, 20000},
+    {"/removed.mp3", 44100, 60000, 1000000, SIZE_MAX, 100000},  // The card is removed, or it is a WAV file that was cut off
+    {"/slow.mp3", 44100, 60000, 1000000, SIZE_MAX, 0, 50000},  // Two slow reads, of which one is the last
+    {"/slow_removed.mp3", 44100, 60000, 1000000, SIZE_MAX, 100, 55000},
 };
 
 bool Service_StartTask(const char*, void (*run)(), uint32_t, unsigned) {
@@ -40,11 +44,12 @@ static size_t Play(const FakeFile& file, size_t most_frames) {
     static int32_t samples[360 * 2];
     size_t played = 0;
     int waited = 0;
-    while (played < most_frames && waited < 3000) {
+    while (played < most_frames && waited < 6000) {
         const uint32_t rate = source.SampleRate();
         const size_t frames = rate == 0 ? 0 : source.Read(samples, 360);
         if (frames > 0) {
-            CHECK(rate == file.rate);
+            CHECK(rate == (played < file.rate_changes_at ? file.rate : FakeFile::LATER_RATE));
+            CHECK(played >= file.rate_changes_at || played + frames <= file.rate_changes_at);  // Not both rates in one
             bool right = true;
             for (size_t i = 0; i < frames; i++) {
                 right = right && samples[i * 2] == file.first + static_cast<int32_t>(played + i);
@@ -58,7 +63,7 @@ static size_t Play(const FakeFile& file, size_t most_frames) {
             waited++;
         }
     }
-    CHECK(waited < 3000);
+    CHECK(waited < 6000);
     return played;
 }
 
@@ -75,7 +80,8 @@ int main() {
     printf("Whole files\n");
     for (const FakeFile& file : FAKE_FILES) {
         Choose_And_Start(file.path);
-        CHECK(Play(file, SIZE_MAX) == file.frames);
+        printf("  %s\n", file.path);
+        CHECK(Play(file, SIZE_MAX) == file.frames);  // Also when it ends too early or is slow
         CHECK(AudioFile_Source().Finished());
         AudioFile_Source().Stop();
     }
