@@ -22,6 +22,9 @@ enum EventType : uint8_t {
     EVENT_STORAGE,  // Event::storage, some time after EVENT_MEASURE_STORAGE
     EVENT_MEASURE_STORAGE,  // Asks SystemService how full the SD card and the internal storage are
     EVENT_FACTORY_RESET,    // Asks SystemService to erase everything. It asks the user first
+    EVENT_WIFI,       // Event::wifi, when joining a network makes progress or the connection changes. See WifiService.h
+    EVENT_WIFI_LIST,  // Event::wifi_list, when Wifi_Networks changed, or a scan starts or ends
+    EVENT_WIFI_WORK,  // Event::wifi_work. Only for the Wi-Fi service
     EVENT_TYPE_COUNT
 };
 
@@ -55,6 +58,27 @@ struct StorageState {
     uint32_t internal_used_kb, internal_free_kb;  // Only if it is ready
 };
 
+enum WifiState : uint8_t { WIFI_DISCONNECTED, WIFI_CONNECTING, WIFI_CONNECTED, WIFI_FAILED };
+enum WifiFailure : uint8_t { WIFI_WRONG_PASSWORD, WIFI_NOT_FOUND, WIFI_NO_INTERNET };
+
+struct WifiStatus {
+    WifiState state;
+    WifiFailure failure;  // Only if the state is WIFI_FAILED
+    bool asked;           // The user is joining this network. False if the device reconnects by itself
+    char name[33];        // Empty if disconnected
+    bool operator==(const WifiStatus&) const = default;
+};
+
+struct WifiList {
+    bool scanning;
+};
+
+struct WifiWork {
+    enum : uint8_t { REQUEST, SCANNED, LINKED, ADDRESSED, UNLINKED, CHECKED } type;
+    uint8_t detail;  // SCANNED: 1 if it worked. UNLINKED: the reason. CHECKED: 1 if there is internet
+    uint32_t check;  // CHECKED: which one
+};
+
 // Events are copied into every inbox, so keep payloads small and free of pointers to data that can go away. For anything
 // big, such as a song title, publish that it changed and let the service hand out a copy.
 struct Event {
@@ -66,6 +90,9 @@ struct Event {
         ScreenState screen;
         MessageAnswer answer;
         StorageState storage;
+        WifiStatus wifi;
+        WifiList wifi_list;
+        WifiWork wifi_work;
     };
 };
 

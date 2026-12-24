@@ -40,6 +40,14 @@ menu "MusicPuck Settings"
             For development. Shows how the titles look, how long drawing one takes, and how smoothly they slide.
             sdkconfig.curved-title-test has the command that builds it.
 
+    config WIFI_COMMANDS
+        bool "Accept Wi-Fi commands over USB"
+        default y
+        depends on !UI_SCREENSHOT
+        help
+            For development, to join a network without the screens. Type "wifi" in "idf.py monitor" to see the commands.
+            Not together with UI_SCREENSHOT, which reads the same USB port.
+
     config WIFI_SSID_REFRESH_INTERVAL
         int "Time between ssid list refreshes in settings(ms)"
         default 7500
