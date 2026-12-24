@@ -1,0 +1,360 @@
+#include "WifiLogic.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cstring>
+
+#include "WifiDriver.h"
+
+using std::chrono::seconds;
+
+// How long each step may take before it counts as failed
+static constexpr seconds SCAN_LIMIT(15);
+static constexpr seconds LEAVE_LIMIT(3);
+static constexpr seconds LINK_LIMIT(20);
+static constexpr seconds ADDRESS_LIMIT(15);
+static constexpr seconds CHECK_LIMIT(60);
+
+// Between searches for a saved network, and between checks for internet
+static constexpr seconds DELAYS[] = {seconds(1),  seconds(5),  seconds(10),  seconds(20),
+                                     seconds(40), seconds(80), seconds(160), seconds(300)};
+static constexpr size_t LAST_DELAY = sizeof(DELAYS) / sizeof(DELAYS[0]) - 1;
+
+// After losing a connection that lasted this long, the delays start from the beginning. Shorter ones may be a router
+// that keeps throwing the device out
+static constexpr seconds STABLE(60);
+
+// A failed attempt can be bad luck, so the user's network gets a few before the device says that it failed
+static constexpr size_t MOST_ATTEMPTS = 3;
+static constexpr size_t MOST_WRONG_PASSWORDS = 2;
+static constexpr seconds REST_AFTER_FAILURE(10);  // So that the user can try again before the device does something else
+
+// From esp_wifi_types_generic.h, and explained in the "Wi-Fi Reason Code" section of ESP-IDF's Wi-Fi guide
+static WifiFailure Failure(uint8_t reason) {
+    switch (reason) {
+        case 14:   // MIC_FAILURE
+        case 15:   // 4WAY_HANDSHAKE_TIMEOUT
+        case 202:  // AUTH_FAIL, such as with WPA3
+        case 204:  // HANDSHAKE_TIMEOUT
+        case 210:  // NO_AP_FOUND_W_COMPATIBLE_SECURITY, such as no password for a network that needs one
+        case 211:  // NO_AP_FOUND_IN_AUTHMODE_THRESHOLD, such as a password for a network without one
+            return WIFI_WRONG_PASSWORD;
+        default:
+            return WIFI_NOT_FOUND;
+    }
+}
+
+static bool Password_Possible(const std::string& password) {
+    if (password.size() == 64) {  // The key itself, in hexadecimal
+        return std::all_of(password.begin(), password.end(), [](unsigned char c) { return std::isxdigit(c) != 0; });
+    }
+    return password.empty() || (password.size() >= 8 && password.size() <= 63);
+}
+
+void WifiLogic::Set_Status(WifiState state, bool asked, const std::string& name) {
+    status = {};
+    status.state = state;
+    status.asked = asked;
+    memcpy(status.name, name.data(), std::min(name.size(), sizeof(status.name) - 1));
+}
+
+std::string WifiLogic::Connected() const {
+    const bool connected = phase == Phase::CHECKING || phase == Phase::ONLINE || phase == Phase::OFFLINE;
+    return connected && target ? target->name : "";
+}
+
+void WifiLogic::Join(const WifiNetwork& network, Time now) {
+    const bool same = !Connected().empty() && target->name == network.name && target->password == network.password;
+    Set_Status(WIFI_CONNECTING, true, network.name);
+    candidates.clear();
+    attempts = 0;
+    wrong_passwords = 0;
+    if (same) {
+        Check(now);
+        return;
+    }
+    target = network;
+    target_is_saved = false;
+    if (network.name.empty() || network.name.size() > 32) {
+        Fail(WIFI_NOT_FOUND, now);
+    } else if (!Password_Possible(network.password)) {
+        Fail(WIFI_WRONG_PASSWORD, now);
+    } else {
+        Go(now);
+    }
+}
+
+void WifiLogic::Cancel(Time now) {
+    if (!Joining()) {
+        return;
+    }
+    if (target_is_saved) {  // It was connected already, and only its internet is being checked
+        status.asked = false;
+        return;
+    }
+    Set_Status(WIFI_DISCONNECTED, false, "");
+    searches = 0;
+    Stop(seconds(0), now);
+}
+
+// Joins the target, after leaving the network that is in use
+void WifiLogic::Go(Time now) {
+    if (scanning) {  // It would be in the way
+        WifiDriver_StopScan();
+        scanning = false;
+    }
+    if (link_busy) {
+        WifiDriver_Disconnect();
+        phase = Phase::LEAVING;
+        deadline = now + LEAVE_LIMIT;
+    } else {
+        Connect(now);
+    }
+}
+
+void WifiLogic::Connect(Time now) {
+    phase = Phase::LINKING;
+    attempts++;
+    link_busy = WifiDriver_Connect(*target);
+    deadline = link_busy ? now + LINK_LIMIT : now;  // Now means that Update takes it as a failure
+}
+
+// Leaves the network, if any, and then rests
+void WifiLogic::Stop(Duration rest, Time now) {
+    target.reset();
+    target_is_saved = false;
+    if (link_busy) {
+        WifiDriver_Disconnect();
+        phase = Phase::LEAVING;
+        deadline = now + LEAVE_LIMIT;
+        rest_after_leaving = rest;
+    } else {
+        Rest(rest, now);
+    }
+}
+
+void WifiLogic::Rest(Duration rest, Time now) {
+    phase = Phase::RESTING;
+    deadline = now + rest;
+}
+
+WifiLogic::Duration WifiLogic::Search_Delay() {
+    const Duration delay = DELAYS[std::min(searches, LAST_DELAY)];
+    searches++;
+    return delay;
+}
+
+void WifiLogic::Next_Candidate(Time now) {
+    while (!candidates.empty()) {
+        target = SavedNetworks_Find(candidates.front());
+        candidates.erase(candidates.begin());
+        if (target) {  // Not forgotten in the meantime
+            target_is_saved = true;
+            Set_Status(WIFI_CONNECTING, false, target->name);
+            Go(now);
+            return;
+        }
+    }
+    if (status.state != WIFI_FAILED) {  // What the user asked for failed. That stays known until something else happens
+        Set_Status(WIFI_DISCONNECTED, false, "");
+    }
+    Stop(Search_Delay(), now);
+}
+
+void WifiLogic::Attempt_Failed(WifiFailure failure, Time now) {
+    if (!Joining()) {
+        Next_Candidate(now);
+        return;
+    }
+    if (failure == WIFI_WRONG_PASSWORD) {
+        wrong_passwords++;
+    }
+    if (attempts < MOST_ATTEMPTS && wrong_passwords < MOST_WRONG_PASSWORDS) {
+        Go(now);
+        return;
+    }
+    if (failure == WIFI_NO_INTERNET) {  // The password was right, but the router gave no address
+        SavedNetworks_Add(*target);
+    }
+    Fail(failure, now);
+}
+
+// What the user asked for failed
+void WifiLogic::Fail(WifiFailure failure, Time now) {
+    status.state = WIFI_FAILED;
+    status.failure = failure;
+    searches = 0;
+    Stop(REST_AFTER_FAILURE, now);
+}
+
+void WifiLogic::Check(Time now) {
+    phase = Phase::CHECKING;
+    deadline = now + CHECK_LIMIT;
+    WifiDriver_CheckInternet(++check);
+}
+
+void WifiLogic::Conclude(bool online, Time now) {
+    if (Joining()) {
+        SavedNetworks_Add(*target);
+    } else {
+        SavedNetworks_Used(target->name);
+    }
+    target_is_saved = true;
+    candidates.clear();
+    searches = std::min<size_t>(searches, 2);
+    if (online) {
+        status.state = WIFI_CONNECTED;
+        status.failure = {};
+        checks_offline = 0;
+        phase = Phase::ONLINE;
+        deadline = Time::max();
+    } else {
+        status.state = WIFI_FAILED;
+        status.failure = WIFI_NO_INTERNET;
+        checks_offline = std::min(checks_offline + 1, LAST_DELAY);
+        phase = Phase::OFFLINE;
+        deadline = now + DELAYS[checks_offline];
+    }
+}
+
+void WifiLogic::Scanned(const std::vector<WifiFound>* new_found, Time now) {
+    if (!scanning) {  // It was stopped
+        return;
+    }
+    scanning = false;
+    if (new_found != nullptr) {
+        found = Wifi_MergeFound(*new_found);
+    }
+    if (phase == Phase::SEARCHING) {
+        candidates.clear();
+        if (new_found != nullptr) {
+            candidates = Wifi_KnownNetworks(found, SavedNetworks_Get());
+        }
+        Next_Candidate(now);
+    }
+}
+
+void WifiLogic::Linked(Time now) {
+    if (phase == Phase::LINKING) {
+        phase = Phase::ADDRESSING;
+        deadline = now + ADDRESS_LIMIT;
+    }
+}
+
+void WifiLogic::Addressed(Time now) {
+    if (phase != Phase::LINKING && phase != Phase::ADDRESSING) {
+        return;
+    }
+    joined_at = now;
+    checks_offline = 0;
+    Check(now);
+    if (std::none_of(found.begin(), found.end(), [&](const WifiFound& each) { return each.name == target->name; })) {
+        scan_wanted = true;  // To have its signal strength in the list
+    }
+}
+
+void WifiLogic::Unlinked(uint8_t reason, Time now) {
+    link_busy = false;
+    switch (phase) {
+        case Phase::RESTING:
+        case Phase::SEARCHING:
+            break;
+        case Phase::LEAVING:
+            if (target) {
+                Connect(now);
+            } else {
+                Rest(rest_after_leaving, now);
+            }
+            break;
+        case Phase::LINKING:
+            Attempt_Failed(Failure(reason), now);
+            break;
+        case Phase::ADDRESSING:
+            Attempt_Failed(WIFI_NOT_FOUND, now);
+            break;
+        case Phase::CHECKING:
+        case Phase::ONLINE:
+        case Phase::OFFLINE:
+            if (Joining()) {
+                Attempt_Failed(WIFI_NOT_FOUND, now);
+                break;
+            }
+            if (now - joined_at >= STABLE) {
+                searches = 0;
+            }
+            Set_Status(WIFI_DISCONNECTED, false, "");
+            Stop(Search_Delay(), now);
+            break;
+    }
+}
+
+void WifiLogic::Checked(uint32_t number, bool online, Time now) {
+    if (phase == Phase::CHECKING && number == check) {
+        Conclude(online, now);
+    }
+}
+
+void WifiLogic::SavedChanged(Time now) {
+    if (target && target_is_saved && !SavedNetworks_Find(target->name)) {
+        Set_Status(WIFI_DISCONNECTED, false, "");
+        candidates.clear();
+        Stop(seconds(0), now);
+    }
+}
+
+void WifiLogic::Start_Scan(Time now) {
+    scan_wanted = false;
+    if (!scanning) {
+        scanning = WifiDriver_Scan();
+        scan_deadline = now + SCAN_LIMIT;
+    }
+    if (!scanning && phase == Phase::SEARCHING) {
+        candidates.clear();
+        Next_Candidate(now);
+    }
+}
+
+void WifiLogic::Update(Time now) {
+    if (scanning && now >= scan_deadline) {
+        WifiDriver_StopScan();
+        Scanned(nullptr, now);
+    }
+    if (now >= deadline) {
+        deadline = Time::max();
+        switch (phase) {
+            case Phase::RESTING:
+                if (!SavedNetworks_Get().empty()) {  // Otherwise wait until the user joins a network
+                    phase = Phase::SEARCHING;
+                    scan_wanted = true;
+                }
+                break;
+            case Phase::LEAVING:
+                Unlinked(0, now);  // The driver had nothing to leave, so it did not report it
+                break;
+            case Phase::LINKING:
+                Attempt_Failed(WIFI_NOT_FOUND, now);
+                break;
+            case Phase::ADDRESSING:
+                Attempt_Failed(WIFI_NO_INTERNET, now);
+                break;
+            case Phase::CHECKING:
+                Conclude(false, now);
+                break;
+            case Phase::OFFLINE:
+                Check(now);
+                break;
+            case Phase::SEARCHING:
+            case Phase::ONLINE:
+                break;
+        }
+    }
+    const bool can_scan = phase == Phase::RESTING || phase == Phase::SEARCHING || phase == Phase::ONLINE ||
+                          phase == Phase::OFFLINE;
+    if (scan_wanted && can_scan) {
+        Start_Scan(now);
+    }
+}
+
+WifiLogic::Time WifiLogic::NextUpdate() const {
+    return scanning ? std::min(deadline, scan_deadline) : deadline;
+}
