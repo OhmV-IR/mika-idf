@@ -1767,6 +1767,307 @@ static void A_display_that_dims_or_turns_off_keeps_the_text(void)
     }
 }
 
+/* ---- picking a number ---- */
+static int s_next_count, s_next_hour;
+
+static void on_next(int hour)
+{
+    s_next_count++;
+    s_next_hour = hour;
+    ui_open(&EMPTY);
+}
+
+static void open_hour(int hour)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    s_next_count = 0;
+    ui_AlarmHourScreen_open(hour, on_next);
+    wait(500);
+    CHECK(ui_is_open(&ui_AlarmHourScreen));
+}
+
+/* The first text on the screen: the hour at the top */
+static int hour_at_the_top(void)
+{
+    return atoi(lv_label_get_text(lv_obj_get_child(lv_obj_get_child(lv_scr_act(), 0), 0)));
+}
+
+/* The number whose middle is this close to the middle of the box, or -1. picker is a child of the screen */
+static int number_in_box(int picker, int within)
+{
+    lv_obj_t * area = lv_obj_get_child(lv_scr_act(), picker);
+    lv_area_t box, text;
+    lv_obj_update_layout(area);
+    lv_obj_get_coords(lv_obj_get_child(area, -1), &box);
+    for(int i = 0; i < UI_NUMBER_PICKER_SHOWN + 1; i++) {
+        lv_obj_t * label = lv_obj_get_child(lv_obj_get_child(area, i), 0);
+        lv_obj_get_coords(label, &text);
+        if(LV_ABS((text.x1 + text.x2) - (box.x1 + box.x2)) <= 2 * within) return atoi(lv_label_get_text(label));
+    }
+    return -1;
+}
+
+#define HOUR_IN_BOX() number_in_box(3, 3)
+
+/* Nothing that moved may leave pixels behind */
+static void check_display_is_clean(void)
+{
+    static lv_color_t before[H][W];
+    lv_refr_now(NULL);
+    memcpy(before, s_shown, sizeof(before));
+    lv_obj_invalidate(lv_scr_act());
+    lv_refr_now(NULL);
+    CHECK(memcmp(before, s_shown, sizeof(before)) == 0);
+}
+
+static void drag_to(int x, int y)
+{
+    s_finger.point.x = (lv_coord_t)x;
+    s_finger.point.y = (lv_coord_t)y;
+    s_finger.state = LV_INDEV_STATE_PRESSED;
+    wait(40);
+}
+
+static void Dragging_picks_an_hour_and_snaps(void)
+{
+    open_hour(3);
+    CHECK(hour_at_the_top() == 3 && HOUR_IN_BOX() == 3);
+
+    /* 5 follows the finger into the box after the first 12 px, and the hour at the top changes on the way */
+    drag_to(312, 180);
+    int seen = 3;
+    for(int x = 312; x >= 168; x -= 6) {
+        drag_to(x, 180);
+        const int hour = hour_at_the_top();
+        CHECK(hour == seen || hour == seen + 1);
+        seen = hour;
+    }
+    wait(300);  /* Held still, so it doesn't go on by itself */
+    check_display_is_clean();
+    CHECK(seen == 5 && HOUR_IN_BOX() == 5);
+    s_finger.state = LV_INDEV_STATE_RELEASED;
+    wait(1000);
+    CHECK(hour_at_the_top() == 5 && HOUR_IN_BOX() == 5);
+
+    /* Let go between two numbers. It stops at the nearest one, wherever that is */
+    for(int x = 170; x >= 60; x -= 7) {
+        drag_to(180, 180);
+        drag_to(x, 180);
+        drag_to(x, 180);
+        wait(300);
+        s_finger.state = LV_INDEV_STATE_RELEASED;
+        wait(1000);
+        CHECK(HOUR_IN_BOX() == hour_at_the_top());
+        check_display_is_clean();
+    }
+    CHECK(s_next_count == 0 && ui_is_open(&ui_AlarmHourScreen));
+}
+
+static void Hours_wrap_around(void)
+{
+    open_hour(12);
+    CHECK(HOUR_IN_BOX() == 12);
+    tap(250, 180);
+    wait(1000);
+    CHECK(hour_at_the_top() == 1 && HOUR_IN_BOX() == 1);
+    tap(44, 180);
+    wait(1000);
+    CHECK(hour_at_the_top() == 11 && HOUR_IN_BOX() == 11);
+
+    /* Every hour, twice around in both directions */
+    for(int i = 0; i < 48; i++) {
+        const int before = hour_at_the_top();
+        tap(i < 24 ? 250 : 101, 180);
+        wait(1000);
+        CHECK(hour_at_the_top() == (i < 24 ? before % 12 + 1 : (before + 10) % 12 + 1) && HOUR_IN_BOX() == hour_at_the_top());
+    }
+    CHECK(hour_at_the_top() == 11);
+}
+
+static void A_fast_swipe_goes_on_and_slows_down(void)
+{
+    open_hour(3);
+    swipe_without_waiting(300, 180, 60, 180);
+    const int chosen = hour_at_the_top();
+    int last = lv_obj_get_x(lv_obj_get_child(lv_obj_get_child(lv_scr_act(), 3), 2)), moves = 0;
+    for(int i = 0; i < 70; i++) {
+        wait(10);
+        const int x = lv_obj_get_x(lv_obj_get_child(lv_obj_get_child(lv_scr_act(), 3), 2));
+        moves += x != last;
+        last = x;
+        CHECK(hour_at_the_top() == chosen);  /* Already the one they will stop at */
+    }
+    CHECK(moves >= 10);
+    wait(500);
+    CHECK(HOUR_IN_BOX() == chosen && hour_at_the_top() == chosen && chosen != 3);
+    check_display_is_clean();
+
+    /* A tap stops numbers that move, and does nothing else */
+    swipe_without_waiting(300, 180, 60, 180);
+    tap(180, 180);
+    CHECK(s_next_count == 0);
+    wait(1000);
+    CHECK(s_next_count == 0 && HOUR_IN_BOX() == hour_at_the_top());
+}
+
+static void flick(void) { swipe_without_waiting(240, 180, 120, 180); }
+
+static void Leaving_while_the_numbers_move_gives_the_one_they_stop_at(void)
+{
+    open_hour(3);
+    flick();
+    wait(1000);
+    const int stops_at = HOUR_IN_BOX();
+    int moving = 0;
+    for(int later = 0; later <= 800; later += 20) {
+        open_hour(3);
+        flick();
+        wait((uint32_t)later);
+        CHECK(hour_at_the_top() == stops_at);
+        moving += HOUR_IN_BOX() != stops_at;
+        swipe(280, 80, 80, 80);
+        wait(500);
+        CHECK(s_next_count == 1 && s_next_hour == stops_at);
+        ui_back();
+        wait(500);
+        CHECK(hour_at_the_top() == stops_at && HOUR_IN_BOX() == stops_at);
+    }
+    CHECK(moving >= 5);
+
+    /* Stopping them with a finger chooses another: the nearest one, at once */
+    int others = 0;
+    for(int later = 0; later <= 800; later += 10) {
+        open_hour(3);
+        flick();
+        wait((uint32_t)later);
+        press(250, 180);
+        const int stopped_at = hour_at_the_top();
+        CHECK(number_in_box(3, 40) != -1);
+        others += stopped_at != stops_at;
+        lift();
+        wait(1000);
+        CHECK(s_next_count == 0 && HOUR_IN_BOX() == hour_at_the_top());
+        /* After they stopped by themselves, it is a tap on the number beside the box */
+        CHECK(hour_at_the_top() == stopped_at || (stopped_at == stops_at && hour_at_the_top() == stops_at % 12 + 1));
+    }
+    CHECK(others >= 3);
+}
+
+static void Next_and_cancel(void)
+{
+    /* Tapping the box, and swiping left above or below the numbers */
+    for(int way = 0; way < 3; way++) {
+        open_hour(3);
+        tap(250, 180);
+        wait(1000);
+        if(way == 0) tap(180, 180);
+        if(way == 1) swipe(280, 80, 80, 80);
+        if(way == 2) swipe(280, 300, 80, 300);
+        wait(500);
+        CHECK(s_next_count == 1 && s_next_hour == 4 && ui_is_open(&EMPTY));
+
+        SWIPE_RIGHT();  /* Back from the next screen */
+        CHECK(ui_is_open(&ui_AlarmHourScreen) && hour_at_the_top() == 4 && HOUR_IN_BOX() == 4);
+        tap(180, 180);
+        wait(500);
+        CHECK(s_next_count == 2 && s_next_hour == 4 && ui_is_open(&EMPTY));
+        ui_open(&ui_WelcomeScreen);  /* The last step is done */
+        wait(500);
+        ui_back();
+        wait(500);
+        CHECK(ui_is_open(&ui_WelcomeScreen));
+    }
+    open_hour(3);
+    swipe(80, 300, 280, 300);
+    CHECK(ui_is_open(&ui_WelcomeScreen) && s_next_count == 0);
+
+    /* Dragging the numbers does neither, and quick settings still opens above them */
+    open_hour(3);
+    SWIPE_LEFT();
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_AlarmHourScreen) && s_next_count == 0);
+    swipe(180, 10, 180, 200);
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&ui_AlarmHourScreen));
+    ui_back();
+    wait(500);
+
+    open_hour(99);
+    CHECK(hour_at_the_top() == 12);
+    open_hour(-5);
+    CHECK(hour_at_the_top() == 1);
+}
+
+static void A_message_during_a_drag_leaves_a_number_in_the_box(void)
+{
+    open_hour(3);
+    drag_to(180, 180);
+    drag_to(150, 180);
+    drag_to(125, 180);
+    CHECK(HOUR_IN_BOX() == -1);
+    open_message(&ERROR_MESSAGE);
+    s_finger.state = LV_INDEV_STATE_RELEASED;
+    wait(1000);
+    CHECK(HOUR_IN_BOX() == hour_at_the_top());
+    ui_MessageDialog_close();
+    wait(100);
+}
+
+/* Two on one screen, as for a timer. The first is like AlarmMinuteScreen */
+static int s_minute, s_minutes_seen, s_big;
+
+static void on_minute(int minute)
+{
+    CHECK(minute == (s_minute + 1) % 60);
+    s_minute = minute;
+    s_minutes_seen++;
+}
+
+static void on_big(int big) { s_big = big; }
+
+static void create_two_pickers(lv_obj_t * screen)
+{
+    ui_NumberPicker_create(screen, &(ui_number_picker_t){
+        .min = 0, .max = 59, .value = s_minute, .leading_zeros = true,
+        .x = {48.375f, 103.5f, 163.125f, 229.5f, 302.625f}, .y = 60, .changed = on_minute,
+    });
+    ui_NumberPicker_create(screen, &(ui_number_picker_t){
+        .min = 100, .max = 101, .value = 100, .x = {48.375f, 103.5f, 163.125f, 229.5f, 302.625f}, .y = 240, .changed = on_big,
+    });
+}
+
+static const ui_screen_t TWO_PICKERS = { .name = "TwoPickers", .create = create_two_pickers };
+
+static void Minutes_have_leading_zeros_and_wrap(void)
+{
+    s_minute = 58;
+    s_minutes_seen = s_big = 0;
+    ui_open_now(&TWO_PICKERS);
+    wait(100);
+    lv_obj_t * last = lv_obj_get_child(lv_obj_get_child(lv_obj_get_child(lv_scr_act(), 0), 4), 0);
+    CHECK(strcmp(lv_label_get_text(last), "00") == 0);
+    for(int i = 0; i < 61; i++) {
+        tap(245, 80);
+        wait(1000);
+        CHECK(number_in_box(0, 3) == s_minute);
+    }
+    CHECK(s_minutes_seen == 61 && s_minute == 59 && s_big == 0);
+    CHECK(strcmp(lv_label_get_text(last), "01") == 0);
+    tap(180, 80);  /* Without a function for it */
+    tap(245, 260);
+    wait(1000);
+    CHECK(s_big == 101 && number_in_box(1, 3) == 101 && s_minutes_seen == 61);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void Closing_while_the_numbers_move(void)
+{
+    open_hour(3);
+    swipe_without_waiting(300, 180, 60, 180);
+    ui_back();
+    wait(1000);
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+}
+
 static bool open_and_close(int times, const ui_screen_t * extra)
 {
     int32_t blocks, bytes;
@@ -1917,6 +2218,14 @@ int main(void)
     RUN(A_message_over_the_keyboard_keeps_the_text);
     RUN(Fast_typing_loses_no_letters_after_a_message);
     RUN(A_display_that_dims_or_turns_off_keeps_the_text);
+    RUN(Dragging_picks_an_hour_and_snaps);
+    RUN(Hours_wrap_around);
+    RUN(A_fast_swipe_goes_on_and_slows_down);
+    RUN(Leaving_while_the_numbers_move_gives_the_one_they_stop_at);
+    RUN(Next_and_cancel);
+    RUN(A_message_during_a_drag_leaves_a_number_in_the_box);
+    RUN(Minutes_have_leading_zeros_and_wrap);
+    RUN(Closing_while_the_numbers_move);
     RUN(Setters_and_names);
     RUN(Fonts_have_accented_letters);
     RUN(Images_are_not_copied);
