@@ -1,5 +1,6 @@
 #include "AudioFile.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -166,7 +167,7 @@ class FileSource final : public AudioSource {
 
         void Stop() override { Change(PHASE_STOPPED); }
 
-        uint32_t SampleRate() override { return Has_Sound() ? s_rate.load() : 0; }
+        uint32_t SampleRate() override { return told_rate = Has_Sound() ? s_rate.load() : 0; }
 
         size_t Read(int32_t* samples, size_t frames) override {
             if (!Has_Sound()) {
@@ -180,7 +181,15 @@ class FileSource final : public AudioSource {
                 return 0;
             }
             waiting = emptying;  // What comes next has another sample rate
-            return xStreamBufferReceive(s_buffer, samples, frames * FRAME_BYTES, 0) / FRAME_BYTES;
+            // The rate only changes while the buffer is empty. So sound that was already in it has the rate that s_rate has now
+            if (available == 0) {
+                return 0;
+            }
+            if (s_rate != told_rate) {
+                waiting = true;
+                return 0;  // The caller does not know this rate yet. It asks before the next Read
+            }
+            return xStreamBufferReceive(s_buffer, samples, std::min(available, frames * FRAME_BYTES), 0) / FRAME_BYTES;
         }
 
         bool Finished() override { return s_phase == PHASE_DECODED && xStreamBufferIsEmpty(s_buffer) == pdTRUE; }
@@ -196,6 +205,7 @@ class FileSource final : public AudioSource {
         }
 
         bool waiting = true;  // For the buffer to fill
+        uint32_t told_rate = 0;  // What SampleRate returned last
 };
 }  // namespace
 

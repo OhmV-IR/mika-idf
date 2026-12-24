@@ -15,8 +15,9 @@
 //   - -4 dB multiplies power by 0.4: 0.95 W into 8 ohm and 1.9 W into 4 ohm, or 1.1 W and 2.1 W if the DAC is 6% too
 //     loud. Whatever is played and however R42 is turned, that is about half of what either speaker can take, or less.
 //
-// Once the label has been read: for 4 ohm 5 W, go no higher than -1, which can reach 4.2 W. For 8 ohm 2 W keep -4, or go
-// up to -2, which can reach 1.7 W. Both include the 6%.
+// Once the label has been read: go no higher than -2 for 4 ohm 5 W, and -3 for 8 ohm 2 W. That stays within what the
+// speaker can take if the DAC is 6% too loud and R42 is 20% too large: 4.7 W and 1.9 W. The 20% is an assumption, because
+// the schematic does not say how exact R42 is.
 static constexpr float LIMIT_DB = -4.0f;
 
 static constexpr float FADE_SECONDS = 0.03f;      // From silent to full, when starting and stopping

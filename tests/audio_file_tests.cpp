@@ -106,6 +106,16 @@ int main() {
     CHECK(Play(FAKE_FILES[0], SIZE_MAX) == FAKE_FILES[0].frames);
     AudioFile_Source().Stop();
 
+    printf("A sample rate that changes after it was asked for\n");
+    Choose_And_Start("/rate.ogg");
+    CHECK(Play(FAKE_FILES[3], FAKE_FILES[3].rate_changes_at) == FAKE_FILES[3].rate_changes_at);
+    Sleep(500);  // The decoder now goes on at the new rate, which SampleRate has not told yet
+    static int32_t frame[2];
+    CHECK(AudioFile_Source().Read(frame, 1) == 0);
+    CHECK(AudioFile_Source().SampleRate() == FakeFile::LATER_RATE);
+    CHECK(AudioFile_Source().Read(frame, 1) == 1);
+    AudioFile_Source().Stop();
+
     printf("A file that is missing\n");
     Choose_And_Start("/none.mp3");
     CHECK(Play(FAKE_FILES[0], SIZE_MAX) == 0);
