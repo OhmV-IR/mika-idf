@@ -27,7 +27,8 @@ class WifiLogic {
         void Unlinked(uint8_t reason, Time now);
         void Checked(uint32_t number, bool online, Time now);
 
-        void SavedChanged(Time now);
+        // Drops the network and its password, whatever it is being used for
+        void Forget(const std::string& name, Time now);
 
         // Call it first of all, after each of the functions above, and when NextUpdate has come.
         void Update(Time now);
@@ -69,7 +70,7 @@ class WifiLogic {
         WifiStatus status = {};
 
         WifiNetwork target;                    // The network that is being joined or used. No name if there is none
-        bool target_is_saved = false;          // Then leave it when it is forgotten
+        bool was_joined = false;               // So cancelling a new check of its internet does not leave it
         std::vector<std::string> candidates;   // Saved networks to try after the target
         size_t attempts = 0;
         size_t wrong_passwords = 0;

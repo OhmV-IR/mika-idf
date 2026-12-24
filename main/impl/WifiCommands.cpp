@@ -105,7 +105,9 @@ static void Commands_Run() {
         } else if (Is_Command(line, "forget", &name)) {
             Wifi_Forget(name);
         } else if (line == "wifi retry") {
-            Wifi_Retry();
+            if (!Wifi_Retry()) {
+                printf("There is no network to join again\n");
+            }
         } else if (line == "wifi cancel") {
             Wifi_Cancel();
         } else if (!line.empty()) {

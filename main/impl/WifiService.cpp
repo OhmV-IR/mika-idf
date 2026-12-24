@@ -8,7 +8,6 @@
 #include <optional>
 
 #include "Services.h"
-#include "Settings.h"
 #include "WifiDriver.h"
 #include "WifiLogic.h"
 #include "WifiNetworks.h"
@@ -30,8 +29,11 @@ struct Request {
 static std::mutex s_mutex;
 static bool s_running = false;
 static std::optional<Request> s_request;  // The newest one. It replaces one that the Wi-Fi task has not seen yet
-static std::optional<WifiNetwork> s_last_joined;
+static std::optional<WifiNetwork> s_last_joined;  // The network of the last request to join, for Wifi_Retry
+static bool s_last_was_saved = false;             // At that request or later
 static bool s_scan_requested = false;
+static bool s_task_woken = false;            // For the requests above, or because a network was forgotten
+static std::vector<std::string> s_saved;     // The names that were saved when Take_Forgotten was last called
 static WifiStatus s_status;  // What was published last
 static bool s_scanning = false;
 static std::vector<WifiListItem> s_networks;
@@ -52,19 +54,50 @@ static void Publish_List(bool scanning) {
     Events_Publish(event);
 }
 
-// Call it before adding the request. If there already is one, the task has been woken, and more events could push the
-// driver's out of its inbox
+// Once is enough, and more events could push the driver's out of the task's inbox
 static void Wake_Task() {
-    if (s_request || s_scan_requested) {
+    if (s_task_woken) {
         return;
     }
+    s_task_woken = true;
     Event event = {EVENT_WIFI_WORK, {}};
     event.wifi_work = {WifiWork::REQUEST, 0, 0};
     Events_Publish(event);
 }
 
+static void Forget_Last_Joined() {
+    s_last_joined.reset();
+    if (s_request && !s_request->cancel) {
+        s_request = Request{true, {}};  // It was to join this network. What it replaced stays cancelled
+    }
+}
+
+// The networks that were forgotten since the last call. A factory reset forgets them by erasing the setting
+static std::vector<std::string> Take_Forgotten() {
+    std::vector<std::string> forgotten = SavedNetworks_TakeForgotten();
+    std::vector<std::string> saved;
+    for (const WifiNetwork& network : SavedNetworks_Get()) {
+        saved.push_back(network.name);
+    }
+    for (const std::string& name : s_saved) {
+        if (std::find(saved.begin(), saved.end(), name) == saved.end()) {
+            forgotten.push_back(name);
+        }
+    }
+    s_saved.swap(saved);
+    if (s_last_joined) {
+        if (SavedNetworks_Find(s_last_joined->name)) {
+            s_last_was_saved = true;
+        } else if (s_last_was_saved) {  // Otherwise the user asked for it after it was forgotten
+            Forget_Last_Joined();
+        }
+    }
+    return forgotten;
+}
+
 static void Request_Join(const WifiNetwork& network) {
     s_last_joined = network;
+    s_last_was_saved = SavedNetworks_Find(network.name).has_value();
     // Published here already, so that a screen that opens now does not show the result of the previous network
     WifiStatus status = {};
     status.state = s_running ? WIFI_CONNECTING : WIFI_FAILED;
@@ -86,20 +119,22 @@ void Wifi_Join(const std::string& name, const std::string& password) {
 }
 
 bool Wifi_JoinSaved(const std::string& name) {
+    std::lock_guard<std::mutex> lock(s_mutex);  // Also while finding it, so that it is not forgotten in between
     const std::optional<WifiNetwork> network = SavedNetworks_Find(name);
     if (!network) {
         return false;
     }
-    std::lock_guard<std::mutex> lock(s_mutex);
     Request_Join(*network);
     return true;
 }
 
-void Wifi_Retry() {
+bool Wifi_Retry() {
     std::lock_guard<std::mutex> lock(s_mutex);
-    if (s_last_joined) {
-        Request_Join(WifiNetwork(*s_last_joined));
+    if (!s_last_joined) {
+        return false;
     }
+    Request_Join(WifiNetwork(*s_last_joined));
+    return true;
 }
 
 void Wifi_Cancel() {
@@ -111,7 +146,14 @@ void Wifi_Cancel() {
 }
 
 void Wifi_Forget(const std::string& name) {
-    SavedNetworks_Remove(name);  // The Wi-Fi task notices that the setting changed
+    std::lock_guard<std::mutex> lock(s_mutex);
+    SavedNetworks_Forget(name);
+    if (s_last_joined && s_last_joined->name == name) {
+        Forget_Last_Joined();
+    }
+    if (s_running) {
+        Wake_Task();
+    }
 }
 
 void Wifi_Scan() {
@@ -148,14 +190,34 @@ static void Log(const WifiStatus& status) {
     }
 }
 
+static void Forget(const std::vector<std::string>& names) {
+    for (const std::string& name : names) {
+        s_logic.Forget(name, steady_clock::now());
+    }
+}
+
+// Called before anything else can lead to saving a network
+static void Handle_Forgotten() {
+    std::vector<std::string> forgotten;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        forgotten = Take_Forgotten();
+    }
+    Forget(forgotten);
+}
+
 static void Handle_Requests() {
+    std::vector<std::string> forgotten;
     std::optional<Request> request;
     bool scan = false;
     {
         std::lock_guard<std::mutex> lock(s_mutex);
+        forgotten = Take_Forgotten();  // Together with the request, which may be to join one of them again
         request.swap(s_request);
         std::swap(scan, s_scan_requested);
+        s_task_woken = false;
     }
+    Forget(forgotten);
     if (request) {
         if (request->cancel) {
             s_logic.Cancel(steady_clock::now());
@@ -234,10 +296,9 @@ static void Wifi_Run() {
         Event event;
         uint32_t wait_ms = Milliseconds_Until(s_logic.NextUpdate());
         while (s_inbox.Receive(&event, wait_ms)) {
+            Handle_Forgotten();
             if (event.type == EVENT_WIFI_WORK) {
                 Handle_Work(event.wifi_work);
-            } else if (event.setting == &SETTING_WIFI_NETWORKS) {
-                s_logic.SavedChanged(steady_clock::now());
             }
             s_logic.Update(steady_clock::now());
             wait_ms = 0;

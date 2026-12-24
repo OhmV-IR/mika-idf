@@ -195,7 +195,13 @@ struct Device {
     void Addressed() { logic.Addressed(now); Update(); }
     void Checked(bool online) { logic.Checked(s_radio.check, online, now); Update(); }
     void Joined() { Linked(); Addressed(); Checked(true); }
-    void Forget(const std::string& name) { SavedNetworks_Remove(name); logic.SavedChanged(now); Update(); }
+    void Hear_Forgotten() {
+        for (const std::string& name : SavedNetworks_TakeForgotten()) {
+            logic.Forget(name, now);
+        }
+        Update();
+    }
+    void Forget(const std::string& name) { SavedNetworks_Forget(name); Hear_Forgotten(); }
 
     bool Is(WifiState state, const std::string& name, bool asked) const {
         const WifiStatus& status = logic.Status();
@@ -259,10 +265,15 @@ static void Saves_up_to_8() {
     CHECK(!SavedNetworks_Find(std::string(31, 'n') + "1"));
     SavedNetworks_Add({"Cafe", "new password"});
     CHECK(SavedNetworks_Get().size() == 8 && SavedNetworks_Find("Cafe")->password == "new password");
-    SavedNetworks_Remove("Cafe");
-    SavedNetworks_Remove("Cafe");
+    SavedNetworks_Forget("Cafe");
+    SavedNetworks_Forget("Cafe");
     SavedNetworks_Used("Cafe");
     CHECK(SavedNetworks_Get().size() == 7 && !SavedNetworks_Find("Cafe"));
+    SavedNetworks_Add(CAFE);  // By a task that does not know yet
+    CHECK(!SavedNetworks_Find("Cafe"));
+    CHECK(SavedNetworks_TakeForgotten() == std::vector<std::string>({"Cafe"}) && SavedNetworks_TakeForgotten().empty());
+    SavedNetworks_Add(CAFE);
+    CHECK(SavedNetworks_Find("Cafe").has_value());
     for (const char* damaged : {"\x05Ho", "\x05Home", "\x05Home\x20short", "\xFF"}) {
         SETTING_WIFI_NETWORKS.Set(damaged);
         CHECK(SavedNetworks_Get().empty());
@@ -573,6 +584,93 @@ static void Forgetting_leaves_the_network() {
     CHECK(Done() == "scan; join Home; leave" && joining.Is(WIFI_DISCONNECTED, "", false));
 }
 
+// Brings a device to each moment of joining HOME, forgets it there, and lets everything that can still happen happen
+static void Forgetting_at_any_moment_is_final() {
+    enum Moment { LEAVING, LINKING, SECOND_TRY, ADDRESSING, LAST_ADDRESSING, CHECKING, ONLINE, OFFLINE, CHECKING_AGAIN,
+                  CANCELLED, FAILED, OTHER_JOIN, MOMENTS };
+    for (int moment = 0; moment < MOMENTS; moment++) {
+        for (const bool saved : {true, false}) {
+            for (const bool late : {true, false}) {  // The radio reports first, and only then the task hears of it
+                Device device(saved ? std::vector<WifiNetwork>{HOME, WORK} : std::vector<WifiNetwork>{WORK});
+                device.Found({WORK_FOUND});
+                device.Joined();
+                device.Join(HOME);
+                if (moment != LEAVING) {
+                    device.Unlinked(LEFT);
+                }
+                if (moment == SECOND_TRY) {
+                    device.Unlinked(WRONG);
+                } else if (moment == FAILED) {
+                    device.Unlinked(WRONG);
+                    device.Unlinked(WRONG);
+                } else if (moment == LAST_ADDRESSING) {  // Failing here saves the network
+                    device.Linked();
+                    device.Unlinked(GONE);
+                    device.Linked();
+                    device.Unlinked(GONE);
+                }
+                if (moment >= ADDRESSING && moment != FAILED) {
+                    device.Linked();
+                }
+                if (moment >= CHECKING && moment != FAILED) {
+                    device.Addressed();
+                }
+                if (moment == ONLINE || moment == CHECKING_AGAIN) {
+                    device.Checked(true);
+                } else if (moment == OFFLINE) {
+                    device.Checked(false);
+                }
+                if (moment == CHECKING_AGAIN) {
+                    device.Join(HOME);
+                } else if (moment == CANCELLED) {
+                    device.Cancel();
+                } else if (moment == OTHER_JOIN) {
+                    device.Join(CAFE);
+                }
+
+                SavedNetworks_Forget("Home");
+                if (!late) {
+                    device.Hear_Forgotten();
+                }
+                Done();
+                if (moment == LAST_ADDRESSING) {
+                    device.Wait(15s);
+                }
+                device.Linked();
+                device.Addressed();
+                device.Checked(moment != OFFLINE);
+                device.Hear_Forgotten();
+                CHECK(!SavedNetworks_Find("Home"));
+                Done();
+                for (int i = 0; i < 20; i++) {  // Other networks may be joined, but never this one
+                    device.Unlinked(LEFT);
+                    device.Found({HOME_FOUND});
+                    device.Wait(1min);
+                }
+                const bool joined_again = Done().find("join Home") != std::string::npos;
+                const bool saved_again = SavedNetworks_Find("Home").has_value();
+                CHECK(!joined_again && !saved_again);
+                if (joined_again || saved_again) {
+                    printf("  moment %d, saved %d, late %d\n", moment, saved, late);
+                }
+            }
+        }
+    }
+
+    Device device({HOME});  // While waiting to reconnect
+    device.Found({HOME_FOUND});
+    device.Joined();
+    device.Unlinked(BEACON_TIMEOUT);
+    device.Forget("Home");
+    Done();
+    device.Wait(1h);
+    CHECK(Done().empty());
+
+    device.Join(HOME);  // Only the user brings it back
+    device.Joined();
+    CHECK(device.Is(WIFI_CONNECTED, "Home", true) && Saved() == "Home");
+}
+
 // ---- The whole service ----
 
 static EventInbox s_events("test", {EVENT_WIFI});
@@ -665,6 +763,100 @@ static void Service_does_it_all() {
     CHECK(!s_radio.linked);
 }
 
+// Waits until the task has handled everything so far. It answers a scan only when no network is being joined
+static void Settle() {
+    for (int i = 0; i < 2; i++) {
+        Wifi_Scan();
+        CHECK(Becomes([] {
+            Event event;
+            return Events_Latest(EVENT_WIFI_LIST, &event) && !event.wifi_list.scanning;
+        }));
+    }
+}
+
+static bool Is_Gone(const std::string& name) {
+    Settle();
+    const std::vector<WifiListItem> networks = Wifi_Networks();
+    return !SavedNetworks_Find(name) && std::none_of(networks.begin(), networks.end(), [&](const WifiListItem& item) {
+        return item.name == name && (item.saved || item.connected);
+    });
+}
+
+static bool Joins(const std::string& name) {
+    return Becomes([&] {
+        const std::vector<WifiListItem> networks = Wifi_Networks();
+        return !networks.empty() && networks[0].connected && networks[0].name == name && networks[0].saved;
+    });
+}
+
+static void Forgetting_during_a_join_is_final() {
+    int saved_again = 0;
+    for (int i = 0; i < 50; i++) {
+        Wifi_Join("Home", "home-password");
+        CHECK(Joins("Home"));
+        CHECK(Wifi_JoinSaved("Home"));
+        if (i % 2 == 1) {
+            std::this_thread::sleep_for(microseconds(4 * i));  // Another moment each time
+        }
+        Wifi_Forget("Home");
+        saved_again += Is_Gone("Home") ? 0 : 1;
+
+        Wifi_Join("Work", "work-password");  // Leaves nothing connected to Home, and has never been saved
+        std::this_thread::sleep_for(microseconds(4 * i));
+        Wifi_Forget("Work");
+        saved_again += Is_Gone("Work") ? 0 : 1;
+    }
+    CHECK(saved_again == 0);
+    if (saved_again > 0) {
+        printf("  saved again %d times\n", saved_again);
+    }
+}
+
+static void Retry_does_not_bring_back_a_forgotten_network() {
+    Wifi_Join("Home", "home-password");
+    CHECK(Joins("Home"));
+    Wifi_Forget("Home");
+    Wifi_Retry();
+    CHECK(Is_Gone("Home"));
+
+    Wifi_Join("Home", "home-password");
+    Wifi_Cancel();
+    Wifi_Forget("Home");
+    Wifi_Retry();
+    CHECK(Is_Gone("Home"));
+
+    Wifi_Join("Home", "wrong-password");
+    CHECK(Statuses_Until(WIFI_FAILED, "Home").find("TIMEOUT") == std::string::npos);
+    Wifi_Forget("Home");
+    CHECK(!Wifi_Retry());
+
+    // Forgetting another network changes nothing
+    Wifi_Join("Work", "work-password");
+    CHECK(Joins("Work"));
+    Wifi_Forget("Home");
+    Settle();
+    CHECK(Wifi_Retry() && Joins("Work"));
+
+    // Joining it again right after forgetting it counts
+    for (int i = 0; i < 20; i++) {
+        Wifi_Forget("Work");
+        Wifi_Join("Work", "work-password");
+        CHECK(Wifi_Retry());
+        Settle();
+        CHECK(Joins("Work"));
+    }
+
+    Settings_Reset();  // A factory reset
+    CHECK(Is_Gone("Work"));
+    CHECK(!Wifi_Retry() && Is_Gone("Work"));
+
+    Wifi_Join("Work", "work-password");  // Or one while it is being joined
+    CHECK(Joins("Work"));
+    CHECK(Wifi_JoinSaved("Work"));
+    Settings_Reset();
+    CHECK(Is_Gone("Work"));
+}
+
 int main() {
     g_started = true;  // See refusing_mutex.h
 #define RUN(test) (printf("%s\n", #test), test())
@@ -687,8 +879,11 @@ int main() {
     RUN(Joining_stops_a_scan);
     RUN(Failed_scan_keeps_the_list);
     RUN(Forgetting_leaves_the_network);
+    RUN(Forgetting_at_any_moment_is_final);
     RUN(Service_that_cannot_start_fails_at_once);
     RUN(Service_does_it_all);
+    RUN(Forgetting_during_a_join_is_final);
+    RUN(Retry_does_not_bring_back_a_forgotten_network);
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures.load());
     fflush(stdout);
     std::_Exit(s_failures ? 1 : 0);  // The service's task is still running

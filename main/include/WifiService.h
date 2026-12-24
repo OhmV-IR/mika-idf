@@ -18,7 +18,8 @@
  * All functions are quick and safe from any task, but not from an interrupt or the constructor of a global variable.
  * Passwords are never logged, and cannot be read back.
  *
- * Limits: 2.4 GHz only. No networks that need a user name or a login page: a login page counts as no internet.
+ * Limits: 2.4 GHz only. No networks that need a user name or a login page: a login page counts as no internet. A network
+ * that hides its name is not in the list by name. Wifi_Join can join it, but the device does not reconnect to it by itself.
  */
 #pragma once
 #include <cstdint>
@@ -36,13 +37,15 @@ void Wifi_Join(const std::string& name, const std::string& password);
 // Joins with the saved password. False if the network is not saved.
 bool Wifi_JoinSaved(const std::string& name);
 
-// Joins the network of the last Wifi_Join or Wifi_JoinSaved again, with the same password.
-void Wifi_Retry();
+// Joins the network of the last Wifi_Join or Wifi_JoinSaved again, with the same password. False if there is none, or if
+// it was forgotten since then.
+bool Wifi_Retry();
 
 // Stops joining, and goes back to the saved networks. Does nothing if the network is already connected, or failed.
 void Wifi_Cancel();
 
-// Forgets the network and its password, and leaves it if it is connected.
+// Forgets the network and its password, and stops joining it or leaves it. It is not saved again until the next
+// Wifi_Join with its password.
 void Wifi_Forget(const std::string& name);
 
 // The results arrive as EVENT_WIFI_LIST with `scanning` false. If the scan fails, the previous results stay.

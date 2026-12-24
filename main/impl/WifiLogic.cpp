@@ -76,7 +76,7 @@ void WifiLogic::Join(const WifiNetwork& network, Time now) {
         return;
     }
     target = network;
-    target_is_saved = false;
+    was_joined = false;
     if (network.name.empty() || network.name.size() > 32) {
         Fail(WIFI_NOT_FOUND, now);
     } else if (!Password_Possible(network.password)) {
@@ -90,7 +90,7 @@ void WifiLogic::Cancel(Time now) {
     if (!Joining()) {
         return;
     }
-    if (target_is_saved) {  // It was connected already, and only its internet is being checked
+    if (was_joined) {  // Only its internet is being checked again
         status.asked = false;
         return;
     }
@@ -124,7 +124,7 @@ void WifiLogic::Connect(Time now) {
 // Leaves the network, if any, and then rests
 void WifiLogic::Stop(Duration rest, Time now) {
     target = {};
-    target_is_saved = false;
+    was_joined = false;
     if (link_busy) {
         WifiDriver_Disconnect();
         phase = Phase::LEAVING;
@@ -152,7 +152,7 @@ void WifiLogic::Next_Candidate(Time now) {
         candidates.erase(candidates.begin());
         if (network) {  // Not forgotten in the meantime
             target = *network;
-            target_is_saved = true;
+            was_joined = true;
             Set_Status(WIFI_CONNECTING, false, target.name);
             Go(now);
             return;
@@ -202,7 +202,7 @@ void WifiLogic::Conclude(bool online, Time now) {
     } else {
         SavedNetworks_Used(target.name);
     }
-    target_is_saved = true;
+    was_joined = true;
     candidates.clear();
     searches = std::min<size_t>(searches, 2);
     if (online) {
@@ -297,8 +297,8 @@ void WifiLogic::Checked(uint32_t number, bool online, Time now) {
     }
 }
 
-void WifiLogic::SavedChanged(Time now) {
-    if (target_is_saved && !SavedNetworks_Find(target.name)) {
+void WifiLogic::Forget(const std::string& name, Time now) {
+    if (!name.empty() && target.name == name) {
         Set_Status(WIFI_DISCONNECTED, false, "");
         candidates.clear();
         Stop(seconds(0), now);
