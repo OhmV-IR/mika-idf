@@ -32,6 +32,13 @@ void ui_sim_error(const char * format, ...);
 #define UI_ERROR(...) LV_LOG_WARN(__VA_ARGS__)
 #endif
 
+/**
+ * Adds a label for a Figma text layer whose text is taller than the layer. A label would cut that off, so it sits in an
+ * object of the layer's size. Returns the label. Give lv_obj_get_parent(label) the UI_NAME.
+ */
+lv_obj_t * ui_add_text(lv_obj_t * parent, lv_style_t * style, const char * text,
+                       lv_coord_t x, lv_coord_t y, lv_coord_t width, lv_coord_t height);
+
 #ifdef __cplusplus
 }
 #endif

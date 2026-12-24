@@ -177,6 +177,42 @@ static lv_obj_t * message_too_long(void)
                    "Understood, thanks", "Not now, maybe later");
 }
 
+/* Only 3 is in Figma */
+static lv_obj_t * alarm_hour(int hour)
+{
+    ui_init();
+    ui_AlarmHourScreen_open(hour, NULL);
+    for(int i = 0; i < 50; i++) { lv_tick_inc(10); lv_timer_handler(); }  /* Let it finish sliding in */
+    return lv_scr_act();
+}
+
+static lv_obj_t * alarm_hour_default(void) { return alarm_hour(3); }
+static lv_obj_t * alarm_hour_two_digits(void) { return alarm_hour(11); }
+static lv_obj_t * alarm_hour_wrapped(void) { return alarm_hour(12); }
+
+static lv_obj_t * alarm_hour_dragging(void)
+{
+    lv_obj_t * screen = alarm_hour(10);
+    touch(250, 180, LV_INDEV_STATE_PRESSED);
+    touch(230, 180, LV_INDEV_STATE_PRESSED);
+    touch(212, 180, LV_INDEV_STATE_PRESSED);
+    return screen;
+}
+
+/* Only 3:03 is in Figma */
+static lv_obj_t * alarm_minute(int hour, int minute)
+{
+    ui_init();
+    ui_AlarmTime_open(hour, minute, NULL);
+    ui_AlarmHourScreen.swipe(LV_DIR_LEFT);  /* On to the minute */
+    for(int i = 0; i < 50; i++) { lv_tick_inc(10); lv_timer_handler(); }  /* Let it finish sliding in */
+    return lv_scr_act();
+}
+
+static lv_obj_t * alarm_minute_default(void) { return alarm_minute(3, 3); }
+static lv_obj_t * alarm_minute_wide(void) { return alarm_minute(12, 42); }
+static lv_obj_t * alarm_minute_wrapped(void) { return alarm_minute(10, 0); }
+
 const ui_scenario_t ui_scenarios[] = {
     { "WelcomeScreen", "default", welcome },
     { "CurvedTitle", "cover_flow", title_cover_flow },
@@ -203,5 +239,12 @@ const ui_scenario_t ui_scenarios[] = {
     { "MessageDialog", "short", message_short },
     { "MessageDialog", "four_lines", message_four_lines },
     { "MessageDialog", "too_long", message_too_long },
+    { "AlarmHourScreen", "default", alarm_hour_default },
+    { "AlarmHourScreen", "two_digits", alarm_hour_two_digits },
+    { "AlarmHourScreen", "wrapped", alarm_hour_wrapped },
+    { "AlarmHourScreen", "dragging", alarm_hour_dragging },
+    { "AlarmMinuteScreen", "default", alarm_minute_default },
+    { "AlarmMinuteScreen", "wide", alarm_minute_wide },
+    { "AlarmMinuteScreen", "wrapped", alarm_minute_wrapped },
     { 0 }
 };
