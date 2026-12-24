@@ -98,6 +98,14 @@ static lv_indev_state_t Read(bool pressed) {
     return data.state;
 }
 
+// It takes several reads, because one can fail
+static void Lift() {
+    for (int i = 0; i < 4; i++) {
+        Read(false);
+        std::this_thread::sleep_for(40ms);
+    }
+}
+
 // ---- Tests ----
 
 static void A_message_wakes_the_screen() {
@@ -158,21 +166,16 @@ static void A_finger_that_is_kept_from_LVGL_is_not_lifted() {
     CHECK(Read(true) == LV_INDEV_STATE_RELEASED);
     CHECK(s_ignored == 2);
 
-    Read(false);
-    std::this_thread::sleep_for(150ms);
-    Read(false);
+    Lift();
     s_ignored = 0;
     CHECK(Read(true) == LV_INDEV_STATE_PRESSED && s_ignored == 0);
     CHECK(Read(false) == LV_INDEV_STATE_RELEASED && s_ignored == 0);
-    std::this_thread::sleep_for(150ms);
-    Read(false);
+    Lift();
 
     // The touch that wakes it
     Display_TurnOff();
     CHECK(Read(true) == LV_INDEV_STATE_RELEASED && s_ignored == 1 && Screen() == SCREEN_ACTIVE);
-    Read(false);
-    std::this_thread::sleep_for(150ms);
-    Read(false);
+    Lift();
 }
 
 // With the shortest times: dimmed after 5 seconds and off after 10

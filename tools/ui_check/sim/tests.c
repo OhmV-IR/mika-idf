@@ -79,8 +79,8 @@ static void flush(lv_disp_drv_t * drv, const lv_area_t * area, lv_color_t * pixe
  * Read_Touch in main/impl/UiTask.cpp, which tests/ui_task_tests.cpp tests. */
 static ui_light_t s_light = UI_LIGHT_ON;
 static enum { NO_FINGER, FINGER_USED, FINGER_IGNORED } s_finger_is;
-static bool s_lifting;
-static uint32_t s_lifting_since;
+static int s_missed_reads;
+static uint32_t s_missed_since;
 
 static void set_light(ui_light_t light)
 {
@@ -91,17 +91,16 @@ static void set_light(ui_light_t light)
 static void keep_touches_that_wake(lv_indev_data_t * data)
 {
     if(data->state == LV_INDEV_STATE_PRESSED) {
-        s_lifting = false;
+        s_missed_reads = 0;
         if(s_finger_is == NO_FINGER) {
             s_finger_is = s_light == UI_LIGHT_ON ? FINGER_USED : FINGER_IGNORED;
             s_light = UI_LIGHT_ON;
         }
     }
-    else if(!s_lifting) {
-        s_lifting = true;
-        s_lifting_since = lv_tick_get();
+    else if(s_finger_is != NO_FINGER) {
+        if(s_missed_reads++ == 0) s_missed_since = lv_tick_get();
+        if(s_missed_reads >= 4 && lv_tick_elaps(s_missed_since) >= 100) s_finger_is = NO_FINGER;
     }
-    else if(lv_tick_elaps(s_lifting_since) >= 100) s_finger_is = NO_FINGER;
 
     if(s_finger_is != FINGER_IGNORED) return;
     data->state = LV_INDEV_STATE_RELEASED;
@@ -930,6 +929,23 @@ static void A_missed_read_is_not_a_lifted_finger(void)
         lift();
         CHECK(s_yes == 1);
     }
+
+    /* The finger that woke the display rests on Erase, and is missed just before and after the UI task was busy */
+    open_message(&QUESTION);
+    set_light(UI_LIGHT_OFF);
+    wait(1000);
+    press(247, 276);
+    CHECK(s_light == UI_LIGHT_ON);
+    wait(1000);
+    s_reads_to_miss = 2;
+    while(s_reads_to_miss == 2) wait(TICK_MS);
+    lv_tick_inc(150);
+    wait(1000);
+    CHECK(s_reads_to_miss == 0);
+    lift();
+    CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0);
+    TAP_ERASE();
+    CHECK(s_yes == 1);
 }
 
 static void A_display_that_dims_or_turns_off_answers_nothing(void)
