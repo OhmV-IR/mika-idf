@@ -192,9 +192,14 @@ sync signal (GPIO18), so a frame can be shown while it is half replaced. After s
 
 ### Wi-Fi
 
-- Scan, choose a network, type the password, and get a clear result: connected, wrong password, or not found.
-- Remembers about 8 networks and joins the strongest one. Networks can be forgotten.
-- Runs in the background.
+- Scan, choose a network, type the password, and get a clear result: connected, wrong password, not found, or no internet.
+- Remembers 8 networks and joins the strongest one. A ninth replaces the one unused for longest. Networks can be forgotten.
+- Runs in the background. After losing the network it searches after 1 second, then 5, 10, 20, 40, 80 and 160, and then every
+  5 minutes. Without internet it stays on the network and checks again after the same times.
+- To check for internet, it opens a small test page of Cloudflare, or of Google if that fails, each time it joins a network.
+- Screens use `main/include/WifiService.h`, which explains how to join and list networks.
+- To join a network without the screens, open `idf.py monitor` and type `wifi`, which lists the commands. Passwords are not
+  shown. `CONFIG_WIFI_COMMANDS=n` leaves this out, as do builds with `CONFIG_UI_SCREENSHOT=y`, which use the same port.
 - **Limits:** 2.4 GHz only (iPhone hotspots need "Maximize Compatibility"). No hotel-style login pages or company
   networks that need a username. Typing on a 1.85" keyboard needs an early usability test.
 
