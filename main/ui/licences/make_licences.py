@@ -6,6 +6,9 @@
 Build the firmware first: this reads its map, and fails if a library in it is not in LIBRARIES below. Run it again after
 adding a font or a library, or after updating ESP-IDF or a component. The texts are copied from the licence files of
 the repository, its managed components, ESP-IDF and the compiler. Only line breaks, indentation and dividing lines change.
+
+Some code is adapted from code of others, without their notice. notices/ has those, downloaded from where the code came
+from. This script also fails if a file in components/ says at its start that it comes from elsewhere and is not in ADAPTED.
 """
 import json
 import re
@@ -25,6 +28,7 @@ try:
 except FileNotFoundError:
     sys.exit("Build the firmware first")
 IDF = Path(BUILD["idf_path"]) / "components"
+NOTICES = HERE / "notices"
 COMPILER = Path(BUILD["c_compiler"]).parent.parent / "share/licenses"
 
 
@@ -108,7 +112,6 @@ END_MIT, END_BSD = "OTHER DEALINGS IN", "POSSIBILITY OF SUCH DAMAGE"
 APACHE = same(MANAGED / "espressif__esp-dsp/LICENSE", MANAGED / "espressif__esp_diagnostics/LICENSE",
               MANAGED / "espressif__esp_lcd_st77916/license.txt", IDF.parent / "LICENSE")
 OFL = whole(FONTS / "Festive/OFL.txt").split("\n\n", 1)[1]
-XIPH_BSD = comment(AUDIO / "src/opus_decoder/celt.cpp", "Redistribution and use", END_BSD)
 
 LICENCES = {
     "Mogra": [copyright_in(FONTS / "Mogra/Mogra-Regular.ttf"), whole(FONTS / "Mogra/OFL.txt")],
@@ -125,11 +128,19 @@ LICENCES = {
     "ESP32-audioI2S": ["Plays the music. By Wolle (schreibfaul1).", whole(AUDIO / "LICENSE")],
     "Opus decoder": [
         "Part of ESP32-audioI2S.", comment(AUDIO / "src/opus_decoder/celt.cpp", "Copyright (c) 2007-2008 CSIRO", END_BSD),
-        comment(AUDIO / "src/opus_decoder/silk.cpp", "Skype Limited", END_BSD)],
+        comment(AUDIO / "src/opus_decoder/silk.cpp", "Skype Limited", END_BSD),
+        "It also has parts of Opus whose notices are missing there, such as Kiss FFT:",
+        whole(NOTICES / "opus.txt")],  # https://github.com/xiph/opus/blob/main/COPYING
     "Vorbis decoder": [
         "Part of ESP32-audioI2S.", comment(AUDIO / "src/vorbis_decoder/vorbis_decoder.cpp", "THIS FILE IS PART", "xiph.org"),
-        "The licence, as Xiph.Org gives it in their Opus decoder:", XIPH_BSD],
+        whole(NOTICES / "xiph-vorbis.txt")],  # https://github.com/xiph/vorbis/blob/master/COPYING
+    "FLAC decoder": [
+        "Part of ESP32-audioI2S, and adapted from this one:",
+        whole(NOTICES / "nayuki-flac.txt")],  # https://www.nayuki.io/res/simple-flac-implementation/SimpleDecodeFlacToWav.java
     "Helix MP3": ["The MP3 decoder in ESP32-audioI2S is based on this one.", whole(HELIX / "LICENSE.txt"), whole(HELIX / "RPSL.txt")],
+    "Waveshare": [
+        "The drivers for the parts on the board started as Waveshare's example code for ESP32-S3-Touch-LCD-1.85C, and were "
+        "changed since then. Copyright Waveshare, under the Apache License 2.0.", APACHE],
     "Arduino core": [
         "Arduino core for the ESP32. Copyright Espressif Systems, Arduino and others, as said in each source file, such as:",
         comment(MANAGED / "espressif__arduino-esp32/cores/esp32/WString.h", "WString.h", "02110-1301"),
@@ -153,6 +164,18 @@ LICENCES = {
         comment(IDF / "xtensa/xtensa_intr.c", "Copyright (c) 2015-2019 Cadence", "SOFTWARE OR THE USE")],
 }
 
+# Files that contain code of others, and the entry above that has the notice
+ADAPTED = {
+    "ESP32-audioI2S/src/flac_decoder/flac_decoder.cpp": "FLAC decoder",
+    "ESP32-audioI2S/src/mp3_decoder/mp3_decoder.h": "Helix MP3",
+    **dict.fromkeys(["ESP32-audioI2S/src/opus_decoder/" + name for name in (
+        "celt.cpp", "celt.h", "silk.cpp", "silk.h", "opus_decoder.cpp", "opus_decoder.h")], "Opus decoder"),
+    **dict.fromkeys(["ESP32-audioI2S/src/vorbis_decoder/" + name for name in ("vorbis_decoder.cpp", "vorbis_decoder.h")],
+                    "Vorbis decoder"),
+}
+FROM_ELSEWHERE = re.compile(
+    r"copyright|licen[cs]e|\b(adapted|ported|derived|based o[nm]|taken from|copied from|source code from)\b", re.I)
+
 # Every library in the firmware, and its entry above. None: our own code
 LIBRARIES = {
     "ESP32-audioI2S": "ESP32-audioI2S", "lvgl__lvgl": "LVGL", "espressif__arduino-esp32": "Arduino core",
@@ -160,8 +183,9 @@ LIBRARIES = {
     "sdmmc": "SD card driver", "fatfs": "FatFs", "xtensa": "Xtensa", "xt_hal": "Xtensa",
     # The compiler's own libraries. Their licence asks for nothing in firmware made with it
     "gcc": None, "stdc++": None,
-    **dict.fromkeys(["main", "Audio_PCM5101", "BAT_Driver", "Display_ST77916", "I2C_Driver", "LVGL_Driver", "RTC_PCF85063",
-                     "SD_Card", "TCA9554PWR", "Touch_CST816"]),
+    "main": None,
+    **dict.fromkeys(["Audio_PCM5101", "BAT_Driver", "Display_ST77916", "I2C_Driver", "LVGL_Driver", "RTC_PCF85063",
+                     "SD_Card", "TCA9554PWR", "Touch_CST816"], "Waveshare"),
     **dict.fromkeys("""
         app_update bootloader_support cxx efuse esp_adc esp_app_format esp_common esp_driver_gpio esp_driver_i2c esp_driver_i2s
         esp_driver_ledc esp_driver_rmt esp_driver_sdmmc esp_driver_sdspi esp_driver_spi esp_driver_tsens esp_driver_uart
@@ -181,8 +205,19 @@ def check_map():
     if unknown:
         sys.exit("These libraries are in the firmware, but not in LIBRARIES: " + ", ".join(unknown)
                  + ".\nFind their licences, and add them.")
-    missing = {name for name in LIBRARIES.values() if name} - LICENCES.keys()
+    missing = {name for name in [*LIBRARIES.values(), *ADAPTED.values()] if name} - LICENCES.keys()
     assert not missing, missing
+
+
+def check_components():
+    for path in sorted(COMPONENTS.rglob("*")):
+        name = path.relative_to(COMPONENTS).as_posix()
+        # cbor is not in the firmware
+        if path.suffix not in (".c", ".cpp", ".h", ".hpp") or name.startswith("cbor/") or "/examples/" in name or name in ADAPTED:
+            continue
+        start = "\n".join(read(path).split("\n")[:40])
+        if FROM_ELSEWHERE.search(start):
+            sys.exit(f"components/{name} seems to come from elsewhere. Find its licence, and add it to ADAPTED")
 
 
 def c_string(text):
@@ -193,6 +228,7 @@ def c_string(text):
 
 def main():
     check_map()
+    check_components()
     out = ["/* Generated by make_licences.py. Do not edit. */", '#include "ui_licences.h"', "", "const ui_licence_t ui_licences[] = {"]
     total = 0
     for name, parts in LICENCES.items():
