@@ -67,4 +67,11 @@ target_compile_options(audio_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wal
     $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
 add_test(NAME audio_tests COMMAND audio_tests)
 
-set_tests_properties(audio_tests app_tests startup_tests battery_tests message_tests settings_tests display_tests ui_task_tests PROPERTIES TIMEOUT 60)
+add_executable(audio_file_tests audio_file_tests.cpp "${MAIN}/impl/AudioFile.cpp")
+target_include_directories(audio_file_tests PRIVATE fakes/audio_file "${MAIN}/include")
+target_link_libraries(audio_file_tests PRIVATE Threads::Threads)
+target_compile_options(audio_file_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME audio_file_tests COMMAND audio_file_tests)
+
+set_tests_properties(audio_tests audio_file_tests app_tests startup_tests battery_tests message_tests settings_tests display_tests ui_task_tests PROPERTIES TIMEOUT 60)
