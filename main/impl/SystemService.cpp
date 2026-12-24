@@ -102,5 +102,7 @@ static void System_Run() {
 }
 
 bool System_Start() {
-    return Service_StartTask("System", System_Run);
+    // The deepest calls are those of LittleFS while measuring, when a failed read is logged: at most 4.9 KB according to the
+    // compiled code. The default of 4096 is too small, and the 8192 of Storage.h are for saving, which is not done here
+    return Service_StartTask("System", System_Run, 6144);
 }

@@ -170,6 +170,11 @@ static lv_obj_t * message_confirm(void)
                    "Erase", "Cancel");
 }
 
+static lv_obj_t * message_reset_failed(void)
+{
+    return message("Reset not finished", "Your settings are erased, but maybe not your alarms and to-dos. Please try again.", "OK", NULL);
+}
+
 static lv_obj_t * message_short(void) { return message("Can't play", "Yellow", NULL, NULL); }
 
 static lv_obj_t * message_four_lines(void)
@@ -359,6 +364,7 @@ const ui_scenario_t ui_scenarios[] = {
     { "SettingsTestScreen", "default", settings_test },  /* Not part of normal firmware */
     { "MessageDialog", "error", message_error },
     { "MessageDialog", "confirm", message_confirm },
+    { "MessageDialog", "reset_failed", message_reset_failed },
     { "MessageDialog", "short", message_short },
     { "MessageDialog", "four_lines", message_four_lines },
     { "MessageDialog", "too_long", message_too_long },
