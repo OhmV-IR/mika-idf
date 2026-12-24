@@ -1,0 +1,106 @@
+#include "SystemService.h"
+
+#include "Events.h"
+#include "Messages.h"
+#include "SD_Card.h"
+#include "Services.h"
+#include "Settings.h"
+#include "Storage.h"
+
+#include "esp_system.h"
+
+static EventInbox s_inbox("System", {EVENT_MEASURE_STORAGE, EVENT_FACTORY_RESET, EVENT_ANSWER});
+
+static CardState Card_State(SD_Result result) {
+    switch (result) {
+        case SD_READY:
+            return CARD_READY;
+        case SD_NO_CARD:
+            return CARD_NONE;
+        case SD_UNREADABLE:
+            return CARD_UNREADABLE;
+        default:
+            return CARD_UNKNOWN;
+    }
+}
+
+static void Measure_Storage() {
+    Event event = {EVENT_STORAGE, {}};
+    StorageState& storage = event.storage;
+    storage = {};
+
+    uint64_t card_used = 0;
+    uint64_t card_total = 0;
+    storage.card = Card_State(SD_GetUsage(&card_used, &card_total));
+    if (storage.card == CARD_READY) {
+        storage.card_used_kb = (uint32_t)(card_used / 1024);
+        storage.card_free_kb = (uint32_t)((card_total - card_used) / 1024);
+    }
+
+    size_t used = 0;
+    size_t total = 0;
+    storage.internal_ready = Storage_GetUsage(&used, &total);
+    if (storage.internal_ready) {
+        storage.internal_used_kb = (uint32_t)(used / 1024);
+        storage.internal_free_kb = (uint32_t)((total - used) / 1024);
+    }
+    Events_Publish(event);
+}
+
+// A reset only counts once it is in flash: until then a power cut brings back the old values, passwords included
+static bool Erase_Settings() {
+    Settings_Reset();
+    return Settings_Save();
+}
+
+// Returns only if something failed. A power cut at any moment leaves a device that works, with some of its data erased.
+// Never touches the SD card
+static void Erase_Everything() {
+    printf("Factory reset\n");
+    if (!Erase_Settings()) {
+        Message_Show("Reset failed", "Your settings could not be erased. The rest was not touched. Please try again.");
+        return;
+    }
+    if (!Storage_Erase()) {
+        Message_Show("Reset not finished", "Your settings are erased, but maybe not your alarms and to-dos. Please try again.");
+        return;
+    }
+    // Again, because that took a while, and something may have changed a setting in the meantime
+    if (!Erase_Settings()) {
+        Message_Show("Reset not finished", "Your alarms and to-dos are erased, but maybe not all settings. Please try again.");
+        return;
+    }
+    esp_restart();
+}
+
+static void System_Run() {
+    uint32_t question = 0;  // The one about the reset. No question has the number 0
+    while (true) {
+        Event event;
+        s_inbox.Receive(&event, EVENT_WAIT_FOREVER);
+        switch (event.type) {
+            case EVENT_MEASURE_STORAGE:
+                Measure_Storage();
+                break;
+            case EVENT_FACTORY_RESET:
+                question = Message_Ask("Factory reset?",
+                                       "This erases your settings, Wi-Fi, alarms and to-dos. Music on the SD card stays.",
+                                       "Erase", "Cancel");
+                break;
+            case EVENT_ANSWER:
+                if (question != 0 && event.answer.question == question) {
+                    question = 0;
+                    if (event.answer.confirmed) {
+                        Erase_Everything();
+                    }
+                }
+                break;
+            default:
+                break;
+        }
+    }
+}
+
+bool System_Start() {
+    return Service_StartTask("System", System_Run);
+}

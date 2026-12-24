@@ -14,6 +14,18 @@ extern "C" {
 /* A screen was just created: fill in the current time, battery and so on. In UiTask.cpp. */
 void ui_event_opened(void);
 
+/* The user changed a setting. In ui_events.cpp, as are the others below. */
+void ui_event_set_brightness(int percent);
+void ui_event_set_dim_after(int seconds);
+void ui_event_set_off_after(int seconds);
+
+/* Find out how full the SD card and the internal storage are. The answer goes to ui_StorageScreen_set, and can take
+ * seconds. */
+void ui_event_measure_storage(void);
+
+/* Ask the user if everything should be erased, and do so after a yes. */
+void ui_event_factory_reset(void);
+
 /* Example: void ui_event_play_pause(lv_event_t * e); */
 
 #ifdef __cplusplus

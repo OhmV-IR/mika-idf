@@ -29,12 +29,25 @@ struct ui_message_t {
     const char* cancel;
     void (*closed)(bool confirmed);
 };
+enum ui_card_t { UI_CARD_READY, UI_CARD_NONE, UI_CARD_UNREADABLE, UI_CARD_UNKNOWN };
+struct ui_storage_t {
+    ui_card_t card;
+    uint32_t card_used_kb, card_free_kb;
+    bool internal_ready;
+    uint32_t internal_used_kb, internal_free_kb;
+};
 enum ui_light_t { UI_LIGHT_ON, UI_LIGHT_DIMMED, UI_LIGHT_OFF };
 
 extern const ui_screen_t ui_MessageDialog;
 void ui_init();
 bool ui_is_open(const ui_screen_t* screen);
+void ui_event_opened();
 void ui_ClockScreen_set_time(int hour, int minute);
+void ui_AboutScreen_set_version(const char* version);
+void ui_AboutScreen_set_battery(int percent);
+void ui_DisplaySettingsScreen_set_brightness(int percent);
+void ui_DisplaySettingsScreen_set_times(int dim_after, int off_after);
+void ui_StorageScreen_set(const ui_storage_t* storage);
 void ui_MessageDialog_open(const ui_message_t* message);
 void ui_MessageDialog_set_light(ui_light_t light);
 void ui_MessageDialog_ignore_finger();

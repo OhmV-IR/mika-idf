@@ -15,13 +15,20 @@ extern "C" {
 #include "ui_theme.h"
 #include "components/ui_comp.h"
 #include "components/ui_CurvedTitle.h"
+#include "components/ui_SettingsList.h"
 
-/* Screens. Also add each one to SCREENS in ui.c */
+/* Screens. Also add each one to SCREENS in ui.c, or to PAGES in ui_SettingsScreen.c */
+#include "screens/ui_AboutScreen.h"
 #include "screens/ui_ClockScreen.h"
+#include "screens/ui_DisplaySettingsScreen.h"
 #include "screens/ui_KeyboardScreen.h"
 #include "screens/ui_KeyboardTestScreen.h"
+#include "screens/ui_LicencesScreen.h"
 #include "screens/ui_MessageDialog.h"
 #include "screens/ui_QuickSettingsScreen.h"
+#include "screens/ui_SettingsScreen.h"
+#include "screens/ui_SettingsTestScreen.h"
+#include "screens/ui_StorageScreen.h"
 #include "screens/ui_WelcomeScreen.h"
 
 /* Images, drawn straight from flash */
@@ -31,15 +38,23 @@ LV_IMG_DECLARE(ui_img_mascot3);
 LV_IMG_DECLARE(ui_img_mascot4);
 LV_IMG_DECLARE(ui_img_mascot5);
 LV_IMG_DECLARE(ui_img_mascot_small);
+LV_IMG_DECLARE(ui_img_mascot_settings);
 LV_IMG_DECLARE(ui_img_speech_bubble);
 
 /* Icons, one colour each. Set it with img_recolor */
+LV_IMG_DECLARE(ui_img_about);
 LV_IMG_DECLARE(ui_img_cancel);
+LV_IMG_DECLARE(ui_img_chevron);
+LV_IMG_DECLARE(ui_img_clock);
 LV_IMG_DECLARE(ui_img_delete);
+LV_IMG_DECLARE(ui_img_display);
 LV_IMG_DECLARE(ui_img_hide);
 LV_IMG_DECLARE(ui_img_return);
 LV_IMG_DECLARE(ui_img_shift);
 LV_IMG_DECLARE(ui_img_show);
+LV_IMG_DECLARE(ui_img_sound);
+LV_IMG_DECLARE(ui_img_storage);
+LV_IMG_DECLARE(ui_img_wifi);
 
 /* Sets up the theme and screen manager, and opens the first screen. */
 void ui_init(void);

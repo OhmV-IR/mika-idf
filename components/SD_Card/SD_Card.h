@@ -32,6 +32,11 @@ SD_Result SD_Init();
 // until SD_Init mounts it again.
 bool SD_IsAvailable();
 
+// How full the card is, in bytes. If the result is not SD_READY, it says why, and nothing is set. A card that was put
+// in after SD_Init last looked counts as no card.
+// Can take seconds on a slow card. Not while another task calls SD_Init or SD_End.
+SD_Result SD_GetUsage(uint64_t *used, uint64_t *total);
+
 // Unmount the card. Close all files on it first.
 void SD_End();
 

@@ -6,11 +6,43 @@
 #include "LVGL_Driver.h"
 #include "Messages.h"
 #include "Screenshot.h"
+#include "Settings.h"
 
+#include "esp_app_desc.h"
 #include "ui.h"  // LVGL UI (main/ui)
 
 // List every event the screens show
-static EventInbox s_inbox("UI", {EVENT_BATTERY, EVENT_CLOCK, EVENT_MESSAGE});
+static EventInbox s_inbox("UI", {EVENT_BATTERY, EVENT_CLOCK, EVENT_MESSAGE, EVENT_SETTING, EVENT_STORAGE});
+
+static ui_card_t Card(CardState card) {
+    switch (card) {
+        case CARD_READY:
+            return UI_CARD_READY;
+        case CARD_NONE:
+            return UI_CARD_NONE;
+        case CARD_UNREADABLE:
+            return UI_CARD_UNREADABLE;
+        default:
+            return UI_CARD_UNKNOWN;
+    }
+}
+
+static void Show_Storage(const StorageState& storage) {
+    ui_storage_t shown = {};
+    shown.card = Card(storage.card);
+    shown.card_used_kb = storage.card_used_kb;
+    shown.card_free_kb = storage.card_free_kb;
+    shown.internal_ready = storage.internal_ready;
+    shown.internal_used_kb = storage.internal_used_kb;
+    shown.internal_free_kb = storage.internal_free_kb;
+    ui_StorageScreen_set(&shown);
+}
+
+// All settings that a screen shows. Those that did not change cost next to nothing
+static void Show_Settings() {
+    ui_DisplaySettingsScreen_set_brightness(SETTING_BRIGHTNESS.Get());
+    ui_DisplaySettingsScreen_set_times(SETTING_DIM_AFTER.Get(), SETTING_OFF_AFTER.Get());
+}
 
 // Passes a value to the screens that show it. Also called with the newest event of each type when a
 // screen opens, so only call functions here that set what a screen shows. They ignore closed screens.
@@ -19,12 +51,23 @@ static void Show(const Event& event) {
         case EVENT_CLOCK:
             ui_ClockScreen_set_time(event.clock.tm_hour, event.clock.tm_min);
             break;
+        case EVENT_BATTERY:
+            ui_AboutScreen_set_battery(event.battery.percent);
+            break;
+        case EVENT_SETTING:
+            Show_Settings();
+            break;
+        case EVENT_STORAGE:
+            Show_Storage(event.storage);
+            break;
         default:
             break;
     }
 }
 
 void ui_event_opened(void) {
+    ui_AboutScreen_set_version(esp_app_get_description()->version);
+    Show_Settings();
     Event event;
     for (int type = 0; type < EVENT_TYPE_COUNT; type++) {
         if (Events_Latest((EventType)type, &event)) {
@@ -38,7 +81,7 @@ void ui_event_opened(void) {
 static void OnEvent(const Event& event) {
     Show(event);
 
-    // No screen shows the battery yet, so log it once a minute
+    // Log the battery once a minute, to follow it without a screen
     static int last_minute = -1;
     if (event.type == EVENT_CLOCK && event.clock.tm_min != last_minute) {
         last_minute = event.clock.tm_min;

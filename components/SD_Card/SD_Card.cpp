@@ -14,6 +14,7 @@ static FSImplPtr s_fs_impl(new VFSImpl());
 fs::FS SD_FS(s_fs_impl);
 
 static sdmmc_card_t *s_card = NULL;  // NULL while no card is mounted
+static SD_Result s_last_result = SD_NO_CARD;  // Of SD_Init
 
 static void SD_D3_EN(){
   Set_EXIO(EXIO_PIN3, High);
@@ -78,6 +79,7 @@ SD_Result SD_Init() {
   }
 
   SD_Result result = SD_ResultFromError(err);
+  s_last_result = result;
   if (result != SD_READY) {
     s_card = NULL;
     return result;
@@ -94,6 +96,23 @@ SD_Result SD_Init() {
 
 bool SD_IsAvailable() {
   return s_card != NULL && sdmmc_get_status(s_card) == ESP_OK;
+}
+
+SD_Result SD_GetUsage(uint64_t *used, uint64_t *total) {
+  if (s_card == NULL) {
+    return s_last_result == SD_READY ? SD_NO_CARD : s_last_result;
+  }
+  if (!SD_IsAvailable()) {
+    return SD_NO_CARD;
+  }
+  uint64_t size = 0;
+  uint64_t available = 0;
+  if (esp_vfs_fat_info(SD_MOUNT_POINT, &size, &available) != ESP_OK) {
+    return SD_IsAvailable() ? SD_UNREADABLE : SD_NO_CARD;  // It may have been taken out just now
+  }
+  *used = size - available;
+  *total = size;
+  return SD_READY;
 }
 
 void SD_End() {

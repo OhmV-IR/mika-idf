@@ -19,6 +19,9 @@ enum EventType : uint8_t {
     EVENT_SCREEN,   // Event::screen, when it dims, turns off or wakes. See DisplayService.h
     EVENT_MESSAGE,  // A message is waiting to be shown. Only for the UI task: use Messages.h to show one
     EVENT_ANSWER,   // Event::answer, when the user answered a question. See Messages.h
+    EVENT_STORAGE,  // Event::storage, some time after EVENT_MEASURE_STORAGE
+    EVENT_MEASURE_STORAGE,  // Asks SystemService how full the SD card and the internal storage are
+    EVENT_FACTORY_RESET,    // Asks SystemService to erase everything. It asks the user first
     EVENT_TYPE_COUNT
 };
 
@@ -38,6 +41,20 @@ struct MessageAnswer {
     bool confirmed;
 };
 
+enum CardState : uint8_t {
+    CARD_READY,
+    CARD_NONE,
+    CARD_UNREADABLE,  // Not FAT32, or damaged
+    CARD_UNKNOWN,     // A fault on our side
+};
+
+struct StorageState {
+    CardState card;
+    uint32_t card_used_kb, card_free_kb;  // Only if it is CARD_READY
+    bool internal_ready;
+    uint32_t internal_used_kb, internal_free_kb;  // Only if it is ready
+};
+
 // Events are copied into every inbox, so keep payloads small and free of pointers to data that can go away. For anything
 // big, such as a song title, publish that it changed and let the service hand out a copy.
 struct Event {
@@ -48,6 +65,7 @@ struct Event {
         const Setting* setting;  // Which one. Its Get has the new value
         ScreenState screen;
         MessageAnswer answer;
+        StorageState storage;
     };
 };
 

@@ -59,4 +59,12 @@ target_compile_options(ui_task_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-W
     $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
 add_test(NAME ui_task_tests COMMAND ui_task_tests)
 
-set_tests_properties(app_tests startup_tests battery_tests message_tests settings_tests display_tests ui_task_tests PROPERTIES TIMEOUT 60)
+add_executable(system_tests system_tests.cpp "${MAIN}/impl/SystemService.cpp" "${MAIN}/impl/ui_events.cpp"
+    "${MAIN}/impl/Messages.cpp" "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(system_tests PRIVATE "${MAIN}/include" fakes)
+target_link_libraries(system_tests PRIVATE Threads::Threads)
+target_compile_options(system_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME system_tests COMMAND system_tests)
+
+set_tests_properties(app_tests startup_tests battery_tests message_tests settings_tests display_tests ui_task_tests system_tests PROPERTIES TIMEOUT 60)

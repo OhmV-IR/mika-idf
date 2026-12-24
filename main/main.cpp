@@ -9,6 +9,7 @@
 #include "Services.h"
 #include "Settings.h"
 #include "Storage.h"
+#include "SystemService.h"
 #include "UiTask.h"
 
 // https://www.youtube.com/nishad2m8
@@ -69,6 +70,7 @@ static const Service SERVICES[] = {
     {"Display", Display_Start},  // Turns the backlight on, so after the display is set up
     {"Power", Power_Start},
     {"Clock", Clock_Start},
+    {"System", System_Start},
     {"SD card", SdCard_Start},   // Can take a few seconds
     {"Audio", Audio_Start},
 };

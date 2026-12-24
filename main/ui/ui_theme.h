@@ -44,6 +44,11 @@ extern ui_colors_t ui_colors;
  * Where Figma has 5% letter spacing, set text_letter_space on the label: 1 px, or 2 px from size 30. */
 extern lv_style_t ui_style_screen;            /* Background colour. The screen manager adds it to every screen */
 
+/* A row of settings. ui_SettingsList adds them */
+extern lv_style_t ui_style_row;
+extern lv_style_t ui_style_row_pressed;
+extern lv_style_t ui_style_row_marked;        /* The present choice */
+
 extern lv_style_t ui_style_text_time;         /* 39.375 blue   The time on ClockScreen */
 extern lv_style_t ui_style_text_digits;       /* 38.25  blue   Hour and minute pickers */
 extern lv_style_t ui_style_text_instruction;  /* 33.75  blue   Large text on the relax screens */

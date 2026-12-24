@@ -9,6 +9,7 @@
 #include "Settings.h"
 #include "SettingsStore.h"
 #include "UiTask.h"
+#include "esp_app_desc.h"
 #include "ui.h"
 
 #include <chrono>
@@ -54,6 +55,20 @@ bool LCD_Init() { return true; }
 void Lvgl_Init() {}
 void ui_init() {}
 void ui_ClockScreen_set_time(int, int) {}
+
+static std::string s_version;
+static int s_battery, s_brightness, s_dim_after, s_off_after;
+static ui_storage_t s_storage;
+static const esp_app_desc_t APP = {"1.2.3"};
+const esp_app_desc_t* esp_app_get_description() { return &APP; }
+void ui_AboutScreen_set_version(const char* version) { s_version = version; }
+void ui_AboutScreen_set_battery(int percent) { s_battery = percent; }
+void ui_DisplaySettingsScreen_set_brightness(int percent) { s_brightness = percent; }
+void ui_DisplaySettingsScreen_set_times(int dim_after, int off_after) {
+    s_dim_after = dim_after;
+    s_off_after = off_after;
+}
+void ui_StorageScreen_set(const ui_storage_t* storage) { s_storage = *storage; }
 void Lvgl_Touchpad_Read(lv_indev_drv_t*, lv_indev_data_t* data) {
     data->state = s_pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
@@ -178,6 +193,34 @@ static void A_finger_that_is_kept_from_LVGL_is_not_lifted() {
     Lift();
 }
 
+static void A_screen_that_opens_shows_the_present_values() {
+    Event battery = {EVENT_BATTERY, {}};
+    battery.battery = {3.9f, 64};
+    Event storage = {EVENT_STORAGE, {}};
+    storage.storage = {CARD_UNREADABLE, 1, 2, true, 3, 4};
+    Events_Publish(battery);
+    Events_Publish(storage);
+    SETTING_BRIGHTNESS.Set(35);
+    SETTING_DIM_AFTER.Set(30);
+    SETTING_OFF_AFTER.Set(600);
+    SETTING_VOLUME.Set(7);  // The newest event is about another setting
+    s_battery = s_brightness = s_dim_after = s_off_after = 0;
+    s_storage = {};
+    ui_event_opened();
+    CHECK(s_version == "1.2.3" && s_battery == 64);
+    CHECK(s_brightness == 35 && s_dim_after == 30 && s_off_after == 600);
+    CHECK(s_storage.card == UI_CARD_UNREADABLE && s_storage.card_used_kb == 1 && s_storage.card_free_kb == 2);
+    CHECK(s_storage.internal_ready && s_storage.internal_used_kb == 3 && s_storage.internal_free_kb == 4);
+
+    // Changed by something else while it is open
+    Ui_Loop();
+    SETTING_BRIGHTNESS.Set(90);
+    battery.battery.percent = BATTERY_UNKNOWN;
+    Events_Publish(battery);
+    Ui_Loop();
+    CHECK(s_brightness == 90 && s_battery < 0);
+}
+
 // With the shortest times: dimmed after 5 seconds and off after 10
 static void A_question_does_not_keep_the_screen_on() {
     SETTING_DIM_AFTER.Set(5);
@@ -203,6 +246,7 @@ int main() {
     RUN(A_message_wakes_the_screen);
     RUN(The_dialog_knows_the_light_although_the_inbox_is_full);
     RUN(A_finger_that_is_kept_from_LVGL_is_not_lifted);
+    RUN(A_screen_that_opens_shows_the_present_values);
     RUN(A_question_does_not_keep_the_screen_on);
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures);
     fflush(stdout);

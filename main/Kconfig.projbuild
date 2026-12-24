@@ -20,6 +20,13 @@ menu "MusicPuck Settings"
             For development. Type a password three times, and see if it was right and how long it took.
             sdkconfig.keyboard-test has the command that builds it.
 
+    config UI_SETTINGS_TEST
+        bool "Start with a screen that opens the settings"
+        default n
+        help
+            For development, until there is an app menu. Also shows if user data and settings are stored in flash, to
+            see that a factory reset erases them. sdkconfig.settings-test has the command that builds it.
+
     config BACKGROUND_CHANGE_PERIOD
         int "Time between background changes(ms)"
         default 30000

@@ -1,0 +1,30 @@
+// What screens ask for, see main/ui/ui_events.h. Runs on the UI task, so nothing here may wait.
+#include "ui_events.h"
+
+#include "Events.h"
+#include "Settings.h"
+
+static void Publish_Command(EventType type) {
+    Event event = {type, {}};
+    Events_Publish(event);
+}
+
+void ui_event_set_brightness(int percent) {
+    SETTING_BRIGHTNESS.Set(percent);
+}
+
+void ui_event_set_dim_after(int seconds) {
+    SETTING_DIM_AFTER.Set(seconds);
+}
+
+void ui_event_set_off_after(int seconds) {
+    SETTING_OFF_AFTER.Set(seconds);
+}
+
+void ui_event_measure_storage(void) {
+    Publish_Command(EVENT_MEASURE_STORAGE);
+}
+
+void ui_event_factory_reset(void) {
+    Publish_Command(EVENT_FACTORY_RESET);
+}
