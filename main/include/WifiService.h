@@ -48,6 +48,10 @@ void Wifi_Cancel();
 // Wifi_Join with its password.
 void Wifi_Forget(const std::string& name);
 
+// For the factory reset: forgets all networks, also the one that is being joined and the one for Wifi_Retry, and leaves
+// the network in use. Wifi_Cancel is not enough: a join that just ends can still save its network then.
+void Wifi_ForgetAll();
+
 // The results arrive as EVENT_WIFI_LIST with `scanning` false. If the scan fails, the previous results stay.
 void Wifi_Scan();
 

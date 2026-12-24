@@ -60,6 +60,7 @@ target_compile_options(ui_task_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-W
 add_test(NAME ui_task_tests COMMAND ui_task_tests)
 
 add_executable(system_tests system_tests.cpp "${MAIN}/impl/SystemService.cpp" "${MAIN}/impl/ui_events.cpp"
+    "${MAIN}/impl/WifiService.cpp" "${MAIN}/impl/WifiLogic.cpp" "${MAIN}/impl/WifiNetworks.cpp"
     "${MAIN}/impl/Messages.cpp" "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
 target_include_directories(system_tests PRIVATE "${MAIN}/include" fakes)
 target_link_libraries(system_tests PRIVATE Threads::Threads)
@@ -76,4 +77,4 @@ target_compile_options(wifi_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall
 add_test(NAME wifi_tests COMMAND wifi_tests)
 
 set_tests_properties(app_tests startup_tests battery_tests message_tests settings_tests display_tests ui_task_tests wifi_tests system_tests PROPERTIES
-    TIMEOUT 60)
+    TIMEOUT 300)

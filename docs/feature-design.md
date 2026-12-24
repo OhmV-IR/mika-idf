@@ -198,9 +198,10 @@ sync signal (GPIO18), so a frame can be shown while it is half replaced. After s
 
 - `idf.py flash` leaves the 512 KB storage partition alone, so **the normal flash command preserves user data**.
 - `idf.py erase-user-data` erases only that partition.
-- The factory reset in settings erases that partition and all of `Settings.h`, and restarts once both are done. A power cut
-  before that leaves a working device with a part of its data, so reset it again. Anything stored elsewhere needs its own
-  line in `SystemService.cpp`, such as the networks ESP-IDF stores by itself: tell it not to, with `WIFI_STORAGE_RAM`.
+- The factory reset in settings erases that partition and the one of NVS, and restarts once both are done. Both are really
+  erased, because otherwise passwords could still be read from the chip. Every Wi-Fi network is forgotten first, so that
+  none is saved while it is going on. A power cut before the end leaves a working device with a part of its data, so reset
+  it again. ESP-IDF keeps the radio's calibration in NVS too, and makes it again when it is missing.
 - Settings and Wi-Fi networks go in NVS (20 KB), which normal flashing already preserves.
 - To-dos, alarms, radio stations and similar go in the storage partition as small files. Save and load them with
   `Storage_Save` and `Storage_Load` from `main/include/Storage.h`. An interrupted save keeps the previous version.

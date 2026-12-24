@@ -27,7 +27,7 @@ std::vector<WifiNetwork> SavedNetworks_Get();
 std::optional<WifiNetwork> SavedNetworks_Find(const std::string& name);
 
 // Replaces the password if the network was already saved. If there are too many, the one unused for longest is forgotten.
-// Does nothing if the network was forgotten and SavedNetworks_TakeForgotten has not returned it yet.
+// Does nothing if the network was forgotten and SavedNetworks_TakeForgotten has not returned it yet, or the same for all.
 void SavedNetworks_Add(const WifiNetwork& network);
 void SavedNetworks_Used(const std::string& name);  // Does nothing if it is not saved
 
@@ -35,6 +35,10 @@ void SavedNetworks_Used(const std::string& name);  // Does nothing if it is not 
 // using it, it cannot be saved again.
 void SavedNetworks_Forget(const std::string& name);
 std::vector<std::string> SavedNetworks_TakeForgotten();
+
+// The same for every network, also those that are not known here. The second one is true if they were forgotten since then.
+void SavedNetworks_ForgetAll();
+bool SavedNetworks_TakeForgotAll();
 
 // ---- Found by a scan ----
 

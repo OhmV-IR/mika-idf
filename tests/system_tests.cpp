@@ -8,6 +8,8 @@
 #include "SettingsStore.h"
 #include "Storage.h"
 #include "SystemService.h"
+#include "WifiDriver.h"
+#include "WifiService.h"
 #include "esp_system.h"
 #include "ui_events.h"
 
@@ -36,8 +38,17 @@ static int s_failures = 0;
 
 // ---- The device ----
 
+// What another task does at one step of the reset. Called with the name of each step before and after it
+static void (*s_meanwhile)(const std::string& step) = nullptr;
+static void Meanwhile(const std::string& step) {
+    if (s_meanwhile != nullptr) {
+        s_meanwhile(step);
+    }
+}
+
 static std::mutex s_mutex;
 static std::map<std::string, int32_t> s_flash;  // Settings
+static std::map<std::string, std::string> s_flash_texts;
 static bool s_user_data = true;
 static std::vector<std::string> s_done;  // What happened to flash, in order
 static bool s_flash_works = true;        // For settings
@@ -46,9 +57,13 @@ static int s_changes_during_erase;  // So many settings change while the user da
 static std::condition_variable s_restarted;
 static int s_restarts;
 
-static bool Do(const char* what, bool works) {
-    std::lock_guard<std::mutex> lock(s_mutex);
-    s_done.push_back(std::string(what) + (works ? "" : " failed"));
+static bool Do(const std::string& what, bool works) {
+    Meanwhile("before " + what);
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        s_done.push_back(what + (works ? "" : " failed"));
+    }
+    Meanwhile("after " + what);
     return works;
 }
 
@@ -62,7 +77,15 @@ bool SettingsStore_Read(const char* key, int32_t* value) {
     *value = found->second;
     return true;
 }
-bool SettingsStore_Read(const char*, std::string*) { return false; }
+bool SettingsStore_Read(const char* key, std::string* value) {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    auto found = s_flash_texts.find(key);
+    if (found == s_flash_texts.end()) {
+        return false;
+    }
+    *value = found->second;
+    return true;
+}
 bool SettingsStore_Write(const char* key, int32_t value) {
     std::lock_guard<std::mutex> lock(s_mutex);
     if (s_flash_works) {
@@ -70,14 +93,22 @@ bool SettingsStore_Write(const char* key, int32_t value) {
     }
     return s_flash_works;
 }
-bool SettingsStore_Write(const char*, const std::string&) { return true; }
-bool SettingsStore_Erase() {
-    const bool works = Do("settings", s_flash_works);
+bool SettingsStore_Write(const char* key, const std::string& value) {
     std::lock_guard<std::mutex> lock(s_mutex);
-    if (works) {
-        s_flash.clear();
+    if (s_flash_works) {
+        s_flash_texts[key] = value;
     }
-    return works;
+    return s_flash_works;
+}
+bool SettingsStore_Erase() {
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        if (s_flash_works) {
+            s_flash.clear();
+            s_flash_texts.clear();
+        }
+    }
+    return Do("settings", s_flash_works);
 }
 
 static bool s_flash_erase_works = true;
@@ -112,6 +143,7 @@ SD_Result SD_GetUsage(uint64_t* used, uint64_t* total) {
 
 // Like the real one, it never returns. The next test goes on with the task that starts then
 void esp_restart() {
+    Meanwhile("before restart");
     Do("restart", true);
     {
         std::lock_guard<std::mutex> lock(s_mutex);
@@ -126,6 +158,92 @@ void esp_restart() {
 bool Service_StartTask(const char*, void (*run)(), uint32_t, unsigned) {
     std::thread(run).detach();
     return true;
+}
+
+// ---- The radio ----
+// The routers are Home, Work and Cafe, with passwords such as "Home-password". Joining stops before one of the steps until
+// it is let go
+
+enum Step { LINKED, ADDRESSED, CHECKED, NOWHERE };
+struct Radio {
+    std::mutex mutex;
+    Step holds = NOWHERE;
+    Step next = NOWHERE;  // What it holds back
+    std::string network;  // That it is on, or joining
+    uint32_t check = 0;
+    int joins = 0;
+};
+static Radio s_radio;
+
+static void Report(decltype(WifiWork::type) type, uint8_t detail = 0, uint32_t check = 0) {
+    Event event = {EVENT_WIFI_WORK, {}};
+    event.wifi_work = {type, detail, check};
+    Events_Publish(event);
+}
+
+// Call it with the mutex held
+static void Go_On(Step step) {
+    if (s_radio.network.empty()) {
+        return;
+    }
+    if (step == s_radio.holds) {
+        s_radio.next = step;
+        return;
+    }
+    switch (step) {
+        case LINKED:
+            Report(WifiWork::LINKED);
+            Go_On(ADDRESSED);
+            break;
+        case ADDRESSED:
+            Report(WifiWork::ADDRESSED);  // Then the service checks the internet
+            break;
+        default:
+            Report(WifiWork::CHECKED, 1, s_radio.check);
+            break;
+    }
+}
+
+static void Let_Go() {
+    std::lock_guard<std::mutex> lock(s_radio.mutex);
+    s_radio.holds = NOWHERE;
+    const Step next = s_radio.next;
+    s_radio.next = NOWHERE;
+    if (next != NOWHERE) {
+        Go_On(next);
+    }
+}
+
+bool WifiDriver_Start() { return true; }
+bool WifiDriver_Scan() {
+    Report(WifiWork::SCANNED, 1);
+    return true;
+}
+void WifiDriver_StopScan() {}
+std::vector<WifiFound> WifiDriver_TakeFound() {
+    return {{"Home", -50, WIFI_PASSWORD}, {"Work", -60, WIFI_PASSWORD}, {"Cafe", -70, WIFI_PASSWORD}};
+}
+bool WifiDriver_Connect(const WifiNetwork& network) {
+    std::lock_guard<std::mutex> lock(s_radio.mutex);
+    s_radio.joins++;
+    if (network.password != network.name + "-password") {
+        Report(WifiWork::UNLINKED, 15);
+        return true;
+    }
+    s_radio.network = network.name;
+    Go_On(LINKED);
+    return true;
+}
+void WifiDriver_Disconnect() {
+    std::lock_guard<std::mutex> lock(s_radio.mutex);
+    s_radio.network.clear();
+    s_radio.next = NOWHERE;
+    Report(WifiWork::UNLINKED, 8);
+}
+void WifiDriver_CheckInternet(uint32_t check) {
+    std::lock_guard<std::mutex> lock(s_radio.mutex);
+    s_radio.check = check;
+    Go_On(CHECKED);
 }
 
 // ---- The user ----
@@ -263,6 +381,219 @@ static void Everything_is_in_flash_before_the_restart() {
     s_changes_during_erase = 0;
 }
 
+// ---- Wi-Fi during a reset ----
+
+static WifiStatus Status() {
+    Event event = {EVENT_WIFI, {}};
+    CHECK(Events_Latest(EVENT_WIFI, &event));
+    return event.wifi;
+}
+
+static bool Becomes(WifiState state, const char* name) {
+    for (int i = 0; i < 2000; i++) {
+        const WifiStatus status = Status();
+        if (status.state == state && std::string(status.name) == name) {
+            return true;
+        }
+        std::this_thread::sleep_for(1ms);
+    }
+    return false;
+}
+
+static bool Holds() {
+    for (int i = 0; i < 2000; i++) {
+        {
+            std::lock_guard<std::mutex> lock(s_radio.mutex);
+            if (s_radio.next != NOWHERE) {
+                return true;
+            }
+        }
+        std::this_thread::sleep_for(1ms);
+    }
+    return false;
+}
+
+static void Join(const char* name, Step holds = NOWHERE) {
+    {
+        std::lock_guard<std::mutex> lock(s_radio.mutex);
+        s_radio.holds = holds;
+    }
+    Wifi_Join(name, std::string(name) + "-password");
+}
+
+// What Wi-Fi is doing when the user says yes
+enum Before { NOTHING, ONLINE, LINKING, ADDRESSING, CHECKING, CHECKING_AGAIN, FAILED, CANCELLED, REPLACED, BEFORES };
+
+static void Prepare(Before before) {
+    if (before != NOTHING) {
+        Join("Work");
+        CHECK(Becomes(WIFI_CONNECTED, "Work"));
+    }
+    switch (before) {
+        case LINKING:
+            Join("Home", LINKED);
+            CHECK(Holds());
+            break;
+        case ADDRESSING:
+            Join("Home", ADDRESSED);
+            CHECK(Holds());
+            break;
+        case CHECKING:
+            Join("Home", CHECKED);
+            CHECK(Holds());
+            break;
+        case CHECKING_AGAIN:
+            Join("Work", CHECKED);
+            CHECK(Holds());
+            break;
+        case FAILED:
+            Wifi_Join("Home", "wrong-password");
+            CHECK(Becomes(WIFI_FAILED, "Home"));
+            break;
+        case CANCELLED:
+            Join("Home", CHECKED);
+            CHECK(Holds());
+            Wifi_Cancel();
+            break;
+        case REPLACED:  // The service is still joining this one when the user already asks for another
+            Join("Home", CHECKED);
+            CHECK(Holds());
+            Wifi_Join("Cafe", "wrong-password");
+            break;
+        default:
+            break;
+    }
+}
+
+static const char* const STEPS[] = {"before settings", "after settings", "before user data", "after user data",
+                                    "before flash", "after flash", "before restart", "after restart"};
+static constexpr int STEP_COUNT = sizeof(STEPS) / sizeof(STEPS[0]);
+enum Action { JOIN_ENDS, NEW_JOIN, RETRY, ACTIONS };
+
+static std::string s_step;
+static Action s_action;
+static std::atomic<int> s_pause_us;
+
+static void Act(const std::string& step) {
+    if (step != s_step) {
+        return;
+    }
+    switch (s_action) {
+        case JOIN_ENDS:
+            Let_Go();
+            break;
+        case NEW_JOIN:
+            Join("Cafe");
+            break;
+        default:
+            Wifi_Retry();
+            Let_Go();
+            break;
+    }
+    std::this_thread::sleep_for(std::chrono::microseconds(s_pause_us));  // Sometimes long enough to end, and sometimes not
+}
+
+static void Prepare_Reset(int before, int step, int action, int round) {
+    Fill();
+    s_step = STEPS[step];
+    s_action = static_cast<Action>(action);
+    s_pause_us = round % 3 * 4000;
+    Prepare(static_cast<Before>(before));
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        s_done.clear();
+    }
+    s_meanwhile = Act;
+}
+
+static bool No_Network_Is_Stored() {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return s_flash_texts["wifi_networks"].empty();
+}
+
+static void No_network_survives_a_reset_that_fails() {
+    int round = 0, stored = 0, retried = 0, joined = 0;
+    for (int before = 0; before < BEFORES; before++) {
+        for (int step = 0; step < STEP_COUNT - 2; step++) {
+            for (int action = 0; action < ACTIONS; action++) {
+                for (int fails = step / 2; fails < 3; fails++) {  // The settings, the user data or the flash
+                    Prepare_Reset(before, step, action, round++);
+                    s_flash_works = fails != 0;
+                    s_storage_works = fails != 1;
+                    s_flash_erase_works = fails != 2;
+                    Say_Yes();
+                    // Not by its message, because the same one shows only once in a few seconds
+                    for (int ms = 0; Done().find("failed") == std::string::npos && ms < 2000; ms++) {
+                        std::this_thread::sleep_for(1ms);
+                    }
+                    CHECK(Done().find("failed") != std::string::npos);
+                    std::this_thread::sleep_for(15ms);  // The last step can still be waiting for Wi-Fi
+                    const Message message = Wait_For_Message(0ms);
+                    Messages_Closed(message.number, false);
+                    s_meanwhile = nullptr;
+                    s_flash_works = s_storage_works = s_flash_erase_works = true;
+                    std::this_thread::sleep_for(10ms);
+                    Let_Go();
+                    std::this_thread::sleep_for(10ms);
+
+                    s_radio.joins = 0;
+                    retried += Wifi_Retry();
+                    std::this_thread::sleep_for(5ms);
+                    joined += Status().state != WIFI_DISCONNECTED || s_radio.joins != 0 || !s_radio.network.empty();
+                    CHECK(Settings_Save());
+                    if (!SETTING_WIFI_NETWORKS.Get().empty() || !No_Network_Is_Stored()) {
+                        stored++;
+                        printf("  stored: before %d, %s, action %d, step %d fails\n", before, STEPS[step], action, fails);
+                    }
+                    Wifi_ForgetAll();
+                    std::this_thread::sleep_for(5ms);
+                }
+            }
+        }
+    }
+    printf("  %d resets: %d stored a network, %d could retry one, %d still used one\n", round, stored, retried, joined);
+    CHECK(stored == 0 && retried == 0 && joined == 0);
+}
+
+// Each in a process of its own, because the settings stay closed after it. Returns the exit code
+static int Reset_With_Wifi(int number) {
+    const int round = number;
+    const int before = number % BEFORES;
+    const int step = number / BEFORES % STEP_COUNT;
+    const int action = number / BEFORES / STEP_COUNT;
+    Prepare_Reset(before, step, action, round);
+    Say_Yes();
+    CHECK(Wait_For_Restart(1));
+    std::this_thread::sleep_for(20ms);
+    Let_Go();
+    std::this_thread::sleep_for(number % 40 == 0 ? 4000ms : 20ms);  // Longer than the settings task waits
+    Settings_Save();
+    std::lock_guard<std::mutex> lock(s_mutex);
+    CHECK(s_flash.empty() && s_flash_texts.empty() && !s_user_data);
+    return s_failures == 0 ? 0 : 1;
+}
+
+static void No_network_survives_a_reset(const char* program) {
+    const int numbers = BEFORES * STEP_COUNT * ACTIONS;
+    std::atomic<int> next(0), failed(0);
+    std::vector<std::thread> workers;
+    for (int i = 0; i < 8; i++) {
+        workers.emplace_back([&] {
+            for (int number = next++; number < numbers; number = next++) {
+                if (std::system((std::string("\"") + program + "\" " + std::to_string(number)).c_str()) != 0) {
+                    printf("  number %d failed\n", number);
+                    failed++;
+                }
+            }
+        });
+    }
+    for (std::thread& worker : workers) {
+        worker.join();
+    }
+    printf("  %d resets\n", numbers);
+    CHECK(failed == 0);
+}
+
 static StorageState Measure() {
     Event event;
     while (s_ui.Receive(&event, 0)) {
@@ -303,15 +634,25 @@ static void Screens_change_settings() {
     CHECK(SETTING_BRIGHTNESS.Get() == 33 && SETTING_DIM_AFTER.Get() == 60 && SETTING_OFF_AFTER.Get() == 600);
 }
 
-int main() {
+int main(int argc, char** argv) {
     g_started = true;  // See refusing_mutex.h
     CHECK(Settings_Start());
     CHECK(System_Start());
+    CHECK(Wifi_Start());
+    if (argc > 1) {
+        const int result = Reset_With_Wifi(std::atoi(argv[1]));
+        fflush(stdout);
+        std::_Exit(result);
+    }
 #define RUN(test) (printf("%s\n", #test), test())
     RUN(Storage_is_measured_when_asked);
     RUN(Screens_change_settings);
     RUN(Only_a_yes_erases_anything);
     RUN(A_failure_is_told_and_nothing_restarts);
+    RUN(No_network_survives_a_reset_that_fails);
+    printf("No_network_survives_a_reset\n");
+    fflush(stdout);
+    No_network_survives_a_reset(argv[0]);
     RUN(Everything_is_in_flash_before_the_restart);  // Last, because the service does not come back
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures);
     fflush(stdout);

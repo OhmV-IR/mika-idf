@@ -6,6 +6,7 @@
 #include "Services.h"
 #include "Settings.h"
 #include "Storage.h"
+#include "WifiService.h"
 
 #include "esp_system.h"
 
@@ -56,9 +57,6 @@ static bool Erase_Settings() {
 // Returns only if something failed. A power cut at any moment leaves a device that works, with some of its data erased.
 // Never touches the SD card
 static void Erase_Everything() {
-    printf("Factory reset\n");
-    // 1206: call Wifi_Cancel() here. Otherwise a network that is being joined can be saved after the settings were erased,
-    // and stays if the reset then fails and does not restart
     if (!Erase_Settings()) {
         Message_Show("Reset failed", "Your settings could not be erased. The rest was not touched. Please try again.");
         return;
@@ -74,6 +72,13 @@ static void Erase_Everything() {
         return;
     }
     esp_restart();
+}
+
+static void Factory_Reset() {
+    printf("Factory reset\n");
+    Wifi_ForgetAll();  // Before the settings, or a network that is being joined could be saved after they were erased
+    Erase_Everything();
+    Wifi_ForgetAll();  // The device goes on, so forget one that was joined in the meantime
 }
 
 static void System_Run() {
@@ -94,7 +99,7 @@ static void System_Run() {
                 if (question != 0 && event.answer.question == question) {
                     question = 0;
                     if (event.answer.confirmed) {
-                        Erase_Everything();
+                        Factory_Reset();
                     }
                 }
                 break;
