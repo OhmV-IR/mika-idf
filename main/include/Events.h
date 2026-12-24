@@ -19,6 +19,7 @@ enum EventType : uint8_t {
     EVENT_SCREEN,   // Event::screen, when it dims, turns off or wakes. See DisplayService.h
     EVENT_MESSAGE,  // A message is waiting to be shown. Only for the UI task: use Messages.h to show one
     EVENT_ANSWER,   // Event::answer, when the user answered a question. See Messages.h
+    EVENT_AUDIO,    // Something must play or stop. Only for the audio task: use AudioService.h to play sound
     EVENT_TYPE_COUNT
 };
 

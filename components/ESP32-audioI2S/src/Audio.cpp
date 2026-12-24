@@ -348,8 +348,10 @@ Audio::~Audio() {
     stopSong();
     setDefaults();
 
-    i2s_channel_disable(m_i2s_tx_handle);
-    i2s_del_channel(m_i2s_tx_handle);
+    if (!m_pcm_output) {
+        i2s_channel_disable(m_i2s_tx_handle);
+        i2s_del_channel(m_i2s_tx_handle);
+    }
     stopAudioTask();
     vSemaphoreDelete(mutex_playAudioData);
     vSemaphoreDelete(mutex_audioTask);
@@ -3396,6 +3398,11 @@ void IRAM_ATTR Audio::playChunk() {
     }
     processSpectrum();
     if (m_f_forceMono) stereo2mono(m_outBuff.get(), m_validSamples);
+    if (m_pcm_output) {
+        m_pcm_output(m_outBuff.get(), m_validSamples, m_i2s_items.sampleRate);
+        m_validSamples = 0;
+        return;
+    }
     //------------------------------------------------------------------------------------------
     if (m_f_output48KHz && m_i2s_items.sampleRate != 48000) {
         m_validSamples = resampleTo48kStereo(m_resampler, m_outBuff.get(), m_validSamples, m_samplesBuff48K.get()); // have new amount of samples
@@ -5792,9 +5799,14 @@ bool Audio::i2s_config(){
     return true;
 }
 // —————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
+bool Audio::beginWithoutI2S(pcm_output_t output) {
+    m_pcm_output = output;
+    return setPinout(0, 0, 0);
+}
+
 bool Audio::setPinout(uint8_t BCLK, uint8_t LRC, uint8_t DOUT, int8_t MCLK) {
 
-    bool result = i2s_config();
+    bool result = m_pcm_output || i2s_config();
 
     i2s_std_gpio_config_t gpio_cfg = {};
     gpio_cfg.bclk = (gpio_num_t)BCLK;
@@ -5847,6 +5859,7 @@ bool Audio::setPinout(uint8_t BCLK, uint8_t LRC, uint8_t DOUT, int8_t MCLK) {
     trim(audioI2SVers);
     info(*this, evt_info, "audioI2S %s", audioI2SVers);
 
+    if (m_pcm_output) goto exit;
     I2Sstop();
     if (i2s_channel_reconfig_std_gpio(m_i2s_tx_handle, &gpio_cfg) != ESP_OK) {
         result = false;
@@ -6190,6 +6203,7 @@ void Audio::setI2SCommFMT_LSB(bool commFMT) {
 // —————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
 void Audio::reconfigI2S() {
 
+    if (m_pcm_output) return;
     i2s_channel_disable(m_i2s_tx_handle);
 
     if (m_i2s_items.commFMT) {

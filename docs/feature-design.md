@@ -47,15 +47,6 @@ Board details and pins are in [hardware.md](hardware.md). Screens are listed in 
 
 ## Epic 1: Device foundation
 
-### Fixes
-
-All were found by reading the code and have not been tested on a device.
-
-| Problem | Why it matters |
-|---|---|
-| `Audio_Init` reports success even if the audio library did not start | The failure goes unnoticed |
-| Audio runs inside a system timer callback | Slow reads stall other timers. It needs its own task |
-
 ### App structure
 
 Services do the work and publish events; screens show state and send commands. Only the UI task touches LVGL.
@@ -109,6 +100,17 @@ starts again when the screen wakes. A finger that was there when the screen dimm
   values that belong together, such as a network's name and password, in one `TextSetting`.
 - Settings are for choices. A value that keeps changing by itself would hold up the writing of all of them.
 - Values are never logged, because they can be passwords. Keep it that way.
+
+**Playing sound.** `main/include/AudioService.h` plays a file, the built-in test sound or any other `AudioSource`, one at a
+time. Sources go through `AudioEngine`, which mixes them to mono, applies the volume and fades, to an `AudioOutput`.
+
+- **A new source**, such as web radio or an alarm sound, is an `AudioSource` that you pass to `Audio_Play`. Alarms can
+  calculate their sound, as `TestSound.cpp` does.
+- **A new output**, such as Bluetooth, is an `AudioOutput`. If its `IsMono` returns false, it gets both channels. The one
+  for the speaker is in `AudioService.cpp`, which must then also choose between them.
+- The volume is `SETTING_VOLUME`, with `SETTING_MUTED` to mute. Its upper limit is `LIMIT_DB` in `AudioEngine.cpp`.
+- To check the speaker by ear, flash the firmware that `sdkconfig.audio-test` describes. It goes through the test step by
+  step on the screen. The last step needs a file on the SD card, from `python tools/audio_test/make_right_wav.py E:/`.
 
 **Adding a screen.** `main/ui/screens/ui_ClockScreen.c` is an example that shows a live value and pictures. The screen
 manager is described in `main/ui/ui_screen.h`.

@@ -1,7 +1,8 @@
-#include "Audio_PCM5101.h"
 #include "SD_Card.h"
 #include "TCA9554PWR.h"
 
+#include "AudioService.h"
+#include "AudioTest.h"
 #include "ClockService.h"
 #include "DisplayService.h"
 #include "Messages.h"
@@ -55,11 +56,6 @@ static bool SdCard_Start()
     return result == SD_READY;
 }
 
-static bool Audio_Start()
-{
-    return Audio_Init() == ESP_OK;
-}
-
 // Started in this order. See "Adding a service" in docs/feature-design.md
 static const Service SERVICES[] = {
     {"Board", Board_Start},      // The I2C bus and IO expander, used by most of the others
@@ -71,6 +67,9 @@ static const Service SERVICES[] = {
     {"Clock", Clock_Start},
     {"SD card", SdCard_Start},   // Can take a few seconds
     {"Audio", Audio_Start},
+#if CONFIG_AUDIO_TEST
+    {"Audio test", AudioTest_Start},
+#endif
 };
 
 static void Log_Free_Memory()
