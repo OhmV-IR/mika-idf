@@ -5,7 +5,7 @@
  *   static void on_hour(int hour)
  *   {
  *       s_hour = hour;
- *       ui_AlarmMinuteScreen_open(...);  // Or ui_back(), if there is nothing more to ask
+ *       ui_AlarmMinuteScreen_open(hour, s_minute, on_minute);  // Or ui_back(), if there is nothing more to ask
  *   }
  *
  *   ui_AlarmHourScreen_open(s_hour, on_hour);

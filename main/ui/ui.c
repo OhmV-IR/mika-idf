@@ -12,6 +12,7 @@ static const ui_screen_t * const SCREENS[] = {
     &ui_KeyboardScreen,
     &ui_MessageDialog,
     &ui_AlarmHourScreen,
+    &ui_AlarmMinuteScreen,
 };
 #define SCREEN_COUNT (sizeof(SCREENS) / sizeof(SCREENS[0]))
 
