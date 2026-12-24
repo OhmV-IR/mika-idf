@@ -3,8 +3,8 @@
 Status: work packages created in OpenProject (project `mika-idf`). Figma is the source of truth for layout; this list
 only names and describes. Epics are explained in [feature-design.md](feature-design.md).
 
-- **Drawn in Figma** (27): one LVGL ticket each.
-- **Not drawn yet** (12): one Figma ticket and one LVGL ticket each.
+- **Drawn in Figma** (30): one LVGL ticket each.
+- **Not drawn yet** (9): one Figma ticket and one LVGL ticket each.
 
 ## Drawn in Figma
 
@@ -19,14 +19,17 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | `KeyboardScreen` | 1 | 134:251 | On-screen keyboard for Wi-Fi passwords and to-do items. Figma shows only the capitals. The prompt, typed text, lowercase, digits, symbols and show / hide button are in the code |
 | `MessageDialog` | 1 | 58713:235, 58713:244 | Shared pop-up for errors and confirmations: title, a message of up to 4 lines (about 90 characters), one or two buttons. States: `error`, `confirm` |
 | `LowBatteryScreen` | 1 | 58713:255, 58713:264 | Warning before the device shuts itself down. States: `warning`, `shutting-down` |
+| `WifiListScreen` | 1 | 58730:458, 58730:468, 58730:531 | Networks with signal strength, lock and saved status. States: `scanning`, `list`, `empty`. The bin on a saved network asks before it forgets: `MessageDialog:forget-network` (58730:575) |
+| `WifiStatusScreen` | 1 | 58730:538, 58730:550, 58730:559 | Joining a network. States: `connecting`, `connected`, `failed`. `failed` says why: "Wrong password" / "Check it and try again.", "Not found" / "Is it on and nearby?", or "No internet" / "Is the router online?". Limits: title 240 px, message one line of 280 px |
 | `WelcomeScreen` | 2 | 129:273 | Handwritten "hello" shown at startup |
 | `NowPlayingScreen` | 2 | 129:266 | Home. Title, album art, controls with shuffle and repeat, and progress. Drawn playing; the hidden `PlayButton` layer is for paused |
 | `CoverFlowScreen` | 2 | 129:259 | Swipeable album covers |
 | `PlaylistsScreen` | 2 | 129:271 | List of playlists, which are SD card folders *(purpose assumed)* |
 | `ClockScreen` | 2 | 129:270 | Time with the star-catching mascots; the screensaver |
 | `ToDoScreen` | 2 | 134:252 | Daily checklist |
-| `AlarmHourScreen` | 1 | 129:268 | Alarm step 1: pick the hour. Also used to set the clock by hand |
-| `AlarmMinuteScreen` | 1 | 129:269 | Alarm step 2: pick the minute. Also used to set the clock by hand |
+| `AlarmHourScreen` | 1 | 129:268 | Alarm step 1: pick the hour. Also used to set the clock by hand. Figma shows no next or cancel: tap the box or swipe left for next, swipe right to cancel |
+| `AlarmMinuteScreen` | 1 | 129:269 | Alarm step 2: pick the minute, 00 to 59, with leading zeros. Also used to set the clock by hand. Goes on and back like `AlarmHourScreen` |
+| `TimezoneScreen` | 1 | 58735:483, 58735:595, 58735:707, 58735:794, 58736:619 | Choose a time zone by hand: automatic, or a region and then a city, each with its current time. States: `regions`, `regions-by-hand`, `cities`, `cities-chosen`, `cities-long-title`. Rows are `TimezoneRow` (58735:482), whose description says how it behaves |
 | `AlarmRepeatScreen` | 2 | 134:253 | Alarm step 3: AM/PM and repeat days |
 | `ColorPickerScreen` | 3 | 129:261 | Colour gradient for choosing a colour *(purpose assumed)* |
 | `MessagesScreen` | 3 | 129:257, 129:258 | Encouragement and reminders. States: `messages`, `empty` |
@@ -46,9 +49,6 @@ names below. The two Messages frames are one screen with two states, named `Mess
 
 | Name | Epic | Description |
 |---|---|---|
-| `WifiListScreen` | 1 | Networks with signal strength, lock and saved status |
-| `WifiStatusScreen` | 1 | States: `connecting`, `connected`, `failed` |
-| `TimezoneScreen` | 1 | Choose a time zone by hand |
 | `AppMenuScreen` | 2 | All features, opened by the button |
 | `LibraryScreen` | 2 | Scrolling list of songs |
 | `RadioStationsScreen` | 2 | Saved stations |
@@ -74,6 +74,7 @@ they get their own screens.
   `VerticalSlider` (58698:526).
 - Settings pages are lists of `SettingsRow` (58716:282), which has the styles `open`, `switch`, `slider` and `value`. Its
   description in Figma gives the sizes and says how rows move at the round edge.
+- Lists of networks use `WifiRow` (58730:457) and `WifiSignal` (58730:405). Their descriptions say how they behave.
 
 Not named, and not prepared for import: `Screen 16` (129:265), which looks blank; `Screen 26 - Mmmm` (129:272), which seems
 to offer a choice of timer or alarm; a loose draft message, an alarm icon, two dots, and the "Hello" font samples.

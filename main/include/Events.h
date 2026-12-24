@@ -20,6 +20,9 @@ enum EventType : uint8_t {
     EVENT_MESSAGE,  // A message is waiting to be shown. Only for the UI task: use Messages.h to show one
     EVENT_ANSWER,   // Event::answer, when the user answered a question. See Messages.h
     EVENT_BUTTON,   // Event::button, when a button was pressed. See InputService.h
+    EVENT_WIFI,       // Event::wifi, when joining a network makes progress or the connection changes. See WifiService.h
+    EVENT_WIFI_LIST,  // Event::wifi_list, when Wifi_Networks changed, or a scan starts or ends
+    EVENT_WIFI_WORK,  // Event::wifi_work. Only for the Wi-Fi service
     EVENT_TYPE_COUNT
 };
 
@@ -47,6 +50,27 @@ struct ButtonPress {
     PressKind kind;
 };
 
+enum WifiState : uint8_t { WIFI_DISCONNECTED, WIFI_CONNECTING, WIFI_CONNECTED, WIFI_FAILED };
+enum WifiFailure : uint8_t { WIFI_WRONG_PASSWORD, WIFI_NOT_FOUND, WIFI_NO_INTERNET };
+
+struct WifiStatus {
+    WifiState state;
+    WifiFailure failure;  // Only if the state is WIFI_FAILED
+    bool asked;           // The user is joining this network. False if the device reconnects by itself
+    char name[33];        // Empty if disconnected
+    bool operator==(const WifiStatus&) const = default;
+};
+
+struct WifiList {
+    bool scanning;
+};
+
+struct WifiWork {
+    enum : uint8_t { REQUEST, SCANNED, LINKED, ADDRESSED, UNLINKED, CHECKED } type;
+    uint8_t detail;  // SCANNED: 1 if it worked. UNLINKED: the reason. CHECKED: 1 if there is internet
+    uint32_t check;  // CHECKED: which one
+};
+
 // Events are copied into every inbox, so keep payloads small and free of pointers to data that can go away. For anything
 // big, such as a song title, publish that it changed and let the service hand out a copy.
 struct Event {
@@ -58,6 +82,9 @@ struct Event {
         ScreenState screen;
         MessageAnswer answer;
         ButtonPress button;
+        WifiStatus wifi;
+        WifiList wifi_list;
+        WifiWork wifi_work;
     };
 };
 
