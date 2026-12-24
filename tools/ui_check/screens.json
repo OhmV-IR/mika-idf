@@ -72,6 +72,20 @@
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58713:244"
       }
+    },
+    "AlarmHourScreen": {
+      "default": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "129:268"
+      }
+    },
+    "AlarmMinuteScreen": {
+      "default": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "129:269"
+      }
     }
   }
 }
