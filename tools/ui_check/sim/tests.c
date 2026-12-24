@@ -1888,17 +1888,18 @@ static void A_fast_swipe_goes_on_and_slows_down(void)
 {
     open_hour(3);
     swipe_without_waiting(300, 180, 60, 180);
+    const int chosen = hour_at_the_top();
     int last = lv_obj_get_x(lv_obj_get_child(lv_obj_get_child(lv_scr_act(), 3), 2)), moves = 0;
     for(int i = 0; i < 70; i++) {
         wait(10);
         const int x = lv_obj_get_x(lv_obj_get_child(lv_obj_get_child(lv_scr_act(), 3), 2));
         moves += x != last;
         last = x;
-        CHECK(HOUR_IN_BOX() == -1 || HOUR_IN_BOX() == hour_at_the_top());
+        CHECK(hour_at_the_top() == chosen);  /* Already the one they will stop at */
     }
     CHECK(moves >= 10);
     wait(500);
-    CHECK(HOUR_IN_BOX() == hour_at_the_top() && hour_at_the_top() != 3);
+    CHECK(HOUR_IN_BOX() == chosen && hour_at_the_top() == chosen && chosen != 3);
     check_display_is_clean();
 
     /* A tap stops numbers that move, and does nothing else */
@@ -1907,6 +1908,49 @@ static void A_fast_swipe_goes_on_and_slows_down(void)
     CHECK(s_next_count == 0);
     wait(1000);
     CHECK(s_next_count == 0 && HOUR_IN_BOX() == hour_at_the_top());
+}
+
+static void flick(void) { swipe_without_waiting(240, 180, 120, 180); }
+
+static void Leaving_while_the_numbers_move_gives_the_one_they_stop_at(void)
+{
+    open_hour(3);
+    flick();
+    wait(1000);
+    const int stops_at = HOUR_IN_BOX();
+    int moving = 0;
+    for(int later = 0; later <= 800; later += 20) {
+        open_hour(3);
+        flick();
+        wait((uint32_t)later);
+        CHECK(hour_at_the_top() == stops_at);
+        moving += HOUR_IN_BOX() != stops_at;
+        swipe(280, 80, 80, 80);
+        wait(500);
+        CHECK(s_next_count == 1 && s_next_hour == stops_at);
+        ui_back();
+        wait(500);
+        CHECK(hour_at_the_top() == stops_at && HOUR_IN_BOX() == stops_at);
+    }
+    CHECK(moving >= 5);
+
+    /* Stopping them with a finger chooses another: the nearest one, at once */
+    int others = 0;
+    for(int later = 0; later <= 800; later += 10) {
+        open_hour(3);
+        flick();
+        wait((uint32_t)later);
+        press(250, 180);
+        const int stopped_at = hour_at_the_top();
+        CHECK(number_in_box(3, 40) != -1);
+        others += stopped_at != stops_at;
+        lift();
+        wait(1000);
+        CHECK(s_next_count == 0 && HOUR_IN_BOX() == hour_at_the_top());
+        /* After they stopped by themselves, it is a tap on the number beside the box */
+        CHECK(hour_at_the_top() == stopped_at || (stopped_at == stops_at && hour_at_the_top() == stops_at % 12 + 1));
+    }
+    CHECK(others >= 3);
 }
 
 static void Next_and_cancel(void)
@@ -2177,6 +2221,7 @@ int main(void)
     RUN(Dragging_picks_an_hour_and_snaps);
     RUN(Hours_wrap_around);
     RUN(A_fast_swipe_goes_on_and_slows_down);
+    RUN(Leaving_while_the_numbers_move_gives_the_one_they_stop_at);
     RUN(Next_and_cancel);
     RUN(A_message_during_a_drag_leaves_a_number_in_the_box);
     RUN(Minutes_have_leading_zeros_and_wrap);

@@ -110,8 +110,17 @@ static void show(picker_t * p, int32_t position)
     row.y1 = (lv_coord_t)(row.y1 + REACH);
     row.y2 = (lv_coord_t)(row.y2 - REACH);
     lv_obj_invalidate_area(p->area, &row);
+}
 
-    const int value = p->min + (int)wrap(nearest(position), p->count);
+static int value_of(const picker_t * p, int32_t number)
+{
+    return p->min + (int)wrap(number, p->count);
+}
+
+/* Not done for the numbers that pass while they move by themselves, because the user may leave the screen before they stop */
+static void choose(picker_t * p, int32_t number)
+{
+    const int value = value_of(p, number);
     if(value == p->value) return;
     p->value = value;
     if(p->changed) p->changed(value);
@@ -122,8 +131,10 @@ static void on_move(void * var, int32_t position)
     show(var, position);
 }
 
-static void move_to(picker_t * p, int32_t position, uint32_t time)
+static void move_to(picker_t * p, int32_t number, uint32_t time)
 {
+    const int32_t position = number * UNIT;
+    choose(p, number);
     if(position == p->position) return;
     lv_anim_t a;
     lv_anim_init(&a);
@@ -150,7 +161,10 @@ static void press(picker_t * p, const lv_point_t * point)
     p->position = wrap(p->position, p->count * UNIT);
     p->start = *point;
     p->dragging = false;
-    if(p->position % UNIT != 0) grab(p, point);  /* Touching numbers that move stops them, and is no tap */
+    const int32_t number = nearest(p->position);
+    if(p->position % UNIT == 0 && value_of(p, number) == p->value) return;
+    grab(p, point);  /* Touching numbers that move stops them, and is no tap */
+    choose(p, number);
 }
 
 static void drag(picker_t * p, const lv_point_t * point)
@@ -165,23 +179,25 @@ static void drag(picker_t * p, const lv_point_t * point)
     const int32_t speed = LV_CLAMP(-MAX_SPEED, (position - p->position) * 1000 / (int32_t)elapsed, MAX_SPEED);
     p->speed = (p->speed + speed) / 2;  /* Evens out the steps of the touch panel. Holding still brings it to 0 */
     p->moved_time = lv_tick_get();
-    if(position != p->position) show(p, position);
+    if(position == p->position) return;
+    show(p, position);
+    choose(p, nearest(position));
 }
 
 /* Goes on at the speed of the finger, slows down and stops with a number in the box */
 static void let_go(picker_t * p, int32_t speed)
 {
-    const int32_t target = nearest(p->position + speed * COAST_MS / 1000) * UNIT;
+    const int32_t number = nearest(p->position + speed * COAST_MS / 1000);
     /* The animation starts 2.64 times as fast as its average */
-    const int32_t time = speed == 0 ? 0 : LV_ABS(target - p->position) * 2640 / LV_ABS(speed);
-    move_to(p, target, (uint32_t)LV_CLAMP(MIN_TIME_MS, time, MAX_TIME_MS));
+    const int32_t time = speed == 0 ? 0 : LV_ABS(number * UNIT - p->position) * 2640 / LV_ABS(speed);
+    move_to(p, number, (uint32_t)LV_CLAMP(MIN_TIME_MS, time, MAX_TIME_MS));
 }
 
 /* The picker may be deleted when this returns */
 static void tap(picker_t * p, const lv_point_t * point)
 {
-    const int32_t number = LV_CLAMP(-BESIDE, nearest(to_distance(p, point->x)), BESIDE);
-    if(number != 0) move_to(p, p->position + number * UNIT, MIN_TIME_MS + COAST_MS);
+    const int32_t beside = LV_CLAMP(-BESIDE, nearest(to_distance(p, point->x)), BESIDE);
+    if(beside != 0) move_to(p, nearest(p->position) + beside, MIN_TIME_MS + COAST_MS);
     else if(p->tapped) p->tapped(p->value);
 }
 

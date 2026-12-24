@@ -29,7 +29,9 @@ typedef struct {
     float x[UI_NUMBER_PICKER_SHOWN];  /* The text layers in Figma, which hold 1, 2, 3, 4 and 5 */
     float y;                          /* Of the first one. The second is 1 px lower in Figma, which the picker does by itself */
 
-    /* Optional: another number is in the box. Called while the numbers still move, so keep it short. */
+    /* Optional: another number was chosen. During a drag that is the nearest to the box. When the finger lets go, it is at
+     * once the one that the numbers will stop at, so it is right even if the user leaves before they do.
+     * Called while the numbers move, so keep it short. */
     void (*changed)(int value);
 
     /* Optional: the box was tapped. May open another screen. */
