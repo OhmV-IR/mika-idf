@@ -11,6 +11,8 @@
 #include "Settings.h"
 #include "Storage.h"
 #include "UiTask.h"
+#include "WifiCommands.h"
+#include "WifiService.h"
 
 // https://www.youtube.com/nishad2m8
 // https://buymeacoffee.com/nishad2m8
@@ -69,6 +71,10 @@ static const Service SERVICES[] = {
     {"Audio", Audio_Start},
 #if CONFIG_AUDIO_TEST
     {"Audio test", AudioTest_Start},
+#endif
+    {"Wi-Fi", Wifi_Start},       // Needs much internal memory, so the others go first
+#if CONFIG_WIFI_COMMANDS
+    {"Wi-Fi commands", WifiCommands_Start},
 #endif
 };
 

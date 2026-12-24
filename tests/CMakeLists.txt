@@ -74,4 +74,13 @@ target_compile_options(audio_file_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4
     $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
 add_test(NAME audio_file_tests COMMAND audio_file_tests)
 
-set_tests_properties(audio_tests audio_file_tests app_tests startup_tests battery_tests message_tests settings_tests display_tests ui_task_tests PROPERTIES TIMEOUT 60)
+add_executable(wifi_tests wifi_tests.cpp "${MAIN}/impl/WifiService.cpp" "${MAIN}/impl/WifiLogic.cpp"
+    "${MAIN}/impl/WifiNetworks.cpp" "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(wifi_tests PRIVATE "${MAIN}/include")
+target_link_libraries(wifi_tests PRIVATE Threads::Threads)
+target_compile_options(wifi_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME wifi_tests COMMAND wifi_tests)
+
+set_tests_properties(audio_tests audio_file_tests app_tests startup_tests battery_tests message_tests settings_tests display_tests
+    ui_task_tests wifi_tests PROPERTIES TIMEOUT 60)
