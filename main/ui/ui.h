@@ -15,10 +15,13 @@ extern "C" {
 #include "ui_theme.h"
 #include "components/ui_comp.h"
 #include "components/ui_CurvedTitle.h"
+#include "components/ui_NumberPicker.h"
 #include "components/ui_SettingsList.h"
 
 /* Screens. Also add each one to SCREENS in ui.c, or to PAGES in ui_SettingsScreen.c */
 #include "screens/ui_AboutScreen.h"
+#include "screens/ui_AlarmHourScreen.h"
+#include "screens/ui_AlarmMinuteScreen.h"
 #include "screens/ui_ClockScreen.h"
 #include "screens/ui_DisplaySettingsScreen.h"
 #include "screens/ui_KeyboardScreen.h"
