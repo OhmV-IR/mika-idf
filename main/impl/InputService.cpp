@@ -44,9 +44,9 @@ static_assert(std::size(BUTTONS) == BUTTON_COUNT, "Each Button in Events.h needs
 struct ButtonState {
     Debouncer debouncer;
     PressDetector detector;
-    bool down;
-    bool ignored;  // This press woke the screen
-    unsigned count[PRESS_KIND_COUNT];
+    bool down = false;
+    bool ignored = false;  // This press woke the screen
+    unsigned count[PRESS_KIND_COUNT] = {};
 };
 
 // What a press does by itself, without a receiver of its event
