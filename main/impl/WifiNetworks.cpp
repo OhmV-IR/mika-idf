@@ -155,6 +155,7 @@ static uint8_t Level(int signal) {
 std::vector<WifiListItem> Wifi_MakeList(const std::vector<WifiFound>& found, const std::vector<WifiNetwork>& saved,
                                         const std::string& connected) {
     std::vector<WifiListItem> list;
+    list.reserve(found.size() + saved.size());
     for (const WifiFound& network : found) {
         list.push_back({network.name, Level(network.signal), network.security, false, false, true});
     }

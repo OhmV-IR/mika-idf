@@ -4,7 +4,6 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -69,7 +68,7 @@ class WifiLogic {
         Time deadline = {};  // When the phase ends if nothing happens
         WifiStatus status = {};
 
-        std::optional<WifiNetwork> target;     // The network that is being joined or used
+        WifiNetwork target;                    // The network that is being joined or used. No name if there is none
         bool target_is_saved = false;          // Then leave it when it is forgotten
         std::vector<std::string> candidates;   // Saved networks to try after the target
         size_t attempts = 0;

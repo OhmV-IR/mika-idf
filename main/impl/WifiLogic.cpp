@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <optional>
 
 #include "WifiDriver.h"
 
@@ -60,11 +61,12 @@ void WifiLogic::Set_Status(WifiState state, bool asked, const std::string& name)
 
 std::string WifiLogic::Connected() const {
     const bool connected = phase == Phase::CHECKING || phase == Phase::ONLINE || phase == Phase::OFFLINE;
-    return connected && target ? target->name : "";
+    return connected ? target.name : "";
 }
 
 void WifiLogic::Join(const WifiNetwork& network, Time now) {
-    const bool same = !Connected().empty() && target->name == network.name && target->password == network.password;
+    const bool same =
+        !Connected().empty() && target.name == network.name && target.password == network.password;
     Set_Status(WIFI_CONNECTING, true, network.name);
     candidates.clear();
     attempts = 0;
@@ -115,13 +117,13 @@ void WifiLogic::Go(Time now) {
 void WifiLogic::Connect(Time now) {
     phase = Phase::LINKING;
     attempts++;
-    link_busy = WifiDriver_Connect(*target);
+    link_busy = WifiDriver_Connect(target);
     deadline = link_busy ? now + LINK_LIMIT : now;  // Now means that Update takes it as a failure
 }
 
 // Leaves the network, if any, and then rests
 void WifiLogic::Stop(Duration rest, Time now) {
-    target.reset();
+    target = {};
     target_is_saved = false;
     if (link_busy) {
         WifiDriver_Disconnect();
@@ -146,11 +148,12 @@ WifiLogic::Duration WifiLogic::Search_Delay() {
 
 void WifiLogic::Next_Candidate(Time now) {
     while (!candidates.empty()) {
-        target = SavedNetworks_Find(candidates.front());
+        const std::optional<WifiNetwork> network = SavedNetworks_Find(candidates.front());
         candidates.erase(candidates.begin());
-        if (target) {  // Not forgotten in the meantime
+        if (network) {  // Not forgotten in the meantime
+            target = *network;
             target_is_saved = true;
-            Set_Status(WIFI_CONNECTING, false, target->name);
+            Set_Status(WIFI_CONNECTING, false, target.name);
             Go(now);
             return;
         }
@@ -174,7 +177,7 @@ void WifiLogic::Attempt_Failed(WifiFailure failure, Time now) {
         return;
     }
     if (failure == WIFI_NO_INTERNET) {  // The password was right, but the router gave no address
-        SavedNetworks_Add(*target);
+        SavedNetworks_Add(target);
     }
     Fail(failure, now);
 }
@@ -195,9 +198,9 @@ void WifiLogic::Check(Time now) {
 
 void WifiLogic::Conclude(bool online, Time now) {
     if (Joining()) {
-        SavedNetworks_Add(*target);
+        SavedNetworks_Add(target);
     } else {
-        SavedNetworks_Used(target->name);
+        SavedNetworks_Used(target.name);
     }
     target_is_saved = true;
     candidates.clear();
@@ -248,7 +251,7 @@ void WifiLogic::Addressed(Time now) {
     joined_at = now;
     checks_offline = 0;
     Check(now);
-    if (std::none_of(found.begin(), found.end(), [&](const WifiFound& each) { return each.name == target->name; })) {
+    if (std::none_of(found.begin(), found.end(), [&](const WifiFound& each) { return each.name == target.name; })) {
         scan_wanted = true;  // To have its signal strength in the list
     }
 }
@@ -260,7 +263,7 @@ void WifiLogic::Unlinked(uint8_t reason, Time now) {
         case Phase::SEARCHING:
             break;
         case Phase::LEAVING:
-            if (target) {
+            if (!target.name.empty()) {
                 Connect(now);
             } else {
                 Rest(rest_after_leaving, now);
@@ -295,7 +298,7 @@ void WifiLogic::Checked(uint32_t number, bool online, Time now) {
 }
 
 void WifiLogic::SavedChanged(Time now) {
-    if (target && target_is_saved && !SavedNetworks_Find(target->name)) {
+    if (target_is_saved && !SavedNetworks_Find(target.name)) {
         Set_Status(WIFI_DISCONNECTED, false, "");
         candidates.clear();
         Stop(seconds(0), now);
