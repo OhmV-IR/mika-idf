@@ -19,6 +19,7 @@ extern "C" {
 
 /* Screens. Also add each one to SCREENS in ui.c */
 #include "screens/ui_AlarmHourScreen.h"
+#include "screens/ui_AlarmMinuteScreen.h"
 #include "screens/ui_ClockScreen.h"
 #include "screens/ui_KeyboardScreen.h"
 #include "screens/ui_KeyboardTestScreen.h"

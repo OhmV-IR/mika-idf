@@ -146,8 +146,9 @@ Things to know:
 - **Asking for text:** `ui_KeyboardScreen_open` shows the on-screen keyboard over the current screen, and calls a function
   with the text when the user confirms. `main/ui/screens/ui_KeyboardScreen.h` has an example.
 - **Picking a number:** `ui_NumberPicker_create` in `main/ui/components/ui_NumberPicker.h` is a row of numbers to drag, for
-  any range, which starts again after the last number. `AlarmHourScreen` is an example, and
-  `ui_AlarmHourScreen_open` asks for an hour. It goes on with a tap on the box or a swipe to the left outside the numbers.
+  any range, which starts again after the last number. `AlarmHourScreen` is an example.
+  `ui_AlarmTime_open` in `main/ui/screens/ui_AlarmMinuteScreen.h` asks for an hour and then a minute, on these two
+  screens. They go on with a tap on the box or a swipe to the left outside the numbers.
 - After `ui_open` or `ui_back`, the screen that called it may no longer exist, so return without touching its widgets.
 - A touch that is going on when an overlay or a message opens or closes is ignored until the finger is lifted. On a real
   touch panel a failed read looks like a lifted finger, so where a wrong tap does harm, see how `MessageDialog` checks it.

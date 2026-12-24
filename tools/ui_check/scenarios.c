@@ -199,6 +199,20 @@ static lv_obj_t * alarm_hour_dragging(void)
     return screen;
 }
 
+/* Only 3:03 is in Figma */
+static lv_obj_t * alarm_minute(int hour, int minute)
+{
+    ui_init();
+    ui_AlarmTime_open(hour, minute, NULL);
+    ui_AlarmHourScreen.swipe(LV_DIR_LEFT);  /* On to the minute */
+    for(int i = 0; i < 50; i++) { lv_tick_inc(10); lv_timer_handler(); }  /* Let it finish sliding in */
+    return lv_scr_act();
+}
+
+static lv_obj_t * alarm_minute_default(void) { return alarm_minute(3, 3); }
+static lv_obj_t * alarm_minute_wide(void) { return alarm_minute(12, 42); }
+static lv_obj_t * alarm_minute_wrapped(void) { return alarm_minute(10, 0); }
+
 const ui_scenario_t ui_scenarios[] = {
     { "WelcomeScreen", "default", welcome },
     { "CurvedTitle", "cover_flow", title_cover_flow },
@@ -229,5 +243,8 @@ const ui_scenario_t ui_scenarios[] = {
     { "AlarmHourScreen", "two_digits", alarm_hour_two_digits },
     { "AlarmHourScreen", "wrapped", alarm_hour_wrapped },
     { "AlarmHourScreen", "dragging", alarm_hour_dragging },
+    { "AlarmMinuteScreen", "default", alarm_minute_default },
+    { "AlarmMinuteScreen", "wide", alarm_minute_wide },
+    { "AlarmMinuteScreen", "wrapped", alarm_minute_wrapped },
     { 0 }
 };
