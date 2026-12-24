@@ -1842,6 +1842,7 @@ static void Dragging_picks_an_hour_and_snaps(void)
         CHECK(hour == seen || hour == seen + 1);
         seen = hour;
     }
+    drag_to(165, 180);
     wait(300);  /* Held still, so it doesn't go on by itself */
     check_display_is_clean();
     CHECK(seen == 5 && HOUR_IN_BOX() == 5);
@@ -2028,7 +2029,7 @@ static void create_two_pickers(lv_obj_t * screen)
 {
     ui_NumberPicker_create(screen, &(ui_number_picker_t){
         .min = 0, .max = 59, .value = s_minute, .leading_zeros = true,
-        .x = {48.375f, 103.5f, 163.125f, 229.5f, 302.625f}, .y = 60, .changed = on_minute,
+        .x = {37.875f, 93, 152.625f, 219, 292.125f}, .y = 60, .changed = on_minute,
     });
     ui_NumberPicker_create(screen, &(ui_number_picker_t){
         .min = 100, .max = 101, .value = 100, .x = {48.375f, 103.5f, 163.125f, 229.5f, 302.625f}, .y = 240, .changed = on_big,
@@ -2071,17 +2072,37 @@ static void Closing_while_the_numbers_move(void)
 /* The hour and then the minute, as when setting the clock by hand */
 static int s_chosen_hour, s_chosen_minute, s_times_chosen;
 
-static void on_chosen_minute(int minute)
+static void on_time(int hour, int minute)
 {
+    s_chosen_hour = hour;
     s_chosen_minute = minute;
     s_times_chosen++;
     ui_open(&ui_WelcomeScreen);  /* That was the last step */
 }
 
-static void on_chosen_hour(int hour)
+static void on_time_with_more_to_ask(int hour, int minute)
 {
     s_chosen_hour = hour;
-    ui_AlarmMinuteScreen_open(hour, 58, on_chosen_minute);
+    s_chosen_minute = minute;
+    s_times_chosen++;
+    ui_open(&EMPTY);
+}
+
+static void tap_the_box(void)
+{
+    tap(180, 185);
+    wait(500);
+}
+
+/* From WelcomeScreen, as a caller would, and on to the minute */
+static void open_minute(int hour, int minute, void (*next)(int hour, int minute))
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_AlarmTime_open(hour, minute, next);
+    wait(500);
+    CHECK(ui_is_open(&ui_AlarmHourScreen));
+    tap_the_box();
+    CHECK(ui_is_open(&ui_AlarmMinuteScreen));
 }
 
 /* The hour and the minute at the top, such as "3:07" */
@@ -2103,9 +2124,7 @@ static const char * time_at_the_top(void)
 
 static void Dragging_picks_a_minute_and_snaps(void)
 {
-    ui_open_now(&ui_WelcomeScreen);
-    ui_AlarmMinuteScreen_open(11, 58, NULL);
-    wait(500);
+    open_minute(11, 58, NULL);
     CHECK_MINUTE(58);
 
     /* From the number in the box to the left, over 59 and 00 */
@@ -2138,9 +2157,7 @@ static void Dragging_picks_a_minute_and_snaps(void)
 
 static void Every_minute_can_be_chosen_in_both_directions(void)
 {
-    ui_open_now(&ui_WelcomeScreen);
-    ui_AlarmMinuteScreen_open(11, 0, NULL);
-    wait(500);
+    open_minute(11, 0, NULL);
     int minute = 0;
     for(int i = 0; i < 122; i++) {
         CHECK_MINUTE(minute);
@@ -2149,13 +2166,9 @@ static void Every_minute_can_be_chosen_in_both_directions(void)
         minute = (minute + (i < 61 ? 1 : 59)) % 60;
     }
     CHECK_MINUTE(0);
-    ui_open_now(&ui_WelcomeScreen);
-    ui_AlarmMinuteScreen_open(0, -1, NULL);
-    wait(500);
+    open_minute(0, -1, NULL);
     CHECK(strcmp(time_at_the_top(), "1:00") == 0);
-    ui_open_now(&ui_WelcomeScreen);
-    ui_AlarmMinuteScreen_open(13, 60, NULL);
-    wait(500);
+    open_minute(13, 60, NULL);
     CHECK(strcmp(time_at_the_top(), "12:59") == 0);
 }
 
@@ -2163,20 +2176,18 @@ static void The_minute_comes_after_the_hour(void)
 {
     ui_open_now(&ui_WelcomeScreen);
     s_times_chosen = 0;
-    ui_AlarmHourScreen_open(3, on_chosen_hour);
+    ui_AlarmTime_open(3, 58, on_time);
     wait(500);
     tap(250, 180);
     wait(1000);
-    tap(180, 180);
-    wait(500);
-    CHECK(ui_is_open(&ui_AlarmMinuteScreen) && s_chosen_hour == 4 && strcmp(time_at_the_top(), "4:58") == 0);
+    tap_the_box();
+    CHECK(ui_is_open(&ui_AlarmMinuteScreen) && strcmp(time_at_the_top(), "4:58") == 0);
 
     /* Back to the hour, which is kept, also below the numbers */
     for(int y = 80; y <= 300; y += 220) {
         swipe(80, y, 280, y);
         CHECK(ui_is_open(&ui_AlarmHourScreen) && s_times_chosen == 0 && hour_at_the_top() == 4 && HOUR_IN_BOX() == 4);
-        tap(180, 180);
-        wait(500);
+        tap_the_box();
         CHECK(ui_is_open(&ui_AlarmMinuteScreen));
     }
 
@@ -2184,16 +2195,14 @@ static void The_minute_comes_after_the_hour(void)
     swipe(80, 80, 280, 80);
     tap(250, 180);
     wait(1000);
-    tap(180, 180);
-    wait(500);
+    tap_the_box();
     CHECK(strcmp(time_at_the_top(), "5:58") == 0);
     for(int i = 0; i < 3; i++) {
         tap(240, 185);
         wait(1000);
     }
     CHECK(strcmp(time_at_the_top(), "5:01") == 0);
-    tap(176, 190);
-    wait(500);
+    tap_the_box();
     CHECK(s_times_chosen == 1 && s_chosen_hour == 5 && s_chosen_minute == 1 && ui_is_open(&ui_WelcomeScreen));
     ui_back();  /* The steps are closed, so this can't go back into them */
     wait(500);
@@ -2201,8 +2210,7 @@ static void The_minute_comes_after_the_hour(void)
 
     /* Swiping left goes on too, and dragging the numbers does neither */
     for(int y = 80; y <= 300; y += 220) {
-        ui_AlarmMinuteScreen_open(5, 7, on_chosen_minute);
-        wait(500);
+        open_minute(5, 7, on_time);
         SWIPE_LEFT();
         SWIPE_RIGHT();
         wait(1000);
@@ -2211,6 +2219,62 @@ static void The_minute_comes_after_the_hour(void)
         swipe(280, y, 80, y);
         CHECK(s_times_chosen == (y == 80 ? 2 : 3) && s_chosen_minute == minute && ui_is_open(&ui_WelcomeScreen));
     }
+}
+
+static void The_minute_is_kept_until_the_caller_starts_again(void)
+{
+    for(int moving = 0; moving < 2; moving++) {
+        s_times_chosen = 0;
+        open_minute(3, 20, on_time_with_more_to_ask);
+        tap(240, 185);
+        wait(moving ? 50 : 1000);  /* Also when it goes back before the numbers stopped */
+        CHECK(strcmp(time_at_the_top(), "3:21") == 0);
+
+        /* Back to the hour, twice, and on again. Another hour changes nothing about the minute */
+        swipe(80, 80, 280, 80);
+        CHECK(ui_is_open(&ui_AlarmHourScreen) && hour_at_the_top() == 3 && HOUR_IN_BOX() == 3);
+        tap_the_box();
+        CHECK(strcmp(time_at_the_top(), "3:21") == 0 && MINUTE_IN_BOX() == 21);
+        swipe(80, 80, 280, 80);
+        tap(250, 180);
+        wait(1000);
+        tap_the_box();
+        CHECK(strcmp(time_at_the_top(), "4:21") == 0 && MINUTE_IN_BOX() == 21);
+
+        /* On to a next step, back over both, and on again */
+        tap_the_box();
+        CHECK(ui_is_open(&EMPTY) && s_times_chosen == 1 && s_chosen_hour == 4 && s_chosen_minute == 21);
+        SWIPE_RIGHT();
+        CHECK(ui_is_open(&ui_AlarmMinuteScreen) && strcmp(time_at_the_top(), "4:21") == 0 && MINUTE_IN_BOX() == 21);
+        swipe(80, 80, 280, 80);
+        tap_the_box();
+        tap_the_box();
+        CHECK(ui_is_open(&EMPTY) && s_times_chosen == 2 && s_chosen_hour == 4 && s_chosen_minute == 21);
+
+        /* Starting again gives the caller's time, after the last step and after cancelling */
+        open_minute(9, 45, on_time_with_more_to_ask);
+        CHECK(strcmp(time_at_the_top(), "9:45") == 0 && MINUTE_IN_BOX() == 45);
+        tap(240, 185);
+        wait(1000);
+        CHECK(strcmp(time_at_the_top(), "9:46") == 0);
+        swipe(80, 80, 280, 80);
+        swipe(80, 80, 280, 80);
+        CHECK(ui_is_open(&ui_WelcomeScreen) && s_times_chosen == 2);
+        open_minute(9, 45, on_time_with_more_to_ask);
+        CHECK(strcmp(time_at_the_top(), "9:45") == 0 && MINUTE_IN_BOX() == 45);
+
+        /* Not while it is open */
+        ui_AlarmTime_open(1, 1, NULL);
+        wait(500);
+        CHECK(ui_is_open(&ui_AlarmMinuteScreen) && strcmp(time_at_the_top(), "9:45") == 0);
+        swipe(80, 80, 280, 80);
+        ui_AlarmTime_open(1, 1, NULL);
+        wait(500);
+        CHECK(ui_is_open(&ui_AlarmHourScreen) && hour_at_the_top() == 9);
+        tap_the_box();
+        CHECK(strcmp(time_at_the_top(), "9:45") == 0);
+    }
+    ui_open_now(&ui_WelcomeScreen);
 }
 
 static bool open_and_close(int times, const ui_screen_t * extra)
@@ -2374,6 +2438,7 @@ int main(void)
     RUN(Dragging_picks_a_minute_and_snaps);
     RUN(Every_minute_can_be_chosen_in_both_directions);
     RUN(The_minute_comes_after_the_hour);
+    RUN(The_minute_is_kept_until_the_caller_starts_again);
     RUN(Setters_and_names);
     RUN(Fonts_have_accented_letters);
     RUN(Images_are_not_copied);

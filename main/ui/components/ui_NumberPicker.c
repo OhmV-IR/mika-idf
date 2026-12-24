@@ -10,11 +10,10 @@
 #define NUMBERS     (UI_NUMBER_PICKER_SHOWN + 1)  /* While they move, a sixth comes in on the right */
 #define PLACES      (UI_NUMBER_PICKER_SHOWN + 2)  /* One more on each side, outside the screen */
 
-#define BOX_WIDTH   46
+#define BOX_WIDTH   60
 #define BOX_HEIGHT  59
 #define BOX_BORDER  3
-#define BOX_LEFT    11   /* The box starts this far to the left of the middle text layer, and above it */
-#define BOX_ABOVE   3
+#define BOX_ABOVE   3    /* The box starts this far above the middle text layer */
 #define REACH       50   /* A drag can start this far above or below the box */
 #define TEXT_TOP    (REACH + BOX_ABOVE)
 
@@ -81,16 +80,24 @@ static int32_t to_distance(const picker_t * p, lv_coord_t x)
 }
 
 /* ---- Showing ---- */
+static void write_number(const picker_t * p, char * text, size_t size, int number)
+{
+    lv_snprintf(text, size, p->leading_zeros ? "%02d" : "%d", number);
+}
+
+static lv_coord_t width_of(const char * text)
+{
+    return lv_txt_get_width(text, (uint32_t)strlen(text), &ui_font_mogra_38, 0, LV_TEXT_FLAG_NONE);
+}
+
 static void write_numbers(picker_t * p, int32_t first)
 {
     p->first = first;
     for(int i = 0; i < NUMBERS; i++) {
         lv_obj_t * label = lv_obj_get_child(p->numbers[i], 0);
-        const int number = p->min + (int)wrap(first + i, p->count);
-        lv_snprintf(p->text[i], sizeof(p->text[i]), p->leading_zeros ? "%02d" : "%d", number);
+        write_number(p, p->text[i], sizeof(p->text[i]), p->min + (int)wrap(first + i, p->count));
         lv_label_set_text_static(label, p->text[i]);
-        p->width[i] = lv_txt_get_width(p->text[i], (uint32_t)strlen(p->text[i]),
-                                       lv_obj_get_style_text_font(label, 0), 0, LV_TEXT_FLAG_NONE);
+        p->width[i] = width_of(p->text[i]);
     }
 }
 
@@ -249,9 +256,9 @@ lv_obj_t * ui_NumberPicker_create(lv_obj_t * parent, const ui_number_picker_t * 
     p->center[0] = -30;
     p->center[PLACES - 1] = LV_HOR_RES + 30;
     for(int i = 0; i < UI_NUMBER_PICKER_SHOWN; i++) {
-        const char digit[] = {(char)('1' + i), '\0'};  /* LVGL also reads the character after it, for kerning */
-        const lv_coord_t width = lv_txt_get_width(digit, 1, &ui_font_mogra_38, 0, LV_TEXT_FLAG_NONE);
-        p->center[i + 1] = (lv_coord_t)(lroundf(picker->x[i]) + width / 2);
+        char text[8];
+        write_number(p, text, sizeof(text), i + 1);  /* What the text layer in Figma holds */
+        p->center[i + 1] = (lv_coord_t)(lroundf(picker->x[i]) + width_of(text) / 2);
     }
 
     /* The text is taller than its Figma box, so each label sits in an object of the box's size */
@@ -263,7 +270,7 @@ lv_obj_t * ui_NumberPicker_create(lv_obj_t * parent, const ui_number_picker_t * 
         lv_obj_add_style(label, &ui_style_text_black, 0);
     }
 
-    lv_obj_t * box = add_box(area, (lv_coord_t)lroundf(picker->x[BESIDE]) - BOX_LEFT, REACH, BOX_WIDTH, BOX_HEIGHT);
+    lv_obj_t * box = add_box(area, p->center[BESIDE + 1] - BOX_WIDTH / 2, REACH, BOX_WIDTH, BOX_HEIGHT);
     lv_obj_set_style_border_width(box, BOX_BORDER, 0);
     lv_obj_set_style_border_color(box, ui_colors.accent, 0);
     lv_obj_set_style_border_opa(box, LV_OPA_COVER, 0);
@@ -271,6 +278,8 @@ lv_obj_t * ui_NumberPicker_create(lv_obj_t * parent, const ui_number_picker_t * 
     p->value = LV_CLAMP(p->min, picker->value, p->min + p->count - 1);
     p->first = INT32_MIN;
     show(p, (p->value - p->min) * UNIT);
+    /* As the text layers in Figma, which are wide enough for two digits where they hold those */
+    for(int i = 0; i < NUMBERS; i++) lv_obj_set_width(p->numbers[i], LV_MAX(WIDTHS[i], p->width[i]));
 
     lv_obj_add_flag(area, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_clear_flag(area, LV_OBJ_FLAG_GESTURE_BUBBLE);

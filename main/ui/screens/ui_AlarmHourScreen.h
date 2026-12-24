@@ -1,11 +1,12 @@
 /**
  * @file ui_AlarmHourScreen.h
- * Asks for an hour from 1 to 12. The first step of an alarm, and of setting the clock by hand:
+ * Asks for an hour from 1 to 12. For an hour and a minute, use ui_AlarmTime_open in ui_AlarmMinuteScreen.h, which opens
+ * this screen first. For only an hour:
  *
  *   static void on_hour(int hour)
  *   {
  *       s_hour = hour;
- *       ui_AlarmMinuteScreen_open(hour, s_minute, on_minute);  // Or ui_back(), if there is nothing more to ask
+ *       ui_back();  // Or ui_open(...), if there is more to ask
  *   }
  *
  *   ui_AlarmHourScreen_open(s_hour, on_hour);

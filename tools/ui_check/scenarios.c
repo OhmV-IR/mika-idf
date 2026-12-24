@@ -199,11 +199,12 @@ static lv_obj_t * alarm_hour_dragging(void)
     return screen;
 }
 
-/* Figma has 3 in the box and 42 at the top, and no leading zeros */
+/* Only 3:03 is in Figma */
 static lv_obj_t * alarm_minute(int hour, int minute)
 {
     ui_init();
-    ui_AlarmMinuteScreen_open(hour, minute, NULL);
+    ui_AlarmTime_open(hour, minute, NULL);
+    ui_AlarmHourScreen.swipe(LV_DIR_LEFT);  /* On to the minute */
     for(int i = 0; i < 50; i++) { lv_tick_inc(10); lv_timer_handler(); }  /* Let it finish sliding in */
     return lv_scr_act();
 }

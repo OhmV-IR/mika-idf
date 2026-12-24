@@ -5,7 +5,7 @@
  *
  *   ui_NumberPicker_create(screen, &(ui_number_picker_t){
  *       .min = 0, .max = 59, .value = s_minute, .leading_zeros = true,
- *       .x = {48.375f, 103.5f, 163.125f, 229.5f, 302.625f}, .y = 165.375f,
+ *       .x = {37.875f, 93, 152.625f, 219, 292.125f}, .y = 166,
  *       .changed = on_changed, .tapped = on_tapped,
  *   });
  *
@@ -26,7 +26,7 @@ typedef struct {
     int min, max;                     /* Both can be chosen. Up to 7 characters each */
     int value;                        /* The number to start with. One outside min and max becomes the nearest of them */
     bool leading_zeros;               /* 05 instead of 5 */
-    float x[UI_NUMBER_PICKER_SHOWN];  /* The text layers in Figma, which hold 1, 2, 3, 4 and 5 */
+    float x[UI_NUMBER_PICKER_SHOWN];  /* The text layers in Figma, which hold 1 to 5, or 01 to 05 with leading_zeros */
     float y;                          /* Of the first one. The second is 1 px lower in Figma, which the picker does by itself */
 
     /* Optional: another number was chosen. During a drag that is the nearest to the box. When the finger lets go, it is at
