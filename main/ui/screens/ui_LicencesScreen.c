@@ -13,7 +13,7 @@ static lv_coord_t s_come_back;  /* Where the list was when a licence was opened 
 
 static void on_licence(lv_event_t * e)
 {
-    s_shown = (int)(intptr_t)lv_event_get_user_data(e);
+    s_shown = (int)((const ui_licence_t *)lv_event_get_user_data(e) - ui_licences);
     s_come_back = lv_obj_get_scroll_y(s_list);
     ui_open(&ui_LicenceScreen);
 }
@@ -22,7 +22,7 @@ static void create_list(lv_obj_t * screen)
 {
     s_list = ui_SettingsList_create(screen, "Licences");
     for(int i = 0; i < ui_licence_count; i++) {
-        ui_SettingsList_add_open(s_list, NULL, ui_licences[i].name, NULL, on_licence, (void *)(intptr_t)i);
+        ui_SettingsList_add_open(s_list, NULL, ui_licences[i].name, NULL, on_licence, (void *)&ui_licences[i]);
     }
     ui_SettingsList_scroll_to(s_list, s_come_back);
     s_come_back = 0;

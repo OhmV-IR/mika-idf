@@ -228,7 +228,7 @@ static lv_obj_t * find_slider(const lv_obj_t * row)
 
 static void show_percent(lv_obj_t * slider, int percent)
 {
-    lv_obj_set_user_data(slider, (void *)(intptr_t)percent);
+    lv_obj_set_user_data(slider, (void *)(intptr_t)percent);  // NOLINT(performance-no-int-to-ptr): only kept, never followed
 
     const int handle = LV_CLAMP(0, (percent * SLIDER_WIDTH - 100 * HANDLE_WIDTH / 2) / 100, SLIDER_WIDTH - HANDLE_WIDTH);
     const int track = handle + HANDLE_WIDTH + HANDLE_GAP;
