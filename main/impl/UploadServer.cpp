@@ -1,6 +1,7 @@
 #include "UploadServer.h"
 
-#include <atomic>
+#include <cerrno>
+#include <chrono>
 #include <cstdio>
 #include <memory>
 #include <string_view>
@@ -10,8 +11,10 @@
 #include "esp_netif.h"
 #include "esp_random.h"
 #include "esp_wifi.h"
+#include "lwip/sockets.h"
 
 #include "UploadApi.h"
+#include "UploadLimit.h"
 
 // The page, from main/upload/upload.html
 extern const char PAGE[] asm("_binary_upload_html_start");  // The build adds a zero byte at its end
@@ -19,19 +22,19 @@ extern const char PAGE[] asm("_binary_upload_html_start");  // The build adds a 
 static constexpr int TIMEOUTS = 6;  // Of 5 seconds each without a byte, until an upload is given up
 
 static httpd_handle_t s_server = NULL;
-static std::atomic<bool> s_stopping = false;
+static UploadLimit s_limit;
 static wifi_ps_type_t s_power_save = WIFI_PS_MIN_MODEM;
 
 namespace {
 
-// The body of a request
+// The body of a request. The connection closes if it was not read to its end, so the server never reads the rest
 class Body : public UploadSource {
     public:
         explicit Body(httpd_req_t* request) : request(request), left(request->content_len) {}
 
         int Read(uint8_t* data, size_t length) override {
             for (int timeouts = 0; left > 0 && timeouts < TIMEOUTS;) {
-                if (s_stopping) {
+                if (s_limit.Stopping()) {
                     return -1;
                 }
                 const int count = httpd_req_recv(request, reinterpret_cast<char*>(data), length < left ? length : left);
@@ -44,8 +47,10 @@ class Body : public UploadSource {
                 }
                 timeouts++;
             }
-            return 0;
+            return s_limit.Stopping() ? -1 : 0;
         }
+        void Trusted() override { s_limit.Trusted(); }
+        bool Read_To_End() const { return left == 0; }
 
     private:
         httpd_req_t* const request;
@@ -53,6 +58,40 @@ class Body : public UploadSource {
 };
 
 }  // namespace
+
+// ---- The socket ----
+
+// What the server makes of a failed recv or send
+static int Socket_Result(int result) {
+    if (result >= 0) {
+        return result;
+    }
+    return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR ? HTTPD_SOCK_ERR_TIMEOUT : HTTPD_SOCK_ERR_FAIL;
+}
+
+// All that the server receives and sends goes through these two, also what it does before and after a handler
+static int Receive(httpd_handle_t, int socket, char* data, size_t length, int flags) {
+    if (!s_limit.MayReceive(socket, std::chrono::steady_clock::now())) {
+        return HTTPD_SOCK_ERR_FAIL;
+    }
+    return Socket_Result(recv(socket, data, length, flags));
+}
+
+static int Send(httpd_handle_t, int socket, const char* data, size_t length, int flags) {
+    if (!s_limit.MaySend(socket, std::chrono::steady_clock::now())) {
+        return HTTPD_SOCK_ERR_FAIL;
+    }
+    return Socket_Result(send(socket, data, length, flags));
+}
+
+static esp_err_t Opened(httpd_handle_t server, int socket) {
+    s_limit.Opened(socket);
+    const bool limited = httpd_sess_set_recv_override(server, socket, Receive) == ESP_OK &&
+                         httpd_sess_set_send_override(server, socket, Send) == ESP_OK;
+    return limited ? ESP_OK : ESP_FAIL;
+}
+
+// ---- The requests ----
 
 static const char* Status_Line(int status) {
     switch (status) {
@@ -89,10 +128,16 @@ static esp_err_t Send_Page(httpd_req_t* request) {
     httpd_resp_set_hdr(request, "Content-Security-Policy",
                        "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; "
                        "form-action 'none'; base-uri 'none'; frame-ancestors 'none'");
-    return httpd_resp_send(request, PAGE, HTTPD_RESP_USE_STRLEN);
+    const esp_err_t sent = httpd_resp_send(request, PAGE, HTTPD_RESP_USE_STRLEN);
+    s_limit.Done();
+    // A body that came with it is never read. ESP_FAIL closes the connection
+    return request->content_len > 0 ? ESP_FAIL : sent;
 }
 
 static esp_err_t Handle_Request(httpd_req_t* request) {
+    if (s_limit.Stopping()) {
+        return ESP_FAIL;
+    }
     char pin[16] = {};
     const bool has_pin = httpd_req_get_hdr_value_str(request, "X-Pin", pin, sizeof(pin)) == ESP_OK;
     Body body(request);
@@ -100,12 +145,14 @@ static esp_err_t Handle_Request(httpd_req_t* request) {
     httpd_resp_set_status(request, Status_Line(reply.status));
     httpd_resp_set_type(request, "application/json");
     httpd_resp_set_hdr(request, "Cache-Control", "no-store");
-    if (reply.close) {
+    const bool close = reply.close || !body.Read_To_End();
+    if (close) {
         httpd_resp_set_hdr(request, "Connection", "close");
     }
     const esp_err_t sent = httpd_resp_send(request, reply.body.data(), reply.body.size());
-    // ESP_FAIL closes the connection. Otherwise the server would first read the rest of the request
-    return reply.close ? ESP_FAIL : sent;
+    s_limit.Done();
+    // ESP_FAIL closes the connection. Otherwise the server would first read the rest of the request, however long
+    return close ? ESP_FAIL : sent;
 }
 
 bool UploadServer_Start() {
@@ -124,7 +171,8 @@ bool UploadServer_Start() {
     config.max_req_hdr_len = 2048;  // A browser can send cookies of another device that had this address
     config.lru_purge_enable = true;
     config.uri_match_fn = httpd_uri_match_wildcard;
-    s_stopping = false;
+    config.open_fn = Opened;
+    s_limit.Start();
     const esp_err_t result = httpd_start(&s_server, &config);
     if (result != ESP_OK) {
         printf("Upload: %s\n", esp_err_to_name(result));
@@ -155,7 +203,7 @@ void UploadServer_Stop() {
     if (s_server == NULL) {
         return;
     }
-    s_stopping = true;
+    s_limit.Stop(std::chrono::steady_clock::now());  // Or httpd_stop would wait for as long as a client likes
     httpd_stop(s_server);
     s_server = NULL;
     esp_wifi_set_ps(s_power_save);

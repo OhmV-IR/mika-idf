@@ -11,6 +11,7 @@
 #include "UploadApi.h"
 #include "UploadCard.h"
 #include "UploadFiles.h"
+#include "UploadLimit.h"
 #include "UploadServer.h"
 #include "UploadService.h"
 #include "esp_heap_caps.h"
@@ -188,8 +189,16 @@ bool LibraryFiles_List(const char* folder, PsramVector<LibraryEntry>* entries) {
     return true;
 }
 
-FILE* LibraryFiles_Open(const char*, const char*) {
-    return nullptr;  // Only the library's and UploadCard.cpp's
+static fs::path s_temporary;
+
+FILE* LibraryFiles_Open(const char* path, const char*) {
+    const std::string at = Fat_Path(path);
+    if (!s_there || s_card.count(at) == 0 || s_card[at].folder) {
+        return nullptr;
+    }
+    const fs::path copy = s_temporary / "opened";
+    std::ofstream(copy, std::ios::binary) << s_card[at].data;
+    return fopen(copy.string().c_str(), "rb");
 }
 
 bool LibraryFiles_MakeFolder(const char* path) {
@@ -292,8 +301,6 @@ bool UploadCard_Close(int file) {
     return s_there;
 }
 
-static fs::path s_temporary;
-
 TagsResult UploadCard_CheckSong(const char* path, uint32_t size, AudioFormat format) {
     const std::string at = Fat_Path(path);
     CHECK(s_card.count(at) != 0 && s_card[at].data.size() == size);
@@ -348,6 +355,8 @@ struct Wire : UploadSource {
     size_t piece = 1000;
     size_t lost_after = SIZE_MAX;  // Bytes
     size_t stopped_after = SIZE_MAX;
+    bool trusted = false;
+    void Trusted() override { trusted = true; }
     int Read(uint8_t* buffer, size_t length) override {
         if (at >= stopped_after) {
             return -1;
@@ -698,6 +707,79 @@ static void Clean_up_deletes_only_what_was_still_arriving() {
     CHECK(Temporaries().size() == 1);
 }
 
+static void Clean_up_finishes_a_move_that_was_cut_off() {
+    Fresh();
+    const std::string song = Sample("cbr.mp3");
+    // As the power leaves it between the two moves of an upload
+    Add_File("/.mika/upload/00000001.RDY", song);
+    Add_File("/.mika/upload/00000001.TO", "/Jazz/new.mp3");
+    CHECK(UploadFiles_CleanUp());
+    CHECK(s_card.count("/Jazz/new.mp3") == 1 && s_card["/Jazz/new.mp3"].data == song);
+    CHECK(Temporaries().empty());
+    CHECK(!UploadFiles_CleanUp());
+
+    // Nowhere to put it: it may be the only copy, or share its data with one in a folder, so it stays. It is not tried
+    // again, as what is there now may be deleted later
+    const std::string places[] = {"/Jazz/new.mp3", "/jazz/NEW.mp3", "/Gone/new.mp3", "/.mika/new.mp3", "/../new.mp3",
+                                  "/Jazz/../new.mp3", "/secret.mp3", "/Jazz/new.txt", "new.mp3", "", "/"};
+    for (const std::string& place : places) {
+        Add_File("/.mika/upload/00000002.RDY", "complete");
+        Add_File("/.mika/upload/00000002.TO", place);
+        const auto before = Music();
+        CHECK(!UploadFiles_CleanUp());
+        CHECK((Temporaries() == std::vector<std::string>{"/.mika/upload/00000002.RDY"}));
+        std::map<std::string, Node> after = Music();
+        CHECK(after.size() == before.size() - 1 && s_card["/Jazz/new.mp3"].data == song);
+        s_card.erase("/.mika/upload/00000002.RDY");
+    }
+    // A ".TO" file on its own, from a cut after the second move
+    Add_File("/.mika/upload/00000003.TO", "/Jazz/new.mp3");
+    CHECK(!UploadFiles_CleanUp() && Temporaries().empty());
+
+    // A move that fails while the device runs is reported, and not made good for later
+    Fresh();
+    s_rename_fails = "new.mp3";
+    CHECK(Upload("/Jazz", "new.mp3", song).status == 500);
+    s_rename_fails.clear();
+    CHECK(Temporaries().empty() && !UploadFiles_CleanUp() && s_card.count("/Jazz/new.mp3") == 0);
+}
+
+// The server asks this before each receive and send
+static void A_slow_request_is_given_up() {
+    const UploadLimit::Time start = std::chrono::steady_clock::now();
+    const auto at = [start](int seconds) { return start + std::chrono::seconds(seconds); };
+    const int time = static_cast<int>(UPLOAD_REQUEST_TIME.count());
+    UploadLimit limit;
+    limit.Start();
+    // However often something arrives
+    limit.Opened(5);
+    for (int second = 0; second < time; second++) {
+        CHECK(limit.MayReceive(5, at(second)));
+    }
+    CHECK(!limit.MayReceive(5, at(time)) && !limit.MaySend(5, at(time)));
+    // Another connection has its own time, and so has the next one with the same number
+    CHECK(limit.MayReceive(6, at(time)));
+    limit.Opened(6);
+    CHECK(limit.MayReceive(6, at(5 * time)));
+    // So has the next request on a connection
+    limit.Done();
+    CHECK(limit.MayReceive(6, at(9 * time)));
+    // With the PIN, as long as it takes, for this request only
+    limit.Trusted();
+    CHECK(limit.MayReceive(6, at(100 * time)) && limit.MaySend(6, at(100 * time)));
+    limit.Done();
+    CHECK(limit.MayReceive(6, at(101 * time)) && !limit.MayReceive(6, at(102 * time)));
+    // Turning off ends all of it, also with the PIN. A last answer may still go out
+    limit.Done();
+    CHECK(limit.MayReceive(7, at(200)));
+    limit.Trusted();
+    limit.Stop(at(200));
+    CHECK(limit.Stopping() && !limit.MayReceive(7, at(200)) && !limit.MayReceive(8, at(200)));
+    CHECK(limit.MaySend(7, at(201)) && !limit.MaySend(7, at(200) + UPLOAD_LAST_ANSWERS));
+    limit.Start();
+    CHECK(!limit.Stopping() && limit.MayReceive(7, at(300)));
+}
+
 static void Says_why_a_file_is_refused() {
     Fresh();
     const auto before = s_card;
@@ -792,6 +874,10 @@ static void Needs_the_pin() {
     // Nothing of a file is read without it
     Wire wire = File("/", "x.mp3", song);
     CHECK(Send("upload", wire, "000000").status == 401 && wire.at == 0);
+    CHECK(!wire.trusted);  // So the server gives it little time
+    Wire right = File("/", "x.mp3", song);
+    CHECK(Send("check", right).status != 401 && right.trusted);
+    s_watcher.used = 0;
     // Missing PINs were not counted. 8 wrong ones are left, then one more, and then none, also not the right one
     for (int i = 0; i < UPLOAD_PIN_TRIES - 2; i++) {
         CHECK(Post("list", "/\n", i % 2 == 0 ? "12345" : "1234567").status == 401);
@@ -964,6 +1050,8 @@ int main() {
         {"Lists_only_the_music_area", Lists_only_the_music_area},
         {"An_upload_that_fails_leaves_nothing", An_upload_that_fails_leaves_nothing},
         {"Clean_up_deletes_only_what_was_still_arriving", Clean_up_deletes_only_what_was_still_arriving},
+        {"Clean_up_finishes_a_move_that_was_cut_off", Clean_up_finishes_a_move_that_was_cut_off},
+        {"A_slow_request_is_given_up", A_slow_request_is_given_up},
         {"Says_why_a_file_is_refused", Says_why_a_file_is_refused},
         {"Refused_files_are_read_to_the_end", Refused_files_are_read_to_the_end},
         {"Survives_requests_that_make_no_sense", Survives_requests_that_make_no_sense},

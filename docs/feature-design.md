@@ -304,7 +304,11 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 - It only reaches the music area of the card: no hidden or system entry, nothing whose name starts with a dot, and no other
   kind of file than music, JPG and PNG. Nothing is written over. Deleting a folder keeps what else is in it.
 - A file arrives in `/.mika/upload` and is moved into its folder once it is complete and looks like what its name says, so
-  a dropped connection leaves no broken song. Half a file left by a power cut is deleted later.
+  a dropped connection leaves no broken song. After a power cut, half a file is deleted, and a file that had arrived but
+  was not yet in its folder is moved there. It stays hidden in `/.mika/upload` only if that cannot be done, such as when
+  its folder is gone or something of its name is there.
+- A request without the right PIN is given up after 10 seconds, so a slow client cannot keep the server from others for
+  long, and turning uploads off does not wait for any client.
 - The library hears of changes 2 seconds after the last one, see `Library_Rescan`.
 - The device can create its own hotspot when there is no Wi-Fi.
 - Before the upload screen exists, `wifi upload on` in `idf.py monitor` turns it on, see Wi-Fi.

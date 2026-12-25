@@ -355,6 +355,7 @@ UploadReply UploadApi_Handle(const UploadRequest& request) {
         reply.close = request.length > 0;
         return reply;
     }
+    request.body->Trusted();
     s_watcher->Used();
     try {
         if (request.path == "/api/upload") {

@@ -103,11 +103,15 @@ static Watcher s_watcher;
 static bool Start_Session(uint32_t session) {
     char pin[8];
     snprintf(pin, sizeof(pin), "%06u", static_cast<unsigned>(UploadServer_Random() % 1000000));
-    UploadFiles_CleanUp();  // The card may have been put in after the start
+    const bool added = UploadFiles_CleanUp();  // The card may have been put in after the start
     UploadApi_Start(pin, &s_watcher);
     const bool started = UploadServer_Start();
     const std::string address = started ? UploadServer_Address() : std::string();
     std::lock_guard<std::mutex> lock(s_mutex);
+    if (added) {
+        s_changed = true;
+        s_changed_at = steady_clock::now();
+    }
     if (s_wanted != session) {
         return started;  // Turned off meanwhile
     }

@@ -45,6 +45,7 @@ class UploadSource {
     public:
         // Waits for up to `length` bytes and returns how many came. 0 if the connection was lost, -1 to stop.
         virtual int Read(uint8_t* data, size_t length) = 0;
+        virtual void Trusted() {}  // Called once the request is known to have the right PIN
 
     protected:
         ~UploadSource() = default;
@@ -69,5 +70,6 @@ UploadResult UploadFiles_Check(std::string_view folder, std::string_view name, u
 // Adds a file of `size` bytes. Unless the result is UPLOAD_OK, nothing is added and nothing else is changed.
 UploadResult UploadFiles_Receive(std::string_view folder, std::string_view name, uint64_t size, UploadSource& source);
 
-// Deletes what uploads left behind that were cut off by the power. Not while a file is being received.
-void UploadFiles_CleanUp();
+// Sees to what uploads left behind that were cut off by the power: what was still arriving is deleted, and a file that
+// was complete is moved into its folder. True if one was. Not while a file is being received.
+bool UploadFiles_CleanUp();

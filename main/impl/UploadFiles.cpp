@@ -14,9 +14,12 @@ static const char* const UPLOAD_FOLDER = "/.mika/upload";
 
 // While a file arrives, its name ends in ".PRT". Before it is moved into its folder, it is renamed to ".RDY". FAT writes
 // a move in two steps, so a power cut in between can leave both names on the same data, and deleting either one would
-// then damage the other. So only ".PRT" files are ever deleted. Both names fit FAT's short form, which takes one write
+// then damage the other. So a clean-up only ever deletes ".PRT" files. Both names fit FAT's short form, which takes one
+// write. A ".TO" file next to a ".RDY" one says where it goes, so that a clean-up can move it there. It is tried once:
+// later, a file that is not there may have been deleted by the user, and its data used for something else
 static const char* const ARRIVING = ".PRT";
 static const char* const COMPLETE = ".RDY";
+static const char* const DESTINATION = ".TO";
 
 static constexpr size_t MAX_NAME = 255;  // In the 16-bit units of FAT's long names
 static constexpr int MAX_DEPTH = 32;     // Of folders, as the library's scan
@@ -410,6 +413,40 @@ static bool Looks_Like_Picture(const uint8_t* data, size_t length) {
            (length >= sizeof(PNG) && memcmp(data, PNG, sizeof(PNG)) == 0);
 }
 
+static bool Write_Destination(const PsramString& file, const PsramString& path) {
+    const int number = UploadCard_Create(file.c_str());
+    if (number < 0) {
+        return false;
+    }
+    const bool written = UploadCard_Write(number, path.data(), path.size());
+    return UploadCard_Close(number) && written;
+}
+
+// Moves a complete file to where its ".TO" file says, if that is a place for it and nothing is there
+static bool Finish_Move(const PsramString& complete, const PsramString& destination) {
+    FILE* file = LibraryFiles_Open(destination.c_str(), "rb");
+    if (file == nullptr) {
+        return false;
+    }
+    PsramString path(LIBRARY_MAX_PATH + 1, '\0');
+    path.resize(fread(path.data(), 1, path.size(), file));
+    fclose(file);
+    const size_t slash = path.rfind('/');
+    if (slash == PsramString::npos || path.size() > LIBRARY_MAX_PATH) {
+        return false;
+    }
+    const std::string_view name = std::string_view(path).substr(slash + 1);
+    Found found;
+    PsramVector<LibraryEntry> entries;
+    if (!Is_New_Name(name) || !Is_Allowed(name) ||
+        Resolve_Folder(slash == 0 ? std::string_view("/") : std::string_view(path).substr(0, slash), &found) !=
+            UPLOAD_OK ||
+        List_All(found.path, &entries) != UPLOAD_OK || Entry_Named(entries, name) != nullptr) {
+        return false;
+    }
+    return LibraryFiles_Rename(complete.c_str(), Join(found.path, name).c_str());
+}
+
 // Writes what arrives into the file
 static UploadResult Fill(int file, uint64_t size, bool cover, UploadSource& source) {
     PsramVector<uint8_t> chunk(UPLOAD_CHUNK);
@@ -447,6 +484,7 @@ UploadResult UploadFiles_Receive(std::string_view folder, std::string_view name,
     }
     const PsramString arriving = temporary + ARRIVING;
     const PsramString complete = temporary + COMPLETE;
+    const PsramString destination = temporary + DESTINATION;
     const int file = UploadCard_Create(arriving.c_str());
     if (file < 0) {
         return Card_Error(UPLOAD_FAILED);
@@ -464,11 +502,14 @@ UploadResult UploadFiles_Receive(std::string_view folder, std::string_view name,
         const TagsResult tags = UploadCard_CheckSong(arriving.c_str(), static_cast<uint32_t>(size), format);
         result = tags == TAGS_READ ? UPLOAD_OK : tags == TAGS_DAMAGED ? UPLOAD_DAMAGED : Card_Error(UPLOAD_FAILED);
     }
-    if (result != UPLOAD_OK || !LibraryFiles_Rename(arriving.c_str(), complete.c_str())) {
+    if (result != UPLOAD_OK || !Write_Destination(destination, path) ||
+        !LibraryFiles_Rename(arriving.c_str(), complete.c_str())) {
         LibraryFiles_Remove(arriving.c_str());
+        LibraryFiles_Remove(destination.c_str());
         return result != UPLOAD_OK ? result : Card_Error(UPLOAD_FAILED);
     }
     if (LibraryFiles_Rename(complete.c_str(), path.c_str())) {
+        LibraryFiles_Remove(destination.c_str());
         return UPLOAD_OK;
     }
     // Delete it only if it is certainly not in its folder as well, see COMPLETE
@@ -477,18 +518,33 @@ UploadResult UploadFiles_Receive(std::string_view folder, std::string_view name,
     if (there == UPLOAD_NOT_FOUND) {
         LibraryFiles_Remove(complete.c_str());
     }
+    LibraryFiles_Remove(destination.c_str());  // The upload is reported as failed, so no clean-up is to add it later
     return Card_Error(there == UPLOAD_OK ? UPLOAD_EXISTS : UPLOAD_FAILED);
 }
 
-void UploadFiles_CleanUp() {
+bool UploadFiles_CleanUp() {
     PsramVector<LibraryEntry> entries;
     if (!LibraryFiles_CardThere() || !LibraryFiles_List(UPLOAD_FOLDER, &entries)) {
-        return;  // Most likely there never was an upload
+        return false;  // Most likely there never was an upload
     }
+    bool added = false;
     for (const LibraryEntry& entry : entries) {
-        if (!entry.folder && Same_Ignoring_Case(Ending_Of(entry.name), ARRIVING)) {
+        if (entry.folder) {
+            continue;
+        }
+        const PsramString path = Join(UPLOAD_FOLDER, entry.name);
+        const std::string_view ending = Ending_Of(entry.name);
+        if (Same_Ignoring_Case(ending, ARRIVING)) {
             printf("Upload: deleting what is left of an upload that was cut off\n");
-            LibraryFiles_Remove(Join(UPLOAD_FOLDER, entry.name).c_str());
+            LibraryFiles_Remove(path.c_str());
+        } else if (Same_Ignoring_Case(ending, DESTINATION)) {
+            const PsramString complete = path.substr(0, path.size() - ending.size()) + COMPLETE;
+            if (Finish_Move(complete, path)) {
+                printf("Upload: added a file that the power cut off after it had arrived\n");
+                added = true;
+            }
+            LibraryFiles_Remove(path.c_str());
         }
     }
+    return added;
 }
