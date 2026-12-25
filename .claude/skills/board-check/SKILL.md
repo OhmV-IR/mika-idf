@@ -20,7 +20,7 @@ The user has agreed to this in advance:
 |---|---|
 | Startup, stability, memory, stacks, touch, screens, brightness, idle times, settings, events, frame times, the clock | Write a check |
 | The BOOT button | `board.press("single")`, `"double"`, `"long"` or times in ms. The chip pulls the button's own pin low, so the firmware reads a real press. Example: `1204_button.py` |
-| Sound | `board.listen()` records with the board's own microphone. `audio.find_notes` tells if the right notes are there, and `audio.count_clicks` if something is wrong with them. Example: `1202_audio.py` |
+| Sound | `board.listen()` records exactly what the firmware sends to the speaker, and with `to="microphone"` what the board's own microphone hears of it. `audio.find_notes` tells if the right notes are there, and `audio.count_clicks` if something is wrong with them. Example: `1202_audio.py` |
 | Wi-Fi, a wrong password, a router that goes off | `Hotspot` makes this laptop the router. Example: `1206_wifi.py` |
 | Stored data, a restart, a factory reset | `@check(..., fresh=True)` starts with nothing stored, and what the board had is put back afterwards. `board.restart()`, `board.restarting()` and `board.read_flash()` do the rest. Example: `1200_settings.py` |
 | A file on the SD card | `board.put_file()`, and `board.card()` to prove that no other file changed |
