@@ -2,6 +2,9 @@
 
 struct CST816_Touch touch_data = {};
 uint8_t Touch_interrupts=0;
+#if CONFIG_BENCH
+void (*Touch_Bench)(uint8_t (&panel)[6], bool *worked) = nullptr;
+#endif
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // I2C
@@ -64,7 +67,12 @@ void CST816_AutoSleep(bool Sleep_State) {
 // updates Touch Points
 uint8_t Touch_Read_Data(void) {
   uint8_t buf[6] = {0};  // All zero, meaning no touch, if the read fails
+#if CONFIG_BENCH
+  bool worked = I2C_Read_Touch(CST816_ADDR, CST816_REG_GestureID, buf, 6);
+  if (Touch_Bench) Touch_Bench(buf, &worked);
+#else
   I2C_Read_Touch(CST816_ADDR, CST816_REG_GestureID, buf, 6);
+#endif
   /* touched gesture */
   if (buf[0] != 0x00) 
     touch_data.gesture = (GESTURE)buf[0];

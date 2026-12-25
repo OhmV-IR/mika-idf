@@ -10,6 +10,7 @@ testtemplate/
 managed_components/
 build-curved-title-test/
 build/
+build-bench/
 build-clang/
 build-keyboard-test/
 EXPORT_HERE
@@ -17,6 +18,8 @@ EXPORT_HERE
 components/ui/src/dummy
 tools/ui_check/.venv/
 tools/ui_check/out/
+tools/bench/.venv/
+tools/bench/out/
 .claude/*
 !.claude/skills/
 .claude/skills/*

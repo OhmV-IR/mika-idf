@@ -165,7 +165,7 @@ static void Test_Slides(int times)
   Write_USB(report, NULL);
 }
 
-static void Run_Command(const char *command)
+bool Screenshot_Command(const char *command)
 {
   host_gone = false;
   if (strcmp(command, "shot") == 0) {
@@ -180,32 +180,10 @@ static void Run_Command(const char *command)
     } else {
       Write_USB(ui_show_screen(command + 7) ? "\n@SCREEN OK\n" : "\n@SCREEN ERR unknown screen\n", NULL);
     }
+  } else {
+    return false;
   }
-}
-
-void Screenshot_Poll(void)
-{
-  static bool ready = false;
-  static char command[64];
-  static size_t length = 0;
-
-  if (!ready) {
-    usb_serial_jtag_driver_config_t config = USB_SERIAL_JTAG_DRIVER_CONFIG_DEFAULT();
-    config.tx_buffer_size = 4096;
-    if (!usb_serial_jtag_is_driver_installed() && usb_serial_jtag_driver_install(&config) != ESP_OK) return;
-    ready = true;
-  }
-
-  char c;
-  while (usb_serial_jtag_read_bytes(&c, 1, 0) == 1) {
-    if (c != '\n' && c != '\r') {
-      if (length < sizeof(command) - 1) command[length++] = c;
-      continue;
-    }
-    command[length] = '\0';
-    length = 0;
-    Run_Command(command);
-  }
+  return true;
 }
 
 void Screenshot_Flush(const lv_area_t *area, const lv_color_t *color_p)
