@@ -1,0 +1,144 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "vector",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "DayRow1",
+      "type": "instance",
+      "box": [
+        123.0,
+        119.0,
+        140.0,
+        32.0
+      ]
+    },
+    {
+      "name": "DayRow2",
+      "type": "instance",
+      "box": [
+        123.0,
+        151.0,
+        140.0,
+        32.0
+      ]
+    },
+    {
+      "name": "DayRow3",
+      "type": "instance",
+      "box": [
+        123.0,
+        183.0,
+        140.0,
+        32.0
+      ]
+    },
+    {
+      "name": "DayRow4",
+      "type": "instance",
+      "box": [
+        123.0,
+        215.0,
+        140.0,
+        32.0
+      ]
+    },
+    {
+      "name": "DayRow5",
+      "type": "instance",
+      "box": [
+        123.0,
+        247.0,
+        140.0,
+        32.0
+      ]
+    },
+    {
+      "name": "DayRow6",
+      "type": "instance",
+      "box": [
+        123.0,
+        279.0,
+        140.0,
+        32.0
+      ]
+    },
+    {
+      "name": "DayRow7",
+      "type": "instance",
+      "box": [
+        123.0,
+        311.0,
+        140.0,
+        32.0
+      ]
+    },
+    {
+      "name": "HourValue",
+      "type": "text",
+      "box": [
+        129.38,
+        23.62,
+        32.62,
+        42.75
+      ]
+    },
+    {
+      "name": "Colon",
+      "type": "text",
+      "box": [
+        164.25,
+        20.25,
+        32.62,
+        42.75
+      ]
+    },
+    {
+      "name": "MinuteValue",
+      "type": "text",
+      "box": [
+        185.62,
+        23.62,
+        79.88,
+        57.38
+      ]
+    },
+    {
+      "name": "AmOption",
+      "type": "text",
+      "box": [
+        66.38,
+        81.0,
+        112.5,
+        57.38
+      ]
+    },
+    {
+      "name": "PmOption",
+      "type": "text",
+      "box": [
+        239.62,
+        81.0,
+        112.5,
+        57.38
+      ]
+    },
+    {
+      "name": "Checkbox",
+      "type": "instance",
+      "box": [
+        265.5,
+        218.25,
+        43.88,
+        49.5
+      ]
+    }
+  ]
+}
