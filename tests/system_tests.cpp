@@ -339,6 +339,7 @@ static void A_failure_is_told_and_nothing_restarts() {
     Say_Yes();
     Message message = Wait_For_Message();
     CHECK(!message.question && std::string(message.title) == "Reset failed");
+    CHECK(std::string(message.text) == "Old settings and Wi-Fi may return on restart. Alarms and to-dos are kept. Try again.");
     CHECK(Done() == "settings failed" && s_user_data);
     Messages_Closed(message.number, false);
 

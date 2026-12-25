@@ -58,7 +58,7 @@ static bool Erase_Settings() {
 // Never touches the SD card
 static void Erase_Everything() {
     if (!Erase_Settings()) {
-        Message_Show("Reset failed", "Your settings could not be erased. Only saved Wi-Fi is forgotten. Please try again.");
+        Message_Show("Reset failed", "Old settings and Wi-Fi may return on restart. Alarms and to-dos are kept. Try again.");
         return;
     }
     if (!Storage_Erase()) {
