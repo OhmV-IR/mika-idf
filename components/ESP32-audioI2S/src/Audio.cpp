@@ -499,6 +499,10 @@ void Audio::setDefaults() {
 void Audio::setConnectionTimeout(uint16_t timeout_ms, uint16_t timeout_ms_ssl) {
     if (timeout_ms) m_timeout_ms = timeout_ms;
     if (timeout_ms_ssl) m_timeout_ms_ssl = timeout_ms_ssl;
+    // mika-idf: the clients connect with limits of their own, which the setTimeout in connecttohost does not change
+    client.setConnectionTimeout(m_timeout_ms);
+    clientsecure.setConnectionTimeout(m_timeout_ms_ssl);
+    clientsecure.setHandshakeTimeout((m_timeout_ms_ssl + 999) / 1000); // Seconds
 }
 
 /*
@@ -3614,6 +3618,7 @@ bool Audio::readPlayListData() {
         uint32_t ctime = millis();
         uint32_t timeout = 2000; // ms
         pl.alloc(1024);
+        if (!pl.valid()) goto exit; // mika-idf: no memory, and writing to it would crash
         pl.clear(); // playlistLine
 
         while (true) { // inner while
@@ -3661,7 +3666,9 @@ bool Audio::readPlayListData() {
             goto exit;
         }
         // AUDIO_LOG_INFO("current playlist line: %s", pl.get());
-        if (pl.size() > 0) m_playlistContent.emplace_back(std::move(pl));
+        // mika-idf: size() is what was allocated, so this kept empty lines too, at 1 KB each, and a long list used up PSRAM.
+        // The lines after the limit are still read, so that none are left in the connection.
+        if (pl.strlen() > 0 && m_playlistContent.size() < MOST_PLAYLIST_LINES) m_playlistContent.emplace_back(std::move(pl));
 
         // termination conditions
         // 1. The http response header returns a value for contentLength -> read chars until contentLength is reached
@@ -7199,6 +7206,13 @@ boolean Audio::streamDetection(uint32_t bytesAvail) {
         m_sdet.tmr_lost = millis() + 1000;
         if (m_sdet.cnt_lost == 5) { // 5s no data?
             m_sdet.cnt_lost = 0;
+            // mika-idf: httpPrint asks again without starting over, so the old connection's counts towards the next song title
+            // and chunk would garble the new one. So stop, and the app connects again from the start.
+            if (m_pcm_output) {
+                AUDIO_LOG_WARN("Stream lost");
+                stopSong();
+                return true;
+            }
             info(*this, evt_info, "Stream lost -> try new connection");
             m_f_reset_m3u8Codec = false;
             InBuff.reset();

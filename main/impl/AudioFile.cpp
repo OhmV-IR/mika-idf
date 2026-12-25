@@ -342,7 +342,8 @@ bool AudioFile_Init() {
         return false;
     }
     audio->setVolume(audio->getVolumeSteps());  // The engine does the volume, which the library changes in steps
-    // The library's own are 0.25 s without TLS and 2.7 s with it, which a phone hotspot can easily take longer than
+    // Connecting holds up the file task, and so whatever is played next. Left alone, a server that does not answer could
+    // hold it for 3 s without TLS, and for over 2 minutes with it
     audio->setConnectionTimeout(4000, 8000);
     Audio::audio_info_callback = Library_Says;
     s_audio = audio;
