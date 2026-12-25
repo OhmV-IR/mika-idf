@@ -11,8 +11,8 @@ SERVERS = ("time.google.com", "time.cloudflare.com")
 SINCE_1900 = 2208988800
 WITHIN = 1000      # ms, from the ticket
 JOINED = 60        # Seconds, as in 1206_wifi.py
-SYNCED = 30        # ESP-IDF waits up to 5 s before it asks, and 15 s before it asks again
-SYNCED_AGAIN = 90  # sdkconfig.bench makes it ask every 64 s
+SYNCED = 45        # ESP-IDF waits up to 5 s before it asks. A lost answer costs 30 s: 15 s waiting, 15 s more
+SYNCED_AGAIN = 110 # sdkconfig.bench makes it ask every 64 s. The same 30 s on top for a lost answer
 
 
 def pc_is_behind():
