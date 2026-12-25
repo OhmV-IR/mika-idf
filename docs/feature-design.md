@@ -150,8 +150,10 @@ Things to know:
   `ui_AlarmTime_open` in `main/ui/screens/ui_AlarmMinuteScreen.h` asks for an hour and then a minute, on these two
   screens. They go on with a tap on the box or a swipe to the left outside the numbers.
 - After `ui_open` or `ui_back`, the screen that called it may no longer exist, so return without touching its widgets.
-- A touch that is going on when an overlay or a message opens or closes is ignored until the finger is lifted. On a real
-  touch panel a failed read looks like a lifted finger, so where a wrong tap does harm, see how `MessageDialog` checks it.
+- A touch that is going on when an overlay or a message opens or closes is ignored until the finger is lifted.
+- A read of the touch panel can fail. The finger then stays as it was for up to 100 ms of failing reads, and counts as
+  lifted if they go on. `Touch_Read_Finger` in `components/Touch_CST816` does this, and logs how many reads failed, at
+  most every 10 seconds. Where a wrong tap does harm, see how `MessageDialog` also waits before a finger counts as lifted.
 - Swipes, opening and closing are tested with `python tools/ui_check/check.py --test`.
 
 **Screen memory.** LVGL has 32 KB for widgets, of which the shared styles and the screen manager use about 2.5 KB. The

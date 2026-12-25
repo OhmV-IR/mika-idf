@@ -67,5 +67,12 @@ target_compile_options(wifi_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall
     $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
 add_test(NAME wifi_tests COMMAND wifi_tests)
 
+set(COMPONENTS "${CMAKE_CURRENT_LIST_DIR}/../components")
+add_executable(touch_tests touch_tests.cpp "${COMPONENTS}/Touch_CST816/Touch_CST816.cpp")
+target_include_directories(touch_tests PRIVATE fakes "${COMPONENTS}/Touch_CST816" "${COMPONENTS}/I2C_Driver")
+target_compile_options(touch_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>)
+add_test(NAME touch_tests COMMAND touch_tests)
+set_tests_properties(touch_tests PROPERTIES TIMEOUT 60)
+
 set_tests_properties(app_tests startup_tests battery_tests message_tests settings_tests display_tests ui_task_tests wifi_tests PROPERTIES
     TIMEOUT 60)

@@ -3,6 +3,10 @@
 struct CST816_Touch touch_data = {};
 uint8_t Touch_interrupts=0;
 
+static constexpr uint32_t KEEP_FINGER_MS = 100;  // How long Touch_Read_Finger keeps its answer while reads fail
+static constexpr uint32_t REPORT_MS = 10000;     // The least time between two lines about failed reads
+static uint32_t s_failed_reads = 0;              // Since startup
+
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // I2C
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -63,8 +67,12 @@ void CST816_AutoSleep(bool Sleep_State) {
 // reads sensor and touches
 // updates Touch Points
 uint8_t Touch_Read_Data(void) {
-  uint8_t buf[6] = {0};  // All zero, meaning no touch, if the read fails
-  I2C_Read_Touch(CST816_ADDR, CST816_REG_GestureID, buf, 6);
+  uint8_t buf[6] = {0};
+  // Quietly, because this runs many times a second. Report_Failed_Reads tells about failures
+  if (I2C_Read(CST816_ADDR, CST816_REG_GestureID, buf, 6, false)) {
+    s_failed_reads++;
+    return false;
+  }
   /* touched gesture */
   if (buf[0] != 0x00) 
     touch_data.gesture = (GESTURE)buf[0];
@@ -83,6 +91,48 @@ uint8_t Touch_Read_Data(void) {
   }
   return true;
 }
+
+// Says how many reads failed, if more did since the last time, but not often. Call it after every read, so that the
+// last failures are reported too
+static void Report_Failed_Reads(void) {
+  static uint32_t reported = 0;
+  static uint32_t reported_at = 0;
+  if (s_failed_reads == reported || (reported != 0 && millis() - reported_at < REPORT_MS))
+    return;
+  reported = s_failed_reads;
+  reported_at = millis();
+  printf("Touch: %u reads failed since startup\r\n", (unsigned)reported);
+}
+
+bool Touch_Read_Finger(uint16_t *x, uint16_t *y) {
+  static bool down = false;
+  static uint16_t down_x = 0, down_y = 0;
+  static bool failing = false;       // The last read failed
+  static uint32_t failing_since = 0;
+
+  if (Touch_Read_Data()) {
+    failing = false;
+    down = touch_data.points != 0;
+    if (down) {
+      down_x = touch_data.x;
+      down_y = touch_data.y;
+    }
+    touch_data = {};
+  } else if (!failing) {
+    failing = true;
+    failing_since = millis();
+  } else if (millis() - failing_since >= KEEP_FINGER_MS) {
+    down = false;
+  }
+  Report_Failed_Reads();
+
+  if (down) {
+    *x = down_x;
+    *y = down_y;
+  }
+  return down;
+}
+
 void example_touchpad_read(void){
   Touch_Read_Data();
   if (touch_data.gesture != NONE ||  touch_data.points != 0x00) {
