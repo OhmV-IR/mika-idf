@@ -449,6 +449,7 @@ class Audio {
     bool           m_f_ts = true;                   // transport stream
     bool           m_f_m4aID3dataAreRead = false;   // has the m4a-ID3data already been read?
     bool           m_f_psramFound = false;          // set in constructor, result of psramInit()
+    bool           m_f_restartWanted = false;       // mika-idf: the decoder asks loop() to stop, see decodeError
     bool           m_f_timeout = false;             //
     bool           m_f_audioTaskIsRunning = false;  //
     bool           m_f_allDataReceived = false;     //

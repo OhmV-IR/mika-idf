@@ -16,6 +16,7 @@ char audioI2SVers[] = "\
 *****************************************************************************************************************************************************/
 
 #include "Audio.h"
+#include "aac_decoder/aac_decoder.h"
 #include "flac_decoder/flac_decoder.h"
 #include "mp3_decoder/mp3_decoder.h"
 #include "opus_decoder/opus_decoder.h"
@@ -371,6 +372,7 @@ std::unique_ptr<Decoder> Audio::createDecoder(const std::string& type) {
     if (type == "MP3") return std::make_unique<MP3Decoder>(*this);
     if (type == "FLAC") return std::make_unique<FlacDecoder>(*this);
     if (type == "OPUS") return std::make_unique<OpusDecoder>(*this);
+    if (type == "AAC") return std::make_unique<AACDecoder>(*this);
     if (type == "VORBIS") return std::make_unique<VorbisDecoder>(*this);
     if (type == "WAV") return std::make_unique<WavDecoder>(*this);
     return nullptr;
@@ -430,6 +432,7 @@ void Audio::setDefaults() {
     AUDIO_LOG_DEBUG("buffers freed, free Heap: %lu bytes", (long unsigned int)ESP.getFreeHeap());
 
     m_f_timeout = false;
+    m_f_restartWanted = false;
     m_f_chunked = false; // Assume not chunked
     m_f_firstmetabyte = false;
     m_f_playing = false;
@@ -3462,6 +3465,11 @@ exit:
 // —————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
 void Audio::loop() {
     if (!m_f_running) return;
+    if (m_f_restartWanted) { // mika-idf: see decodeError
+        m_f_restartWanted = false;
+        stopSong();
+        return;
+    }
 
     if (m_f_firstLoop) {
         m_f_firstLoop = false;
@@ -5521,6 +5529,9 @@ uint32_t Audio::decodeError(int8_t res, uint8_t* data, int32_t bytesDecoded) {
     if (m_codec == CODEC_MP3) {
         if (res == MP3Decoder::MP3_NEED_RESTART) {
             info(*this, evt_info, "" ANSI_ESC_RED "Network error" ANSI_ESC_RESET "");
+            // mika-idf: this is the decoder's task, whose stack is too small to connect, above all with TLS. So loop()
+            // only stops, and the app connects again.
+            if (m_pcm_output) { m_f_restartWanted = true; return 0; }
             connecttohost(m_lastHost.get());
             return 0;
         }
@@ -5532,6 +5543,13 @@ uint32_t Audio::decodeError(int8_t res, uint8_t* data, int32_t bytesDecoded) {
 // —————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
 uint32_t Audio::decodeContinue(int8_t res, uint8_t* data, int32_t bytesDecoded, int32_t* bytesLeft) {
     // if(m_codec == CODEC_MP3){   if(res == MAD_ERROR_CONTINUE)    return bytesDecoded;} // nothing to play, mybe eof
+    if (m_codec == CODEC_AAC) {
+        if (res == AACDecoder::AAC_ID3_HDR) {
+            uint32_t size = ((data[6 + bytesDecoded] & 0x7F) << 21) | ((data[7 + bytesDecoded] & 0x7F) << 14) | ((data[8 + bytesDecoded] & 0x7F) << 7) | (data[9 + bytesDecoded] & 0x7F);
+            size += 10; // skip payload
+            return bytesDecoded + size;
+        }
+    }
 
     if (m_codec == CODEC_FLAC) {
         if (res == FlacDecoder::FLAC_PARSE_OGG_DONE) return bytesDecoded;
