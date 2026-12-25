@@ -125,10 +125,9 @@ BenchAnswer Bench_Play(const BenchWords&) {
 }
 #endif
 
-// ---- The microphone ----
+// ---- Listening ----
 
-// It sits next to the speaker, so it hears the speaker wherever the board is
-static constexpr uint32_t LISTEN_RATE = 48000;
+static constexpr uint32_t LISTEN_RATE = 48000;  // Of the microphone. On the wire it is that of what plays
 static constexpr int32_t LONGEST_MS = 20000;
 static constexpr size_t SAMPLES_AT_ONCE = 600;
 
@@ -137,21 +136,24 @@ static size_t s_heard_room = 0;     // In samples
 static std::atomic<size_t> s_heard_count = 0;
 static std::atomic<bool> s_listening = false;
 
-static i2s_chan_handle_t Open_Microphone() {
+// The microphone sits next to the speaker, so it hears the speaker wherever the board is. The wire is the one from the chip
+// to the DAC, which this reads without disturbing it. See docs/hardware.md for the pins
+static i2s_chan_handle_t Open_Listener(bool wire) {
     i2s_chan_handle_t channel = nullptr;
-    i2s_chan_config_t config = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_1, I2S_ROLE_MASTER);  // The speaker has the other one
+    // The speaker has the other I2S controller, and gives the clock on its wire
+    i2s_chan_config_t config = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_1, wire ? I2S_ROLE_SLAVE : I2S_ROLE_MASTER);
     if (i2s_new_channel(&config, nullptr, &channel) != ESP_OK) {
         return nullptr;
     }
     i2s_std_config_t format = {};
     format.clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(LISTEN_RATE);
     format.slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_32BIT, I2S_SLOT_MODE_MONO);
-    format.slot_cfg.slot_mask = I2S_STD_SLOT_RIGHT;  // See docs/hardware.md, also for the pins
+    format.slot_cfg.slot_mask = wire ? I2S_STD_SLOT_LEFT : I2S_STD_SLOT_RIGHT;  // Only the left one reaches the speaker
     format.gpio_cfg.mclk = I2S_GPIO_UNUSED;
-    format.gpio_cfg.bclk = GPIO_NUM_15;
-    format.gpio_cfg.ws = GPIO_NUM_2;
+    format.gpio_cfg.bclk = wire ? GPIO_NUM_48 : GPIO_NUM_15;
+    format.gpio_cfg.ws = wire ? GPIO_NUM_38 : GPIO_NUM_2;
     format.gpio_cfg.dout = I2S_GPIO_UNUSED;
-    format.gpio_cfg.din = GPIO_NUM_39;
+    format.gpio_cfg.din = wire ? GPIO_NUM_47 : GPIO_NUM_39;
     if (i2s_channel_init_std_mode(channel, &format) != ESP_OK || i2s_channel_enable(channel) != ESP_OK) {
         i2s_del_channel(channel);
         return nullptr;
@@ -160,26 +162,27 @@ static i2s_chan_handle_t Open_Microphone() {
 }
 
 static void Record(void* channel) {
-    const auto microphone = static_cast<i2s_chan_handle_t>(channel);
+    const auto listener = static_cast<i2s_chan_handle_t>(channel);
     int32_t block[240];
     size_t bytes = 0;
-    while (s_heard_count < s_heard_room && i2s_channel_read(microphone, block, sizeof(block), &bytes, 1000) == ESP_OK) {
+    while (s_heard_count < s_heard_room && i2s_channel_read(listener, block, sizeof(block), &bytes, 1000) == ESP_OK) {
         size_t count = s_heard_count;
         for (size_t i = 0; i < bytes / sizeof(block[0]) && count < s_heard_room; i++) {
             s_heard[count++] = (int16_t)(block[i] >> 16);
         }
         s_heard_count = count;
     }
-    i2s_channel_disable(microphone);
-    i2s_del_channel(microphone);
+    i2s_channel_disable(listener);
+    i2s_del_channel(listener);
     s_listening = false;
     vTaskDelete(nullptr);
 }
 
 BenchAnswer Bench_Listen(const BenchWords& words) {
     int32_t ms = 0;
-    if (!Bench_Number(words[1], &ms) || ms < 1 || ms > LONGEST_MS) {
-        return {false, "listen for 1 to 20000 ms"};
+    const bool wire = words[2] == "wire";
+    if (!Bench_Number(words[1], &ms) || ms < 1 || ms > LONGEST_MS || (!wire && words[2] != "microphone")) {
+        return {false, "listen <1 to 20000 ms> microphone, or listen <ms> wire"};
     }
     if (s_listening) {
         return {false, "it is still listening"};
@@ -192,14 +195,14 @@ BenchAnswer Bench_Listen(const BenchWords& words) {
         s_heard_room = 0;
         return {false, "too little memory"};
     }
-    i2s_chan_handle_t microphone = Open_Microphone();
-    if (microphone == nullptr) {
-        return {false, "the microphone did not start"};
+    i2s_chan_handle_t listener = Open_Listener(wire);
+    if (listener == nullptr) {
+        return {false, "I2S did not start"};
     }
     s_listening = true;
-    if (xTaskCreate(Record, "Listen", 4096, microphone, 9, nullptr) != pdPASS) {
-        i2s_channel_disable(microphone);
-        i2s_del_channel(microphone);
+    if (xTaskCreate(Record, "Listen", 4096, listener, 9, nullptr) != pdPASS) {
+        i2s_channel_disable(listener);
+        i2s_del_channel(listener);
         s_listening = false;
         return {false, "too little memory"};
     }

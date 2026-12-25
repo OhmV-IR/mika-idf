@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <vector>
 
+#include "driver/usb_serial_jtag.h"
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
 #include "esp_system.h"
@@ -366,7 +367,8 @@ static struct {
     {"events", 1, 1, Events},          // events on, or events off
     {"press", 1, 9, Bench_Press},      // press <ms down> [<ms up> <ms down> ...]: the BOOT button
     {"play", 1, 2, Bench_Play},        // play test, broken (with clicks), nothing, or file <path on the SD card>
-    {"listen", 1, 1, Bench_Listen},    // listen <ms>: starts recording with the board's own microphone
+    {"listen", 2, 2, Bench_Listen},    // listen <ms> microphone, or listen <ms> wire: records the board's own microphone,
+                                       // or what goes to the DAC of the speaker
     {"heard", 0, 1, Bench_Heard},      // How much it recorded. heard <first sample>: some of it, in hexadecimal digits
     {"wifi", 1, 3, Bench_Wifi},        // wifi scan, saved, join <name> <password>, rejoin, forget or find <name>
     {"file", 2, 4, Bench_File},        // file put <name> <offset> <hexadecimal bytes>, or file remove <name>. In /bench
@@ -396,7 +398,17 @@ void Bench_Run(const std::string& line) {
     static BenchRequests requests;
     Touch_Bench = [](uint8_t (&panel)[FakeTouch::PANEL_BYTES], bool* worked) { s_touch.Read(panel, worked, Now_Ms()); };
     // Starts on a new line, in case another task is in the middle of one
-    printf("\n%s\n", requests.Handle(line, Run).c_str());
+    const std::string answer = "\n" + requests.Handle(line, Run) + "\n";
     fflush(stdout);
+    // As in Screenshot.cpp: printf takes 0.2 seconds for a long line
+    for (size_t sent = 0; sent < answer.size();) {
+        const int count = usb_serial_jtag_write_bytes(answer.data() + sent, answer.size() - sent > 1024 ? 1024 : answer.size() - sent,
+                                                      pdMS_TO_TICKS(100));
+        if (count <= 0) {
+            return;  // Nobody reads it. The PC asks again
+        }
+        sent += (size_t)count;
+    }
+    usb_serial_jtag_wait_tx_done(pdMS_TO_TICKS(100));  // Before the next printf, which does not wait for it
 }
 #endif

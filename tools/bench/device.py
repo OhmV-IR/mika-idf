@@ -398,11 +398,13 @@ class Board:
         times = {"single": "100", "double": "100 120 100", "long": "800"}.get(kind, kind)
         self.command(f"press {times}", 10 + sum(map(int, times.split())) / 1000)
 
-    def listen(self, seconds, play):
-        """Records with the board's microphone while play() runs. Returns the samples, from -1 to 1, and the silence of 0.7
-        seconds before it, to compare with."""
+    def listen(self, seconds, play, to="wire"):
+        """Records while play() runs: "wire" is exactly what the firmware sends to the speaker, and "microphone" is what the
+        board's own microphone hears. Returns the samples, from -1 to 1, and the silence of 0.7 seconds before it.
+
+        The wire has 48000 samples a second, or as many as the file that plays."""
         import numpy
-        self.command(f"listen {round((seconds + 1) * 1000)}")
+        self.command(f"listen {round((seconds + 1) * 1000)} {to}")
         self.watch(1)
         play()
         self.device.wait(lambda: None, seconds)
@@ -412,8 +414,8 @@ class Board:
         while len(digits) < count * 4:
             digits += self.command(f"heard {len(digits) // 4}")
         samples = numpy.frombuffer(bytes.fromhex(digits), "<i2") / 32768
-        if len(samples) < seconds * 48000 or not samples.any():
-            raise CouldNotRun("The board's microphone recorded nothing")
+        if len(samples) < seconds * 48000 or to == "microphone" and not samples.any():
+            raise CouldNotRun(f"The recording of the {to} did not work")
         return samples[43200:], samples[9600:43200]  # The microphone needs a moment to start
 
     def put_file(self, name, contents):
