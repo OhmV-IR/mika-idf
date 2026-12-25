@@ -11,28 +11,33 @@ The user has agreed to this in advance:
 
 - You may flash and use the board at any time without asking, **through `bench.py` only**. It lets one session at a time have the board and makes the others wait. `idf.py flash`, `idf.py monitor`, `esptool` and your own serial scripts skip that queue and break another session's check.
 - Settings, saved Wi-Fi networks and files in internal flash may be lost. On the SD card, only the folder `/bench/` is yours.
+- The laptop's microphone and hotspot may be used while a check runs, through `audio.py` and `hotspot.py`. Recordings stay on this PC. Never use the user's own Wi-Fi name or password.
 - If `bench.py status` says the board is reserved, the user has it. Only the user releases it. Carry on with other work.
 
 ## 1. Sort the items
 
 | What the item needs | How |
 |---|---|
-| Startup, stability, memory, stacks, touch, screens, brightness, idle times, settings, events, frame times | Write a check |
+| Startup, stability, memory, stacks, touch, screens, brightness, idle times, settings, events, frame times, the clock | Write a check |
+| The BOOT button | `board.press("single")`, `"double"`, `"long"` or times in ms. The chip pulls the button's own pin low, so the firmware reads a real press. Example: `1204_button.py` |
+| Sound | `audio.Recording` and `audio.find_notes` hear if the right notes are there, and `audio.count_clicks` if something is wrong with them. Example: `1202_audio.py` |
+| Wi-Fi, a wrong password, a router that goes off | `Hotspot` makes this laptop the router. Example: `1206_wifi.py` |
+| Stored data, a restart, a factory reset | `@check(..., fresh=True)` starts with nothing stored, and what the board had is put back afterwards. `board.restart()`, `board.restarting()` and `board.read_flash()` do the rest. Example: `1200_settings.py` |
+| A file on the SD card | `board.put_file()`, and `board.card()` to prove that no other file changed |
 | Something the tool can measure only indirectly, such as a smooth slide by its frame rate | Write a check, with `try_later` saying what a person should look at some time |
 | A command that `main/impl/Bench.cpp` does not have yet | Add it there if it is small, such as one more setting or event. If it needs new test equipment, treat it as the next row |
-| The BOOT button, sound, a Wi-Fi outage, a factory reset, a restart in the middle of a check | Not possible yet. List it in `NEEDS_HANDS`, with exact steps |
-| Parts, wiring, measuring, or how something looks, feels or sounds | `NEEDS_HANDS` if the ticket depends on it, otherwise `try_later` |
+| A real power cut, parts, wiring, measuring, or how something looks, feels or sounds | `NEEDS_HANDS` if the ticket depends on it, otherwise `try_later` |
 
 A ticket without a check file still gets the check that it starts and runs for a minute without a fault. That is worth running for any firmware change.
 
 ## 2. Write the check
 
-Put it in `tools/bench/checks/<ticket>_<name>.py`, committed on the ticket's branch. `1203_brightness.py` is a good example, and `class Board` in `tools/bench/device.py` has everything a check can use.
+Put it in `tools/bench/checks/<ticket>_<name>.py`, committed on the ticket's branch. `1203_brightness.py` is a good example, and `class Board` in `tools/bench/device.py` has everything a check can use on the board.
 
 ```python
 from runner import check
 
-NEEDS_HANDS = ["Hold the button for 2 seconds: the screen turns off"]  # Leave out if there is nothing
+NEEDS_HANDS = ["Read the label of the speaker"]  # Leave out if there is nothing
 
 
 def swipe_to_the_clock(board, to_x):
