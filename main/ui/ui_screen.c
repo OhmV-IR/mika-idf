@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "ui_bench.h"
 #include "ui_events.h"
 #include "ui_theme.h"
 
@@ -205,6 +206,9 @@ static void destroy(slot_t * slot)
     slot->type = NULL;
     slot->root = NULL;
     if(closing.type->destroy) closing.type->destroy();
+#if CONFIG_BENCH
+    ui_bench_forget(closing.root);
+#endif
     lv_obj_del(closing.root);
 }
 
@@ -322,6 +326,14 @@ bool ui_is_open(const ui_screen_t * screen)
 {
     return screen == s_screen.type || screen == s_overlay.type || screen == s_message.type;
 }
+
+#if CONFIG_BENCH
+void ui_bench_open(const char * names[3])
+{
+    const slot_t * const slots[] = {&s_screen, &s_overlay, &s_message};
+    for(int i = 0; i < 3; i++) names[i] = slots[i]->type ? slots[i]->type->name : NULL;
+}
+#endif
 
 /* ---- Swipes ---- */
 static void on_gesture(lv_event_t * e)

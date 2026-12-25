@@ -1,4 +1,6 @@
 #pragma once
+#include <string>
 
-// For development: accepts commands such as "wifi join <name>" over USB. Type "wifi" in `idf.py monitor` to see them all.
-bool WifiCommands_Start();
+// For development: runs a command such as "wifi join <name>", for UsbCommands.cpp. Type "wifi" in `idf.py monitor` to see
+// them all, which any command it does not know does too.
+void WifiCommands_Run(const std::string& line);

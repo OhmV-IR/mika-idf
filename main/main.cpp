@@ -10,7 +10,7 @@
 #include "Settings.h"
 #include "Storage.h"
 #include "UiTask.h"
-#include "WifiCommands.h"
+#include "UsbCommands.h"
 #include "WifiService.h"
 
 // https://www.youtube.com/nishad2m8
@@ -74,8 +74,8 @@ static const Service SERVICES[] = {
     {"SD card", SdCard_Start},   // Can take a few seconds
     {"Audio", Audio_Start},
     {"Wi-Fi", Wifi_Start},       // Needs much internal memory, so the others go first
-#if CONFIG_WIFI_COMMANDS
-    {"Wi-Fi commands", WifiCommands_Start},
+#if CONFIG_USB_COMMANDS
+    {"USB commands", UsbCommands_Start},
 #endif
 };
 
