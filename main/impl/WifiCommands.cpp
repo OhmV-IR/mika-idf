@@ -10,6 +10,7 @@
 #include "driver/usb_serial_jtag.h"
 #include "freertos/FreeRTOS.h"
 
+#include "RadioCommands.h"
 #include "Services.h"
 #include "WifiService.h"
 
@@ -110,13 +111,14 @@ static void Commands_Run() {
             }
         } else if (line == "wifi cancel") {
             Wifi_Cancel();
-        } else if (!line.empty()) {
+        } else if (!RadioCommands_Handle(line) && !line.empty()) {
             printf("wifi scan             List the networks\n"
                    "wifi join <name>      Join a network. Asks for the password if it is not saved\n"
                    "wifi password <name>  Join a saved network with a new password\n"
                    "wifi retry            Join the last one again\n"
                    "wifi cancel           Stop joining\n"
-                   "wifi forget <name>    Forget a saved network\n");
+                   "wifi forget <name>    Forget a saved network\n"
+                   "radio                 The web radio's commands\n");
         }
     }
 }

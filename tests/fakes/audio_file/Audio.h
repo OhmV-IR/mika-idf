@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -21,8 +22,42 @@ struct FakeFile {
 };
 extern const FakeFile FAKE_FILES[7];
 
+// The addresses that the pretend network knows. Those of streams play the file of the same number in FAKE_FILES
+struct FakeStream {
+    const char* url;
+    int file;  // -1 if the connection fails
+    const char* name;
+    const char* title;
+};
+extern const FakeStream FAKE_STREAMS[4];
+extern std::atomic<int> g_connects;
+
 class Audio {
     public:
+        typedef enum { evt_name, evt_streamtitle, evt_log } event_t;
+        struct msg_t {
+            const char* msg = nullptr;
+            const char* s = nullptr;
+            event_t e = evt_log;
+        };
+        inline static std::function<void(msg_t)> audio_info_callback;
+
+        void setConnectionTimeout(uint16_t, uint16_t) {}
+        bool connecttohost(const char* url) {
+            stopSong();
+            g_connects++;
+            for (const FakeStream& stream : FAKE_STREAMS) {
+                if (std::string(url) == stream.url && stream.file >= 0) {
+                    audio_info_callback({stream.name, nullptr, evt_name});
+                    audio_info_callback({stream.title, nullptr, evt_streamtitle});
+                    Open(FAKE_FILES[stream.file]);
+                    return true;
+                }
+            }
+            audio_info_callback({"", nullptr, evt_name});  // As the library does after a failure
+            return false;
+        }
+
         typedef void (*pcm_output_t)(const int32_t* samples, size_t frames, uint32_t sampleRate);
         bool beginWithoutI2S(pcm_output_t new_output) {
             output = new_output;
@@ -44,11 +79,7 @@ class Audio {
             stopSong();
             for (const FakeFile& candidate : FAKE_FILES) {
                 if (std::string(path) == candidate.path) {
-                    std::lock_guard<std::mutex> lock(decoding);
-                    file = &candidate;
-                    position = 0;
-                    loaded = 0;
-                    running = true;
+                    Open(candidate);
                     return true;
                 }
             }
@@ -80,6 +111,14 @@ class Audio {
         }
 
     private:
+        void Open(const FakeFile& opened) {
+            std::lock_guard<std::mutex> lock(decoding);
+            file = &opened;
+            position = 0;
+            loaded = 0;
+            running = true;
+        }
+
         void Decode() {
             static constexpr size_t FRAMES = 1152;
             static int32_t samples[FRAMES * 2];

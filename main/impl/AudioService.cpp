@@ -32,16 +32,27 @@ static TestSound s_test_sound;
 
 static std::mutex s_mutex;
 static std::optional<AudioSource*> s_request;  // What to play next, null to stop. Use s_mutex
+static const AudioSource* s_wanted = nullptr;   // What was asked for last. The same
 
 // Only means that there is a request
 static EventInbox s_inbox("Audio", {EVENT_AUDIO});
 
+// Call with s_mutex held, and Wake_Task after it
+static void Set_Request(AudioSource* source) {
+    s_request = source;
+    s_wanted = source;
+}
+
+static void Wake_Task() {
+    Events_Publish({EVENT_AUDIO, {}});
+}
+
 static void Request(AudioSource* source) {
     {
         std::lock_guard<std::mutex> lock(s_mutex);
-        s_request = source;
+        Set_Request(source);
     }
-    Events_Publish({EVENT_AUDIO, {}});
+    Wake_Task();
 }
 
 void Audio_Play(AudioSource& source) {
@@ -59,6 +70,34 @@ void Audio_PlayFile(const char* path) {
 
 void Audio_Stop() {
     Request(nullptr);
+}
+
+bool Audio_IsCurrent(const AudioSource& source) {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return s_wanted == &source;
+}
+
+bool Audio_PlayAgain(AudioSource& source) {
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        if (s_wanted != &source) {
+            return false;
+        }
+        Set_Request(&source);
+    }
+    Wake_Task();
+    return true;
+}
+
+void Audio_StopIf(const AudioSource& source) {
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        if (s_wanted != &source) {
+            return;
+        }
+        Set_Request(nullptr);
+    }
+    Wake_Task();
 }
 
 static void Audio_Run() {
