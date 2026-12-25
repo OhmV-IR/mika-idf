@@ -14,7 +14,7 @@ def bring_into_view(board, row):
     for _ in range(8):
         place = board.where(row)
         middle = place["y"] + place["height"] // 2
-        if place["visible"] and 90 <= middle <= 280:
+        if place["visible"] and 60 <= middle <= 290:
             return place
         distance = max(-120, min(120, 180 - middle))
         board.drag(180, 180, 180, 180 + distance, 400)
