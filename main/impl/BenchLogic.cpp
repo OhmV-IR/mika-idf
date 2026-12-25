@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cstdarg>
 #include <cstdio>
 #include <cstring>
 
@@ -65,8 +66,8 @@ std::string BenchRequests::Handle(const std::string& line, BenchAnswer (*run)(co
     return last_answer;
 }
 
-std::vector<std::string> Bench_Words(const std::string& text) {
-    std::vector<std::string> words;
+BenchWords Bench_Words(const std::string& text) {
+    BenchWords words;
     size_t start = 0;
     while ((start = text.find_first_not_of(' ', start)) != std::string::npos) {
         const size_t end = std::min(text.find(' ', start), text.size());
@@ -74,6 +75,34 @@ std::vector<std::string> Bench_Words(const std::string& text) {
         start = end;
     }
     return words;
+}
+
+std::string Bench_Format(const char* format, ...) {
+    char text[251];
+    va_list values;
+    va_start(values, format);
+    vsnprintf(text, sizeof(text), format, values);
+    va_end(values);
+    return text;
+}
+
+bool Bench_FromHex(const std::string& digits, std::string* bytes) {
+    bytes->clear();
+    for (size_t i = 0; i < digits.size(); i += 2) {
+        unsigned value = 0;
+        const char* const start = digits.data() + i;
+        const auto result = std::from_chars(start, start + std::min<size_t>(2, digits.size() - i), value, 16);
+        if (result.ec != std::errc() || result.ptr != start + 2) {
+            return false;
+        }
+        bytes->push_back((char)value);
+    }
+    return true;
+}
+
+bool Bench_FileName(const std::string& name) {
+    static constexpr std::string_view ALLOWED = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.";
+    return !name.empty() && name.size() <= 40 && name[0] != '.' && name.find_first_not_of(ALLOWED) == std::string::npos;
 }
 
 bool Bench_Number(const std::string& word, int32_t* number) {

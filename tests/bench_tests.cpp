@@ -100,6 +100,16 @@ static Reading Read(FakeTouch& touch, uint32_t now, bool worked = true, bool rea
     return {worked, panel[1] != 0, (panel[2] << 8) + panel[3], (panel[4] << 8) + panel[5]};
 }
 
+static void Files() {
+    std::string bytes;
+    CHECK(Bench_FromHex("4a6F00", &bytes) && bytes == std::string("Jo\0", 3));
+    CHECK(Bench_FromHex("", &bytes) && bytes.empty());
+    CHECK(!Bench_FromHex("4a6", &bytes) && !Bench_FromHex("4g", &bytes) && !Bench_FromHex("-1", &bytes));
+    CHECK(Bench_FileName("right-2.wav") && !Bench_FileName("") && !Bench_FileName("../A.mp3") && !Bench_FileName("..") &&
+          !Bench_FileName("a/b") && !Bench_FileName("a\\b"));
+    CHECK(Bench_Format("%d %s", 7, "x") == "7 x");
+}
+
 static void A_tap_comes_and_goes() {
     FakeTouch touch;
     CHECK(!touch.Busy() && !Read(touch, 0).touched);
@@ -181,6 +191,7 @@ int main() {
     RUN(A_repeated_request_runs_once);
     RUN(A_damaged_request_does_not_run);
     RUN(Words_and_numbers);
+    RUN(Files);
     RUN(A_tap_comes_and_goes);
     RUN(A_busy_screen_does_not_miss_a_tap);
     RUN(A_drag_reaches_its_end);

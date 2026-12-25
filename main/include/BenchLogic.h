@@ -36,10 +36,24 @@ class BenchRequests {
 
 std::string Bench_EventLine(uint32_t number, const std::string& text);
 
-std::vector<std::string> Bench_Words(const std::string& text);
+using BenchWords = std::vector<std::string>;
+BenchWords Bench_Words(const std::string& text);
+
+// As printf, for up to 250 characters
+std::string Bench_Format(const char* format, ...)
+#ifdef __GNUC__
+    __attribute__((format(printf, 1, 2)))
+#endif
+    ;
 
 // False if the word is not a whole number
 bool Bench_Number(const std::string& word, int32_t* number);
+
+// "4a6F" is the bytes 0x4a and 0x6f. False if it is something else
+bool Bench_FromHex(const std::string& digits, std::string* bytes);
+
+// False if the name could lead out of the folder it is meant for
+bool Bench_FileName(const std::string& name);
 
 // Takes the place of the touch panel's answers. Safe from any task.
 class FakeTouch {

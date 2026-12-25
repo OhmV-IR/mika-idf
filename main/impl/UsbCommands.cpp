@@ -17,10 +17,13 @@
 #include "Services.h"
 #include "WifiCommands.h"
 
-static constexpr size_t LONGEST_LINE = 100;
 #if CONFIG_BENCH
+static constexpr size_t LONGEST_LINE = 400;      // Files arrive in pieces
+static constexpr uint32_t STACK_BYTES = 8192;     // For user data, see Storage.h
 static constexpr TickType_t IDLE_TICKS = pdMS_TO_TICKS(20);  // Between calls to Idle
 #else
+static constexpr size_t LONGEST_LINE = 100;
+static constexpr uint32_t STACK_BYTES = 4096;
 static constexpr TickType_t IDLE_TICKS = portMAX_DELAY;
 #endif
 
@@ -117,10 +120,13 @@ bool UsbCommands_Start() {
 #if CONFIG_UI_SCREENSHOT
     config.tx_buffer_size = 4096;
 #endif
+#if CONFIG_BENCH
+    config.rx_buffer_size = 1024;
+#endif
     if (!usb_serial_jtag_is_driver_installed() && usb_serial_jtag_driver_install(&config) != ESP_OK) {
         return false;
     }
     s_ui_done = xSemaphoreCreateBinary();
-    return s_ui_done != nullptr && Service_StartTask("USB commands", Commands_Run);
+    return s_ui_done != nullptr && Service_StartTask("USB commands", Commands_Run, STACK_BYTES);
 }
 #endif

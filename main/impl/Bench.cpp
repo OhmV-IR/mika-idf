@@ -4,7 +4,6 @@
 
 #if CONFIG_BENCH
 #include <cinttypes>
-#include <cstdarg>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -17,6 +16,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#include "BenchDevices.h"
 #include "BenchLogic.h"
 #include "Events.h"
 #include "Settings.h"
@@ -25,30 +25,30 @@
 #include "ui.h"
 #include "ui_bench.h"
 
-// Add a setting here to let checks read and change it. Never the Wi-Fi networks, because the answers end up in logs
-static struct {
+struct KnownSetting {
     const char* name;
-    IntSetting& setting;
-} const SETTINGS[] = {
-    {"volume", SETTING_VOLUME},
-    {"brightness", SETTING_BRIGHTNESS},
-    {"dim_after", SETTING_DIM_AFTER},
-    {"off_after", SETTING_OFF_AFTER},
+    const Setting& setting;
+    int32_t (*get)();
+    void (*set)(int32_t value);
+};
+
+template <auto& SETTING>
+static constexpr KnownSetting Known(const char* name) {
+    return {name, SETTING, [] { return (int32_t)SETTING.Get(); }, [](int32_t value) { SETTING.Set(value); }};
+}
+
+// Add a setting here to let checks read and change it. Never the Wi-Fi networks, because the answers end up in logs
+static const KnownSetting SETTINGS[] = {
+    Known<SETTING_VOLUME>("volume"),
+#if __has_include("AudioService.h")  // Other branches may not have it yet
+    Known<SETTING_MUTED>("muted"),
+#endif
+    Known<SETTING_BRIGHTNESS>("brightness"),
+    Known<SETTING_DIM_AFTER>("dim_after"),
+    Known<SETTING_OFF_AFTER>("off_after"),
 };
 
 static FakeTouch s_touch;
-
-using Words = std::vector<std::string>;
-
-static std::string Format(const char* format, ...) __attribute__((format(printf, 1, 2)));
-static std::string Format(const char* format, ...) {
-    char text[200];
-    va_list values;
-    va_start(values, format);
-    vsnprintf(text, sizeof(text), format, values);
-    va_end(values);
-    return text;
-}
 
 static uint32_t Now_Ms() {
     return (uint32_t)(esp_timer_get_time() / 1000);
@@ -70,19 +70,19 @@ static const char* Reset_Reason() {
     }
 }
 
-static BenchAnswer Info(const Words&) {
+static BenchAnswer Info(const BenchWords&) {
     std::string hash;
     for (uint8_t byte : esp_app_get_description()->app_elf_sha256) {
-        hash += Format("%02x", byte);
+        hash += Bench_Format("%02x", byte);
     }
-    return {true, Format("hash=%s reset=%s uptime=%" PRIu32, hash.c_str(), Reset_Reason(), Now_Ms())};
+    return {true, Bench_Format("hash=%s reset=%s uptime=%" PRIu32, hash.c_str(), Reset_Reason(), Now_Ms())};
 }
 
-static BenchAnswer Memory(const Words&) {
+static BenchAnswer Memory(const BenchWords&) {
     lv_mem_monitor_t lvgl = {};
     UsbCommands_OnUi([&] { lv_mem_monitor(&lvgl); });
     const uint32_t internal = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
-    return {true, Format("internal=%u largest=%u lowest=%u psram=%u lvgl=%u lvgl_largest=%u",
+    return {true, Bench_Format("internal=%u largest=%u lowest=%u psram=%u lvgl=%u lvgl_largest=%u",
                          (unsigned)heap_caps_get_free_size(internal), (unsigned)heap_caps_get_largest_free_block(internal),
                          (unsigned)heap_caps_get_minimum_free_size(internal),
                          (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM), (unsigned)lvgl.free_size,
@@ -90,26 +90,26 @@ static BenchAnswer Memory(const Words&) {
 }
 
 // How many bytes of its stack each task has never used
-static BenchAnswer Stacks(const Words&) {
+static BenchAnswer Stacks(const BenchWords&) {
     std::vector<TaskStatus_t> tasks(uxTaskGetNumberOfTasks() + 4);  // Some may start meanwhile
     tasks.resize(uxTaskGetSystemState(tasks.data(), tasks.size(), nullptr));
     std::string text;
     for (const TaskStatus_t& task : tasks) {
-        text += Format("%s%s=%u", text.empty() ? "" : ";", task.pcTaskName, (unsigned)task.usStackHighWaterMark);
+        text += Bench_Format("%s%s=%u", text.empty() ? "" : ";", task.pcTaskName, (unsigned)task.usStackHighWaterMark);
     }
     return {!tasks.empty(), text};
 }
 
-static BenchAnswer Open(const Words&) {
+static BenchAnswer Open(const BenchWords&) {
     const char* names[3] = {};
     UsbCommands_OnUi([&] { ui_bench_open(names); });
     for (const char*& name : names) {
         name = name == nullptr ? "-" : name;
     }
-    return {true, Format("screen=%s overlay=%s message=%s", names[0], names[1], names[2])};
+    return {true, Bench_Format("screen=%s overlay=%s message=%s", names[0], names[1], names[2])};
 }
 
-static BenchAnswer Show_Screen(const Words& words) {
+static BenchAnswer Show_Screen(const BenchWords& words) {
     bool shown = false;
     UsbCommands_OnUi([&] { shown = ui_show_screen(words[1].c_str()); });
     return {shown, shown ? "" : "there is no such screen"};
@@ -136,12 +136,12 @@ static Place Find(const std::string& layer) {
     return place;
 }
 
-static BenchAnswer Where(const Words& words) {
+static BenchAnswer Where(const BenchWords& words) {
     const Place place = Find(words[1]);
     if (!place.found) {
         return {false, "no open screen has this layer"};
     }
-    return {true, Format("x=%d y=%d width=%d height=%d visible=%d", place.area.x1, place.area.y1,
+    return {true, Bench_Format("x=%d y=%d width=%d height=%d visible=%d", place.area.x1, place.area.y1,
                          lv_area_get_width(&place.area), lv_area_get_height(&place.area), place.visible ? 1 : 0)};
 }
 
@@ -159,11 +159,11 @@ static BenchAnswer Drag(int32_t from_x, int32_t from_y, int32_t to_x, int32_t to
         vTaskDelay(pdMS_TO_TICKS(10));
         Bench_SendEvents();
     }
-    return {true, Format("%d %d", (int)to_x, (int)to_y)};
+    return {true, Bench_Format("%d %d", (int)to_x, (int)to_y)};
 }
 
 // "<ms> <x> <y>" or "<ms> <layer>"
-static BenchAnswer Hold(const Words& words) {
+static BenchAnswer Hold(const BenchWords& words) {
     int32_t ms = 0, x = 0, y = 0;
     if (!Bench_Number(words[1], &ms)) {
         return {false, "how many ms?"};
@@ -183,13 +183,13 @@ static BenchAnswer Hold(const Words& words) {
     return Drag(x, y, x, y, ms);
 }
 
-static BenchAnswer Tap(const Words& words) {
-    Words hold = {"hold", "80"};
+static BenchAnswer Tap(const BenchWords& words) {
+    BenchWords hold = {"hold", "80"};
     hold.insert(hold.end(), words.begin() + 1, words.end());
     return Hold(hold);
 }
 
-static BenchAnswer Drag_Command(const Words& words) {
+static BenchAnswer Drag_Command(const BenchWords& words) {
     int32_t numbers[5] = {};
     for (size_t i = 0; i < 5; i++) {
         if (!Bench_Number(words[i + 1], &numbers[i])) {
@@ -199,7 +199,7 @@ static BenchAnswer Drag_Command(const Words& words) {
     return Drag(numbers[0], numbers[1], numbers[2], numbers[3], numbers[4]);
 }
 
-static BenchAnswer Touch(const Words& words) {
+static BenchAnswer Touch(const BenchWords& words) {
     int32_t reads = 0;
     if (words.size() == 3 && words[1] == "fail" && Bench_Number(words[2], &reads) && reads >= 0) {
         s_touch.Fail((uint32_t)reads);
@@ -207,36 +207,36 @@ static BenchAnswer Touch(const Words& words) {
         return {false, "touch, or touch fail <reads>"};
     }
     const FakeTouch::Counts counts = s_touch.Get();
-    return {true, Format("reads=%" PRIu32 " failed=%" PRIu32 " real=%" PRIu32, counts.reads, counts.failed, counts.real)};
+    return {true, Bench_Format("reads=%" PRIu32 " failed=%" PRIu32 " real=%" PRIu32, counts.reads, counts.failed, counts.real)};
 }
 
 // ---- Settings ----
 
-static IntSetting* Find_Setting(const std::string& name) {
-    for (const auto& known : SETTINGS) {
+static const KnownSetting* Find_Setting(const std::string& name) {
+    for (const KnownSetting& known : SETTINGS) {
         if (name == known.name) {
-            return &known.setting;
+            return &known;
         }
     }
     return nullptr;
 }
 
-static BenchAnswer Get(const Words& words) {
-    const IntSetting* const setting = Find_Setting(words[1]);
-    if (setting == nullptr) {
+static BenchAnswer Get(const BenchWords& words) {
+    const KnownSetting* const known = Find_Setting(words[1]);
+    if (known == nullptr) {
         return {false, "no such setting in Bench.cpp"};
     }
-    return {true, std::to_string(setting->Get())};
+    return {true, std::to_string(known->get())};
 }
 
-static BenchAnswer Set(const Words& words) {
-    IntSetting* const setting = Find_Setting(words[1]);
+static BenchAnswer Set(const BenchWords& words) {
+    const KnownSetting* const known = Find_Setting(words[1]);
     int32_t value = 0;
-    if (setting == nullptr || !Bench_Number(words[2], &value)) {
-        return {false, setting == nullptr ? "no such setting in Bench.cpp" : "needs a whole number"};
+    if (known == nullptr || !Bench_Number(words[2], &value)) {
+        return {false, known == nullptr ? "no such setting in Bench.cpp" : "needs a whole number"};
     }
-    setting->Set(value);
-    return {true, std::to_string(setting->Get())};
+    known->set(value);
+    return {true, std::to_string(known->get())};
 }
 
 // ---- Events ----
@@ -251,27 +251,37 @@ static std::string Describe(const Event& event) {
     static const char* const FAILURE[] = {"wrong_password", "not_found", "no_internet"};
     switch (event.type) {
         case EVENT_BATTERY:
-            return Format("battery %.2f %d", event.battery.volts, event.battery.percent);
+            return Bench_Format("battery %.2f %d", event.battery.volts, event.battery.percent);
         case EVENT_CLOCK:
-            return Format("clock %02d:%02d:%02d", event.clock.tm_hour, event.clock.tm_min, event.clock.tm_sec);
+            return Bench_Format("clock %02d:%02d:%02d", event.clock.tm_hour, event.clock.tm_min, event.clock.tm_sec);
         case EVENT_SETTING:
             for (const auto& known : SETTINGS) {
                 if (event.setting == &known.setting) {
-                    return Format("setting %s %d", known.name, (int)known.setting.Get());
+                    return Bench_Format("setting %s %d", known.name, (int)known.get());
                 }
             }
             return "setting other";
         case EVENT_SCREEN:
-            return Format("screen %s", SCREEN[event.screen]);
+            return Bench_Format("screen %s", SCREEN[event.screen]);
         case EVENT_MESSAGE:
             return "message";
         case EVENT_ANSWER:
-            return Format("answer %d", event.answer.confirmed ? 1 : 0);
+            return Bench_Format("answer %d", event.answer.confirmed ? 1 : 0);
         case EVENT_WIFI:
-            return Format("wifi %s%s%s", WIFI[event.wifi.state], event.wifi.state == WIFI_FAILED ? " " : "",
+            return Bench_Format("wifi %s%s%s", WIFI[event.wifi.state], event.wifi.state == WIFI_FAILED ? " " : "",
                           event.wifi.state == WIFI_FAILED ? FAILURE[event.wifi.failure] : "");
         case EVENT_WIFI_LIST:
-            return Format("wifi_list %d", event.wifi_list.scanning ? 1 : 0);
+            return Bench_Format("wifi_list %d", event.wifi_list.scanning ? 1 : 0);
+#if __has_include("InputService.h")
+        case EVENT_BUTTON: {
+            static const char* const PRESS[] = {"single", "double", "long"};
+            return Bench_Format("button %s", PRESS[event.button.kind]);
+        }
+#endif
+#if __has_include("SystemService.h")
+        case EVENT_STORAGE:
+            return Bench_Format("storage card=%d internal=%d", event.storage.card, event.storage.internal_ready);
+#endif
         default:
             return "";
     }
@@ -279,7 +289,14 @@ static std::string Describe(const Event& event) {
 
 void Bench_SendEvents() {
     static EventInbox inbox("Bench", {EVENT_BATTERY, EVENT_CLOCK, EVENT_SETTING, EVENT_SCREEN, EVENT_MESSAGE, EVENT_ANSWER,
-                                      EVENT_WIFI, EVENT_WIFI_LIST});
+                                      EVENT_WIFI, EVENT_WIFI_LIST,
+#if __has_include("InputService.h")
+                                      EVENT_BUTTON,
+#endif
+#if __has_include("SystemService.h")
+                                      EVENT_STORAGE,
+#endif
+                                     });
     Event event;
     while (inbox.Receive(&event, 0)) {
         if (s_events_on) {
@@ -288,7 +305,7 @@ void Bench_SendEvents() {
     }
 }
 
-static BenchAnswer Events(const Words& words) {
+static BenchAnswer Events(const BenchWords& words) {
     Bench_SendEvents();  // Those from before this command
     s_events_on = words[1] == "on";
     s_event_number = 0;
@@ -297,7 +314,7 @@ static BenchAnswer Events(const Words& words) {
 
 // ---- Failing on purpose, to test that a check notices ----
 
-static BenchAnswer Crash(const Words&) {
+static BenchAnswer Crash(const BenchWords&) {
     xTaskCreate([](void*) {
         vTaskDelay(pdMS_TO_TICKS(200));  // Until the answer is sent
         abort();
@@ -306,7 +323,7 @@ static BenchAnswer Crash(const Words&) {
 }
 
 // Holds up the UI task and everything else on its core
-static BenchAnswer Spin(const Words& words) {
+static BenchAnswer Spin(const BenchWords& words) {
     static int32_t ms;
     if (!Bench_Number(words[1], &ms)) {
         return {false, "how many ms?"};
@@ -321,7 +338,7 @@ static BenchAnswer Spin(const Words& words) {
 }
 
 // Takes some of LVGL's memory twice a second
-static BenchAnswer Leak(const Words&) {
+static BenchAnswer Leak(const BenchWords&) {
     UsbCommands_OnUi([] {
         lv_timer_create([](lv_timer_t*) { lv_mem_alloc(16); }, 500, nullptr);
     });
@@ -330,9 +347,9 @@ static BenchAnswer Leak(const Words&) {
 
 static struct {
     const char* name;
-    size_t fewest;  // Words after the name
+    size_t fewest;  // BenchWords after the name
     size_t most;
-    BenchAnswer (*run)(const Words& words);
+    BenchAnswer (*run)(const BenchWords& words);
 } const COMMANDS[] = {
     {"info", 0, 0, Info},              // Which firmware this is, why it restarted and for how long it runs
     {"mem", 0, 0, Memory},             // Free memory, in bytes
@@ -347,13 +364,20 @@ static struct {
     {"get", 1, 1, Get},                // get <setting>
     {"set", 2, 2, Set},                // set <setting> <value>
     {"events", 1, 1, Events},          // events on, or events off
+    {"press", 1, 9, Bench_Press},      // press <ms down> [<ms up> <ms down> ...]: the BOOT button
+    {"play", 1, 2, Bench_Play},        // play test, broken (with clicks), nothing, or file <path on the SD card>
+    {"wifi", 1, 3, Bench_Wifi},        // wifi scan, saved, join <name> <password>, rejoin, forget or find <name>
+    {"file", 2, 4, Bench_File},        // file put <name> <offset> <hexadecimal bytes>, or file remove <name>. In /bench
+    {"card", 0, 0, Bench_Card},        // How many files are on the SD card, and a checksum of them all
+    {"secret", 0, 1, Bench_Secret},    // secret <text>: stores it as a setting and as user data. secret: is it there?
+    {"clock", 0, 0, Bench_Clock},      // The time
     {"crash", 0, 0, Crash},
     {"leak", 0, 0, Leak},
     {"spin", 1, 1, Spin},              // spin <ms>: the watchdog complains after 5 seconds
 };
 
 static BenchAnswer Run(const std::string& line) {
-    const Words words = Bench_Words(line);
+    const BenchWords words = Bench_Words(line);
     for (const auto& command : COMMANDS) {
         if (words.empty() || words[0] != command.name) {
             continue;
