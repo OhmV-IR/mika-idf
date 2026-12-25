@@ -116,6 +116,7 @@ class Audio {
             file = &opened;
             position = 0;
             loaded = 0;
+            at_end = false;  // The decoder may have set it again while loop() stopped the file before
             running = true;
         }
 
