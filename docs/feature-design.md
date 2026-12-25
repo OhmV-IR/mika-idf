@@ -315,7 +315,8 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 - To try the page on a PC, with a folder for the card: see `tests/upload_host.cpp`.
 - **Limits:** plain HTTP, so anyone who can listen on the network can read the PIN and the files. FAT cannot move a file in
   one step: a power cut in the moment of renaming can leave a song or folder under both its old and new name, and deleting
-  one of the two then damages the other. Copy the card's music to a computer before deleting either.
+  one of the two then damages the other. Copy the card's music to a computer before deleting either. After a power cut
+  during an upload, start the device once before editing its card on a computer.
 
 ### App menu, to-do, alarm, timer, clock
 
