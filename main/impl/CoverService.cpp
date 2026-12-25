@@ -32,18 +32,18 @@ namespace {
 enum Kind : uint8_t { SONG, PLAYLIST, FOLDER };
 
 struct Key {
-    Kind kind;
-    uint16_t size;
-    uint32_t id;         // Of the song or playlist
+    Kind kind = SONG;
+    uint16_t size = 0;
+    uint32_t id = 0;     // Of the song or playlist
     PsramString folder;  // Its path, for FOLDER
     bool operator==(const Key&) const = default;
 };
 
 struct Entry {
-    Key key;
-    CoverPtr cover;  // Empty if there is no picture
-    uint32_t used;   // Higher is more recent
-    bool stale;      // Read it again when it is next asked for
+    Key key{};
+    CoverPtr cover;      // Empty if there is no picture
+    uint32_t used = 0;   // Higher is more recent
+    bool stale = false;  // Read it again when it is next asked for
 };
 
 }  // namespace

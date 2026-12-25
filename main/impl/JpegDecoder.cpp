@@ -38,16 +38,16 @@ struct Huffman {
 };
 
 struct Component {
-    uint8_t id;
-    uint8_t across, down;  // How many blocks of it there are in each unit of the picture
-    uint8_t table;         // Of quantization
-    uint8_t dc, ac;        // Huffman tables of the scan
-    bool started;          // Its quantization table was taken, at its first scan
-    bool complete;         // Its DC coefficients were read
-    int32_t previous;      // DC coefficient of the block before
-    uint32_t width, height;        // In blocks, as it is stored by itself
-    uint32_t stored_width, stored_height;  // In blocks, filled up to whole units
-    uint16_t quantization[64];
+    uint8_t id = 0;
+    uint8_t across = 0, down = 0;  // How many blocks of it there are in each unit of the picture
+    uint8_t table = 0;             // Of quantization
+    uint8_t dc = 0, ac = 0;        // Huffman tables of the scan
+    bool started = false;          // Its quantization table was taken, at its first scan
+    bool complete = false;         // Its DC coefficients were read
+    int32_t previous = 0;          // DC coefficient of the block before
+    uint32_t width = 0, height = 0;                // In blocks, as it is stored by itself
+    uint32_t stored_width = 0, stored_height = 0;  // In blocks, filled up to whole units
+    uint16_t quantization[64] = {};
     PsramVector<int16_t> coefficients;  // Progressive: n * n of each block
     PsramVector<uint64_t> nonzero;      // Progressive: which of the 64 are not zero, in the order of the file
     PsramVector<uint8_t> samples;       // The decoded picture
@@ -711,7 +711,7 @@ bool Jpeg::Finish(uint16_t* pixels) {
             for (uint32_t x = 0; x < component.stored_width; x++) {
                 const int16_t* coefficients =
                     &component.coefficients[(static_cast<size_t>(y) * component.stored_width + x) * n * n];
-                int32_t block[64];
+                int32_t block[64] = {};
                 for (int row = 0; row < n; row++) {
                     for (int column = 0; column < n; column++) {
                         block[row * n + column] = Limit(static_cast<int64_t>(coefficients[row * n + column]) *

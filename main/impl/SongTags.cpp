@@ -222,6 +222,8 @@ constexpr uint8_t FRONT_COVER = 3;  // The kind of picture that ID3 and FLAC giv
 
 // Hands the pictures of a file to whoever wants one. The file is gone through twice: first for front covers
 struct Pictures {
+    explicit Pictures(const std::function<bool(PictureStream&)>& use) : use(use) {}
+
     const std::function<bool(PictureStream&)>& use;
     bool front = true;  // Looking for front covers, or for the others
     int tried = 0;
@@ -1509,7 +1511,7 @@ TagsResult SongTags_Read(FILE* file, uint32_t size, AudioFormat format, SongTags
 bool SongTags_ReadPicture(FILE* file, uint32_t size, AudioFormat format,
                           const std::function<bool(PictureStream&)>& use) {
     Reader reader(file, size);
-    Pictures pictures{use};
+    Pictures pictures(use);
     for (const bool front : {true, false}) {
         pictures.front = front;
         SongTags unused;

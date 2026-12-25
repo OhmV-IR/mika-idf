@@ -20,7 +20,8 @@ constexpr uint32_t PLTE = Chunk_Name('P', 'L', 'T', 'E');
 constexpr uint32_t TRNS = Chunk_Name('t', 'R', 'N', 'S');
 constexpr uint32_t IDAT = Chunk_Name('I', 'D', 'A', 'T');
 
-constexpr std::array<uint32_t, 256> CRC = [] {
+// Not a lambda, which cppcheck cannot read
+constexpr std::array<uint32_t, 256> Crc_Table() {
     std::array<uint32_t, 256> table = {};
     for (uint32_t i = 0; i < table.size(); i++) {
         uint32_t value = i;
@@ -30,7 +31,8 @@ constexpr std::array<uint32_t, 256> CRC = [] {
         table[i] = value;
     }
     return table;
-}();
+}
+constexpr std::array<uint32_t, 256> CRC = Crc_Table();
 
 // The chunks that a PNG is made of. Each ends with a checksum of its name and data
 class Chunks {
@@ -238,7 +240,7 @@ class Png {
         uint32_t pass_line = 0;
         uint32_t lines = 0;  // Read so far
         bool done = false;
-        SquareCanvas* canvas = nullptr;
+        std::shared_ptr<SquareCanvas> canvas;  // Made once the size is known
 };
 
 bool Png::Header() {
@@ -703,8 +705,7 @@ bool Png::Decode(uint16_t* pixels) {
     if (kind == 3 && colours == 0) {
         return false;
     }
-    SquareCanvas square(width, height, size);
-    canvas = &square;
+    canvas = std::allocate_shared<SquareCanvas>(PsramAllocator<SquareCanvas>(), width, height, size);
     window.resize(WINDOW);
     codes.resize(2);
     Start_Pass();
@@ -712,7 +713,7 @@ bool Png::Decode(uint16_t* pixels) {
     if (!Inflate() || damaged || (!ended && !chunks.End())) {
         return false;
     }
-    square.Finish(pixels);
+    canvas->Finish(pixels);
     return true;
 }
 

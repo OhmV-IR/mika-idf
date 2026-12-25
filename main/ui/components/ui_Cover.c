@@ -5,6 +5,8 @@
 #include "../ui_theme.h"
 
 #if LV_COLOR_DEPTH != 16 || LV_COLOR_16_SWAP != 0
+    /* cppcheck does not find LVGL's headers, so it takes these for 0. The compiler checks them. */
+    /* cppcheck-suppress preprocessorErrorDirective */
     #error "Covers are decoded as RGB565 that is not swapped"
 #endif
 
