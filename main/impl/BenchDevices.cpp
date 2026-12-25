@@ -322,7 +322,7 @@ BenchAnswer Bench_Card(const BenchWords&) {
         if (open == nullptr) {
             return {false, "cannot read a folder"};
         }
-        while (const dirent* entry = readdir(open)) {
+        while (const dirent* entry = readdir(open)) {  // NOLINT(concurrency-mt-unsafe): no other task has this folder open
             const std::string path = folder + "/" + entry->d_name;
             struct stat about = {};
             if (stat(path.c_str(), &about) != 0) {
@@ -341,7 +341,9 @@ BenchAnswer Bench_Card(const BenchWords&) {
             }
             files++;
             bytes += (uint64_t)about.st_size;
-            sum += Bench_Checksum(path + Bench_Format(" %lld %lld ", (long long)about.st_size, (long long)about.st_mtime) + start);
+            start += Bench_Format(" %lld %lld ", (long long)about.st_size, (long long)about.st_mtime);
+            start += path;
+            sum += Bench_Checksum(start);
         }
         closedir(open);
         Bench_SendEvents();
