@@ -160,7 +160,7 @@ static void A_drag_reaches_its_end() {
 static void Failed_reads() {
     FakeTouch touch;
     touch.Drag(9, 9, 9, 9, 1000);
-    CHECK(Read(touch, 0, false).touched);  // The panel sleeps, and does not answer, while nobody touches it
+    CHECK(Read(touch, 0, false).touched);  // A pretended touch works even if the real read failed
     touch.Fail(2);
     CHECK(!Read(touch, 30).worked && !Read(touch, 60).touched);
     CHECK(Read(touch, 90).touched);
