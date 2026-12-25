@@ -34,6 +34,10 @@ enum GESTURE {
 
 
 extern struct CST816_Touch touch_data;
+#if CONFIG_BENCH
+// Called after each read, and may change what the panel answered and whether the read worked. See main/impl/Bench.cpp
+extern void (*Touch_Bench)(uint8_t (&panel)[6], bool *worked);
+#endif
 
 struct CST816_Touch{
   uint8_t points;     // Number of touch points

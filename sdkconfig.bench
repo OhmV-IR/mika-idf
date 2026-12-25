@@ -1,0 +1,4 @@
+# Firmware that tools/bench/bench.py can test. It builds and flashes this by itself, into its own build folder.
+CONFIG_BENCH=y
+# For the "stacks" command
+CONFIG_FREERTOS_USE_TRACE_FACILITY=y
