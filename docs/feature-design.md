@@ -240,7 +240,7 @@ BOOT is the only button firmware can read.
   swipe up or right. It takes the place of a message, so the two wait for each other.
 - At 3.40 V for half a minute, the device saves the settings, stops playback, closes the SD card and enters deep sleep.
   BOOT wakes it. Below 3.60 V it says good night and sleeps again. `main/include/BatteryGuard.h` has the numbers.
-- If BOOT still reads as held 10 seconds into the sleep, the device sleeps without it. The slide switch starts it again.
+- If BOOT still reads as held 10 seconds into the sleep, the device sleeps without it. RESET starts it again, or the slide switch when USB is unplugged.
 - Something new that must be saved or closed before a shutdown goes in `Shut_Down` in `main/impl/PowerService.cpp`.
 - The slide switch is the only true off.
 
