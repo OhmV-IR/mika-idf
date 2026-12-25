@@ -5,7 +5,7 @@ description: Prove something on the real board with tools/bench, without the use
 
 # Check on the real board
 
-`python tools/bench/bench.py run <ticket>` waits for the board, builds, flashes, runs the ticket's checks, puts the normal firmware back and writes a report. Use it for every board check it can do, and ask the user only for what is left. `bench.py --help` lists the other commands. Commands below run from the repo root.
+`python tools/bench/bench.py run <ticket>` waits for the board, builds, flashes, runs the ticket's checks, puts the normal firmware back and writes a report. Use it for every board check it can do, and ask the user only for what is left. `bench.py --help` lists the other commands. Commands below run from the repo root. If your branch has no `tools/bench`, merge the integration branch into it.
 
 The user has agreed to this in advance:
 
