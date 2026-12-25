@@ -17,6 +17,9 @@ EXPORT_HERE
 components/ui/src/dummy
 tools/ui_check/.venv/
 tools/ui_check/out/
+build-bench/
+tools/bench/.venv/
+tools/bench/out/
 .claude/*
 !.claude/skills/
 .claude/skills/*
@@ -24,3 +27,4 @@ tools/ui_check/out/
 !.claude/skills/ui-check/
 !.claude/skills/orchestrate/
 !.claude/skills/implement-ticket/
+!.claude/skills/board-check/
