@@ -21,6 +21,7 @@ class Check:
     run: object
     must_fail: object
     try_later: str
+    fresh: bool = False
 
 
 @dataclass
@@ -32,13 +33,15 @@ class Result:
     try_later: str = ""
 
 
-def check(title, must_fail, try_later=""):
+def check(title, must_fail, try_later="", fresh=False):
     """Marks a function in tools/bench/checks as a check. It gets a Board, and raises Failed if something is wrong.
 
     must_fail: does the same with a deliberate mistake. It has to raise Failed, or the check proves nothing.
-    try_later: what the check can't prove, for a person to try some time. It does not hold up the ticket."""
+    try_later: what the check can't prove, for a person to try some time. It does not hold up the ticket.
+    fresh: starts with a board that has nothing stored: no settings, Wi-Fi networks or user data. What the board had is kept
+    on this PC, and put back after the last check."""
     def mark(run):
-        run.check = Check(title, run, must_fail, try_later)
+        run.check = Check(title, run, must_fail, try_later, fresh)
         return run
     return mark
 
@@ -76,10 +79,14 @@ def load(ticket, name=None, folder=HERE / "checks"):
     return checks, hands
 
 
-def _attempt(run, device, folder):
+def _attempt(run, device, folder, user_data, fresh):
     """Runs one function on a board that has just started. Returns what went wrong, if anything, and the Board."""
-    board, error = Board(device, folder), None
+    board, error = Board(device, folder, user_data), None
     try:
+        if fresh:
+            with device.lend_port():
+                user_data.keep()
+                user_data.erase()
         device.start()
         run(board)
         board.finish()
@@ -87,21 +94,21 @@ def _attempt(run, device, folder):
         error = e
     except Exception:  # A mistake in the check itself
         error = CouldNotRun(traceback.format_exc(limit=-2))
-    if board.settings:
+    if board.settings or board.files:
         try:
             if error:
                 device.start()  # It may have crashed
-            board.restore_settings()
+            board.clean_up()
         except (Failed, CouldNotRun) as e:
             error = error or e
     return error, board
 
 
-def run_check(check, device, folder):
-    error, board = _attempt(check.run, device, folder)
+def run_check(check, device, folder, user_data=None):
+    error, board = _attempt(check.run, device, folder, user_data, check.fresh)
     if error:
         return Result(check.title, FAILED if isinstance(error, Failed) else COULD_NOT_RUN, str(error), board.measured)
-    mistake, _ = _attempt(check.must_fail, device, folder)
+    mistake, _ = _attempt(check.must_fail, device, folder, user_data, check.fresh)
     if isinstance(mistake, Failed):
         return Result(check.title, TRY_LATER if check.try_later else PASSED, "", board.measured, check.try_later)
     reason = f"The deliberate mistake could not be made: {mistake}" if mistake else \

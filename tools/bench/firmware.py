@@ -81,15 +81,20 @@ def app_hash(image):
     return contents[HASH_AT:HASH_AT + 32].hex()
 
 
-def flash_command(folder, port):
-    """From the build's own list, so that nothing outside it is written. The settings and user data stay."""
-    args = json.loads((folder / "flasher_args.json").read_text())
+def esptool(folder, port):
+    """The start of an esptool command, with the version that built this firmware."""
     python = re.search(r"^PYTHON:\w+=(.*)$", (folder / "CMakeCache.txt").read_text(), re.M)
     if not python or not shutil.which(python[1]):
         raise BuildError(f"{folder / 'CMakeCache.txt'} does not name ESP-IDF's Python")
+    return [python[1], "-m", "esptool", "--chip", "esp32s3", "--port", port, "--baud", "460800",
+            "--before", "default_reset", "--after", "hard_reset"]
+
+
+def flash_command(folder, port):
+    """From the build's own list, so that nothing outside it is written. The settings and user data stay."""
+    args = json.loads((folder / "flasher_args.json").read_text())
     files = [part for offset, file in args["flash_files"].items() for part in (offset, str(folder / file))]
-    return [python[1], "-m", "esptool", "--chip", args["extra_esptool_args"]["chip"], "--port", port, "--baud", "460800",
-            "--before", "default_reset", "--after", "hard_reset", "write_flash", *args["write_flash_args"], *files]
+    return [*esptool(folder, port), "write_flash", *args["write_flash_args"], *files]
 
 
 def flash(folder, port, log):

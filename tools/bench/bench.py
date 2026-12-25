@@ -108,20 +108,27 @@ def run(args):
     if len(checks) == 1 and not args.check:
         say(f"There is no checks/{args.ticket}_<name>.py, so this only checks that the firmware starts and keeps running")
     with lock.board(f"{args.ticket} in {runner.git('branch', '--show-current') or firmware.REPO.name}", waiting=say):
+        data = user_data.UserData(lock.folder() / "user-data", bench, port, folder / "user-data.txt")
         try:
+            data.put_back()  # If the last run was stopped halfway
             flash(bench, folder)
             with connect(folder) as link:
                 link.start()
                 check_hash(device.fields(link.request("info")[1])["hash"], bench)
                 for check in checks:
                     say(f"{check.title} ...")
-                    results.append(runner.run_check(check, link, folder))
+                    results.append(runner.run_check(check, link, folder, data))
                     say(f"  {results[-1].outcome}")
         except device.Failed as e:
             results.append(runner.Result("The firmware for the checks starts", runner.FAILED, str(e)))
         except (device.CouldNotRun, firmware.BuildError, subprocess.TimeoutExpired) as e:
             results.append(runner.Result("The firmware for the checks starts", runner.COULD_NOT_RUN, str(e)))
         finally:
+            try:
+                data.put_back()
+            except (device.CouldNotRun, firmware.BuildError, subprocess.TimeoutExpired) as e:
+                results.append(runner.Result("What the board had stored is put back", runner.COULD_NOT_RUN,
+                                             f"{e}\nIt is still in {data.folder}, and the next run tries again"))
             results.append(try_normal(normal, folder))
     print("\n" + runner.report(args.ticket, commit, results, hands, folder))
     return runner.EXIT_CODES[runner.overall(results, hands)]
@@ -230,4 +237,5 @@ if __name__ == "__main__":
     import lock
     import runner
     import selftest
+    import user_data
     sys.exit(main())

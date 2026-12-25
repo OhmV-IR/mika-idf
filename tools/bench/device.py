@@ -5,11 +5,13 @@ import sys
 import threading
 import time
 import zlib
+from contextlib import contextmanager
 from pathlib import Path
 
 USB_ID = (0x303A, 0x1001)  # The USB port that is built into the ESP32-S3
 SETTLE = 0.3               # Seconds. A crash prints more than the line that gives it away
 PATIENCE = 2               # Seconds until a command is sent again. Doubles each time, as the board may be busy with it
+FILE_PIECE = 120           # Bytes. LONGEST_LINE in UsbCommands.cpp has room for twice as many digits
 SAVED_AFTER = 4            # Seconds until settings are in flash, see Settings.h
 
 FAULTS = [
@@ -19,6 +21,7 @@ FAULTS = [
     ("did not start everything", re.compile(r"FAILED to start")),
 ]
 START = re.compile(r"^rst:0x")         # The first thing the chip prints after a restart
+OUR_RESET = re.compile(r"^rst:0x15 ")  # Of reset()
 STARTED = re.compile(r"^Free memory( after startup)?: ")  # The last line of setup() in main.cpp
 
 
@@ -79,10 +82,12 @@ class Device:
         self.lost_events = False
         self.pixels = None  # The lines of a screenshot, while one is taken
         self.starting = False
+        self.was_reset = False
         self.starts = 0
         self.reset_at = None
         self.number = random.randrange(1 << 31)  # Not one of an earlier run, or the board repeats that answer
         self.closing = False
+        self.lent = False   # The port, to another program
         self.problem = "not opened yet"
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.reader.start()
@@ -100,6 +105,10 @@ class Device:
     def _read(self):
         rest = b""
         while not self.closing:
+            if self.lent:
+                self._drop_port()
+                time.sleep(0.05)
+                continue
             try:
                 if self.port is None:
                     port = self.open_port()
@@ -122,7 +131,7 @@ class Device:
         with self.news:
             port, self.port = self.port, None
         if port is not None:
-            self._note("USB connection closed" if self.closing else "USB connection lost")
+            self._note("USB connection closed" if self.closing or self.lent else "USB connection lost")
             try:
                 port.close()
             except OSError:
@@ -136,6 +145,9 @@ class Device:
     def _on_line(self, line):
         now = time.monotonic()
         with self.news:
+            if self.starting and not self.was_reset and OUR_RESET.search(line):
+                self._forget()  # The last words of the firmware before the reset
+                self.was_reset, self.starts = True, 0
             if line.startswith("@S ") and self.pixels is not None:
                 self.pixels.append(line)
                 return
@@ -200,6 +212,33 @@ class Device:
 
     # ---- Doing ----
 
+    @contextmanager
+    def lend_port(self):
+        """Meanwhile another program, such as esptool, can use the port. Call start() after it."""
+        self.lent = True
+        try:
+            if self.wait(lambda: self.port is None, 5, faults=False) is None:
+                raise CouldNotRun("The USB port did not close")
+            yield
+        finally:
+            self.lent = False
+
+    @contextmanager
+    def restarting(self, timeout=40):
+        """What happens inside must make the board restart by itself, once. Returns when it has started again."""
+        with self.news:
+            self.starting, self.was_reset, self.starts = True, True, 0
+        since = time.monotonic()
+        yield
+        if not self.wait(lambda: self.starts, timeout):
+            raise Failed(f"The board did not restart in {timeout} s")
+        self.reset_at = time.monotonic()
+        if not self.wait_line(STARTED, timeout, max(since, self.reset_at - 1)):
+            raise Failed(f"The board did not finish starting in {timeout} s after it restarted")
+        self.starting = False
+        with self.news:
+            self.events, self.next_event, self.lost_events = [], None, False
+
     def _use_port(self, use):
         if not self.wait(lambda: self.port, 10, faults=False):
             raise CouldNotRun(f"Cannot open the board's USB port: {self.problem}. "
@@ -211,21 +250,25 @@ class Device:
 
     def reset(self):
         def hold(port):
-            port.dtr = False
             port.rts = True
+            port.dtr = False  # Windows only sends RTS to the board when DTR is written too
 
         def let_go(port):
             port.rts = False
+            port.dtr = False
 
+        self._note("Reset")
+        with self.news:  # Before it, because the board restarts at once
+            self._forget()
+            self.starting, self.was_reset, self.starts = True, False, 0
+            self.reset_at = time.monotonic()
         self._use_port(hold)
         time.sleep(0.1)
-        self._note("Reset")
-        with self.news:  # Now that the board is silent, so that nothing from before counts
-            self.lines, self.faults, self.answers, self.events = [], [], {}, []
-            self.next_event, self.lost_events = None, False
-            self.starting, self.starts = True, 0
-            self.reset_at = time.monotonic()
         self._use_port(let_go)
+
+    def _forget(self):
+        self.lines, self.faults, self.answers, self.events = [], [], {}, []
+        self.next_event, self.lost_events = None, False
 
     def start(self, timeout=40):
         """Resets the board and waits until all its services have started. Returns the line about free memory."""
@@ -272,11 +315,13 @@ def fields(text):
 class Board:
     """What a check can do with the board. Everything here raises Failed as soon as the log shows a fault."""
 
-    def __init__(self, device, folder):
+    def __init__(self, device, folder, user_data=None):
         self.device = device
         self.folder = folder
+        self.user_data = user_data
         self.measured = []     # For the report
         self.settings = {}     # As they were before the check changed them
+        self.files = []        # That the check put on the SD card
 
     def command(self, text, timeout=10):
         """Runs a command of Bench.cpp and returns its answer."""
@@ -338,15 +383,59 @@ class Board:
         self.settings.setdefault(setting, self.get(setting))
         self.expect(int(self.command(f"set {setting} {value}")) == value, f"{setting} did not become {value}")
 
-    def restore_settings(self):
+    def clean_up(self):
+        for name in self.files:
+            self.command(f"file remove {name}")
         for setting, value in self.settings.items():
             self.command(f"set {setting} {value}")
         if self.settings:
             self.watch(SAVED_AFTER)
-        self.settings = {}
+        self.settings, self.files = {}, []
+
+    def press(self, kind="single"):
+        """Presses the BOOT button: "single", "double", "long", or times in ms such as "100 200 100", down first."""
+        times = {"single": "100", "double": "100 120 100", "long": "800"}.get(kind, kind)
+        self.command(f"press {times}", 10 + sum(map(int, times.split())) / 1000)
+
+    def put_file(self, name, contents):
+        """Puts a file on the SD card until the end of the check. Returns its path for the firmware."""
+        self.files.append(name)
+        for at in range(0, len(contents), FILE_PIECE):
+            self.command(f"file put {name} {at} {contents[at:at + FILE_PIECE].hex()}")
+        return f"/bench/{name}"
+
+    def card(self):
+        """What is on the SD card. The same answer means that no file changed, came or went."""
+        return fields(self.command("card", 120))
+
+    def wifi(self, *words):
+        """See Bench_Wifi in BenchDevices.cpp"""
+        return self.command(" ".join(("wifi", *words)))
+
+    def restart(self):
+        """As if the power was turned off and on. What a check changed less than 4 seconds ago may be lost."""
+        self.finish()
+        self.device.start()
+
+    def restarting(self, timeout=40):
+        """with board.restarting(): something that makes the firmware restart by itself"""
+        return self.device.restarting(timeout)
+
+    def read_flash(self, partition):
+        """Everything in "nvs" (settings and Wi-Fi) or "storage" (the user's files), byte for byte. Restarts the board."""
+        file = self.folder / f"{partition}.bin"
+        try:
+            with self.device.lend_port():
+                self.user_data.read(partition, file)
+            contents = file.read_bytes()
+        finally:
+            file.unlink(missing_ok=True)  # It can have passwords in it
+        self.device.start()
+        return contents
 
     def follow_events(self):
         """Call this before what causes the event."""
+        self.command("events off")  # Or one that is on its way now would seem to be out of order
         with self.device.news:
             self.device.events, self.device.next_event, self.device.lost_events = [], 0, False
         self.command("events on")
@@ -365,6 +454,15 @@ class Board:
             raise CouldNotRun("Some events were lost on the way to the PC")
         self.expect(at, f"The event '{pattern}' did not come within {timeout} s")
         return at
+
+    def take_events(self, pattern):
+        """The events so far that match, oldest first. Each event is only returned once."""
+        self.watch(0)
+        with self.device.news:
+            if self.device.lost_events:
+                raise CouldNotRun("Some events were lost on the way to the PC")
+            events, self.device.events = self.device.events, []
+        return [text for _, text in events if re.fullmatch(pattern, text)]
 
     def no_event(self, pattern, seconds):
         try:
