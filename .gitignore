@@ -27,3 +27,4 @@ tools/bench/out/
 !.claude/skills/ui-check/
 !.claude/skills/orchestrate/
 !.claude/skills/implement-ticket/
+!.claude/skills/board-check/

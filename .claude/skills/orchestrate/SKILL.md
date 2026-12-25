@@ -26,10 +26,10 @@ The user may say the same things in plain words, or change them midway. Valid mo
 ## Rules that always hold
 
 - **Dependencies.** A ticket starts only when every ticket blocking it, or blocking its parent, is `Closed` or `Tested`. With `ahead`, `Developed` and `In testing` count too. A `Rejected` blocker needs the user's decision.
-- **Stack only on a blocker.** A blocker also counts as finished when only its merge is left: its pull request is open, your review passed, and no approval is waiting (nor a board check, unless `ahead`). The ticket is then **stacked**: its branch starts from the blocker's branch. Every other ticket starts from the integration branch.
+- **Stack only on a blocker.** A blocker also counts as finished when only its merge is left: its pull request is open, your review passed, and no approval is waiting (nor an unproved board check, unless `ahead`). The ticket is then **stacked**: its branch starts from the blocker's branch. Every other ticket starts from the integration branch.
 - **`relates` tickets never run at the same time.** On this board it marks two tickets that touch the same thing. A ticket is running until its pull request is merged.
 - **One writer each.** Only you change OpenProject, push, and open pull requests. Only one worker at a time edits the Figma file.
-- **The board is the user's.** Flash it only after they agree. A "Check on the board" item is passed only by the user, or by device output you saw.
+- **Board checks go through the bench tool.** Workers prove "Check on the board" items with the `board-check` skill, without asking the user. `passed` and `passed, try later` in its report prove an item. `could not run` proves nothing. Ask the user only for what the report lists under "Only a person can do this".
 - **The user merges.** Each ticket gets one pull request, which they review on GitHub. Merge one yourself only when they tell you to. Push only the integration branch and `wp/` branches, and never force a push.
 - **Ask first.** Anything that changes `master`, orders parts or spends money needs the user's own request.
 
@@ -53,10 +53,10 @@ Read the description of each ticket that is ready. Sort it by who can do it:
 | Kind | How to tell | What happens |
 |---|---|---|
 | **agent** | Everything can be proved on the PC | Worker, review, pull request, `Closed` once merged |
-| **agent, then board** | Has "Check on the board" | Worker, review, pull request, `Developed` once merged, then the user checks |
+| **agent, then board** | Has "Check on the board" | Worker, which also runs `board-check`, review, pull request, `Closed` once merged. If something is left that only a person can do: `Developed` once merged, then the user checks |
 | **agent, then approval** | "Adrien has approved the look" | Worker makes it, `On hold` while you show pictures, `Closed` once the user approves and it is merged |
 | **decision** | "Decide with Adrien", "agreed" | You discuss it with the user here; a subagent cannot ask them |
-| **user's hands** | "not an agent", or needs parts, wiring, listening or measuring | Give the user the steps. A worker may prepare firmware or a guide first |
+| **user's hands** | "not an agent", or needs parts, wiring or measuring | Give the user the steps. A worker may prepare firmware or a guide first |
 
 Choose a model for each worker. The user's choice wins, in this order: the ticket's own, then `model=`, then this table:
 
@@ -101,7 +101,7 @@ When a worker reports, handle it at once instead of waiting for the rest:
 
 5. **Review.** Send a fresh subagent with the **reviewer** brief. It gets the ticket and the diff, and not the worker's claims.
 6. **Fix.** Send failures back to the same worker with `SendMessage`, then review again. After two failed reviews, give the ticket and the findings to a new worker one model higher (`haiku`, `sonnet`, `opus`). If the user chose the model, or it is already `opus`, stop and ask instead.
-7. **Open the pull request** into the base once every PC-checkable criterion passes, as [`references/pull-requests.md`](references/pull-requests.md) says. The ticket stays `In progress`, and the slot is free again. A ticket with no commits, such as some Figma work, needs none: update it now.
+7. **Open the pull request** into the base once every criterion passes that the PC or `board-check` can prove, as [`references/pull-requests.md`](references/pull-requests.md) says. The ticket stays `In progress`, and the slot is free again. A ticket with no commits, such as some Figma work, needs none: update it now.
 8. **Refill.** Fetch the pages again and rerun `board.py`, giving `--open-prs` the tickets where only the merge is left. It marks which tickets to stack. The edges can be reused unless relations changed.
 
 Do not wait for merges while anything can still start. Whenever a worker reports or the user writes, and before starting a ticket, look for pull requests that were merged or commented on:
@@ -120,7 +120,7 @@ A worker that is blocked or finds the ticket wrong has done its job. Settle it w
 When nothing more can start, send one message holding:
 
 - the pull requests to review, with links, in the order to merge them: each stack from the bottom up
-- the board checks for every `Developed` ticket, combined into one session in a sensible order, with the exact build to flash
+- what only a person can check on the board, from the reports of the `Developed` tickets, combined into one session in a sensible order, with the exact build to flash. They can keep the board free for it with `python tools/bench/bench.py reserve`
 - approvals and decisions waiting, with pictures where there are any
 - which tickets each answer unblocks
 
