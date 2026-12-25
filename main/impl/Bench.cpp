@@ -366,6 +366,8 @@ static struct {
     {"events", 1, 1, Events},          // events on, or events off
     {"press", 1, 9, Bench_Press},      // press <ms down> [<ms up> <ms down> ...]: the BOOT button
     {"play", 1, 2, Bench_Play},        // play test, broken (with clicks), nothing, or file <path on the SD card>
+    {"listen", 1, 1, Bench_Listen},    // listen <ms>: starts recording with the board's own microphone
+    {"heard", 0, 1, Bench_Heard},      // How much it recorded. heard <first sample>: some of it, in hexadecimal digits
     {"wifi", 1, 3, Bench_Wifi},        // wifi scan, saved, join <name> <password>, rejoin, forget or find <name>
     {"file", 2, 4, Bench_File},        // file put <name> <offset> <hexadecimal bytes>, or file remove <name>. In /bench
     {"card", 0, 0, Bench_Card},        // How many files are on the SD card, and a checksum of them all

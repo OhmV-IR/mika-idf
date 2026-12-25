@@ -151,7 +151,8 @@ class Device:
             if line.startswith("@S ") and self.pixels is not None:
                 self.pixels.append(line)
                 return
-            self.log.write(f"{time.strftime('%H:%M:%S')}.{int(time.time() * 1000) % 1000:03d}  {line}\n")
+            shown = line if len(line) < 400 else f"{line[:60]} ... ({len(line)} characters)"  # A recording
+            self.log.write(f"{time.strftime('%H:%M:%S')}.{int(time.time() * 1000) % 1000:03d}  {shown}\n")
             self.log.flush()
             self.lines.append((now, line))
             self._look_for_faults(line)
@@ -396,6 +397,24 @@ class Board:
         """Presses the BOOT button: "single", "double", "long", or times in ms such as "100 200 100", down first."""
         times = {"single": "100", "double": "100 120 100", "long": "800"}.get(kind, kind)
         self.command(f"press {times}", 10 + sum(map(int, times.split())) / 1000)
+
+    def listen(self, seconds, play):
+        """Records with the board's microphone while play() runs. Returns the samples, from -1 to 1, and the silence of 0.7
+        seconds before it, to compare with."""
+        import numpy
+        self.command(f"listen {round((seconds + 1) * 1000)}")
+        self.watch(1)
+        play()
+        self.device.wait(lambda: None, seconds)
+        while fields(self.command("heard"))["listening"]:
+            self.watch(0.1)
+        count, digits = fields(self.command("heard"))["samples"], ""
+        while len(digits) < count * 4:
+            digits += self.command(f"heard {len(digits) // 4}")
+        samples = numpy.frombuffer(bytes.fromhex(digits), "<i2") / 32768
+        if len(samples) < seconds * 48000 or not samples.any():
+            raise CouldNotRun("The board's microphone recorded nothing")
+        return samples[43200:], samples[9600:43200]  # The microphone needs a moment to start
 
     def put_file(self, name, contents):
         """Puts a file on the SD card until the end of the check. Returns its path for the firmware."""

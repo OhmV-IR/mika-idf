@@ -103,6 +103,7 @@ static Reading Read(FakeTouch& touch, uint32_t now, bool worked = true, bool rea
 static void Files() {
     std::string bytes;
     CHECK(Bench_FromHex("4a6F00", &bytes) && bytes == std::string("Jo\0", 3));
+    CHECK(Bench_ToHex("\x4a\xff", 3) == "4aff00");
     CHECK(Bench_FromHex("", &bytes) && bytes.empty());
     CHECK(!Bench_FromHex("4a6", &bytes) && !Bench_FromHex("4g", &bytes) && !Bench_FromHex("-1", &bytes));
     CHECK(Bench_FileName("right-2.wav") && !Bench_FileName("") && !Bench_FileName("../A.mp3") && !Bench_FileName("..") &&

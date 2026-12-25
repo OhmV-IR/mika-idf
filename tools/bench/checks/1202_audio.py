@@ -14,17 +14,14 @@ TEST_SOUND = [220.00, 440.00, 554.37, 659.26, 880.00, 1760.00, 440.00]  # Hz, fr
 PUREST_NOTES = 5   # Of the 7 that must be pure. A speaker this small hardly plays the lowest
 PURE = 10          # Decibels that a note is louder than everything that does not belong to it
 AUDIBLE = 10       # Decibels above the silence of the room
-LOUDER = 3         # Decibels from one volume to the next. The firmware makes it 12 or more, but microphones even it out
+LOUDER = 6         # Decibels from one volume to the next. The firmware makes it 12 or more
 
 
 def record(board, name, seconds, play):
-    """Returns the sound and the silence before it"""
-    with audio.Recording() as sound:
-        board.watch(1)
-        play()
-        board.watch(seconds)
-    sound.save(board.folder / f"{name}.wav")
-    return sound.samples[int(0.1 * audio.RATE):int(0.8 * audio.RATE)], sound.samples[int(0.8 * audio.RATE):]
+    """Returns the silence before it, and the sound"""
+    samples, room = board.listen(seconds, play)
+    audio.save(samples, board.folder / f"{name}.wav")
+    return room, samples
 
 
 def expect_notes(board, name, room, samples, notes, seconds, how_many):

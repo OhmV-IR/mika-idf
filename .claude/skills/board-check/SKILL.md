@@ -11,7 +11,7 @@ The user has agreed to this in advance:
 
 - You may flash and use the board at any time without asking, **through `bench.py` only**. It lets one session at a time have the board and makes the others wait. `idf.py flash`, `idf.py monitor`, `esptool` and your own serial scripts skip that queue and break another session's check.
 - Settings, saved Wi-Fi networks and files in internal flash may be lost. On the SD card, only the folder `/bench/` is yours.
-- The laptop's microphone and hotspot may be used while a check runs, through `audio.py` and `hotspot.py`. Recordings stay on this PC. Never use the user's own Wi-Fi name or password.
+- The laptop's hotspot may be used while a check runs, through `hotspot.py`. The user's own Wi-Fi name and password stay out of every check.
 - If `bench.py status` says the board is reserved, the user has it. Only the user releases it. Carry on with other work.
 
 ## 1. Sort the items
@@ -20,7 +20,7 @@ The user has agreed to this in advance:
 |---|---|
 | Startup, stability, memory, stacks, touch, screens, brightness, idle times, settings, events, frame times, the clock | Write a check |
 | The BOOT button | `board.press("single")`, `"double"`, `"long"` or times in ms. The chip pulls the button's own pin low, so the firmware reads a real press. Example: `1204_button.py` |
-| Sound | `audio.Recording` and `audio.find_notes` hear if the right notes are there, and `audio.count_clicks` if something is wrong with them. Example: `1202_audio.py` |
+| Sound | `board.listen()` records with the board's own microphone. `audio.find_notes` tells if the right notes are there, and `audio.count_clicks` if something is wrong with them. Example: `1202_audio.py` |
 | Wi-Fi, a wrong password, a router that goes off | `Hotspot` makes this laptop the router. Example: `1206_wifi.py` |
 | Stored data, a restart, a factory reset | `@check(..., fresh=True)` starts with nothing stored, and what the board had is put back afterwards. `board.restart()`, `board.restarting()` and `board.read_flash()` do the rest. Example: `1200_settings.py` |
 | A file on the SD card | `board.put_file()`, and `board.card()` to prove that no other file changed |

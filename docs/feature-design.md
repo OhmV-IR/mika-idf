@@ -452,8 +452,8 @@ is on, that pairing works from the main board, and whether real headphones repor
 - Code that does not need the hardware has tests in `tests/`. From that folder: `cmake --workflow --preset test`.
 - `python tools/bench/bench.py run <ticket>` does checks on the board without anybody touching it. It builds firmware with
   `CONFIG_BENCH=y`, which takes commands over USB: they put a pretended finger under LVGL and the idle timer, pull the
-  button's pin low from inside the chip, and read the settings, events and memory. The laptop listens with its microphone,
-  and is the Wi-Fi router. Then the normal firmware is put back. The checks are in `tools/bench/checks`. It can't prove what
+  button's pin low from inside the chip, and read the settings, events and memory. The board's own
+  microphone listens to its speaker, and the laptop is the Wi-Fi router. Then the normal firmware is put back. The checks are in `tools/bench/checks`. It can't prove what
   the glass, the button's contacts, the colours or flicker are like, and a restart over USB is no power cut.
 - Screens are checked against Figma with `ui-check`. `python tools/ui_check/check.py --test` tests swiping between them,
   and that opening and closing each one 200 times loses no memory.

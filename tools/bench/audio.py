@@ -1,83 +1,27 @@
-"""Listens to the board with this laptop's microphone, only while a check runs. Recordings stay on this PC.
+"""Tells what the board's own microphone heard of its speaker, see Board.listen.
 
-A laptop's microphone and a tiny speaker both change the sound, so nothing here measures how good it is. It tells whether
+The microphone and a speaker this small both change the sound, so nothing here measures how good it is. It tells whether
 the expected notes are there, and whether something is there that should not be: clicks, crackling or silence.
 """
-import os
-import re
-import subprocess
-import threading
-import time
 import wave
 
 import numpy
 
 from device import CouldNotRun
 
-RATE = 48000
+RATE = 48000    # Of the microphone, LISTEN_RATE in main/impl/BenchDevices.cpp
 WINDOW = 2400   # Samples, so 50 ms. Enough to tell notes apart that are 20 Hz from each other
 STEP = 480      # 10 ms
 LOWEST, HIGHEST = 150, 12000  # Hz. Below is the hum of a room, and above there is little but noise
 EDGE = 0.06     # Seconds at both ends of a note that are left out, as it fades in and out there
 
 
-def find_microphone():
-    """The one built into the laptop: a headset is not near the board. BENCH_MICROPHONE names another."""
-    if "BENCH_MICROPHONE" in os.environ:
-        return os.environ["BENCH_MICROPHONE"]
-    try:
-        listed = subprocess.run(["ffmpeg", "-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy"],
-                                capture_output=True, text=True, errors="replace", timeout=30).stderr
-    except FileNotFoundError:
-        raise CouldNotRun("ffmpeg is not installed, so there is no way to record")
-    for name in re.findall(r'"([^"]+)" \(audio\)', listed):
-        if re.search(r"Microphone Array|Internal Mic", name):
-            return name
-    raise CouldNotRun("No built-in microphone was found. Name one in BENCH_MICROPHONE")
-
-
-class Recording:
-    """with Recording() as sound: ...    Then sound.samples has everything, from -1 to 1."""
-
-    def __enter__(self):
-        self.process = subprocess.Popen(
-            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "dshow", "-audio_buffer_size", "50", "-i",
-             f"audio={find_microphone()}", "-ac", "1", "-ar", str(RATE), "-f", "s16le", "-"],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        self.chunks, self.started = [], threading.Event()
-        self.reader = threading.Thread(target=self._read, daemon=True)
-        self.reader.start()
-        if not self.started.wait(15):
-            self.__exit__()
-            raise CouldNotRun(f"The microphone does not record: {self.said[-300:]}")
-        return self
-
-    def _read(self):
-        while chunk := self.process.stdout.read(4096):
-            self.chunks.append(chunk)
-            self.started.set()
-
-    def __exit__(self, *_):
-        time.sleep(0.2)  # What is still on its way
-        try:
-            self.process.stdin.write(b"q")  # Tells ffmpeg to stop
-            self.process.stdin.close()
-        except OSError:
-            pass  # It stopped by itself
-        self.reader.join(5)
-        if self.reader.is_alive():
-            self.process.kill()
-            self.reader.join()
-        self.said = self.process.stderr.read().decode(errors="replace").strip()
-        self.process.wait()
-        self.samples = numpy.frombuffer(b"".join(self.chunks), "<i2") / 32768
-
-    def save(self, path):
-        with wave.open(str(path), "wb") as file:
-            file.setnchannels(1)
-            file.setsampwidth(2)
-            file.setframerate(RATE)
-            file.writeframes((self.samples * 32767).astype("<i2").tobytes())
+def save(samples, path):
+    with wave.open(str(path), "wb") as file:
+        file.setnchannels(1)
+        file.setsampwidth(2)
+        file.setframerate(RATE)
+        file.writeframes((samples * 32767).astype("<i2").tobytes())
 
 
 def _power(samples, window, step):

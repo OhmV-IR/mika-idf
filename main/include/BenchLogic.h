@@ -51,6 +51,7 @@ bool Bench_Number(const std::string& word, int32_t* number);
 
 // "4a6F" is the bytes 0x4a and 0x6f. False if it is something else
 bool Bench_FromHex(const std::string& digits, std::string* bytes);
+std::string Bench_ToHex(const void* bytes, size_t count);
 
 // False if the name could lead out of the folder it is meant for
 bool Bench_FileName(const std::string& name);

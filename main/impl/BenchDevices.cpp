@@ -4,6 +4,7 @@
 
 #if CONFIG_BENCH
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <ctime>
 #include <dirent.h>
@@ -11,6 +12,8 @@
 #include <unistd.h>
 
 #include "driver/gpio.h"
+#include "driver/i2s_std.h"
+#include "esp_heap_caps.h"
 #include "esp_rom_sys.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -121,6 +124,99 @@ BenchAnswer Bench_Play(const BenchWords&) {
     return {false, "this firmware has no AudioService yet"};
 }
 #endif
+
+// ---- The microphone ----
+
+// It sits next to the speaker, so it hears the speaker wherever the board is
+static constexpr uint32_t LISTEN_RATE = 48000;
+static constexpr int32_t LONGEST_MS = 20000;
+static constexpr size_t SAMPLES_AT_ONCE = 600;
+
+static int16_t* s_heard = nullptr;  // In PSRAM
+static size_t s_heard_room = 0;     // In samples
+static std::atomic<size_t> s_heard_count = 0;
+static std::atomic<bool> s_listening = false;
+
+static i2s_chan_handle_t Open_Microphone() {
+    i2s_chan_handle_t channel = nullptr;
+    i2s_chan_config_t config = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_1, I2S_ROLE_MASTER);  // The speaker has the other one
+    if (i2s_new_channel(&config, nullptr, &channel) != ESP_OK) {
+        return nullptr;
+    }
+    i2s_std_config_t format = {};
+    format.clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(LISTEN_RATE);
+    format.slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_32BIT, I2S_SLOT_MODE_MONO);
+    format.slot_cfg.slot_mask = I2S_STD_SLOT_RIGHT;  // See docs/hardware.md, also for the pins
+    format.gpio_cfg.mclk = I2S_GPIO_UNUSED;
+    format.gpio_cfg.bclk = GPIO_NUM_15;
+    format.gpio_cfg.ws = GPIO_NUM_2;
+    format.gpio_cfg.dout = I2S_GPIO_UNUSED;
+    format.gpio_cfg.din = GPIO_NUM_39;
+    if (i2s_channel_init_std_mode(channel, &format) != ESP_OK || i2s_channel_enable(channel) != ESP_OK) {
+        i2s_del_channel(channel);
+        return nullptr;
+    }
+    return channel;
+}
+
+static void Record(void* channel) {
+    const auto microphone = static_cast<i2s_chan_handle_t>(channel);
+    int32_t block[240];
+    size_t bytes = 0;
+    while (s_heard_count < s_heard_room && i2s_channel_read(microphone, block, sizeof(block), &bytes, 1000) == ESP_OK) {
+        size_t count = s_heard_count;
+        for (size_t i = 0; i < bytes / sizeof(block[0]) && count < s_heard_room; i++) {
+            s_heard[count++] = (int16_t)(block[i] >> 16);
+        }
+        s_heard_count = count;
+    }
+    i2s_channel_disable(microphone);
+    i2s_del_channel(microphone);
+    s_listening = false;
+    vTaskDelete(nullptr);
+}
+
+BenchAnswer Bench_Listen(const BenchWords& words) {
+    int32_t ms = 0;
+    if (!Bench_Number(words[1], &ms) || ms < 1 || ms > LONGEST_MS) {
+        return {false, "listen for 1 to 20000 ms"};
+    }
+    if (s_listening) {
+        return {false, "it is still listening"};
+    }
+    heap_caps_free(s_heard);
+    s_heard_count = 0;
+    s_heard_room = LISTEN_RATE / 1000 * (size_t)ms;
+    s_heard = static_cast<int16_t*>(heap_caps_malloc(s_heard_room * sizeof(int16_t), MALLOC_CAP_SPIRAM));
+    if (s_heard == nullptr) {
+        s_heard_room = 0;
+        return {false, "too little memory"};
+    }
+    i2s_chan_handle_t microphone = Open_Microphone();
+    if (microphone == nullptr) {
+        return {false, "the microphone did not start"};
+    }
+    s_listening = true;
+    if (xTaskCreate(Record, "Listen", 4096, microphone, 9, nullptr) != pdPASS) {
+        i2s_channel_disable(microphone);
+        i2s_del_channel(microphone);
+        s_listening = false;
+        return {false, "too little memory"};
+    }
+    return {true, ""};
+}
+
+BenchAnswer Bench_Heard(const BenchWords& words) {
+    const size_t count = s_heard_count;
+    if (words.size() == 1) {
+        return {true, Bench_Format("samples=%u rate=%u listening=%d", (unsigned)count, (unsigned)LISTEN_RATE, s_listening ? 1 : 0)};
+    }
+    int32_t first = 0;
+    if (!Bench_Number(words[1], &first) || first < 0 || (size_t)first >= count) {
+        return {false, "there is no such sample"};
+    }
+    return {true, Bench_ToHex(&s_heard[first], std::min(SAMPLES_AT_ONCE, count - (size_t)first) * sizeof(int16_t))};
+}
 
 // ---- Wi-Fi ----
 

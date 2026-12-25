@@ -4,6 +4,8 @@
 
 BenchAnswer Bench_Press(const BenchWords& words);
 BenchAnswer Bench_Play(const BenchWords& words);
+BenchAnswer Bench_Listen(const BenchWords& words);
+BenchAnswer Bench_Heard(const BenchWords& words);
 BenchAnswer Bench_Wifi(const BenchWords& words);
 BenchAnswer Bench_File(const BenchWords& words);
 BenchAnswer Bench_Card(const BenchWords& words);

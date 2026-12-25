@@ -100,6 +100,18 @@ bool Bench_FromHex(const std::string& digits, std::string* bytes) {
     return true;
 }
 
+std::string Bench_ToHex(const void* bytes, size_t count) {
+    static constexpr char DIGITS[] = "0123456789abcdef";
+    std::string text;
+    text.reserve(count * 2);
+    for (size_t i = 0; i < count; i++) {
+        const uint8_t byte = static_cast<const uint8_t*>(bytes)[i];
+        text += DIGITS[byte >> 4];
+        text += DIGITS[byte & 15];
+    }
+    return text;
+}
+
 bool Bench_FileName(const std::string& name) {
     static constexpr std::string_view ALLOWED = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.";
     return !name.empty() && name.size() <= 40 && name[0] != '.' && name.find_first_not_of(ALLOWED) == std::string::npos;
