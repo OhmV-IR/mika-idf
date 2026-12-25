@@ -10,7 +10,19 @@
 #include "ui.h"  // LVGL UI (main/ui)
 
 // List every event the screens show
-static EventInbox s_inbox("UI", {EVENT_BATTERY, EVENT_CLOCK, EVENT_MESSAGE});
+static EventInbox s_inbox("UI", {EVENT_BATTERY, EVENT_CLOCK, EVENT_MESSAGE, EVENT_WIFI});
+
+// Only what the user chose to join. What the device does by itself is not news for WifiStatusScreen
+static void Show_Wifi(const WifiStatus& wifi) {
+    static const ui_wifi_state_t FAILURES[] = {UI_WIFI_WRONG_PASSWORD, UI_WIFI_NOT_FOUND, UI_WIFI_NO_INTERNET};
+    if (!wifi.asked || wifi.state == WIFI_DISCONNECTED) {
+        return;
+    }
+    const ui_wifi_state_t state = wifi.state == WIFI_CONNECTING  ? UI_WIFI_CONNECTING
+                                  : wifi.state == WIFI_CONNECTED ? UI_WIFI_CONNECTED
+                                                                 : FAILURES[wifi.failure];
+    ui_WifiStatusScreen_set(state, wifi.name);
+}
 
 // Passes a value to the screens that show it. Also called with the newest event of each type when a
 // screen opens, so only call functions here that set what a screen shows. They ignore closed screens.
@@ -18,6 +30,9 @@ static void Show(const Event& event) {
     switch (event.type) {
         case EVENT_CLOCK:
             ui_ClockScreen_set_time(event.clock.tm_hour, event.clock.tm_min);
+            break;
+        case EVENT_WIFI:
+            Show_Wifi(event.wifi);
             break;
         default:
             break;
@@ -37,6 +52,12 @@ void ui_event_opened(void) {
 // Anything other than showing a value goes here, such as opening a screen when the battery is low.
 static void OnEvent(const Event& event) {
     Show(event);
+
+    // What the user chose is no longer being joined, such as after a forget. Not in Show, because what the screen
+    // missed while it did not exist must not close it
+    if (event.type == EVENT_WIFI && !event.wifi.asked) {
+        ui_WifiStatusScreen_stopped();
+    }
 
     // No screen shows the battery yet, so log it once a minute
     static int last_minute = -1;

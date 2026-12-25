@@ -29,12 +29,22 @@ struct ui_message_t {
     const char* cancel;
     void (*closed)(bool confirmed);
 };
+enum ui_wifi_state_t {
+    UI_WIFI_CONNECTING,
+    UI_WIFI_CONNECTED,
+    UI_WIFI_WRONG_PASSWORD,
+    UI_WIFI_NOT_FOUND,
+    UI_WIFI_NO_INTERNET,
+};
 enum ui_light_t { UI_LIGHT_ON, UI_LIGHT_DIMMED, UI_LIGHT_OFF };
 
 extern const ui_screen_t ui_MessageDialog;
 void ui_init();
 bool ui_is_open(const ui_screen_t* screen);
 void ui_ClockScreen_set_time(int hour, int minute);
+void ui_event_opened();
+void ui_WifiStatusScreen_set(ui_wifi_state_t state, const char* name);
+void ui_WifiStatusScreen_stopped();
 void ui_MessageDialog_open(const ui_message_t* message);
 void ui_MessageDialog_set_light(ui_light_t light);
 void ui_MessageDialog_ignore_finger();

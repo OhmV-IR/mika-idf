@@ -5,6 +5,8 @@
  */
 #pragma once
 
+#include <stdbool.h>
+
 #include "lvgl.h"
 
 #ifdef __cplusplus
@@ -13,6 +15,11 @@ extern "C" {
 
 /* A screen was just created: fill in the current time, battery and so on. In UiTask.cpp. */
 void ui_event_opened(void);
+
+/* The buttons of WifiStatusScreen. In ui_events.cpp.
+ * Cancel stops joining. Retry joins the same network again, and returns false if it was forgotten since. */
+void ui_event_wifi_cancel(void);
+bool ui_event_wifi_retry(void);
 
 /* Example: void ui_event_play_pause(lv_event_t * e); */
 

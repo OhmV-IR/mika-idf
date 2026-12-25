@@ -18,6 +18,10 @@
 #include "screens/ui_CurvedTitleTestScreens.h"
 
 void ui_event_opened(void) {}
+int ui_sim_wifi_cancels, ui_sim_wifi_retries;
+bool ui_sim_wifi_forgotten;
+void ui_event_wifi_cancel(void) { ui_sim_wifi_cancels++; }
+bool ui_event_wifi_retry(void) { ui_sim_wifi_retries++; return !ui_sim_wifi_forgotten; }
 
 static lv_obj_t * open(const ui_screen_t * screen)
 {
@@ -213,6 +217,30 @@ static lv_obj_t * alarm_minute_default(void) { return alarm_minute(3, 3); }
 static lv_obj_t * alarm_minute_wide(void) { return alarm_minute(12, 42); }
 static lv_obj_t * alarm_minute_wrapped(void) { return alarm_minute(10, 0); }
 
+static lv_obj_t * wifi(ui_wifi_state_t state, const char * name)
+{
+    ui_init();
+    ui_WifiStatusScreen_set(state, name);
+    ui_open_now(&ui_WifiStatusScreen);
+    return lv_scr_act();
+}
+
+static lv_obj_t * wifi_connecting(void)
+{
+    lv_obj_t * screen = wifi(UI_WIFI_CONNECTING, "Home Wi-Fi");
+    /* So that the picture is taken when the signal is at its first level again, as in Figma */
+    for(int i = 0; i < 40; i++) { lv_tick_inc(10); lv_timer_handler(); }
+    return screen;
+}
+
+static lv_obj_t * wifi_connected(void) { return wifi(UI_WIFI_CONNECTED, "Home Wi-Fi"); }
+static lv_obj_t * wifi_failed(void) { return wifi(UI_WIFI_WRONG_PASSWORD, "Home Wi-Fi"); }
+
+/* Only the three above are in Figma */
+static lv_obj_t * wifi_not_found(void) { return wifi(UI_WIFI_NOT_FOUND, "Home Wi-Fi"); }
+static lv_obj_t * wifi_no_internet(void) { return wifi(UI_WIFI_NO_INTERNET, "Home Wi-Fi"); }
+static lv_obj_t * wifi_long_name(void) { return wifi(UI_WIFI_NO_INTERNET, "The Wonderful WiFi of the Wizard"); }
+
 const ui_scenario_t ui_scenarios[] = {
     { "WelcomeScreen", "default", welcome },
     { "CurvedTitle", "cover_flow", title_cover_flow },
@@ -246,5 +274,11 @@ const ui_scenario_t ui_scenarios[] = {
     { "AlarmMinuteScreen", "default", alarm_minute_default },
     { "AlarmMinuteScreen", "wide", alarm_minute_wide },
     { "AlarmMinuteScreen", "wrapped", alarm_minute_wrapped },
+    { "WifiStatusScreen", "connecting", wifi_connecting },
+    { "WifiStatusScreen", "connected", wifi_connected },
+    { "WifiStatusScreen", "failed", wifi_failed },
+    { "WifiStatusScreen", "not_found", wifi_not_found },
+    { "WifiStatusScreen", "no_internet", wifi_no_internet },
+    { "WifiStatusScreen", "long_name", wifi_long_name },
     { 0 }
 };

@@ -313,6 +313,11 @@ void ui_back(void)
     else if(s_history_count > 0) open(s_history[s_history_count - 1], true);
 }
 
+bool ui_has_overlay(void)
+{
+    return s_overlay.root != NULL;
+}
+
 bool ui_is_open(const ui_screen_t * screen)
 {
     return screen == s_screen.type || screen == s_overlay.type || screen == s_message.type;

@@ -1,0 +1,54 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Title",
+      "type": "text",
+      "box": [
+        60.0,
+        40.0,
+        240.0,
+        34.0
+      ]
+    },
+    {
+      "name": "Mascot",
+      "type": "rounded-rectangle",
+      "box": [
+        84.0,
+        84.0,
+        75.38,
+        166.5
+      ]
+    },
+    {
+      "name": "WifiSymbol",
+      "type": "instance",
+      "box": [
+        180.0,
+        113.0,
+        108.0,
+        108.0
+      ]
+    },
+    {
+      "name": "NetworkName",
+      "type": "text",
+      "box": [
+        50.0,
+        268.0,
+        260.0,
+        27.0
+      ]
+    }
+  ]
+}
