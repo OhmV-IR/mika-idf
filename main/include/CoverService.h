@@ -17,6 +17,9 @@
  * for the most important one last, and only ask for what is on screen. At most 32 wait, and older ones are forgotten.
  *
  * The cache holds at most COVER_CACHE_BYTES of pixels. What it drops stays in memory while someone holds its CoverPtr.
+ * When there is too little memory for a picture, it stays COVER_LOADING, and an EVENT_COVER follows a few seconds later,
+ * so that it is asked for again.
+ *
  * When a scan of the card ends, each cover is read again the next time it is asked for, and until then the old one is
  * given.
  *

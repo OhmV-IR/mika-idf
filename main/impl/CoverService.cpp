@@ -25,6 +25,7 @@ static constexpr size_t READ_AHEAD = 4096;
 // While decoding, so that other tasks and the watchdog get their turn
 static constexpr milliseconds WORK_FOR(20);
 static constexpr milliseconds REST_FOR(2);
+static constexpr milliseconds RETRY_AFTER(2000);  // When memory was short
 
 namespace {
 
@@ -54,6 +55,8 @@ static Key s_loading;
 static bool s_busy = false;       // s_loading is being loaded
 static bool s_signalled = false;  // The task knows that something is waiting
 static uint32_t s_used = 0;
+static bool s_retry = false;  // Memory was short, so ask again at s_retry_at. Only the task uses these two
+static steady_clock::time_point s_retry_at;
 
 static EventInbox s_inbox("Covers", {EVENT_LIBRARY, EVENT_COVER_WORK});
 
@@ -338,22 +341,18 @@ static bool Take_Next() {
     return true;
 }
 
-void Cover_Work(uint32_t wait_ms) {
+// Loads all that waits. A cover for which there was too little memory is not kept as one without a picture, so that it
+// is loaded when it is asked for again
+static void Load_Waiting() {
     Event event;
-    if (!s_inbox.Receive(&event, wait_ms)) {
-        return;
-    }
-    do {
-        Handle(event);
-    } while (s_inbox.Receive(&event, 0));
-
     while (Take_Next()) {
         const steady_clock::time_point start = steady_clock::now();
         CoverPtr cover;
+        bool short_of_memory = false;
         try {
             cover = Load(s_loading);
         } catch (const std::bad_alloc&) {
-            printf("Covers: too little memory for a picture\n");
+            short_of_memory = true;
         }
         if (cover) {
             printf("Covers: one of %d pixels loaded in %u ms\n", cover->size,
@@ -362,16 +361,43 @@ void Cover_Work(uint32_t wait_ms) {
         {
             std::lock_guard<std::mutex> lock(s_mutex);
             s_busy = false;
-            try {
-                Store(s_loading, cover);
-                Publish(EVENT_COVER);
-            } catch (const std::bad_alloc&) {
-                printf("Covers: too little memory to keep a picture\n");
+            if (!short_of_memory) {
+                try {
+                    Store(s_loading, cover);
+                    Publish(EVENT_COVER);
+                } catch (const std::bad_alloc&) {
+                    short_of_memory = true;
+                }
+            }
+        }
+        if (short_of_memory) {
+            printf("Covers: too little memory for a picture\n");
+            if (!s_retry) {
+                s_retry = true;
+                s_retry_at = steady_clock::now() + RETRY_AFTER;
             }
         }
         while (s_inbox.Receive(&event, 0)) {
             Handle(event);
         }
+    }
+}
+
+void Cover_Work(uint32_t wait_ms) {
+    if (s_retry) {
+        const auto left = std::chrono::ceil<milliseconds>(s_retry_at - steady_clock::now()).count();
+        wait_ms = static_cast<uint32_t>(std::clamp<int64_t>(left, 0, wait_ms));
+    }
+    Event event;
+    if (s_inbox.Receive(&event, wait_ms)) {
+        do {
+            Handle(event);
+        } while (s_inbox.Receive(&event, 0));
+        Load_Waiting();
+    }
+    if (s_retry && steady_clock::now() >= s_retry_at) {
+        s_retry = false;
+        Publish(EVENT_COVER);  // Whoever still shows the placeholder asks again
     }
 }
 
@@ -389,6 +415,7 @@ bool Cover_Start() {
         s_waiting.clear();
         s_busy = false;
         s_signalled = false;
+        s_retry = false;
         // All the room that they will need, so that asking for a cover never runs out of memory
         s_cache.reserve(CACHE_ENTRIES + 1);
         s_waiting.reserve(MOST_WAITING + 1);

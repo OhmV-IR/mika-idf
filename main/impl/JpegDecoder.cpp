@@ -18,6 +18,7 @@ constexpr size_t COEFFICIENT_LIMIT = 2 * 1024 * 1024;
 // What the decoded picture may take, before it is resized. Only a very long or wide one needs much
 constexpr size_t PLANE_LIMIT = 3 * 1024 * 1024;
 constexpr int MAX_SCANS = 128;  // Each goes over the whole picture, and 10 are usual
+constexpr int MAX_HUFFMAN_TABLES = 1024;  // Each takes time to build, and a few for each scan are usual
 constexpr double PI = 3.14159265358979323846;
 
 // Where each coefficient goes in its block, in the order that they are stored in
@@ -121,6 +122,7 @@ class Jpeg {
         uint32_t most_down = 1;
         int n = 8;  // Pixels each way that a block is decoded to
         int restart_interval = 0;
+        int huffman_tables = 0;  // Built so far
         int adobe = -1;  // What Adobe says the colours are, or -1 if it says nothing
         int32_t basis[8][8] = {};
 
@@ -181,7 +183,7 @@ bool Jpeg::Quantization_Segment(int length) {
 bool Jpeg::Huffman_Segment(int length) {
     while (length > 0) {
         const int kind = Byte();
-        if (kind < 0 || (kind >> 4) > 1 || (kind & 15) > 3) {
+        if (kind < 0 || (kind >> 4) > 1 || (kind & 15) > 3 || ++huffman_tables > MAX_HUFFMAN_TABLES) {
             return false;
         }
         uint8_t counts[16];

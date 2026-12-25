@@ -343,6 +343,88 @@ static std::string Chunk(const std::string& name, const std::string& data) {
     return Be32(static_cast<uint32_t>(data.size())) + name + data + Be32(Crc(name + data));
 }
 
+static std::string Png_Of(int width, int height, const std::string& compressed) {
+    const std::string header = Be32(width) + Be32(height) + std::string("\x08\x02\x00\x00\x00", 5);
+    return "\x89PNG\r\n\x1a\n" + Chunk("IHDR", header) + Chunk("IDAT", compressed) + Chunk("IEND", "");
+}
+
+// The bits of deflate, which fill each byte from its low end
+struct Deflate {
+    std::string data = "\x78\x01";  // What zlib puts before them
+    int used = 8;                   // Bits of the last byte
+
+    void Bit(uint32_t bit) {
+        if (used == 8) {
+            data += '\0';
+            used = 0;
+        }
+        data.back() = static_cast<char>(data.back() | (bit & 1) << used++);
+    }
+    void Number(uint32_t value, int bits) {  // Its low bit first
+        for (int i = 0; i < bits; i++) {
+            Bit(value >> i);
+        }
+    }
+    void Code(uint32_t code, int bits) {  // A Huffman code goes the other way round
+        for (int i = bits - 1; i >= 0; i--) {
+            Bit(code >> i);
+        }
+    }
+    void Stored(const std::string& bytes, bool last) {
+        Number(last ? 1 : 0, 1);
+        Number(0, 2);
+        const uint32_t length = static_cast<uint32_t>(bytes.size());
+        used = 8;
+        data += static_cast<char>(length);
+        data += static_cast<char>(length >> 8);
+        data += static_cast<char>(~length);
+        data += static_cast<char>(~length >> 8);
+        data += bytes;
+    }
+    // A block with the fixed codes, of no byte or one byte of 0
+    void Fixed(bool zero, bool last) {
+        Number(last ? 1 : 0, 1);
+        Number(1, 2);
+        if (zero) {
+            Code(0x30, 8);
+        }
+        Code(0, 7);  // The end of the block
+    }
+    // A block with codes of its own, of no byte or one byte of 0. The codes that are described with a code of their
+    // own: 1 bit for the byte 0 if it is there, and 1 bit for the end of the block
+    void Own(bool zero, bool last) {
+        Number(last ? 1 : 0, 1);
+        Number(2, 2);
+        Number(0, 5);   // 257 literals
+        Number(0, 5);   // 1 distance
+        Number(14, 4);  // 18 lengths of the code that describes them
+        static const int ORDER[18] = {16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1};
+        for (const int symbol : ORDER) {
+            Number(symbol == 18 ? 1 : symbol == 0 || symbol == 1 ? 2 : 0, 3);
+        }
+        const auto zeros = [this](int count) {  // 11 to 138
+            Code(0, 1);
+            Number(count - 11, 7);
+        };
+        if (zero) {
+            Code(3, 2);  // A length of 1
+            zeros(138);
+            zeros(117);
+        } else {
+            zeros(138);
+            zeros(118);
+        }
+        Code(3, 2);  // The end of the block has a length of 1
+        Code(2, 2);  // And there is no distance
+        if (zero) {
+            Code(0, 1);
+            Code(1, 1);
+        } else {
+            Code(0, 1);
+        }
+    }
+};
+
 // A PNG of one colour that is not compressed, so that it is as big as wanted
 static std::string Big_Png(int side, Colour colour) {
     std::string lines;
@@ -534,6 +616,62 @@ static void Refuses_pictures_that_are_too_big() {
         huge += segment;
     }
     CHECK(!Decode(huge + Sample("quarters.jpg").substr(2)));  // 13 MB
+}
+
+// A black PNG after `empty` blocks that add nothing, all of one kind: 0 stored, 1 fixed codes, 2 codes of their own
+static std::string Png_After_Empty_Blocks(int empty, int kind) {
+    Deflate deflate;
+    for (int i = 0; i < empty; i++) {
+        if (kind == 0) {
+            deflate.Stored("", false);
+        } else if (kind == 1) {
+            deflate.Fixed(false, false);
+        } else {
+            deflate.Own(false, false);
+        }
+    }
+    deflate.Stored(std::string(8 * (1 + 8 * 3), '\0'), true);  // Each line: its filter and 8 pixels
+    return Png_Of(8, 8, deflate.data);
+}
+
+// A black PNG with a block for each byte
+static std::string Png_Of_Tiny_Blocks(int side, bool own_codes) {
+    const int bytes = side * (1 + side * 3);
+    Deflate deflate;
+    for (int i = 0; i < bytes; i++) {
+        if (own_codes) {
+            deflate.Own(true, i == bytes - 1);
+        } else {
+            deflate.Fixed(true, i == bytes - 1);
+        }
+    }
+    return Png_Of(side, side, deflate.data);
+}
+
+static bool Black() {
+    return std::all_of(s_pixels.begin(), s_pixels.end(), [](uint16_t pixel) { return pixel == 0; });
+}
+
+// Files that are made to take for ever
+static void Refuses_pictures_of_very_many_blocks_or_tables() {
+    for (const int kind : {0, 1, 2}) {
+        // More than a PNG of 4096 lines that is flushed after each of them
+        CHECK(Decode(Png_After_Empty_Blocks(16000, kind)) && Black());
+        CHECK(!Decode(Png_After_Empty_Blocks(17000, kind)));
+    }
+    CHECK(Decode(Png_Of_Tiny_Blocks(100, true)) && Black());  // 30,100 blocks
+    CHECK(!Decode(Png_Of_Tiny_Blocks(128, true)));            // 49,280
+    CHECK(Decode(Png_Of_Tiny_Blocks(128, false)) && Black());  // With the fixed codes, which cost nothing to set up
+
+    // Huffman tables without codes, 1,000 in each segment of a JPEG
+    std::string segment = std::string("\xFF\xC4", 2) + static_cast<char>(17002 >> 8) + static_cast<char>(17002 & 255);
+    for (int i = 0; i < 1000; i++) {
+        segment += '\x03';  // A table that the picture does not use
+        segment += std::string(16, '\0');
+    }
+    const std::string jpeg = Sample("quarters.jpg");
+    CHECK(Decode(jpeg.substr(0, 2) + segment + jpeg.substr(2)));
+    CHECK(!Decode(jpeg.substr(0, 2) + segment + segment + jpeg.substr(2)));
 }
 
 static void Refuses_damaged_and_other_pictures() {
@@ -882,7 +1020,7 @@ static void Keeps_big_things_in_PSRAM() {
     CHECK(s_internal_peak - internal < 24 * 1024);
 }
 
-static void Shows_the_placeholder_when_memory_runs_out() {
+static void Loads_again_after_memory_ran_out() {
     s_card.clear();
     Put("/a/1.mp3", "apic.mp3");
     Put_Song("/a/2.mp3");
@@ -898,10 +1036,39 @@ static void Shows_the_placeholder_when_memory_runs_out() {
         g_psram_limit = g_psram_bytes + spare;
         Work();
         g_psram_limit = SIZE_MAX;
-        CHECK(Cover_OfSong(one, COVER_MAX, &cover) != COVER_READY);
+        // Not kept as a song without a picture, so it is loaded when it is asked for again
+        CHECK(Cover_OfSong(one, COVER_MAX, &cover) == COVER_LOADING && !cover);
+        Work();
+        CHECK(Cover_OfSong(one, COVER_MAX, &cover) == COVER_READY);
     }
+
+    // A screen that stays open hears when to ask again, but not at once
     CHECK(Cover_Start());
-    CHECK(Song_Cover("/a/2.mp3") != nullptr);
+    CoverPtr cover;
+    CHECK(Cover_OfSong(one, COVER_MAX, &cover) == COVER_LOADING);
+    Cover_Events();
+    g_psram_limit = g_psram_bytes.load();
+    Work();
+    g_psram_limit = SIZE_MAX;
+    CHECK(Cover_Events() == 0);
+    const auto start = std::chrono::steady_clock::now();
+    Cover_Work(60000);
+    const auto waited = std::chrono::steady_clock::now() - start;
+    CHECK(waited > std::chrono::seconds(1) && waited < std::chrono::seconds(10));
+    CHECK(Cover_Events() == 1);
+    Cover_Work(0);
+    CHECK(Cover_Events() == 0);  // Once
+
+    // A picture that there was is kept if there is too little memory to read it again
+    CHECK(Song_Cover("/a/1.mp3", COVER_MAX) != nullptr);
+    Events_Publish(Event{EVENT_LIBRARY, {}});
+    Work();
+    CHECK(Cover_OfSong(one, COVER_MAX, &cover) == COVER_READY);  // Which asks for it to be read again
+    g_psram_limit = g_psram_bytes.load();
+    Work();
+    g_psram_limit = SIZE_MAX;
+    CHECK(Cover_OfSong(one, COVER_MAX, &cover) == COVER_READY && All_Of(cover, RED));
+    Work();
 }
 
 // Songs whose pictures are damaged in many ways must end without a crash. Run with a memory checker to be sure
@@ -952,6 +1119,7 @@ int main() {
         {"Cuts_off_the_longer_sides", Cuts_off_the_longer_sides},
         {"Refuses_pictures_that_are_too_big", Refuses_pictures_that_are_too_big},
         {"Refuses_damaged_and_other_pictures", Refuses_damaged_and_other_pictures},
+        {"Refuses_pictures_of_very_many_blocks_or_tables", Refuses_pictures_of_very_many_blocks_or_tables},
         {"Survives_damage_anywhere", Survives_damage_anywhere},
         {"Takes_the_picture_in_the_song_from_every_format", Takes_the_picture_in_the_song_from_every_format},
         {"Reads_the_rarer_ways_of_storing_a_picture", Reads_the_rarer_ways_of_storing_a_picture},
@@ -965,7 +1133,7 @@ int main() {
         {"Songs_share_the_folder_image", Songs_share_the_folder_image},
         {"Reads_again_after_a_scan", Reads_again_after_a_scan},
         {"Keeps_big_things_in_PSRAM", Keeps_big_things_in_PSRAM},
-        {"Shows_the_placeholder_when_memory_runs_out", Shows_the_placeholder_when_memory_runs_out},
+        {"Loads_again_after_memory_ran_out", Loads_again_after_memory_ran_out},
         {"Survives_damaged_songs", Survives_damaged_songs},
     };
     for (const auto& [name, test] : tests) {

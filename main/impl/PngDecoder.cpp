@@ -167,6 +167,11 @@ struct Codes {
 
 constexpr uint32_t WINDOW = 32 * 1024;  // How far back deflate can copy from
 
+// A block can take far longer than what it adds to the picture is worth, so a file of very many is refused. Real ones
+// have a block for thousands of bytes, and even those that flush after each line stay well below these
+constexpr uint32_t MAX_EMPTY_BLOCKS = 16 * 1024;
+constexpr uint32_t MAX_OWN_CODES = 32 * 1024;  // Blocks that bring their own codes, for which tables are built
+
 class Png {
     public:
         Png(PictureBytes& bytes, int size, const std::function<void()>& pause)
@@ -188,9 +193,9 @@ class Png {
         int Symbol(const Code& code);  // -1 if there is no such code
         bool Inflate();
         bool Stored_Block();
-        bool Fixed_Codes();
+        const Codes& Fixed_Codes();
         bool Own_Codes();
-        bool Compressed_Block();
+        bool Compressed_Block(const Codes& with);
         // Takes one byte of the picture. False if it cannot be used
         bool Put(uint8_t byte);
 
@@ -221,7 +226,8 @@ class Png {
 
         PsramVector<uint8_t> window;
         uint32_t written = 0;
-        PsramVector<Codes> codes;  // One
+        PsramVector<Codes> codes;  // Those of the block, and the fixed ones
+        bool fixed_made = false;
         PsramVector<uint8_t> line;      // Its filter and then its bytes
         PsramVector<uint8_t> previous;  // The line before, without its filter
         size_t filled = 0;
@@ -522,15 +528,20 @@ bool Png::Stored_Block() {
     return true;
 }
 
-bool Png::Fixed_Codes() {
-    uint8_t* lengths = codes[0].lengths;
-    for (int i = 0; i < 288; i++) {
-        lengths[i] = i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8;
+// The same for every block that uses them, so they are made once
+const Codes& Png::Fixed_Codes() {
+    Codes& fixed = codes[1];
+    if (!fixed_made) {
+        uint8_t* lengths = fixed.lengths;
+        for (int i = 0; i < 288; i++) {
+            lengths[i] = i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8;
+        }
+        fixed.literal.Make(lengths, 288);
+        std::fill_n(lengths, 30, uint8_t{5});
+        fixed.distance.Make(lengths, 30);
+        fixed_made = true;
     }
-    codes[0].literal.Make(lengths, 288);
-    std::fill_n(lengths, 30, uint8_t{5});
-    codes[0].distance.Make(lengths, 30);
-    return true;
+    return fixed;
 }
 
 // The codes of this block are described at its start, with a code of their own
@@ -585,7 +596,7 @@ bool Png::Own_Codes() {
            codes[0].literal.Make(lengths, static_cast<int>(literals));
 }
 
-bool Png::Compressed_Block() {
+bool Png::Compressed_Block(const Codes& with) {
     static constexpr uint16_t LENGTH[29] = {3,  4,  5,  6,  7,  8,  9,  10,  11,  13,  15,  17,  19,  23, 27,
                                             31, 35, 43, 51, 59, 67, 83, 99,  115, 131, 163, 195, 227, 258};
     static constexpr uint8_t LENGTH_BITS[29] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2,
@@ -596,7 +607,7 @@ bool Png::Compressed_Block() {
     static constexpr uint8_t DISTANCE_BITS[30] = {0, 0, 0, 0, 1, 1, 2, 2,  3,  3,  4,  4,  5,  5,  6,
                                                   6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13};
     while (!done) {
-        const int symbol = Symbol(codes[0].literal);
+        const int symbol = Symbol(with.literal);
         if (symbol < 0 || symbol > 285) {
             return false;
         }
@@ -615,7 +626,7 @@ bool Png::Compressed_Block() {
             return false;
         }
         length += LENGTH[symbol - 257];
-        const int which = Symbol(codes[0].distance);
+        const int which = Symbol(with.distance);
         if (which < 0 || which > 29 || !Bits(DISTANCE_BITS[which], &distance)) {
             return false;
         }
@@ -641,12 +652,22 @@ bool Png::Inflate() {
     }
     uint32_t last = 0;
     uint32_t type = 0;
+    uint32_t empty = 0;
+    uint32_t own_codes = 0;
     for (uint32_t blocks = 0; !done; blocks++) {
-        // A picture needs no more blocks than it has bytes, so a file of empty blocks does not go on
-        if (last != 0 || blocks > PICTURE_MAX_PIXELS || !Bits(1, &last) || !Bits(2, &type) || type == 3) {
+        if (last != 0 || !Bits(1, &last) || !Bits(2, &type) || type == 3) {
             return false;
         }
-        if (type == 0 ? !Stored_Block() : !((type == 1 ? Fixed_Codes() : Own_Codes()) && Compressed_Block())) {
+        if (type == 2 && ++own_codes > MAX_OWN_CODES) {
+            return false;
+        }
+        const uint32_t before = written;
+        if (type == 0   ? !Stored_Block()
+            : type == 1 ? !Compressed_Block(Fixed_Codes())
+                        : !(Own_Codes() && Compressed_Block(codes[0]))) {
+            return false;
+        }
+        if (written == before && ++empty > MAX_EMPTY_BLOCKS) {
             return false;
         }
         if (blocks % 64 == 63) {  // Blocks can be empty, so lines are not the only measure of the work
@@ -685,7 +706,7 @@ bool Png::Decode(uint16_t* pixels) {
     SquareCanvas square(width, height, size);
     canvas = &square;
     window.resize(WINDOW);
-    codes.resize(1);
+    codes.resize(2);
     Start_Pass();
     // The last chunk that was read from is checked too, as it may have the end of the picture
     if (!Inflate() || damaged || (!ended && !chunks.End())) {
