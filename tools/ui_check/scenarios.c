@@ -213,6 +213,19 @@ static lv_obj_t * alarm_minute_default(void) { return alarm_minute(3, 3); }
 static lv_obj_t * alarm_minute_wide(void) { return alarm_minute(12, 42); }
 static lv_obj_t * alarm_minute_wrapped(void) { return alarm_minute(10, 0); }
 
+static lv_obj_t * low_battery(int percent, bool shutting_down)
+{
+    lv_obj_t * screen = open(&EMPTY);
+    ui_LowBatteryScreen_open(percent, shutting_down, NULL);
+    return screen;
+}
+
+static lv_obj_t * low_battery_warning(void) { return low_battery(10, false); }
+static lv_obj_t * low_battery_shutting_down(void) { return low_battery(3, true); }
+/* Only 10 and 3 percent are in Figma */
+static lv_obj_t * low_battery_first_warning(void) { return low_battery(20, false); }
+static lv_obj_t * low_battery_empty(void) { return low_battery(0, true); }
+
 const ui_scenario_t ui_scenarios[] = {
     { "WelcomeScreen", "default", welcome },
     { "CurvedTitle", "cover_flow", title_cover_flow },
@@ -246,5 +259,9 @@ const ui_scenario_t ui_scenarios[] = {
     { "AlarmMinuteScreen", "default", alarm_minute_default },
     { "AlarmMinuteScreen", "wide", alarm_minute_wide },
     { "AlarmMinuteScreen", "wrapped", alarm_minute_wrapped },
+    { "LowBatteryScreen", "warning", low_battery_warning },
+    { "LowBatteryScreen", "shutting-down", low_battery_shutting_down },
+    { "LowBatteryScreen", "first_warning", low_battery_first_warning },
+    { "LowBatteryScreen", "empty", low_battery_empty },
     { 0 }
 };

@@ -140,7 +140,7 @@ share one full-duplex bus.
 
 | Function | Pin |
 |---|---|
-| BOOT button | GPIO0, usable as an app button after boot |
+| BOOT button | GPIO0, usable as an app button after boot. Wakes the device from deep sleep |
 | USB D- / D+ | GPIO19 / GPIO20 |
 | UART0 TX / RX | GPIO43 / GPIO44 |
 | Used internally by PSRAM | GPIO33 to GPIO37 |

@@ -26,6 +26,7 @@ extern "C" {
 #include "screens/ui_MessageDialog.h"
 #include "screens/ui_QuickSettingsScreen.h"
 #include "screens/ui_WelcomeScreen.h"
+#include "screens/ui_LowBatteryScreen.h"
 
 /* Images, drawn straight from flash */
 LV_IMG_DECLARE(ui_img_mascot1);

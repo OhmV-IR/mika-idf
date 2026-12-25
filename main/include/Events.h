@@ -22,6 +22,7 @@ enum EventType : uint8_t {
     EVENT_WIFI,       // Event::wifi, when joining a network makes progress or the connection changes. See WifiService.h
     EVENT_WIFI_LIST,  // Event::wifi_list, when Wifi_Networks changed, or a scan starts or ends
     EVENT_WIFI_WORK,  // Event::wifi_work. Only for the Wi-Fi service
+    EVENT_LOW_BATTERY,  // Event::low_battery, when the user must be told that the battery is low. See PowerService.h
     EVENT_TYPE_COUNT
 };
 
@@ -62,6 +63,12 @@ struct WifiWork {
     uint32_t check;  // CHECKED: which one
 };
 
+struct LowBattery {
+    uint32_t number;     // A new one each time, so that the screen shows each warning once
+    uint8_t percent;
+    bool shutting_down;  // The device is saving and about to sleep. Otherwise it is a warning
+};
+
 // Events are copied into every inbox, so keep payloads small and free of pointers to data that can go away. For anything
 // big, such as a song title, publish that it changed and let the service hand out a copy.
 struct Event {
@@ -75,6 +82,7 @@ struct Event {
         WifiStatus wifi;
         WifiList wifi_list;
         WifiWork wifi_work;
+        LowBattery low_battery;
     };
 };
 

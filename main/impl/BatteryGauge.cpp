@@ -58,6 +58,10 @@ float Battery_Percent(float volts) {
     return 100;
 }
 
+bool Battery_IsReal(float volts) {
+    return volts >= LOWEST_REAL_VOLTS && volts <= HIGHEST_REAL_VOLTS;
+}
+
 bool BatteryGauge::AddSample(float volts, BatteryState* state) {
     samples[sample_count++] = volts;
     if (sample_count < SAMPLES_PER_READING) {
@@ -74,7 +78,7 @@ bool BatteryGauge::AddSample(float volts, BatteryState* state) {
 
 BatteryState BatteryGauge::AddReading(float volts) {
     volts = WithoutWildReading(volts);
-    if (volts < LOWEST_REAL_VOLTS || volts > HIGHEST_REAL_VOLTS) {
+    if (!Battery_IsReal(volts)) {
         readings = 0;
         return {volts, BATTERY_UNKNOWN};
     }
