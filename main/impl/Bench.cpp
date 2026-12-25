@@ -21,6 +21,7 @@
 #include "BenchLogic.h"
 #include "Events.h"
 #include "Settings.h"
+#include "TimeZoneService.h"
 #include "Touch_CST816.h"
 #include "UsbCommands.h"
 #include "ui.h"
@@ -240,6 +241,16 @@ static BenchAnswer Set(const BenchWords& words) {
     return {true, std::to_string(known->get())};
 }
 
+static BenchAnswer Zone(const BenchWords& words) {
+    if (words.size() == 2 && words[1] == "auto") {
+        TimeZone_SetAutomatic();
+    } else if (words.size() == 2 && !TimeZone_Set(words[1])) {
+        return {false, "no such zone"};
+    }
+    const TimeZoneChoice choice = TimeZone_Get();
+    return {true, Bench_Format("automatic=%d zone=%s", choice.automatic ? 1 : 0, choice.zone.c_str())};
+}
+
 // ---- Events ----
 
 static bool s_events_on = false;
@@ -379,6 +390,7 @@ static struct {
     {"secret", 0, 1, Bench_Secret},    // secret <text>: stores it as a setting and as user data. secret: is it there?
     {"clock", 0, 2, Bench_Clock},      // The time. clock set <seconds since 1970>: as by hand. clock forget: the clock chip
                                        // loses the time, as without power, but the device still has it until it restarts
+    {"zone", 0, 1, Zone},              // The time zone. zone <name>: as chosen by hand. zone auto
     {"crash", 0, 0, Crash},
     {"leak", 0, 0, Leak},
     {"spin", 1, 1, Spin},              // spin <ms>: the watchdog complains after 5 seconds

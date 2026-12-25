@@ -87,3 +87,14 @@ set_tests_properties(clock_tests clock_restart_tests PROPERTIES TIMEOUT 120)
 
 set_tests_properties(app_tests startup_tests battery_tests message_tests settings_tests display_tests ui_task_tests wifi_tests PROPERTIES
     TIMEOUT 60)
+
+add_executable(timezone_tests timezone_tests.cpp "${MAIN}/impl/TimeZoneService.cpp" "${MAIN}/impl/TimeZoneData.cpp"
+    "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(timezone_tests PRIVATE "${MAIN}/include")
+target_link_libraries(timezone_tests PRIVATE Threads::Threads)
+target_compile_options(timezone_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME timezone_tests COMMAND timezone_tests)
+add_test(NAME timezone_restart_tests COMMAND timezone_tests restart)
+add_test(NAME timezone_restart_automatic_tests COMMAND timezone_tests restart_automatic)
+set_tests_properties(timezone_tests timezone_restart_tests timezone_restart_automatic_tests PROPERTIES TIMEOUT 120)

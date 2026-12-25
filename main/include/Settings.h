@@ -126,6 +126,11 @@ inline IntSetting SETTING_OFF_AFTER("off_after", 300, 10, 3600);
 // The saved Wi-Fi networks and their passwords. Only for WifiNetworks.cpp, everything else uses WifiService.h
 inline TextSetting SETTING_WIFI_NETWORKS("wifi_networks", "", 8 * (1 + 32 + 1 + 64));
 
+// The time zone chosen by hand, empty for automatic, and the last one that was found. Only for TimeZoneService.cpp,
+// everything else uses TimeZoneService.h
+inline TextSetting SETTING_TIME_ZONE("time_zone", "", 64);
+inline TextSetting SETTING_ZONE_FOUND("zone_found", "", 64);
+
 // ---------------------------------------
 
 // Loads the settings. Start it before the services that use them. If it fails, settings still work until the restart.

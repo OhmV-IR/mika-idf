@@ -9,6 +9,7 @@
 #include "Services.h"
 #include "Settings.h"
 #include "Storage.h"
+#include "TimeZoneService.h"
 #include "UiTask.h"
 #include "UsbCommands.h"
 #include "WifiService.h"
@@ -70,6 +71,7 @@ static const Service SERVICES[] = {
     {"UI", Ui_Start},
     {"Display", Display_Start},  // Turns the backlight on, so after the display is set up
     {"Power", Power_Start},
+    {"Time zone", TimeZone_Start},  // Before the clock, so that its first time is already local
     {"Clock", Clock_Start},
     {"SD card", SdCard_Start},   // Can take a few seconds
     {"Audio", Audio_Start},

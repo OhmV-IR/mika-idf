@@ -214,9 +214,38 @@ big belongs in PSRAM, with `heap_caps_malloc` and `MALLOC_CAP_SPIRAM`.
   does not know the time after a restart until it syncs.
 - `main/include/ClockService.h` describes how services and screens use the time. There are no clock events until the time can
   be trusted. The system time is always UTC; only what people see is local time.
-- Finds the time zone from the internet connection's location, with a manual override. Handles daylight saving.
+- Finds the time zone from the internet connection's location, with a manual override. Handles daylight saving: see
+  "Time zone" below.
 - Without Wi-Fi, the time can be set by hand using the alarm's hour and minute pickers.
 - **Limit:** without a rechargeable RTC battery, the time is lost when power is removed, until the next sync.
+
+### Time zone
+
+- `main/include/TimeZoneService.h` describes it, and has the zones by region and city, the choice and setting it.
+- Automatic is the default: looked up after the first connection since the start, then once a day. After a failure the
+  last zone is kept, and it is tried again after 1 minute, then twice as long each time, up to an hour. A zone chosen by
+  hand always wins, and then nothing is looked up.
+- **Daylight saving rules** are in the firmware (`main/impl/TimeZoneData.cpp`, from tzdata 2026f, released 2026-10-27), so
+  clocks change on time without a network. Rules change a few times a year: to update, see
+  `tools/timezones/make_zones.py`, and give the new firmware to the device.
+- Cuba until March 2027, and Gaza, Hebron and most of Greenland for longer, cannot be written as one rule. Their changes are listed one
+  by one, and the service switches them, which needs it to run: a time worked out ahead, such as of an alarm beyond the
+  next change, can be an hour off there.
+- **Limit:** the zone is that of the internet connection. Behind a VPN, or with some mobile networks, it can be another
+  one. Choose it by hand then.
+
+**Lookup service: [ipwho.is](https://ipwho.is)**, by ipwhois.io. It is asked for
+`https://ipwho.is/?fields=success,timezone.id`, without a key or account. Its terms, read 2026-12-25:
+
+| Where | What it says |
+|---|---|
+| [Documentation](https://ipwhois.io/documentation) | The free endpoint costs $0, needs no key, takes HTTPS, allows 1,000 requests a day for each address and allows commercial use. No uptime guarantee |
+| [Terms of Service](https://ipwhois.io/terms), last updated 2026-05-21 | Use of the API is granted "for your personal or internal business purposes". No reselling or passing on of the service. Fair use: access can be limited for excessive use. Provided as is. They can change without notice |
+| [Privacy Policy](https://ipwhois.io/privacy), last updated 2026-01-18 | Usage data, which may include the IP address, can be kept in log files |
+
+Looked at and not chosen: [ipapi.co](https://ipapi.co/terms/), whose terms forbid keeping its data for more than 24 hours;
+[freeipapi.com](https://freeipapi.com), which answers with every zone of the country; and
+[GeoJS](https://www.geojs.io/tos/), whose terms do not say that it is free.
 
 ### Volume, brightness and quick settings
 
