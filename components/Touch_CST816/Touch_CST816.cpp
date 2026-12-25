@@ -2,6 +2,9 @@
 
 struct CST816_Touch touch_data = {};
 uint8_t Touch_interrupts=0;
+#if CONFIG_BENCH
+void (*Touch_Bench)(uint8_t (&panel)[6], bool *worked) = nullptr;
+#endif
 
 static constexpr uint32_t KEEP_FINGER_MS = 100;  // How long Touch_Read_Finger keeps its answer while reads fail
 static constexpr uint32_t REPORT_MS = 10000;     // The least time between two lines about failed reads
@@ -69,7 +72,11 @@ void CST816_AutoSleep(bool Sleep_State) {
 uint8_t Touch_Read_Data(void) {
   uint8_t buf[6] = {0};
   // Quietly, because this runs many times a second. Report_Failed_Reads tells about failures
-  if (I2C_Read(CST816_ADDR, CST816_REG_GestureID, buf, 6, false)) {
+  bool worked = !I2C_Read(CST816_ADDR, CST816_REG_GestureID, buf, 6, false);
+#if CONFIG_BENCH
+  if (Touch_Bench) Touch_Bench(buf, &worked);
+#endif
+  if (!worked) {
     s_failed_reads++;
     return false;
   }

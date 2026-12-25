@@ -6,9 +6,9 @@
 extern "C" {
 #endif
 
-// Handles "shot", "screen <name>", "openclose <times>" and "slides <times>" from the USB port.
-// Call from the task that runs Lvgl_Loop.
-void Screenshot_Poll(void);
+// Runs "shot", "screen <name>", "openclose <times>" or "slides <times>". False if the command is something else.
+// Call from the task that runs Lvgl_Loop, after the USB driver is installed.
+bool Screenshot_Command(const char *command);
 
 // Call from the flush callback before the pixels are modified. Does nothing unless capturing.
 void Screenshot_Flush(const lv_area_t *area, const lv_color_t *color_p);

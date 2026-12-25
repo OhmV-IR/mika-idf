@@ -43,7 +43,7 @@ Never do these to get a pass; ask the user instead:
 
 ## Check on the device
 
-The board needs firmware built with `CONFIG_UI_SCREENSHOT=y`, and the serial monitor must be closed. Flashing changes the user's device, so ask first.
+To check behaviour on the device, use the `board-check` skill. To compare the pixels of a screen there, first `python tools/bench/bench.py flash bench`, and afterwards `python tools/bench/bench.py flash normal`. `check.py --device` does not queue for the board, so look at `python tools/bench/bench.py status` first and use it only while nobody has the board.
 ```
 python tools/ui_check/check.py HomeScreen --device --port COM5
 ```

@@ -183,7 +183,7 @@ Done when every changed screen passes and you have looked at its latest `side_by
 
 Run `eim list` for an installed 5.5.x version, then `eim run "idf.py reconfigure build" <version>`. `reconfigure` is what picks up new files in the CMake globs. Fix every error, and every warning in files you wrote. If a fix touches `main/ui`, repeat step 6.
 
-`ui-check` renders on the PC, so real panel colours, touch and speed are still untested. Offer its device check, and flash only when the user agrees.
+`ui-check` renders on the PC, so real panel colours, touch and speed are still untested. Prove touch and speed on the device with the `board-check` skill. Colours need the user's eyes.
 
 Report:
 
