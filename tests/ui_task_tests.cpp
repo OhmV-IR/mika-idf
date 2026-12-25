@@ -54,6 +54,16 @@ bool LCD_Init() { return true; }
 void Lvgl_Init() {}
 void ui_init() {}
 void ui_ClockScreen_set_time(int, int) {}
+// What quick settings shows
+static int s_volume, s_brightness;
+static bool s_muted;
+static ui_wifi_t s_wifi;
+void ui_QuickSettingsScreen_set_volume(int percent, bool muted) {
+    s_volume = percent;
+    s_muted = muted;
+}
+void ui_QuickSettingsScreen_set_brightness(int percent) { s_brightness = percent; }
+void ui_QuickSettingsScreen_set_wifi(ui_wifi_t wifi) { s_wifi = wifi; }
 void Lvgl_Touchpad_Read(lv_indev_drv_t*, lv_indev_data_t* data) {
     data->state = s_pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
@@ -175,6 +185,30 @@ static void A_finger_that_is_kept_from_LVGL_is_not_lifted() {
     Read(false);
 }
 
+static void Quick_settings_shows_the_settings_and_the_connection() {
+    ui_event_opened();  // Before there was any Wi-Fi event
+    CHECK(s_volume == 50 && !s_muted && s_brightness == 100 && s_wifi == UI_WIFI_DISCONNECTED);
+    SETTING_VOLUME.Set(30);
+    SETTING_MUTED.Set(true);
+    SETTING_BRIGHTNESS.Set(60);
+    Ui_Loop();
+    CHECK(s_volume == 30 && s_muted && s_brightness == 60);
+
+    Event event = {EVENT_WIFI, {}};
+    event.wifi.state = WIFI_FAILED;
+    event.wifi.failure = WIFI_NO_INTERNET;
+    Events_Publish(event);
+    Ui_Loop();
+    CHECK(s_wifi == UI_WIFI_NO_INTERNET);
+    event.wifi.state = WIFI_CONNECTED;
+    Events_Publish(event);
+    Ui_Loop();
+    CHECK(s_wifi == UI_WIFI_CONNECTED);
+    s_wifi = UI_WIFI_DISCONNECTED;
+    ui_event_opened();  // Opening it again shows the newest
+    CHECK(s_wifi == UI_WIFI_CONNECTED);
+}
+
 // With the shortest times: dimmed after 5 seconds and off after 10
 static void A_question_does_not_keep_the_screen_on() {
     SETTING_DIM_AFTER.Set(5);
@@ -200,6 +234,7 @@ int main() {
     RUN(A_message_wakes_the_screen);
     RUN(The_dialog_knows_the_light_although_the_inbox_is_full);
     RUN(A_finger_that_is_kept_from_LVGL_is_not_lifted);
+    RUN(Quick_settings_shows_the_settings_and_the_connection);
     RUN(A_question_does_not_keep_the_screen_on);
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures);
     fflush(stdout);

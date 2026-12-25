@@ -245,6 +245,36 @@ static void Swiping_down_opens_the_overlay_from_any_screen(void)
     CHECK(s_clicks == 0);
 }
 
+static void Quick_settings_sliders_mute_and_closing(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    SWIPE_DOWN();
+    ui_sim_asked = (ui_sim_asked_t){ -1, -1, -1 };
+
+    swipe(120, 180, 120, 95);  /* Up on the volume slider: the value follows, and nothing closes */
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_sim_asked.volume > 90);
+    swipe(240, 95, 240, 300);  /* Down on the brightness slider, past its lowest */
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_sim_asked.brightness == 5 && ui_sim_asked.muted == -1);
+
+    swipe(120, 285, 120, 285);  /* Mute, and again */
+    CHECK(ui_sim_asked.muted == 1);
+    swipe(120, 285, 120, 285);
+    CHECK(ui_sim_asked.muted == 0);
+    swipe(120, 285, 120, 285);
+    swipe(120, 180, 120, 220);  /* Changing the volume ends it */
+    CHECK(ui_sim_asked.muted == 0 && ui_sim_asked.volume < 40);
+
+    swipe(180, 180, 180, 180);  /* Between the controls, and on the Wi-Fi shortcut */
+    swipe(180, 311, 180, 311);
+    CHECK(ui_is_open(&ui_QuickSettingsScreen));
+    swipe(30, 180, 30, 180);  /* Beside them */
+    CHECK(!ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&ui_WelcomeScreen));
+
+    SWIPE_DOWN();
+    swipe(180, 300, 180, 100);  /* Starts on the Wi-Fi shortcut */
+    CHECK(!ui_is_open(&ui_QuickSettingsScreen));
+}
+
 static void A_scrolling_list_still_scrolls(void)
 {
     ui_open(&LIST);
@@ -2387,6 +2417,7 @@ int main(void)
     RUN(The_overlay_slides_over_the_screen);
     RUN(Swiping_between_screens);
     RUN(Swiping_down_opens_the_overlay_from_any_screen);
+    RUN(Quick_settings_sliders_mute_and_closing);
     RUN(A_scrolling_list_still_scrolls);
     RUN(Swiping_presses_nothing_but_tapping_does);
     RUN(Back_returns_the_way_you_came);

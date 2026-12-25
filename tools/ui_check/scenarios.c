@@ -10,14 +10,19 @@
  *   }
  *   { "NowPlayingScreen", "paused", now_playing_paused },
  *
- * Also define do-nothing versions of the callbacks declared in main/ui/ui_events.h
- * here; the real ones live in main/impl.
+ * Also define versions of the callbacks declared in main/ui/ui_events.h here, which do nothing or remember what was
+ * asked; the real ones live in main/impl.
  */
 #include "ui_sim.h"
 #include "ui.h"
 #include "screens/ui_CurvedTitleTestScreens.h"
 
+ui_sim_asked_t ui_sim_asked;
+
 void ui_event_opened(void) {}
+void ui_event_set_volume(int percent) { ui_sim_asked.volume = percent; }
+void ui_event_set_muted(bool muted) { ui_sim_asked.muted = muted; }
+void ui_event_set_brightness(int percent) { ui_sim_asked.brightness = percent; }
 
 static lv_obj_t * open(const ui_screen_t * screen)
 {
@@ -36,11 +41,33 @@ static lv_obj_t * title_relax_start(void) { return open(&ui_CurvedTitleTestScree
 
 static lv_obj_t * welcome(void) { return open(&ui_WelcomeScreen); }
 static lv_obj_t * clock_screen(void) { return open(&ui_ClockScreen); }
-static lv_obj_t * quick_settings(void) { return open(&ui_QuickSettingsScreen); }
 
 /* Below an overlay, so that the layers of a real screen are not compared with the overlay's */
 static void create_nothing(lv_obj_t * screen) { (void)screen; }
 static const ui_screen_t EMPTY = { .name = "Empty", .create = create_nothing };
+
+static lv_obj_t * quick_settings(void)
+{
+    lv_obj_t * screen = open(&EMPTY);  /* Or the layers of the screen below would be compared too */
+    ui_open_now(&ui_QuickSettingsScreen);
+    return screen;
+}
+
+static lv_obj_t * quick_state(int volume, bool muted, int brightness, ui_wifi_t wifi)
+{
+    lv_obj_t * screen = quick_settings();
+    ui_QuickSettingsScreen_set_volume(volume, muted);
+    ui_QuickSettingsScreen_set_brightness(brightness);
+    ui_QuickSettingsScreen_set_wifi(wifi);
+    return screen;
+}
+
+static lv_obj_t * quick_muted(void) { return quick_state(70, true, 100, UI_WIFI_DISCONNECTED); }
+static lv_obj_t * quick_lowest(void) { return quick_state(0, false, 5, UI_WIFI_CONNECTED); }
+static lv_obj_t * quick_highest(void) { return quick_state(100, false, 100, UI_WIFI_CONNECTED); }
+static lv_obj_t * quick_connecting(void) { return quick_state(50, false, 53, UI_WIFI_CONNECTING); }
+static lv_obj_t * quick_no_internet(void) { return quick_state(50, false, 53, UI_WIFI_NO_INTERNET); }
+static lv_obj_t * quick_failed(void) { return quick_state(50, false, 53, UI_WIFI_FAILED); }
 
 static lv_obj_t * keyboard(const char * prompt, const char * text, bool password)
 {
@@ -222,7 +249,14 @@ const ui_scenario_t ui_scenarios[] = {
     { "CurvedTitle", "messages", title_messages },
     { "CurvedTitle", "relax_start", title_relax_start },
     { "ClockScreen", "default", clock_screen },
-    { "QuickSettingsScreen", "default", quick_settings },  /* Placeholder, so it is not in screens.json yet */
+    { "QuickSettingsScreen", "default", quick_settings },
+    /* The other states have no frame of their own */
+    { "QuickSettingsScreen", "muted", quick_muted },
+    { "QuickSettingsScreen", "lowest", quick_lowest },
+    { "QuickSettingsScreen", "highest", quick_highest },
+    { "QuickSettingsScreen", "connecting", quick_connecting },
+    { "QuickSettingsScreen", "no_internet", quick_no_internet },
+    { "QuickSettingsScreen", "failed", quick_failed },
     { "KeyboardScreen", "default", keyboard_default },
     { "KeyboardScreen", "letters", keyboard_letters },
     { "KeyboardScreen", "capitals_locked", keyboard_capitals_locked },

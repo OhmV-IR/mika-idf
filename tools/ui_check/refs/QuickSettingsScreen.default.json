@@ -1,0 +1,94 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "VolumeSlider",
+      "type": "instance",
+      "box": [
+        95.0,
+        92.0,
+        50.0,
+        170.0
+      ]
+    },
+    {
+      "name": "BrightnessSlider",
+      "type": "instance",
+      "box": [
+        215.0,
+        92.0,
+        50.0,
+        170.0
+      ]
+    },
+    {
+      "name": "VolumeIcon",
+      "type": "instance",
+      "box": [
+        106.5,
+        56.0,
+        27.0,
+        27.0
+      ]
+    },
+    {
+      "name": "BrightIcon",
+      "type": "instance",
+      "box": [
+        226.5,
+        56.0,
+        27.0,
+        27.0
+      ]
+    },
+    {
+      "name": "MuteButton",
+      "type": "frame",
+      "box": [
+        106.5,
+        272.0,
+        27.0,
+        27.0
+      ]
+    },
+    {
+      "name": "DimIcon",
+      "type": "instance",
+      "box": [
+        226.5,
+        272.0,
+        27.0,
+        27.0
+      ]
+    },
+    {
+      "name": "WifiButton",
+      "type": "ellipse",
+      "box": [
+        157.0,
+        288.0,
+        46.12,
+        46.12
+      ]
+    },
+    {
+      "name": "WifiIcon",
+      "type": "instance",
+      "box": [
+        166.5,
+        297.5,
+        27.0,
+        27.0
+      ]
+    }
+  ]
+}

@@ -10,3 +10,10 @@ typedef struct {
 } ui_scenario_t;
 
 extern const ui_scenario_t ui_scenarios[]; /* ends with a zeroed entry */
+
+/* What screens asked for last, for tests.c. Set by the callbacks in scenarios.c */
+typedef struct {
+    int volume, brightness;  /* -1: nothing */
+    int muted;               /* -1: nothing */
+} ui_sim_asked_t;
+extern ui_sim_asked_t ui_sim_asked;

@@ -5,6 +5,8 @@
  */
 #pragma once
 
+#include <stdbool.h>
+
 #include "lvgl.h"
 
 #ifdef __cplusplus
@@ -13,6 +15,11 @@ extern "C" {
 
 /* A screen was just created: fill in the current time, battery and so on. In UiTask.cpp. */
 void ui_event_opened(void);
+
+/* The user changed a setting. In ui_events.cpp */
+void ui_event_set_volume(int percent);
+void ui_event_set_muted(bool muted);
+void ui_event_set_brightness(int percent);
 
 /* Example: void ui_event_play_pause(lv_event_t * e); */
 

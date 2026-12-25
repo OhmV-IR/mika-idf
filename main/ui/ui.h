@@ -37,12 +37,17 @@ LV_IMG_DECLARE(ui_img_mascot_small);
 LV_IMG_DECLARE(ui_img_speech_bubble);
 
 /* Icons, one colour each. Set it with img_recolor */
+LV_IMG_DECLARE(ui_img_bedtime);
+LV_IMG_DECLARE(ui_img_brightness);
 LV_IMG_DECLARE(ui_img_cancel);
 LV_IMG_DECLARE(ui_img_delete);
 LV_IMG_DECLARE(ui_img_hide);
+LV_IMG_DECLARE(ui_img_quick_wifi);
 LV_IMG_DECLARE(ui_img_return);
 LV_IMG_DECLARE(ui_img_shift);
 LV_IMG_DECLARE(ui_img_show);
+LV_IMG_DECLARE(ui_img_volume_off);
+LV_IMG_DECLARE(ui_img_volume_up);
 
 /* Sets up the theme and screen manager, and opens the first screen. */
 void ui_init(void);

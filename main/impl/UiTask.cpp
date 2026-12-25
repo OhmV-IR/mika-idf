@@ -6,11 +6,31 @@
 #include "LVGL_Driver.h"
 #include "Messages.h"
 #include "Screenshot.h"
+#include "Settings.h"
 
 #include "ui.h"  // LVGL UI (main/ui)
 
 // List every event the screens show
-static EventInbox s_inbox("UI", {EVENT_BATTERY, EVENT_CLOCK, EVENT_MESSAGE});
+static EventInbox s_inbox("UI", {EVENT_BATTERY, EVENT_CLOCK, EVENT_MESSAGE, EVENT_SETTING, EVENT_WIFI});
+
+static ui_wifi_t Wifi_Shown(const WifiStatus& wifi) {
+    switch (wifi.state) {
+        case WIFI_CONNECTING:
+            return UI_WIFI_CONNECTING;
+        case WIFI_CONNECTED:
+            return UI_WIFI_CONNECTED;
+        case WIFI_FAILED:
+            return wifi.failure == WIFI_NO_INTERNET ? UI_WIFI_NO_INTERNET : UI_WIFI_FAILED;
+        default:
+            return UI_WIFI_DISCONNECTED;
+    }
+}
+
+// All settings that a screen shows. Those that did not change cost next to nothing
+static void Show_Settings() {
+    ui_QuickSettingsScreen_set_volume(SETTING_VOLUME.Get(), SETTING_MUTED.Get());
+    ui_QuickSettingsScreen_set_brightness(SETTING_BRIGHTNESS.Get());
+}
 
 // Passes a value to the screens that show it. Also called with the newest event of each type when a
 // screen opens, so only call functions here that set what a screen shows. They ignore closed screens.
@@ -19,13 +39,23 @@ static void Show(const Event& event) {
         case EVENT_CLOCK:
             ui_ClockScreen_set_time(event.clock.tm_hour, event.clock.tm_min);
             break;
+        case EVENT_SETTING:
+            Show_Settings();
+            break;
+        case EVENT_WIFI:
+            ui_QuickSettingsScreen_set_wifi(Wifi_Shown(event.wifi));
+            break;
         default:
             break;
     }
 }
 
 void ui_event_opened(void) {
+    Show_Settings();
     Event event;
+    if (!Events_Latest(EVENT_WIFI, &event)) {
+        ui_QuickSettingsScreen_set_wifi(UI_WIFI_DISCONNECTED);  // The Wi-Fi service did not start, or not yet
+    }
     for (int type = 0; type < EVENT_TYPE_COUNT; type++) {
         if (Events_Latest((EventType)type, &event)) {
             Show(event);

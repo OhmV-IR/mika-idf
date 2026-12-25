@@ -214,7 +214,10 @@ sync signal (GPIO18), so a frame can be shown while it is half replaced. After s
 
 ### Volume, brightness and quick settings
 
-- One pop-up with volume and brightness sliders, applied live and saved. Includes mute.
+- One pop-up with volume and brightness sliders, applied live and saved. Includes mute, which changing the volume ends.
+  A swipe up closes it, and so does a tap beside the controls. It does not open over the keyboard or a message.
+- Its Wi-Fi shortcut is dark when connected, pale when not, fades in and out while joining, and has a red cross after a
+  failure or without internet.
 - Brightness has a minimum of about 5%, so the screen cannot be made unreadable. Its steps look even to the eye, so 50%
   is 18% of the light.
 - One idle timer dims the screen, turns it off and wakes it. A screen or service that needs the display awake, or must
