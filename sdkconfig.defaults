@@ -15,7 +15,8 @@ CONFIG_SPIRAM_MODE_OCT=y
 CONFIG_SPIRAM_SPEED_80M=y
 
 # Internal memory is scarce. Wi-Fi, the network and TLS use PSRAM for all that the hardware does not read or write itself.
-# The numbers are the "Memory saving" rank for this PSRAM in ESP-IDF's Wi-Fi guide, which still receives 42 Mbit/s
+# The numbers are the "Memory saving" rank for this PSRAM in ESP-IDF's Wi-Fi guide. Downloads are slower than the guide says,
+# because CONFIG_LWIP_TCP_WND_DEFAULT is still the small default
 CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
 CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
 CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
