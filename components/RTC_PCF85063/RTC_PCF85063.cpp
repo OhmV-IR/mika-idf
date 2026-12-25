@@ -1,34 +1,66 @@
 #include "RTC_PCF85063.h"
 
+#include <chrono>
+
 static uint8_t decToBcd(int val);
 static int bcdToDec(uint8_t val);
 
-/******************************************************************************
-function:	PCF85063 initialized
-parameter:
-            
-Info:Initiate Normal Mode, RTC Run, NO reset, No correction , 24hr format, Internal load capacitane 12.5pf
-******************************************************************************/
-void PCF85063_Init()
-{
-	uint8_t Value = RTC_CTRL_1_DEFAULT|RTC_CTRL_1_CAP_SEL;
+// In the chip's spare byte, which loses its contents together with the time. It tells that the time is UTC, and not what
+// other firmware left there
+static const uint8_t SET_BY_US = 0xA5;
 
-	I2C_Write(PCF85063_ADDRESS, RTC_CTRL_1_ADDR, &Value, 1);
-  I2C_Read(PCF85063_ADDRESS, RTC_CTRL_1_ADDR,  &Value, 1);
-	if(Value & RTC_CTRL_1_STOP)
-		printf("PCF85063 failed to be initialized.state :%d\r\n",Value);
-	else
-		printf("PCF85063 is running,state :%d\r\n",Value);
-    
-  // datetime_t Now_datetime= {0};
-  // Now_datetime.year = 2024;
-  // Now_datetime.month = 9;
-  // Now_datetime.day = 20;
-  // Now_datetime.dotw = 5;
-  // Now_datetime.hour = 9;
-  // Now_datetime.minute = 50;
-  // Now_datetime.second = 0;
-  // PCF85063_Set_All(Now_datetime);
+static bool isBcd(uint8_t val)
+{
+	return (val & 0x0F) <= 9 && (val >> 4) <= 9;
+}
+
+RtcResult PCF85063_Read_Time(time_t *utc)
+{
+	using namespace std::chrono;
+	uint8_t buf[RTC_YEAR_ADDR + 1] = {0};  // All at once, so that they belong to the same second
+	if (I2C_Read(PCF85063_ADDRESS, RTC_CTRL_1_ADDR, buf, sizeof(buf)))
+		return RTC_NO_ANSWER;
+
+	// The highest bit of the seconds says that the clock has stood still
+	if ((buf[RTC_CTRL_1_ADDR] & (RTC_CTRL_1_EXT_TEST | RTC_CTRL_1_STOP | RTC_CTRL_1_12_24))
+			|| buf[RTC_RAM_by_ADDR] != SET_BY_US || (buf[RTC_SECOND_ADDR] & 0x80))
+		return RTC_NO_TIME;
+
+	const uint8_t second = buf[RTC_SECOND_ADDR], minute = buf[RTC_MINUTE_ADDR] & 0x7F, hour = buf[RTC_HOUR_ADDR] & 0x3F;
+	const uint8_t date = buf[RTC_DAY_ADDR] & 0x3F, mon = buf[RTC_MONTH_ADDR] & 0x1F, yr = buf[RTC_YEAR_ADDR];
+	const year_month_day ymd(year(2000 + bcdToDec(yr)), month(bcdToDec(mon)), day(bcdToDec(date)));
+	if (!isBcd(second) || !isBcd(minute) || !isBcd(hour) || !isBcd(date) || !isBcd(mon) || !isBcd(yr)
+			|| second > 0x59 || minute > 0x59 || hour > 0x23 || !ymd.ok())
+		return RTC_NO_TIME;
+
+	const sys_seconds time = sys_days(ymd) + hours(bcdToDec(hour)) + minutes(bcdToDec(minute)) + seconds(bcdToDec(second));
+	*utc = (time_t)time.time_since_epoch().count();
+	return RTC_OK;
+}
+
+bool PCF85063_Write_Time(time_t utc)
+{
+	using namespace std::chrono;
+	const sys_seconds time{seconds(utc)};
+	const sys_days today = floor<days>(time);
+	const year_month_day ymd(today);
+	const hh_mm_ss<seconds> clock(time - today);
+	const uint8_t buf[] = {SET_BY_US,
+						   decToBcd((int)clock.seconds().count()),
+						   decToBcd((int)clock.minutes().count()),
+						   decToBcd((int)clock.hours().count()),
+						   decToBcd((int)(unsigned)ymd.day()),
+						   decToBcd((int)weekday(today).c_encoding()),
+						   decToBcd((int)(unsigned)ymd.month()),
+						   decToBcd((int)ymd.year() - 2000)};
+
+	// Stopping it makes the length of the first second known. If the power is cut before it runs again, it stays stopped,
+	// and then PCF85063_Read_Time does not use it
+	const uint8_t stopped = RTC_CTRL_1_CAP_SEL | RTC_CTRL_1_STOP;
+	const uint8_t running = RTC_CTRL_1_CAP_SEL;
+	return !I2C_Write(PCF85063_ADDRESS, RTC_CTRL_1_ADDR, &stopped, 1)
+		&& !I2C_Write(PCF85063_ADDRESS, RTC_RAM_by_ADDR, buf, sizeof(buf))
+		&& !I2C_Write(PCF85063_ADDRESS, RTC_CTRL_1_ADDR, &running, 1);
 }
 
 /******************************************************************************
@@ -42,78 +74,6 @@ void PCF85063_Reset()
 	esp_err_t ret = I2C_Write(PCF85063_ADDRESS, RTC_CTRL_1_ADDR, &Value, 1);
 	if(ret != ESP_OK)
 		printf("PCF85063 : Reset failure\r\n");
-}
-/******************************************************************************
-function:	Set Time 
-parameter:
-Info:		
-******************************************************************************/
-void PCF85063_Set_Time(datetime_t time)
-{
-	uint8_t buf[3] = {decToBcd(time.second),
-					  decToBcd(time.minute),
-					  decToBcd(time.hour)};
-	esp_err_t ret = I2C_Write(PCF85063_ADDRESS, RTC_SECOND_ADDR, buf, sizeof(buf));
-	if(ret != ESP_OK)
-		printf("PCF85063 : Time setting failure\r\n");
-}
-
-/******************************************************************************
-function:	Set Date
-parameter:
-Info:		
-******************************************************************************/
-void PCF85063_Set_Date(datetime_t date)
-{
-	uint8_t buf[4] = {decToBcd(date.day),
-					  decToBcd(date.dotw),
-					  decToBcd(date.month),
-					  decToBcd(date.year - YEAR_OFFSET)};
-	esp_err_t ret = I2C_Write(PCF85063_ADDRESS, RTC_DAY_ADDR, buf, sizeof(buf));
-	if(ret != ESP_OK)
-		printf("PCF85063 : Date setting failed\r\n");
-}
-
-/******************************************************************************
-function:	Set Time And Date
-parameter:
-Info:		
-******************************************************************************/
-void PCF85063_Set_All(datetime_t time)
-{
-	uint8_t buf[7] = {decToBcd(time.second),
-					  decToBcd(time.minute),
-					  decToBcd(time.hour),
-					  decToBcd(time.day),
-					  decToBcd(time.dotw),
-					  decToBcd(time.month),
-					  decToBcd(time.year - YEAR_OFFSET)};
-	esp_err_t ret = I2C_Write(PCF85063_ADDRESS, RTC_SECOND_ADDR, buf, sizeof(buf));
-	if(ret != ESP_OK)
-		printf("PCF85063 : Failed to set the date and time\r\n");
-}
-
-/******************************************************************************
-function:	Read Time And Date
-parameter:
-Info:		
-******************************************************************************/
-bool PCF85063_Read_Time(datetime_t *time)
-{
-	uint8_t buf[7] = {0};
-	esp_err_t ret = I2C_Read(PCF85063_ADDRESS, RTC_SECOND_ADDR, buf, sizeof(buf));
-	if(ret != ESP_OK)
-		printf("PCF85063 : Time read failure\r\n");
-	else{
-		time->second = bcdToDec(buf[0] & 0x7F);
-		time->minute = bcdToDec(buf[1] & 0x7F);
-		time->hour = bcdToDec(buf[2] & 0x3F);
-		time->day = bcdToDec(buf[3] & 0x3F);
-		time->dotw = bcdToDec(buf[4] & 0x07);
-		time->month = bcdToDec(buf[5] & 0x1F);
-		time->year = bcdToDec(buf[6]) + YEAR_OFFSET;
-	}
-	return ret == ESP_OK;
 }
 
 /******************************************************************************
