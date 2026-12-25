@@ -9,6 +9,14 @@ find_package(Threads REQUIRED)
 enable_testing()
 
 set(MAIN "${CMAKE_CURRENT_LIST_DIR}/../main")
+add_executable(bench_tests bench_tests.cpp "${MAIN}/impl/BenchLogic.cpp")
+target_include_directories(bench_tests PRIVATE "${MAIN}/include")
+target_link_libraries(bench_tests PRIVATE Threads::Threads)
+target_compile_options(bench_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME bench_tests COMMAND bench_tests)
+set_tests_properties(bench_tests PROPERTIES TIMEOUT 60)
+
 add_executable(app_tests app_tests.cpp "${MAIN}/impl/Events.cpp" "${MAIN}/impl/Services.cpp")
 target_include_directories(app_tests PRIVATE "${MAIN}/include")
 target_link_libraries(app_tests PRIVATE Threads::Threads)
@@ -67,13 +75,5 @@ target_compile_options(wifi_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall
     $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
 add_test(NAME wifi_tests COMMAND wifi_tests)
 
-add_executable(bench_tests bench_tests.cpp "${MAIN}/impl/BenchLogic.cpp")
-target_include_directories(bench_tests PRIVATE "${MAIN}/include")
-target_link_libraries(bench_tests PRIVATE Threads::Threads)
-target_compile_options(bench_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
-    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
-add_test(NAME bench_tests COMMAND bench_tests)
-
-set_tests_properties(app_tests startup_tests battery_tests message_tests settings_tests display_tests ui_task_tests wifi_tests
-    bench_tests PROPERTIES
+set_tests_properties(app_tests startup_tests battery_tests message_tests settings_tests display_tests ui_task_tests wifi_tests PROPERTIES
     TIMEOUT 60)
