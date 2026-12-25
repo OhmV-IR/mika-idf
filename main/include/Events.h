@@ -17,6 +17,7 @@ enum EventType : uint8_t {
     EVENT_CLOCK,    // Event::clock, every second
     EVENT_SETTING,  // Event::setting, when it has changed. See Settings.h
     EVENT_SCREEN,   // Event::screen, when it dims, turns off or wakes. See DisplayService.h
+    EVENT_LIBRARY,  // Event::library, while songs are found, and when a scan starts or ends. See LibraryService.h
     EVENT_MESSAGE,  // A message is waiting to be shown. Only for the UI task: use Messages.h to show one
     EVENT_ANSWER,   // Event::answer, when the user answered a question. See Messages.h
     EVENT_WIFI,       // Event::wifi, when joining a network makes progress or the connection changes. See WifiService.h
@@ -34,6 +35,11 @@ constexpr int BATTERY_UNKNOWN = -1;
 struct BatteryState {
     float volts;  // Averaged over about a minute. While percent is BATTERY_UNKNOWN, ignore it: it may be near zero
     int percent;  // Rough, 0 to 100. BATTERY_UNKNOWN if the voltage makes no sense, such as with the switch off
+};
+
+struct LibraryState {
+    bool scanning;
+    uint32_t songs;  // How many there are now
 };
 
 struct MessageAnswer {
@@ -68,6 +74,7 @@ struct Event {
     EventType type;
     union {
         BatteryState battery;
+        LibraryState library;
         struct tm clock;  // Local time. tm_yday and tm_isdst are not filled in
         const Setting* setting;  // Which one. Its Get has the new value
         ScreenState screen;

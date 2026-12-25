@@ -204,7 +204,7 @@ to regenerate `sdkconfig` from it.
 |---|---|
 | PSRAM | Octal, 80 MHz. `malloc` uses it for blocks over 16 KB; `heap_caps_malloc` with `MALLOC_CAP_SPIRAM` asks for it directly |
 | CPU speed | 240 MHz |
-| SD card filenames | Up to 255 characters, as UTF-8 |
+| SD card filenames | Up to 255 characters, as UTF-8. FatFS needs `components/SD_Card/long_file_names.h` for names in other scripts, and `readdir` and Arduino's `openNextFile` still cut names at 255 bytes, so list folders with `f_readdir` |
 
 **PSRAM cannot be read or written while flash is being written.** A task that writes flash (NVS, LittleFS,
 updates) needs its stack in internal memory, which is what `xTaskCreate` gives it. An interrupt that must

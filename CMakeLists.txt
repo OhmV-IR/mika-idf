@@ -15,6 +15,11 @@ foreach(component lvgl__lvgl LVGL_Driver Display_ST77916 espressif__esp_lcd_st77
     target_compile_options(${library} PRIVATE -O2)
 endforeach()
 
+# Full file names from the SD card, see the header. PUBLIC, so that everything that uses FatFS gets it too
+idf_component_get_property(fatfs_library fatfs COMPONENT_LIB)
+target_compile_options(${fatfs_library} PUBLIC
+    "$<$<COMPILE_LANGUAGE:C,CXX>:SHELL:-include ${CMAKE_CURRENT_LIST_DIR}/components/SD_Card/long_file_names.h>")
+
 # This one of our own files also draws every pixel itself
 idf_component_get_property(main_library main COMPONENT_LIB)
 set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/main/ui/components/ui_CurvedTitle.c"

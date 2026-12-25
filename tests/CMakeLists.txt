@@ -15,6 +15,17 @@ target_link_libraries(app_tests PRIVATE Threads::Threads)
 target_compile_options(app_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>)
 add_test(NAME app_tests COMMAND app_tests)
 
+# The music library, with a card on the PC and the sample files in library_samples/
+add_executable(library_tests library_tests.cpp "${MAIN}/impl/LibraryService.cpp" "${MAIN}/impl/LibraryIndex.cpp"
+    "${MAIN}/impl/SongTags.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(library_tests PRIVATE "${MAIN}/include" fakes/library)
+target_link_libraries(library_tests PRIVATE Threads::Threads)
+target_compile_definitions(library_tests PRIVATE LIBRARY_SAMPLES="${CMAKE_CURRENT_LIST_DIR}/library_samples")
+target_compile_options(library_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4$<SEMICOLON>/utf-8,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME library_tests COMMAND library_tests)
+set_tests_properties(library_tests PROPERTIES TIMEOUT 300)
+
 # The ESP32 crashes if a global variable's constructor uses a lock, so here locks refuse to work until main()
 add_executable(startup_tests startup_tests.cpp "${MAIN}/impl/Events.cpp")
 target_include_directories(startup_tests PRIVATE "${MAIN}/include")

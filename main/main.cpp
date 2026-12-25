@@ -5,6 +5,7 @@
 #include "ClockService.h"
 #include "DisplayService.h"
 #include "Messages.h"
+#include "LibraryService.h"
 #include "PowerService.h"
 #include "Services.h"
 #include "Settings.h"
@@ -77,6 +78,7 @@ static const Service SERVICES[] = {
 #if CONFIG_WIFI_COMMANDS
     {"Wi-Fi commands", WifiCommands_Start},
 #endif
+    {"Library", Library_Start},  // Last, so that the scan takes no memory from the start of the others
 };
 
 static void Log_Free_Memory()
