@@ -14,6 +14,7 @@ void ClockDriver_Adjust(std::chrono::microseconds by);
 
 struct tm ClockDriver_ToLocal(time_t utc);
 
-// Asks the time server now, and then once an hour. If there is no answer, it asks again after 15 seconds, and then less
-// and less often. Call it again to ask now. Answers arrive in `answer`, on the network's task, whose stack is small.
+// Asks the time server now, and then once an hour. If there is no answer, it asks again after 30 seconds (15 of waiting
+// for it, and 15 more), and then less and less often. Call it again to ask now. Answers arrive in `answer`, on the
+// network's task, whose stack is small.
 void ClockDriver_AskTime(void (*answer)(std::chrono::microseconds utc));
