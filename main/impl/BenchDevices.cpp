@@ -11,6 +11,7 @@
 #include <unistd.h>
 
 #include "driver/gpio.h"
+#include "esp_rom_sys.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -37,7 +38,7 @@ static void Wait(uint32_t ms) {
 
 // ---- The BOOT button ----
 
-static constexpr gpio_num_t BOOT_PIN = GPIO_NUM_0;  // Low while the button is down
+static constexpr gpio_num_t BUTTON_PIN = GPIO_NUM_0;  // Low while the button is down
 static constexpr int32_t LONGEST_PRESS_MS = 10000;
 
 // Pulls the pin low from inside the chip, so the firmware reads the pin as with a real press. As an open drain it never
@@ -54,19 +55,19 @@ BenchAnswer Bench_Press(const BenchWords& words) {
     if (times.size() % 2 == 0) {
         return {false, "must start and end with the button down"};
     }
-    gpio_set_level(BOOT_PIN, 1);
-    bool worked = gpio_set_direction(BOOT_PIN, GPIO_MODE_INPUT_OUTPUT_OD) == ESP_OK;
+    gpio_set_level(BUTTON_PIN, 1);
+    bool worked = gpio_set_direction(BUTTON_PIN, GPIO_MODE_INPUT_OUTPUT_OD) == ESP_OK;
     bool down = true;
     for (const int32_t ms : times) {
-        gpio_set_level(BOOT_PIN, down ? 0 : 1);
+        gpio_set_level(BUTTON_PIN, down ? 0 : 1);
         down = !down;
         esp_rom_delay_us(20);
-        worked = worked && gpio_get_level(BOOT_PIN) == (down ? 1 : 0);
+        worked = worked && gpio_get_level(BUTTON_PIN) == (down ? 1 : 0);
         Wait((uint32_t)ms);
     }
-    gpio_set_level(BOOT_PIN, 1);
+    gpio_set_level(BUTTON_PIN, 1);
     // Holding it down during a restart would start the chip's download mode instead of the firmware
-    gpio_set_direction(BOOT_PIN, GPIO_MODE_INPUT);
+    gpio_set_direction(BUTTON_PIN, GPIO_MODE_INPUT);
     return {worked, worked ? "" : "the pin did not follow. Is the button held down?"};
 }
 
