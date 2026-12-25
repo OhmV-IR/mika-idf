@@ -11,6 +11,7 @@
 #include "Settings.h"
 #include "Storage.h"
 #include "UiTask.h"
+#include "UploadService.h"
 #include "WifiCommands.h"
 #include "WifiService.h"
 
@@ -78,6 +79,7 @@ static const Service SERVICES[] = {
 #if CONFIG_WIFI_COMMANDS
     {"Wi-Fi commands", WifiCommands_Start},
 #endif
+    {"Upload", Upload_Start},  // Off until something turns it on. Cleans up on the SD card
     {"Library", Library_Start},  // Last, so that the scan takes no memory from the start of the others
 };
 

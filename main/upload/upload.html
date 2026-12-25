@@ -1,0 +1,437 @@
+<!doctype html>
+<!-- The upload page that the device serves. It is built into the firmware, so it uses nothing from the internet.
+     The requests are described in main/include/UploadApi.h. To try it on a PC, see tests/upload_host.cpp. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Add music</title>
+<style>
+  :root { --text: #1d1d1f; --soft: #435998; --back: #fff; --line: #d9dbe3; --bad: #b3261e; --button: #eef0f7; }
+  @media (prefers-color-scheme: dark) {
+    :root { --text: #f1f1f4; --soft: #a9bbf2; --back: #15161a; --line: #3a3c45; --bad: #ff8a80; --button: #262831; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--back); color: var(--text); font: 16px/1.4 -apple-system, system-ui, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 16px; padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
+  h1 { color: var(--soft); font-size: 24px; margin: 0 0 12px; }
+  h2 { font-size: 16px; color: var(--soft); margin: 20px 0 4px; }
+  [hidden] { display: none !important; }
+  button, .button { font: inherit; color: var(--text); background: var(--button); border: 1px solid var(--line);
+    border-radius: 10px; padding: 8px 14px; min-height: 44px; cursor: pointer; display: inline-flex; align-items: center; }
+  button:disabled { opacity: 0.45; cursor: default; }
+  input[type=text] { font: inherit; color: var(--text); background: var(--back); border: 1px solid var(--line);
+    border-radius: 10px; padding: 8px 12px; min-height: 44px; width: 100%; }
+  input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  input[type=file]:focus-visible + .button, button:focus-visible { outline: 3px solid var(--soft); outline-offset: 2px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .note { color: var(--soft); font-size: 14px; }
+  .bad { color: var(--bad); }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { border-bottom: 1px solid var(--line); padding: 8px 0; display: flex; gap: 8px; align-items: center; }
+  .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .name button { width: 100%; text-align: left; justify-content: flex-start; }
+  li small { display: block; color: var(--soft); font-size: 13px; }
+  li button { padding: 8px 10px; }
+  #queue li { display: block; }
+  #pin { width: 9em; font-size: 24px; letter-spacing: 4px; }
+  progress { width: 100%; height: 8px; }
+  #path button { min-height: 36px; padding: 4px 10px; }
+  #drop { border: 2px dashed var(--line); border-radius: 14px; padding: 16px; margin: 12px 0; text-align: center; }
+  body.dragging #drop { border-color: var(--soft); background: var(--button); }
+  dialog { color: var(--text); background: var(--back); border: 1px solid var(--line); border-radius: 14px; padding: 20px;
+    width: min(360px, calc(100vw - 32px)); }
+  dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+  dialog p { margin: 0 0 12px; overflow-wrap: anywhere; }
+  dialog .row { justify-content: flex-end; margin-top: 16px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Add music</h1>
+
+  <form id="login" hidden>
+    <p>Enter the PIN that the speaker shows.</p>
+    <div class="row">
+      <input type="text" id="pin" inputmode="numeric" autocomplete="off" maxlength="6" aria-label="PIN">
+      <button type="submit">Open</button>
+    </div>
+    <p id="login-error" class="bad" role="alert"></p>
+  </form>
+
+  <section id="card" hidden>
+    <nav id="path" class="row" aria-label="Folder"></nav>
+    <div id="drop">
+      <p>Songs go into <strong id="target"></strong>.</p>
+      <div class="row" style="justify-content: center">
+        <input type="file" id="files" multiple><label for="files" class="button">Choose files</label>
+        <button type="button" id="new-folder" class="change">New folder</button>
+      </div>
+      <p class="note">Or drop files here. Music, and JPG or PNG cover pictures.</p>
+    </div>
+    <p id="message" role="status"></p>
+    <section id="uploads" hidden>
+      <h2>Uploads</h2>
+      <p id="busy" class="note">Keep this page open. Folders can be changed once the uploads are done.</p>
+      <ul id="queue"></ul>
+    </section>
+    <h2>On the card <span id="free" class="note"></span></h2>
+    <ul id="entries"></ul>
+  </section>
+
+  <dialog id="dialog">
+    <form method="dialog">
+      <p id="question"></p>
+      <input type="text" id="answer" autocomplete="off" aria-labelledby="question">
+      <div class="row">
+        <button type="button" id="cancel">Cancel</button>
+        <button value="ok" id="ok">OK</button><!-- The only submit button, so Enter means this one -->
+      </div>
+    </form>
+  </dialog>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const UNREACHABLE = 'The speaker cannot be reached. Are uploads still on?';
+
+let pin = '';
+try { pin = sessionStorage.getItem('pin') || ''; } catch { /* Private browsing can refuse */ }
+let folder = '/';
+let busy = false;    // Uploads are going on
+const waiting = [];  // Files still to be uploaded
+
+const join = (parent, name) => (parent === '/' ? '' : parent) + '/' + name;
+
+function element(tag, text, parent) {
+  const made = document.createElement(tag);
+  if (text !== undefined) made.textContent = text;  // Never as HTML: names come from files
+  if (parent) parent.append(made);
+  return made;
+}
+
+function button(text, parent, clicked, label) {
+  const made = element('button', text, parent);
+  made.type = 'button';
+  if (label) made.setAttribute('aria-label', label);
+  made.addEventListener('click', clicked);
+  return made;
+}
+
+function say(text, bad) {
+  byId('message').textContent = text;
+  byId('message').className = bad ? 'bad' : 'note';
+}
+
+function setPin(value) {
+  pin = value;
+  try { sessionStorage.setItem('pin', value); } catch { /* It then only lasts until a reload */ }
+}
+
+function askForPin(why) {
+  setPin('');
+  byId('card').hidden = true;
+  byId('login').hidden = false;
+  byId('login-error').textContent = why || '';
+  byId('pin').value = '';
+  byId('pin').focus();
+}
+
+const isPinError = error => error.status === 401 || error.status === 429;
+
+async function api(request, ...values) {
+  let response;
+  try {
+    response = await fetch('/api/' + request,
+                           {method: 'POST', headers: {'X-Pin': pin}, body: values.map(value => value + '\n').join('')});
+  } catch {
+    throw {status: 0, message: UNREACHABLE};
+  }
+  let data = {};
+  try { data = await response.json(); } catch { /* Not ours, such as an answer of the server itself */ }
+  if (!response.ok) throw {status: response.status, message: data.error || 'Something went wrong.'};
+  return data;
+}
+
+// ---- The folder that is shown ----
+
+function sizeText(bytes) {
+  if (bytes < 1e6) return Math.ceil(bytes / 1e3) + ' KB';
+  return bytes >= 1e9 ? (bytes / 1e9).toFixed(1) + ' GB' : (bytes / 1e6).toFixed(1) + ' MB';
+}
+
+const byName = (a, b) => a.localeCompare(b, undefined, {numeric: true, sensitivity: 'base'});
+
+function showPath() {
+  byId('target').textContent = folder === '/' ? 'the main folder' : folder.slice(folder.lastIndexOf('/') + 1);
+  const nav = byId('path');
+  nav.textContent = '';
+  button('SD card', nav, () => open('/')).className = 'change';
+  let path = '';
+  for (const part of folder.split('/').filter(Boolean)) {
+    path += '/' + part;
+    const target = path;
+    element('span', '/', nav);
+    button(part, nav, () => open(target)).className = 'change';
+  }
+}
+
+function showEntries(data) {
+  const list = byId('entries');
+  list.textContent = '';
+  byId('free').textContent = data.free === undefined ? '' : '(' + sizeText(data.free) + ' free)';
+  const add = (name, size, isFolder) => {
+    const item = element('li', undefined, list);
+    const label = element('div', undefined, item);
+    label.className = 'name';
+    const path = join(folder, name);
+    if (isFolder) {
+      button('📁 ' + name, label, () => open(path), 'Open folder ' + name).className = 'change';
+    } else {
+      element('span', name, label);
+      element('small', sizeText(size), label);
+    }
+    button('Rename', item, () => rename(path, name, isFolder), 'Rename ' + name).className = 'change';
+    button('Delete', item, () => remove(path, name, isFolder), 'Delete ' + name).className = 'change';
+  };
+  for (const name of data.folders.sort(byName)) add(name, 0, true);
+  for (const file of data.files.sort((a, b) => byName(a.name, b.name))) add(file.name, file.size, false);
+  if (!list.firstChild) element('li', 'This folder is empty.', list).className = 'note';
+  lockWhileBusy();
+}
+
+function lockWhileBusy() {
+  for (const control of document.querySelectorAll('.change')) control.disabled = busy;
+}
+
+// Shows a folder. Goes back to the main one if it is gone
+async function open(path) {
+  try {
+    const data = await api('list', path);
+    folder = path;
+    byId('login').hidden = true;
+    byId('card').hidden = false;
+    showPath();
+    showEntries(data);
+    return true;
+  } catch (error) {
+    if (isPinError(error)) {
+      askForPin(error.message);
+    } else if (error.status === 404 && path !== '/') {
+      say(error.message, true);
+      return open('/');
+    } else {
+      byId('login').hidden = true;
+      byId('card').hidden = false;
+      showPath();
+      byId('entries').textContent = '';
+      say(error.message, true);
+    }
+    return false;
+  }
+}
+
+// ---- Folders and files ----
+
+byId('cancel').addEventListener('click', () => byId('dialog').close('cancel'));
+
+// Resolves to the text, or to true without a field, and to null if cancelled
+function ask(question, ok, text) {
+  const dialog = byId('dialog');
+  const answer = byId('answer');
+  byId('question').textContent = question;
+  byId('ok').textContent = ok;
+  answer.hidden = text === undefined;
+  answer.value = text || '';
+  dialog.returnValue = '';
+  dialog.showModal();
+  if (!answer.hidden) answer.select();
+  return new Promise(resolve => dialog.addEventListener('close', () => {
+    resolve(dialog.returnValue !== 'ok' ? null : answer.hidden ? true : answer.value.trim());
+  }, {once: true}));
+}
+
+async function change(work) {
+  say('');
+  try {
+    await work();
+  } catch (error) {
+    if (isPinError(error)) return askForPin(error.message);
+    say(error.message, true);
+  }
+  await open(folder);
+}
+
+byId('new-folder').addEventListener('click', async () => {
+  const name = await ask('Name of the new folder, which is a playlist', 'Create', '');
+  if (!name) return;
+  await change(async () => {
+    const made = await api('mkdir', folder, name);
+    folder = join(folder, made.name);
+  });
+});
+
+async function rename(path, name, isFolder) {
+  const dot = isFolder ? -1 : name.lastIndexOf('.');
+  const ending = dot < 0 ? '' : name.slice(dot);
+  const old = name.slice(0, name.length - ending.length);
+  const answer = await ask('New name for ' + name, 'Rename', old);
+  if (!answer || answer === old) return;
+  await change(() => api('rename', path, answer + ending));
+}
+
+async function remove(path, name, isFolder) {
+  const question = isFolder
+      ? 'Delete the folder “' + name + '” with all the music and covers in it? This cannot be undone.'
+      : 'Delete “' + name + '”? This cannot be undone.';
+  if (!await ask(question, 'Delete')) return;
+  await change(async () => {
+    say('Deleting…');
+    const result = await api('delete', path);
+    say(result.kept ? 'Deleted ' + result.removed + ' files. The folder stays, because it holds other files.'
+                    : 'Deleted.');
+  });
+}
+
+// ---- Uploads ----
+
+// The card cannot store every name that a phone or computer allows
+function cardName(name) {
+  const clean = name.normalize('NFC').replace(/[\x00-\x1f\x7f\/\\:*?"<>|]/g, '_').replace(/^[. ]+|[. ]+$/g, '');
+  if (clean.length <= 255) return clean;
+  const ending = clean.slice(clean.lastIndexOf('.'));
+  return clean.slice(0, 255 - ending.length).replace(/[\ud800-\udbff]$/, '') + ending;
+}
+
+function addFiles(files) {
+  if (byId('card').hidden) return;
+  for (const file of files) {
+    const item = element('li', undefined, byId('queue'));
+    const name = cardName(file.name);
+    element('div', (folder === '/' ? '' : folder.slice(1) + '/') + name, item).className = 'name';
+    const bar = element('progress', undefined, item);
+    bar.max = 1;
+    bar.value = 0;
+    bar.setAttribute('aria-label', 'Progress of ' + name);
+    const state = element('small', 'Waiting', item);
+    waiting.push({file, folder, name, bar, state});
+  }
+  if (!waiting.length) return;
+  byId('uploads').hidden = false;
+  if (!busy) work();
+}
+
+function finish(job, text, bad = false) {
+  job.state.textContent = text;
+  job.state.className = bad ? 'bad' : '';
+  job.bar.value = 1;
+  job.bar.hidden = bad;
+}
+
+function send(job) {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open('POST', '/api/upload');
+    request.setRequestHeader('X-Pin', pin);
+    request.upload.addEventListener('progress', event => {
+      if (!event.lengthComputable) return;
+      job.bar.value = event.loaded / event.total;
+      job.state.textContent = event.loaded < event.total
+          ? 'Uploading, ' + Math.floor(100 * event.loaded / event.total) + ' % of ' + sizeText(job.file.size)
+          : 'Saving…';
+    });
+    request.addEventListener('load', () => {
+      let data = {};
+      try { data = JSON.parse(request.responseText); } catch { /* Not ours */ }
+      if (request.status === 200) resolve();
+      else reject({status: request.status, message: data.error || 'Something went wrong.'});
+    });
+    const lost = () => reject({status: 0, message: 'The connection was lost.'});
+    request.addEventListener('error', lost);
+    request.addEventListener('abort', lost);
+    // The two lines and then the file, which the browser reads as it sends it
+    request.send(new Blob([job.folder + '\n' + job.name + '\n', job.file]));
+  });
+}
+
+async function upload(job) {
+  job.state.textContent = 'Uploading';
+  const values = [job.folder, job.name, job.file.size];
+  await api('check', ...values);  // Says why not before the file is sent
+  try {
+    await send(job);
+  } catch (error) {
+    if (error.status) throw error;
+    // A browser may not show the answer to a request that it has not sent completely, so ask again why it failed
+    try {
+      await api('check', ...values);
+    } catch (reason) {
+      if (reason.status === 409) return;  // It did arrive
+      throw reason;
+    }
+    throw error;
+  }
+}
+
+async function work() {
+  busy = true;
+  lockWhileBusy();
+  byId('busy').hidden = false;
+  say('');
+  let stopped = null;
+  while (waiting.length) {
+    const job = waiting.shift();
+    if (stopped) {
+      finish(job, 'Not uploaded.', true);
+      continue;
+    }
+    try {
+      await upload(job);
+      finish(job, 'Done');
+    } catch (error) {
+      finish(job, error.message, true);
+      // These go for every file
+      if (isPinError(error) || error.message === UNREACHABLE) stopped = error;
+    }
+    if (!stopped && waiting.length && job.folder === folder) await open(folder);
+  }
+  busy = false;
+  lockWhileBusy();
+  byId('busy').hidden = true;
+  byId('files').value = '';
+  if (stopped && isPinError(stopped)) askForPin(stopped.message);
+  else if (stopped) say(stopped.message, true);
+  else await open(folder);
+}
+
+byId('files').addEventListener('change', event => {
+  addFiles(event.target.files);
+  event.target.value = '';  // So that the same file can be chosen again
+});
+
+for (const type of ['dragenter', 'dragover', 'dragleave', 'drop']) {
+  document.addEventListener(type, event => {
+    if (!event.dataTransfer || !event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault();  // Or the browser would open the file
+    document.body.classList.toggle('dragging', type === 'dragover' || type === 'dragenter');
+    if (type === 'drop') addFiles(event.dataTransfer.files);
+  });
+}
+
+window.addEventListener('beforeunload', event => {
+  if (busy) event.preventDefault();
+});
+
+byId('login').addEventListener('submit', event => {
+  event.preventDefault();
+  setPin(byId('pin').value.trim());
+  say('');
+  open('/');
+});
+
+if (pin) open('/');
+else askForPin();
+</script>
+</body>
+</html>

@@ -40,6 +40,7 @@ static Numbers s_folder_numbers;
 static uint32_t s_next_number = 1;
 static uint32_t s_listed = 0;  // Songs that are not damaged
 static bool s_scanning = false;
+static bool s_again = false;  // Something changed during the scan
 
 // ---- The list ----
 
@@ -297,11 +298,14 @@ static uint32_t Milliseconds_Since(steady_clock::time_point start) {
     return static_cast<uint32_t>(std::chrono::duration_cast<milliseconds>(steady_clock::now() - start).count());
 }
 
-static void Scan_Card() {
+static void Scan_Card(bool load) {
     const steady_clock::time_point start = steady_clock::now();
     const auto scan = std::make_unique<Scan>();  // Too big for the stack
     bool unfinished = false;
-    if (Load_Index(&unfinished)) {
+    for (SongRecord& song : s_songs) {
+        song.seen = false;  // Only this task uses it
+    }
+    if (load && Load_Index(&unfinished)) {
         printf("Library: %u saved songs listed after %u ms\n", static_cast<unsigned>(s_listed),
                static_cast<unsigned>(Milliseconds_Since(start)));
         scan->changed = unfinished;
@@ -321,15 +325,56 @@ static void Scan_Card() {
     }
 }
 
+// Scans until nothing changed during the last scan. Only the first scan after the start loads the saved list, which a
+// later one would take deleted songs from
+static void Scan_Run(bool load) {
+    for (bool again = true; again; load = false) {
+        try {
+            Scan_Card(load);
+        } catch (const std::bad_alloc&) {
+            printf("Library: too little memory, so not every song is listed\n");
+        }
+        std::lock_guard<std::mutex> lock(s_mutex);
+        again = s_again;
+        s_again = false;
+        s_scanning = again;
+        Publish();
+    }
+}
+
 static void Library_Run() {
-    try {
-        Scan_Card();
-    } catch (const std::bad_alloc&) {
-        printf("Library: too little memory, so not every song is listed\n");
+    Scan_Run(true);
+}
+
+static void Rescan_Run() {
+    Scan_Run(false);
+}
+
+// 8192 bytes for the files. Below the other services, so that a long scan holds none of them up
+static bool Start_Scan(void (*run)()) {
+    if (Service_StartTask("Library", run, 8192, 1)) {
+        return true;
     }
     std::lock_guard<std::mutex> lock(s_mutex);
     s_scanning = false;
     Publish();
+    return false;
+}
+
+void Library_Rescan() {
+    if (!LibraryFiles_CardThere()) {
+        return;
+    }
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        if (s_scanning) {
+            s_again = true;
+            return;
+        }
+        s_scanning = true;
+        Publish();
+    }
+    Start_Scan(Rescan_Run);
 }
 
 bool Library_Start() {
@@ -343,16 +388,10 @@ bool Library_Start() {
         s_folder_numbers.clear();
         s_listed = 0;
         s_scanning = card;
+        s_again = false;
         Publish();
     }
-    // 8192 bytes for the files. Below the other services, so that a long scan holds none of them up
-    if (card && !Service_StartTask("Library", Library_Run, 8192, 1)) {
-        std::lock_guard<std::mutex> lock(s_mutex);
-        s_scanning = false;
-        Publish();
-        return false;
-    }
-    return true;
+    return !card || Start_Scan(Library_Run);
 }
 
 // ---- For other tasks ----

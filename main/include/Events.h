@@ -23,6 +23,8 @@ enum EventType : uint8_t {
     EVENT_WIFI,       // Event::wifi, when joining a network makes progress or the connection changes. See WifiService.h
     EVENT_WIFI_LIST,  // Event::wifi_list, when Wifi_Networks changed, or a scan starts or ends
     EVENT_WIFI_WORK,  // Event::wifi_work. Only for the Wi-Fi service
+    EVENT_UPLOAD,     // Event::upload, when uploads are turned on or off and while a file arrives. See UploadService.h
+    EVENT_UPLOAD_WORK,  // No payload. Only for the upload service
     EVENT_TYPE_COUNT
 };
 
@@ -68,6 +70,16 @@ struct WifiWork {
     uint32_t check;  // CHECKED: which one
 };
 
+enum UploadState : uint8_t { UPLOAD_OFF, UPLOAD_STARTING, UPLOAD_ON, UPLOAD_SERVER_FAILED };
+
+struct UploadStatus {
+    UploadState state;
+    bool receiving;     // A file is arriving
+    uint32_t received;  // Bytes of that file, or of the last one
+    uint32_t size;      // Of that file
+    uint32_t files;     // Added since uploads were turned on
+};
+
 // Events are copied into every inbox, so keep payloads small and free of pointers to data that can go away. For anything
 // big, such as a song title, publish that it changed and let the service hand out a copy.
 struct Event {
@@ -82,6 +94,7 @@ struct Event {
         WifiStatus wifi;
         WifiList wifi_list;
         WifiWork wifi_work;
+        UploadStatus upload;
     };
 };
 

@@ -296,10 +296,22 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 
 ### Upload page
 
-- A web page served by the device for adding songs and radio stations from a phone or computer.
+- A web page served by the device, to add, rename and delete music and cover pictures from a phone or computer on the same
+  network. Folders are playlists. Radio stations will be added from it too.
+- Off until turned on, also after a restart. Screens use `main/include/UploadService.h`, which explains how.
+- Protected by a PIN of 6 digits shown on the device, new each time. After 10 wrong ones none is accepted until uploads
+  are turned off and on again.
+- It only reaches the music area of the card: no hidden or system entry, nothing whose name starts with a dot, and no other
+  kind of file than music, JPG and PNG. Nothing is written over. Deleting a folder keeps what else is in it.
+- A file arrives in `/.mika/upload` and is moved into its folder once it is complete and looks like what its name says, so
+  a dropped connection leaves no broken song. Half a file left by a power cut is deleted later.
+- The library hears of changes 2 seconds after the last one, see `Library_Rescan`.
 - The device can create its own hotspot when there is no Wi-Fi.
-- Uploads are renamed only when complete, so a dropped connection leaves no broken song.
-- Protected by a PIN shown on the screen.
+- Before the upload screen exists, `wifi upload on` in `idf.py monitor` turns it on, see Wi-Fi.
+- To try the page on a PC, with a folder for the card: see `tests/upload_host.cpp`.
+- **Limits:** plain HTTP, so anyone who can listen on the network can read the PIN and the files. FAT cannot move a file in
+  one step: a power cut in the moment of renaming can leave a song or folder under both its old and new name, and deleting
+  one of the two then damages the other. Copy the card's music to a computer before deleting either.
 
 ### App menu, to-do, alarm, timer, clock
 
