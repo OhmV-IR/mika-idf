@@ -12,6 +12,10 @@
 
 static constexpr gpio_num_t BUTTON_PIN = GPIO_NUM_0;  // BOOT, pressed is low. See docs/hardware.md
 
+// How long a shutdown waits for the button to be let go
+static constexpr uint32_t RELEASE_WAIT_MS = 10000;
+static constexpr uint32_t RELEASE_POLL_MS = 50;
+
 void PowerBoard_Init() {
     BAT_Init();
 }
@@ -31,15 +35,22 @@ void PowerBoard_CloseSdCard() {
 void PowerBoard_DeepSleep() {
     esp_wifi_stop();  // Required before sleeping. Only returns an error if Wi-Fi never started
 
+    // After a button wake, the pin still belongs to the RTC controller, and reading it as a GPIO gives 0 until this
+    rtc_gpio_deinit(BUTTON_PIN);
     gpio_set_direction(BUTTON_PIN, GPIO_MODE_INPUT);
     gpio_pullup_en(BUTTON_PIN);
-    while (gpio_get_level(BUTTON_PIN) == 0) {
-        PowerBoard_Wait(50);
+    for (uint32_t waited = 0; gpio_get_level(BUTTON_PIN) == 0 && waited < RELEASE_WAIT_MS; waited += RELEASE_POLL_MS) {
+        PowerBoard_Wait(RELEASE_POLL_MS);
     }
-    // The pull-up of the sleeping chip, so that the pin cannot drift low and wake it
-    rtc_gpio_pullup_en(BUTTON_PIN);
-    rtc_gpio_pulldown_dis(BUTTON_PIN);
-    esp_sleep_enable_ext0_wakeup(BUTTON_PIN, 0);
+
+    // A button that still reads low does not wake it, or it would wake at once, over and over, until the battery is
+    // flat. Then only the slide switch or RESET starts it again
+    if (gpio_get_level(BUTTON_PIN) != 0) {
+        // The pull-up of the sleeping chip, so that the pin cannot drift low and wake it
+        rtc_gpio_pullup_en(BUTTON_PIN);
+        rtc_gpio_pulldown_dis(BUTTON_PIN);
+        esp_sleep_enable_ext0_wakeup(BUTTON_PIN, 0);
+    }
     esp_deep_sleep_start();  // The backlight goes off with the chip, because a resistor pulls its pin low
 }
 

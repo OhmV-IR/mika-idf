@@ -37,6 +37,12 @@ target_compile_options(power_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wal
 add_test(NAME power_tests COMMAND power_tests)
 set_tests_properties(power_tests PROPERTIES TIMEOUT 120)
 
+add_executable(power_board_tests power_board_tests.cpp "${MAIN}/impl/PowerBoard.cpp")
+target_include_directories(power_board_tests PRIVATE fakes/power_board "${MAIN}/include")
+target_compile_options(power_board_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>)
+add_test(NAME power_board_tests COMMAND power_board_tests)
+set_tests_properties(power_board_tests PROPERTIES TIMEOUT 30)
+
 add_executable(message_tests message_tests.cpp "${MAIN}/impl/Messages.cpp" "${MAIN}/impl/Events.cpp")
 target_include_directories(message_tests PRIVATE "${MAIN}/include")
 target_link_libraries(message_tests PRIVATE Threads::Threads)

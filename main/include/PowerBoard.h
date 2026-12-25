@@ -12,7 +12,8 @@ bool PowerBoard_WokeByButton();
 void PowerBoard_CloseSdCard();
 
 // Turns everything off that it can, and sleeps until the button (BOOT) is pressed, which restarts the device. Never
-// returns. It waits for the button to be let go first, or that press would wake it at once.
+// returns. It waits for the button to be let go first, or that press would wake it at once. If the button still reads
+// low after some seconds, it sleeps all the same, and then the button does not wake it.
 [[noreturn]] void PowerBoard_DeepSleep();
 
 void PowerBoard_Wait(uint32_t ms);
