@@ -219,7 +219,7 @@ sync signal (GPIO18), so a frame can be shown while it is half replaced. After s
 - To check for internet, it opens a small test page of Cloudflare, or of Google if that fails, each time it joins a network.
 - Screens use `main/include/WifiService.h`, which explains how to join and list networks.
 - To join a network without the screens, open `idf.py monitor` and type `wifi`, which lists the commands. Passwords are not
-  shown. `CONFIG_WIFI_COMMANDS=n` leaves this out, as do builds with `CONFIG_UI_SCREENSHOT=y`, which use the same port.
+  shown. `CONFIG_WIFI_COMMANDS=n` leaves this out.
 - **Limits:** 2.4 GHz only (iPhone hotspots need "Maximize Compatibility"). No hotel-style login pages or company
   networks that need a username. Typing on a 1.85" keyboard needs an early usability test.
 
@@ -470,6 +470,12 @@ is on, that pairing works from the main board, and whether real headphones repor
 
 - Each driver and feature ticket lists what to check on the real board before it is closed.
 - Code that does not need the hardware has tests in `tests/`. From that folder: `cmake --workflow --preset test`.
+- `python tools/bench/bench.py run <ticket>` does checks on the board without anybody touching it. It builds firmware
+  with `CONFIG_BENCH=y`, which takes commands over USB: they put a pretended finger under LVGL and the idle timer, pull
+  the button's pin low from inside the chip, and read the settings, events and memory. They also record the sound that
+  goes to the speaker, or what the board's own microphone hears. The laptop is the Wi-Fi router. Then the normal
+  firmware is put back. The checks are in `tools/bench/checks`. It can't prove what the glass, the button's contacts,
+  the colours or flicker are like, and a restart over USB is no power cut.
 - Screens are checked against Figma with `ui-check`. `python tools/ui_check/check.py --test` tests swiping between them,
   and that opening and closing each one 200 times loses no memory.
 - End of Epic 2: a long playback test with Wi-Fi on and screens changing, watching for dropouts and memory loss.

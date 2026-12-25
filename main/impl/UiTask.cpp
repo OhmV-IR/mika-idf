@@ -5,8 +5,8 @@
 #include "Events.h"
 #include "LVGL_Driver.h"
 #include "Messages.h"
-#include "Screenshot.h"
 #include "Settings.h"
+#include "UsbCommands.h"
 
 #include "esp_app_desc.h"
 #include "ui.h"  // LVGL UI (main/ui)
@@ -168,6 +168,6 @@ void Ui_Loop() {
     Lvgl_Loop();
 
 #if CONFIG_UI_SCREENSHOT
-    Screenshot_Poll();
+    UsbCommands_RunOnUi();
 #endif
 }

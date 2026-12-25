@@ -13,6 +13,14 @@ menu "MusicPuck Settings"
             For development. Accepts "shot", "screen <name>", "openclose <times>" and "slides <times>" on the USB port,
             used by tools/ui_check/check.py --device.
 
+    config BENCH
+        bool "Let tools/bench test the board over USB"
+        default n
+        select UI_SCREENSHOT
+        help
+            For development. Accepts commands that touch the screen, read the state of the device and make it fail on
+            purpose. tools/bench/bench.py builds this with sdkconfig.bench. main/impl/Bench.cpp lists the commands.
+
     config UI_KEYBOARD_TEST
         bool "Start with a typing test of the on-screen keyboard"
         default n
@@ -43,10 +51,12 @@ menu "MusicPuck Settings"
     config WIFI_COMMANDS
         bool "Accept Wi-Fi commands over USB"
         default y
-        depends on !UI_SCREENSHOT
         help
             For development, to join a network without the screens. Type "wifi" in "idf.py monitor" to see the commands.
-            Not together with UI_SCREENSHOT, which reads the same USB port.
+
+    config USB_COMMANDS
+        bool
+        default y if UI_SCREENSHOT || WIFI_COMMANDS
 
     config WIFI_SSID_REFRESH_INTERVAL
         int "Time between ssid list refreshes in settings(ms)"
