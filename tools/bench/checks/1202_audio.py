@@ -113,7 +113,9 @@ def is_heard(board, volume):
     good = [note for note in found if note.purity >= 10 and note.above_room >= 10]
     board.note("The microphone heard: " + ", ".join(f"{n.hz:.0f} Hz {n.above_room:.0f} dB above the room" for n in found))
     # A speaker this small hardly plays the lowest
-    board.expect(len(good) >= 5, f"The board's microphone, next to the speaker, heard only {len(good)} of the 7 notes at volume {volume}")
+    board.expect(len(good) >= 5, f"The board's microphone, next to the speaker, heard only {len(good)} of the 7 notes at volume {volume}. "
+                 "If the other checks pass, the firmware sends the right sound. Then look at the hardware: is a speaker connected, and "
+                 "is R42 on the board turned up?")
 
 
 @check("The speaker can be heard", must_fail=lambda board: is_heard(board, 0),

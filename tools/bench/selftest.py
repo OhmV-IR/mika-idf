@@ -533,6 +533,10 @@ def test_listening():
     assert first.level - heard(pretended_notes(notes, 0.01, noise))[2].level > 10
     assert heard(pretended_notes(notes, 0.05, noise, gaps=True))[1] > 10
     assert heard(noise.normal(0, 0.0005, 4 * audio.RATE))[:2] == (0, 0)
+    room, perfect = numpy.zeros(audio.RATE), types.SimpleNamespace(normal=lambda *_: 0)  # As on the wire, in whole numbers
+    for gaps in (False, True):
+        samples = numpy.round(pretended_notes(notes, 0.02, perfect, gaps) * 32768) / 32768
+        assert heard(samples)[0] == 4 and (heard(samples)[1] > 10) == gaps
     assert heard(pretended_notes([300, 500, 700, 300], 0.05, noise))[0] == 0
     assert outcome(lambda: heard(room)).startswith("CouldNotRun")
 

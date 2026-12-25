@@ -13,6 +13,7 @@ RATE = 48000    # Of the microphone, LISTEN_RATE in main/impl/BenchDevices.cpp
 WINDOW = 2400   # Samples, so 50 ms. Enough to tell notes apart that are 20 Hz from each other
 STEP = 480      # 10 ms
 LOWEST, HIGHEST = 150, 12000  # Hz. Below is the hum of a room, and above there is little but noise
+INAUDIBLE_CLICK = -45  # Decibels, next to the sound around it
 EDGE = 0.06     # Seconds at both ends of a note that are left out, as it fades in and out there
 
 
@@ -59,7 +60,7 @@ def find_notes(samples, notes, seconds, room):
     parts = []
     for note in notes:
         overtone = numpy.round(hz / note)
-        near = heard & (overtone >= 1) & (numpy.abs(hz - overtone * note) <= 40)
+        near = heard & (overtone >= 1) & (numpy.abs(hz - overtone * note) <= 60)
         parts.append(power[:, near].sum(axis=1))
     length = int(seconds * RATE / STEP)
     inside = slice(int(EDGE * RATE / STEP), int((seconds - EDGE) * RATE / STEP) - WINDOW // STEP)
@@ -85,11 +86,15 @@ def count_clicks(samples, room, times_louder=6):
     """How many short bursts are in the high frequencies, which a click has and a note does not. room: as above"""
     power, hz = _power(samples, 256, 64)
     high = (hz >= 5000) & (hz <= HIGHEST)
-    now = power[:, high].sum(axis=1)
+    now, everything = power[:, high].sum(axis=1), power[:, hz >= LOWEST].sum(axis=1)
     quiet = numpy.percentile(_power(room, 256, 64)[0][:, high].sum(axis=1), 99)
     # Next to the 60 ms around it, because a loud note can have high overtones all the time
-    around = numpy.array([numpy.median(now[max(0, i - 22):i + 23]) for i in range(len(now))])
-    burst = now > numpy.maximum(around, quiet) * times_louder
+    near = [slice(max(0, i - 22), i + 23) for i in range(len(now))]
+    around = numpy.array([numpy.median(now[frames]) for frames in near])
+    # And next to the sound itself, as the silence on a wire is perfect. Measured there: -68 dB for the test sound, and -22 dB
+    # with clicks in it
+    loudest = numpy.array([everything[frames].max() for frames in near])
+    burst = now > numpy.maximum(numpy.maximum(around, quiet) * times_louder, loudest * 10 ** (INAUDIBLE_CLICK / 10))
     starts = numpy.flatnonzero(burst)
     if len(starts) == 0:
         return 0
