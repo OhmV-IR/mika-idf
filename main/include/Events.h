@@ -21,6 +21,7 @@ enum EventType : uint8_t {
     EVENT_LIBRARY,  // Event::library, while songs are found, and when a scan starts or ends. See LibraryService.h
     EVENT_MESSAGE,  // A message is waiting to be shown. Only for the UI task: use Messages.h to show one
     EVENT_ANSWER,   // Event::answer, when the user answered a question. See Messages.h
+    EVENT_BUTTON,   // Event::button, when a button was pressed. See InputService.h
     EVENT_AUDIO,    // Something must play or stop. Only for the audio task: use AudioService.h to play sound
     EVENT_WIFI,       // Event::wifi, when joining a network makes progress or the connection changes. See WifiService.h
     EVENT_WIFI_LIST,  // Event::wifi_list, when Wifi_Networks changed, or a scan starts or ends
@@ -69,6 +70,14 @@ struct MessageAnswer {
     bool confirmed;
 };
 
+enum Button : uint8_t { BUTTON_BOOT, BUTTON_COUNT };
+enum PressKind : uint8_t { PRESS_SINGLE, PRESS_DOUBLE, PRESS_LONG, PRESS_KIND_COUNT };
+
+struct ButtonPress {
+    Button button;
+    PressKind kind;
+};
+
 enum WifiState : uint8_t { WIFI_DISCONNECTED, WIFI_CONNECTING, WIFI_CONNECTED, WIFI_FAILED };
 enum WifiFailure : uint8_t { WIFI_WRONG_PASSWORD, WIFI_NOT_FOUND, WIFI_NO_INTERNET };
 
@@ -112,6 +121,7 @@ struct Event {
         const Setting* setting;  // Which one. Its Get has the new value
         ScreenState screen;
         MessageAnswer answer;
+        ButtonPress button;
         WifiStatus wifi;
         WifiList wifi_list;
         WifiWork wifi_work;
