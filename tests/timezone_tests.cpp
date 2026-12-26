@@ -529,14 +529,23 @@ static void The_last_zone_is_kept_if_the_lookup_fails() {
     CHECK(Choice_Is(true, "Asia/Kolkata") && Rule() == "IST-5:30");  // By the name in the list
 }
 
-// The pretend clock takes the same years as the real one
-bool Clock_Set(time_t utc) {
-    if (utc < At(2026, 1, 1) || utc >= At(2100, 1, 1)) {
+// The pretend clock takes the same times as the real one, and keeps whether one was set with no zone
+static std::atomic<bool> s_no_zone = false;
+
+bool Clock_Set(time_t utc, bool no_zone) {
+    if (utc < At(2025, 12, 31) || utc >= At(2100, 1, 1)) {
         return false;
     }
     s_set = utc;
     s_now = utc;
+    s_no_zone = no_zone;
     return true;
+}
+
+void Clock_GiveZone(const std::function<time_t(time_t wall)>& utc_of) {
+    if (s_no_zone.exchange(false)) {
+        s_now = utc_of(s_now);
+    }
 }
 
 struct tm Clock_ToLocal(time_t utc) {
@@ -702,10 +711,11 @@ static void The_clock_is_set_by_hand() {
     ui_event_set_time(&summer);
     CHECK(s_set == At(2027, 7, 20, 7, 15) && Message_Text().empty());
 
-    // The clock takes no time before 2026 in UTC, which here is the first hour of that year
+    // The clock takes no time from 2100 on in UTC, which in New York starts on the evening before
     s_set = 0;
-    const ui_date_time_t early = {2026, 1, 1, 0, 30};
-    ui_event_set_time(&early);
+    CHECK(TimeZone_Set("America/New_York"));
+    const ui_date_time_t late = {2099, 12, 31, 23, 0};
+    ui_event_set_time(&late);
     CHECK(s_set == 0 && Message_Text() == "Time not set: The clock can be set from 2026 to 2099.");
 
     // The rules that count at the date that was entered, not the ones that count now. Havana was on -04 until 14 March
@@ -714,6 +724,56 @@ static void The_clock_is_set_by_hand() {
     const ui_date_time_t before_the_change = {2027, 1, 10, 12, 0};
     ui_event_set_time(&before_the_change);
     CHECK(s_set == At(2027, 1, 10, 16));
+    TimeZone_SetAutomatic();
+}
+
+// The pickers start at noon on 1 January 2026, which east of +12 is still 2025 in UTC
+static void The_first_noon_can_be_set_in_every_zone() {
+    const ui_date_time_t first = {2026, 1, 1, 12, 0};
+    for (const TimeZoneName& zone : TIME_ZONE_NAMES) {
+        CHECK(TimeZone_Set(zone.name));
+        s_set = 0;
+        ui_event_set_time(&first);
+        CHECK(s_set != 0 && Message_Text().empty());
+    }
+}
+
+static bool Shows(const ui_date_time_t& wanted) {
+    ui_date_time_t now = {};
+    return ui_event_clock_now(&now) && now.year == wanted.year && now.month == wanted.month && now.day == wanted.day &&
+           now.hour == wanted.hour && now.minute == wanted.minute;
+}
+
+// Leaves a device that never found a zone, and has none chosen
+static void Forget_The_Zone() {
+    Set_Wifi(WIFI_DISCONNECTED);
+    CHECK(TimeZone_Set("Asia/Tokyo"));
+    Wait();
+    CHECK(SETTING_ZONE_FOUND.Set(""));
+    TimeZone_SetAutomatic();
+    Wait();
+    CHECK(Choice_Is(true, ""));
+}
+
+static void A_time_set_with_no_zone_stays_on_screen_when_one_comes() {
+    const ui_date_time_t typed = {2027, 10, 1, 14, 41};
+    // Chosen by hand
+    Forget_The_Zone();
+    ui_event_set_time(&typed);
+    CHECK(s_now == At(2027, 10, 1, 14, 41) && Shows(typed));
+    CHECK(TimeZone_Set("America/New_York"));
+    CHECK(s_now == At(2027, 10, 1, 18, 41) && Shows(typed));
+    // Only the first zone: from one to another the time is kept, and shown as it is there
+    CHECK(TimeZone_Set("Europe/Paris"));
+    CHECK(s_now == At(2027, 10, 1, 18, 41));
+
+    // Found automatically
+    Forget_The_Zone();
+    ui_event_set_time(&typed);
+    Answer(Zone_Answer("Asia/Tokyo"));
+    Set_Wifi(WIFI_CONNECTED);
+    Wait();
+    CHECK(Choice_Is(true, "Asia/Tokyo") && s_now == At(2027, 10, 1, 5, 41) && Shows(typed));
     TimeZone_SetAutomatic();
 }
 
@@ -757,6 +817,8 @@ int main(int argc, char** argv) {
         The_months_have_their_days();
         A_local_time_is_turned_into_utc();
         The_clock_is_set_by_hand();
+        The_first_noon_can_be_set_in_every_zone();
+        A_time_set_with_no_zone_stays_on_screen_when_one_comes();
     }
     printf("%s: %d failures\n", s_failures == 0 ? "passed" : "FAILED", s_failures.load());
     fflush(stdout);

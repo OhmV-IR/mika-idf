@@ -10,6 +10,7 @@
 
 #include "ClockService.h"
 #include "Events.h"
+#include "LocalTime.h"
 #include "Services.h"
 #include "Settings.h"
 #include "TimeZoneData.h"
@@ -99,6 +100,13 @@ static void Apply() {
     if (strcmp(rule, s_rule) != 0) {
         s_rule = rule;
         TimeZoneDriver_SetRule(rule);
+    }
+    if (zone != nullptr) {
+        // A time set by hand while there was no zone is what the user's clock showed. Now it can be told in UTC
+        Clock_GiveZone([name = std::string(zone->name)](time_t wall) {
+            return LocalTime_ToUtc(
+                wall, [&name](time_t at) { return TimeZone_SecondsAhead(name, at); }, std::nullopt);
+        });
     }
 }
 

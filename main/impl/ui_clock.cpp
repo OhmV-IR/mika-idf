@@ -29,7 +29,7 @@ static void Set(int64_t wall) {
     const std::optional<time_t> near = Clock_Now(&now) ? std::optional<time_t>(now) : std::nullopt;
     const time_t utc = LocalTime_ToUtc(
         wall, [&zone](time_t at) { return TimeZone_SecondsAhead(zone, at); }, near);
-    if (!Clock_Set(utc)) {
+    if (!Clock_Set(utc, zone.empty())) {
         Message_Show("Time not set", "The clock can be set from 2026 to 2099.");
     }
 }

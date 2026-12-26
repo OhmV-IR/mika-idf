@@ -43,14 +43,19 @@ def choose(board, city_at=TOP_ROW):
     board.expect(zone(board) == "automatic=0 zone=Asia/Aden", f"Tapping the first city of Asia chose {zone(board)}")
 
 
-@check("A city and Automatic are chosen with a finger, and the city is kept over a restart", fresh=True,
-       must_fail=lambda board: choose(board, city_at=(180, 30)),  # The title
-       try_later="Scroll the cities of North America with a finger, and see that it is smooth")
-def chosen(board):
+def choose_and_restart(board, before_restart=lambda board: None):
     choose(board)
+    before_restart(board)
     board.watch(5)  # Until it is in flash
     board.restart()
     board.expect(zone(board) == "automatic=0 zone=Asia/Aden", f"After a restart: {zone(board)}")
+
+
+@check("A city and Automatic are chosen with a finger, and the city is kept over a restart", fresh=True,
+       must_fail=lambda board: choose_and_restart(board, lambda board: board.command("zone auto")),  # The city is lost
+       try_later="Scroll the cities of North America with a finger, and see that it is smooth")
+def chosen(board):
+    choose_and_restart(board)
 
     board.show("TimezoneScreen")
     board.watch(0.5)

@@ -180,7 +180,8 @@ target_compile_options(clock_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wal
     $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
 add_test(NAME clock_tests COMMAND clock_tests)
 add_test(NAME clock_restart_tests COMMAND clock_tests restart)
-set_tests_properties(clock_tests clock_restart_tests PROPERTIES TIMEOUT 120)
+add_test(NAME clock_restart_no_zone_tests COMMAND clock_tests restart_no_zone)
+set_tests_properties(clock_tests clock_restart_tests clock_restart_no_zone_tests PROPERTIES TIMEOUT 120)
 
 add_executable(radio_tests radio_tests.cpp "${MAIN}/impl/RadioService.cpp" "${MAIN}/impl/RadioLogic.cpp"
     "${MAIN}/impl/RadioStations.cpp" "${MAIN}/impl/RadioCommands.cpp" "${MAIN}/impl/Messages.cpp" "${MAIN}/impl/Events.cpp")

@@ -76,12 +76,14 @@ enum RtcResult {
     RTC_NO_ANSWER,
 };
 
-// Whole seconds in UTC, since 1970. To know the time better than that, read until it changes.
-RtcResult PCF85063_Read_Time(time_t *utc);
+// Whole seconds in UTC, since 1970. To know the time better than that, read until it changes. `no_zone` says what
+// PCF85063_Write_Time was told, and is unchanged unless the result is RTC_OK.
+RtcResult PCF85063_Read_Time(time_t *utc, bool *no_zone = nullptr);
 
 // Any time from 2000 to 2099. The next second starts RTC_FIRST_SECOND_US after this returns, so call it that long before
 // the end of the second `utc`. False if the chip did not answer. It may then have no time until this is done again.
-bool PCF85063_Write_Time(time_t utc);
+// The chip also keeps `no_zone`: the time was set by hand with no time zone, so it is local time and not yet UTC.
+bool PCF85063_Write_Time(time_t utc, bool no_zone = false);
 #define RTC_FIRST_SECOND_US (507900)
 
 void PCF85063_Reset(void);

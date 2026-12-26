@@ -327,7 +327,7 @@ static void It_asks_the_internet_after_connecting() {
 }
 
 static void An_answer_counts_at_once() {
-    s_answer.load()(seconds(At(2025, 12, 31, 23, 59, 59)));  // Nonsense
+    s_answer.load()(seconds(At(2025, 12, 30, 23, 59, 59)));  // Nonsense
     time_t utc = 42;
     CHECK(!Clock_Now(&utc) && utc == 42 && s_sets == 0);
 
@@ -445,7 +445,63 @@ static void The_day_is_that_of_the_zone() {
     Watch(1300ms);
 }
 
+// Whether the chip says that its time was set with no zone
+static bool Chip_Has_No_Zone() {
+    time_t utc = 0;
+    bool no_zone = false;
+    CHECK(PCF85063_Read_Time(&utc, &no_zone) == RTC_OK);
+    return no_zone;
+}
+
+static void A_time_set_with_no_zone_waits_for_one() {
+    int calls = 0;
+    const auto five_hours_behind = [&calls](time_t wall) {
+        calls++;
+        return wall + 5 * 3600;
+    };
+    CHECK(Clock_Set(At(2027, 10, 1, 14, 41), true));
+    Watch(2000ms);
+    CHECK(Chip_Has_No_Zone());
+    Clock_GiveZone(five_hours_behind);
+    time_t utc = 0;
+    CHECK(calls == 1 && Clock_Now(&utc) && utc >= At(2027, 10, 1, 19, 41, 2) && utc <= At(2027, 10, 1, 19, 41, 3));
+    const Seen seen = Watch(200ms);
+    CHECK(seen.changes.size() == 1 && seen.changes[0].jumped);
+    Watch(2000ms);
+    CHECK(!Chip_Has_No_Zone());
+    CHECK(PCF85063_Read_Time(&utc) == RTC_OK && utc >= At(2027, 10, 1, 19, 41, 3) && utc <= At(2027, 10, 1, 19, 41, 6));
+    Clock_GiveZone(five_hours_behind);
+    CHECK(calls == 1);  // Only once
+
+    // A time that was set with a zone, or that the server has told since, is UTC already
+    CHECK(Clock_Set(At(2027, 10, 2, 14, 41)));
+    Clock_GiveZone(five_hours_behind);
+    CHECK(Clock_Set(At(2027, 10, 2, 14, 41), true));
+    s_answer.load()(seconds(At(2027, 10, 2, 18)));
+    Clock_GiveZone(five_hours_behind);
+    CHECK(calls == 1 && Clock_Now(&utc) && utc == At(2027, 10, 2, 18));
+    Watch(2000ms);
+    CHECK(!Chip_Has_No_Zone());
+
+    // Noon on 1 January 2026, as the pickers start, is still 2025 in UTC in a zone 14 hours ahead
+    CHECK(Clock_Set(At(2026, 1, 1, 12) - 14 * 3600));
+    CHECK(Clock_Set(At(2026, 1, 1, 12), true));
+    Clock_GiveZone([](time_t wall) { return wall - 14 * 3600; });
+    CHECK(Clock_Now(&utc) && utc == At(2025, 12, 31, 22));
+}
+
 // ---- After a restart. A separate run of this program, because the service only starts once ----
+
+static void After_A_Restart_With_No_Zone() {
+    CHECK(PCF85063_Write_Time(At(2027, 8, 9, 10, 11, 12), true));
+    CHECK(Clock_Start());
+    Watch(1800ms);
+    Clock_GiveZone([](time_t wall) { return wall + 3600; });
+    time_t utc = 0;
+    CHECK(Clock_Now(&utc) && utc >= At(2027, 8, 9, 11, 11, 13) && utc <= At(2027, 8, 9, 11, 11, 16));
+    Watch(2000ms);
+    CHECK(!Chip_Has_No_Zone());
+}
 
 static int After_A_Restart() {
     const time_t utc = At(2027, 8, 9, 10, 11, 12);
@@ -457,6 +513,10 @@ static int After_A_Restart() {
     const microseconds off = ClockDriver_Get() - Steady() - system;
     printf("  the time is %.1f ms ahead of the chip\n", (double)off.count() / 1000);
     CHECK(off > -50ms && off < 50ms && s_sets == 1);
+    Clock_GiveZone([](time_t wall) {
+        CHECK(false);  // The chip's time was set with a zone
+        return wall;
+    });
     const int reads = s_chip.reads;
     Watch(2000ms);
     CHECK(s_chip.reads == reads);  // It is only needed at startup
@@ -468,6 +528,8 @@ int main(int argc, char** argv) {
 #define RUN(test) (printf("%s\n", #test), test())
     if (argc == 2 && std::string(argv[1]) == "restart") {
         RUN(After_A_Restart);
+    } else if (argc == 2 && std::string(argv[1]) == "restart_no_zone") {
+        RUN(After_A_Restart_With_No_Zone);
     } else {
         RUN(Every_time_survives_the_chip);
         RUN(The_chip_counts_the_right_days);
@@ -481,6 +543,7 @@ int main(int argc, char** argv) {
         RUN(Setting_it_by_hand_is_a_jump);
         RUN(The_minute_and_the_day_change);
         RUN(The_day_is_that_of_the_zone);
+        RUN(A_time_set_with_no_zone_waits_for_one);
         CHECK(s_tasks == 1);
     }
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures.load());

@@ -252,6 +252,8 @@ big belongs in PSRAM, with `heap_caps_malloc` and `MALLOC_CAP_SPIRAM`.
 - The time and date can be set by hand on the Clock page of settings, with the alarm's hour and minute pickers, AM / PM,
   and pickers for the year, month and day. It counts until the next sync. While the time is unknown, the page asks for
   both before it sets the clock. `main/include/LocalTime.h` says what a time means that daylight saving skips or repeats.
+- A time set by hand while there is no time zone stays on the screen when one is chosen or found, also after a restart:
+  the RTC chip keeps that it was set so, and it is turned into UTC then. A sync replaces it, as any time set by hand.
 - **Limit:** without a rechargeable RTC battery, the time is lost when power is removed, until the next sync.
 
 ### Time zone
