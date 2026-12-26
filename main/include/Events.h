@@ -18,6 +18,7 @@ enum EventType : uint8_t {
     EVENT_CLOCK_CHANGE,  // Event::clock_change, right after EVENT_CLOCK when the time jumped, or the minute or day changed
     EVENT_SETTING,  // Event::setting, when it has changed. See Settings.h
     EVENT_SCREEN,   // Event::screen, when it dims, turns off or wakes. See DisplayService.h
+    EVENT_LIBRARY,  // Event::library, while songs are found, and when a scan starts or ends. See LibraryService.h
     EVENT_MESSAGE,  // A message is waiting to be shown. Only for the UI task: use Messages.h to show one
     EVENT_ANSWER,   // Event::answer, when the user answered a question. See Messages.h
     EVENT_AUDIO,    // Something must play or stop. Only for the audio task: use AudioService.h to play sound
@@ -54,6 +55,11 @@ struct RadioEvent {
     uint8_t station;       // In Radio_Stations. See RadioService.h
 };
 
+struct LibraryState {
+    bool scanning;
+    uint32_t songs;  // How many there are now
+};
+
 struct MessageAnswer {
     uint32_t question;  // The number that Message_Ask returned
     bool confirmed;
@@ -86,6 +92,7 @@ struct Event {
     EventType type;
     union {
         BatteryState battery;
+        LibraryState library;
         struct tm clock;  // Local time
         ClockChange clock_change;
         const Setting* setting;  // Which one. Its Get has the new value

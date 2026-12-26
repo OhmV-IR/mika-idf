@@ -1,5 +1,7 @@
 #include "SD_Card.h"
 
+#include "ff.h"  // Before diskio_sdmmc.h, which needs its types
+#include "diskio_sdmmc.h"
 #include "driver/sdmmc_host.h"
 #include "esp_vfs_fat.h"
 #include "sdmmc_cmd.h"
@@ -143,49 +145,12 @@ bool File_Search(const char* directory, const char* fileName) {
   return false;
 }
 
-uint16_t Folder_retrieval(const char* directory, const char* fileExtension, char File_Name[][100], uint16_t maxFiles) {
-  // Check if SD is available before proceeding
-  if (!SD_IsAvailable()) {
-    printf("SD card not available for folder retrieval\r\n");
-    return 0;
+int SD_FatDrive() {
+  if (s_card == NULL) {
+    return -1;
   }
-  
-  File Path = SD_FS.open(directory);
-  if (!Path) {
-    printf("Path: <%s> does not exist\r\n", directory);
-    return 0;
-  }
-  
-  uint16_t fileCount = 0;
-  char filePath[100];
-  File file = Path.openNextFile();
-  
-  while (file && fileCount < maxFiles) {
-    if (!file.isDirectory() && strstr(file.name(), fileExtension)) {
-      strncpy(File_Name[fileCount], file.name(), 99);
-      File_Name[fileCount][99] = '\0'; // Ensure null termination
-      
-      if (strcmp(directory, "/") == 0) {
-        snprintf(filePath, 100, "%s%s", directory, file.name());
-      } else {
-        snprintf(filePath, 100, "%s/%s", directory, file.name());
-      }
-      
-      printf("File found: %s\r\n", filePath);
-      fileCount++;
-    }
-    file = Path.openNextFile();
-  }
-  
-  Path.close();
-  
-  if (fileCount > 0) {
-    printf("Retrieved %d %s files\r\n", fileCount, fileExtension);
-    return fileCount;
-  } else {
-    printf("No files with extension '%s' found in directory: %s\r\n", fileExtension, directory);
-    return 0;
-  }
+  BYTE drive = ff_diskio_get_pdrv_card(s_card);
+  return drive == 0xFF ? -1 : drive;
 }
 
 void Flash_test() {

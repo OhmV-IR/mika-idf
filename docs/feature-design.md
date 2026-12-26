@@ -278,6 +278,11 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 - FAT32 cards. MP3, AAC, FLAC, WAV, Ogg and Opus.
 - Folders are playlists; all songs also appear in one list.
 - The scan runs in the background, and its result is saved so startup stays fast.
+- Screens and the player use `main/include/LibraryService.h`. Songs can be used as they are found.
+- The result is saved on the card, in `/.mika/library.bin`, because 2,000 songs do not fit in the internal storage. It is
+  all that the library writes, and it can be deleted: the next start then reads every file again. Only files whose size or
+  date changed are read again.
+- Hidden and system files and folders, and names that start with a dot, are ignored. A damaged file is left out.
 
 **Player features**
 

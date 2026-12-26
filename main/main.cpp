@@ -6,6 +6,7 @@
 #include "ClockService.h"
 #include "DisplayService.h"
 #include "Messages.h"
+#include "LibraryService.h"
 #include "PowerService.h"
 #include "RadioService.h"
 #include "Services.h"
@@ -78,6 +79,7 @@ static const Service SERVICES[] = {
 #if CONFIG_USB_COMMANDS
     {"USB commands", UsbCommands_Start},
 #endif
+    {"Library", Library_Start},  // Last, so that the scan takes no memory from the start of the others
 };
 
 // setup() and loop() run on the UI task, see UiTask.h
