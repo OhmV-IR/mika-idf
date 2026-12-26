@@ -3,8 +3,8 @@
 Status: work packages created in OpenProject (project `mika-idf`). Figma is the source of truth for layout; this list
 only names and describes. Epics are explained in [feature-design.md](feature-design.md).
 
-- **Drawn in Figma** (31): one LVGL ticket each.
-- **Not drawn yet** (8): one Figma ticket and one LVGL ticket each.
+- **Drawn in Figma** (33): one LVGL ticket each.
+- **Not drawn yet** (6): one Figma ticket and one LVGL ticket each.
 
 ## Drawn in Figma
 
@@ -32,6 +32,8 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | `AlarmMinuteScreen` | 1 | 129:269 | Alarm step 2: pick the minute, 00 to 59, with leading zeros. Also used to set the clock by hand. Goes on and back like `AlarmHourScreen` |
 | `TimezoneScreen` | 1 | 58735:483, 58735:595, 58735:707, 58735:794, 58736:619 | Choose a time zone by hand: automatic, or a region and then a city, each with its current time. States: `regions`, `regions-by-hand`, `cities`, `cities-chosen`, `cities-long-title`. Rows are `TimezoneRow` (58735:482), whose description says how it behaves |
 | `AlarmRepeatScreen` | 2 | 134:253 | Alarm step 3: AM/PM and repeat days |
+| `TimerSetScreen` | 2 | 58753:644 | Start a timer of 1, 5, 10 or 25 minutes. `Custom` asks for the minutes with the number picker of `AlarmMinuteScreen` *(assumed)* |
+| `TimerRunningScreen` | 2 | 58753:658, 58753:669 | Time left, with a ring around the edge that drains, pause and cancel. States: `running`, `paused` |
 | `ColorPickerScreen` | 3 | 129:261 | Colour gradient for choosing a colour *(purpose assumed)* |
 | `MessagesScreen` | 3 | 129:257, 129:258 | Encouragement and reminders. States: `messages`, `empty` |
 | `MoodIntroScreen` | 3 | 129:263 | "It will only take 1 minute" prompt |
@@ -55,8 +57,6 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | `RadioStationsScreen` | 2 | Saved stations |
 | `AlarmListScreen` | 2 | All alarms with on / off switches |
 | `RingingScreen` | 2 | Stop and snooze. States: `alarm`, `timer` |
-| `TimerSetScreen` | 2 | Presets and custom time |
-| `TimerRunningScreen` | 2 | Time left, pause and cancel |
 | `BluetoothDevicesScreen` | 4 | Scan, pair and connect, with headphone battery |
 
 Weather and calendar (Epic 3) appear on the original quick settings design, kept as the frame
@@ -72,6 +72,7 @@ they get their own screens.
 - Put a rotated or flipped layer in an upright frame that has the real name, or its position is imported wrongly.
 - Shared components, below the screens on the page: `CheckRow` (58698:324) for lists with ticks, `Keyboard` (58698:452) and
   `VerticalSlider` (58698:526).
+- While a timer runs, other screens show `TimerMark` (58753:680): a small ring and the time left.
 - Settings pages are lists of `SettingsRow` (58716:282), which has the styles `open`, `switch`, `slider` and `value`. Its
   description in Figma gives the sizes and says how rows move at the round edge.
 - Lists of networks use `WifiRow` (58730:457) and `WifiSignal` (58730:405). Their descriptions say how they behave.
