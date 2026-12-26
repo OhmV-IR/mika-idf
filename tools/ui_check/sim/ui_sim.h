@@ -35,13 +35,16 @@ typedef struct {
 extern ui_sim_wifi_t ui_sim_wifi;
 
 /* What screens asked for last, for tests.c. Set by the callbacks in scenarios.c. tests.c first sets what it looks at
- * to a value that no screen asks for: -1 for the first three, 0 for the others */
+ * to a value that no screen asks for: -1 for the first three, 0 for the others. For NowPlayingScreen it clears all */
 typedef struct {
     int volume, brightness;
     int muted;
     int dim_after, off_after;
     int measured, resets; /* How often */
-    int plays;            /* How often a playlist was chosen */
+    int plays, previous, nexts, shuffles, repeats, seeks; /* How often */
+    int shuffle, repeat;
+    uint32_t seek;
+    int playlist_plays;   /* How often a playlist was chosen */
     uint32_t playlist;    /* The last one */
 } ui_sim_asked_t;
 extern ui_sim_asked_t ui_sim_asked;

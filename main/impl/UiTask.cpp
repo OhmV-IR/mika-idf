@@ -10,6 +10,7 @@
 #include "LVGL_Driver.h"
 #include "LibraryService.h"
 #include "Messages.h"
+#include "NowPlaying.h"
 #include "Settings.h"
 #include "UsbCommands.h"
 #include "WifiService.h"
@@ -145,14 +146,17 @@ static void Show(const Event& event) {
             break;
         case EVENT_BATTERY:
             ui_AboutScreen_set_battery(event.battery.percent);
+            ui_NowPlayingScreen_set_battery(event.battery.percent);
             break;
         case EVENT_LIBRARY:
             Show_Playlists();
             ui_CoverFlowScreen_update_albums(event.library.scanning);
+            NowPlaying_Show();
             break;
         case EVENT_PLAYER:  // Without a song, no playlist is in use
             ui_PlaylistsScreen_set_playing(event.player.song != LIBRARY_NO_SONG ? event.player.playlist : UI_NO_PLAYLIST);
             ui_CoverFlowScreen_update_song();
+            NowPlaying_Show();
             break;
         case EVENT_SETTING:
             Show_Settings();
@@ -163,9 +167,11 @@ static void Show(const Event& event) {
         case EVENT_WIFI:
             Show_Wifi(event.wifi);
             ui_QuickSettingsScreen_set_wifi(Wifi_Shown(event.wifi));
+            ui_NowPlayingScreen_set_wifi(Wifi_Shown(event.wifi));
             break;
         case EVENT_COVER:
             ui_CoverFlowScreen_update_covers();
+            NowPlaying_Show();
             break;
         case EVENT_WIFI_LIST:
             Show_Wifi_List(event.wifi_list.scanning);
@@ -178,6 +184,7 @@ static void Show(const Event& event) {
 void ui_event_opened(void) {
     ui_AboutScreen_set_version(esp_app_get_description()->version);
     Show_Settings();
+    NowPlaying_Show();  // Also before the player and the library have said anything
     Event event;
     if (!Events_Latest(EVENT_WIFI, &event)) {
         ui_QuickSettingsScreen_set_wifi(UI_QUICK_WIFI_DISCONNECTED);  // The Wi-Fi service did not start, or not yet

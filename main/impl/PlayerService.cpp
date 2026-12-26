@@ -118,6 +118,15 @@ static void Save() {
     }
 }
 
+static CardState Card() {
+    if (s_card) {
+        return STORAGE_CARD_READY;
+    }
+    return s_card_result == SD_UNREADABLE     ? STORAGE_CARD_UNREADABLE
+           : s_card_result == SD_DRIVER_ERROR ? STORAGE_CARD_UNKNOWN
+                                              : STORAGE_CARD_NONE;
+}
+
 static void Publish() {
     const PlayerEvent status = {s_state,
                                 Repeat(),
@@ -125,6 +134,7 @@ static void Publish() {
                                 s_queue->Current(),
                                 s_position_ms / 1000,
                                 s_queue->Empty() ? 0 : s_seconds,
+                                Card(),
                                 s_playlist};
     {
         std::lock_guard<std::mutex> lock(s_mutex);

@@ -162,6 +162,13 @@
         "nodeId": "58713:264"
       }
     },
+    "NowPlayingScreen": {
+      "playing": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "129:266"
+      }
+    },
     "PlaylistsScreen": {
       "default": {
         "ignore": [],

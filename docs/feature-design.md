@@ -383,8 +383,10 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
   stops and starts the radio while that is what plays.
 - Where it was is kept in NVS, in the namespace `player`, not in a setting: the position is saved every 10 seconds while
   playing. After a restart with shuffle on, the order of the other songs is mixed anew.
-- Until it has its screens, the `music` commands of the development build control it, typed where the `wifi` ones are.
-- **Now playing** shows title, artist, album art, progress, shuffle and repeat, with small battery and Wi-Fi icons.
+- Until the screens that choose what plays exist, the `music` commands of the development build do that, typed where the
+  `wifi` ones are.
+- **Now playing** is the home screen. It shows title, artist, album art, progress, shuffle and repeat, with small battery
+  and Wi-Fi icons. Long titles scroll and dragging the progress bar seeks. Without a card or without songs, it says so.
 - **Limits:** quieter on battery than on USB. The amplifier cannot be switched off, so faint hiss is possible.
   Check the speaker's label before setting the volume cap.
 

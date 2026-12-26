@@ -69,6 +69,13 @@ struct RadioEvent {
     uint8_t station;       // In Radio_Stations. See RadioService.h
 };
 
+enum CardState : uint8_t {
+    STORAGE_CARD_READY,
+    STORAGE_CARD_NONE,
+    STORAGE_CARD_UNREADABLE,  // Not FAT32, or damaged
+    STORAGE_CARD_UNKNOWN,     // A fault on our side
+};
+
 enum PlayerState : uint8_t { PLAYER_STOPPED, PLAYER_PAUSED, PLAYER_PLAYING };
 enum RepeatMode : uint8_t { REPEAT_OFF, REPEAT_ALL, REPEAT_ONE };
 
@@ -79,6 +86,7 @@ struct PlayerEvent {
     uint32_t song;      // In the library, or 0 if there is none
     uint32_t position;  // Seconds into the song
     uint32_t seconds;   // The song's length, 0 if unknown
+    CardState card;     // The music's SD card, as the player last saw it
     uint32_t playlist;  // The one of Library_Playlists that was chosen to play. It means something only with a song
     bool operator==(const PlayerEvent&) const = default;
 };
@@ -117,13 +125,6 @@ enum PressKind : uint8_t { PRESS_SINGLE, PRESS_DOUBLE, PRESS_LONG, PRESS_KIND_CO
 struct ButtonPress {
     Button button;
     PressKind kind;
-};
-
-enum CardState : uint8_t {
-    STORAGE_CARD_READY,
-    STORAGE_CARD_NONE,
-    STORAGE_CARD_UNREADABLE,  // Not FAT32, or damaged
-    STORAGE_CARD_UNKNOWN,     // A fault on our side
 };
 
 struct StorageState {

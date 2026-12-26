@@ -33,6 +33,7 @@ extern "C" {
 #include "screens/ui_KeyboardTestScreen.h"
 #include "screens/ui_LicencesScreen.h"
 #include "screens/ui_MessageDialog.h"
+#include "screens/ui_NowPlayingScreen.h"
 #include "screens/ui_PlaylistsScreen.h"
 #include "screens/ui_QuickSettingsScreen.h"
 #include "screens/ui_SettingsScreen.h"
@@ -52,6 +53,8 @@ LV_IMG_DECLARE(ui_img_mascot5);
 LV_IMG_DECLARE(ui_img_mascot_small);
 LV_IMG_DECLARE(ui_img_mascot_settings);
 LV_IMG_DECLARE(ui_img_speech_bubble);
+LV_IMG_DECLARE(ui_img_hello_bubble);
+LV_IMG_DECLARE(ui_img_mascot_stars);
 LV_IMG_DECLARE(ui_img_mascot_playlists);
 LV_IMG_DECLARE(ui_img_bubble_playlists);
 LV_IMG_DECLARE(ui_img_mascot_star);
@@ -69,12 +72,18 @@ LV_IMG_DECLARE(ui_img_delete);
 LV_IMG_DECLARE(ui_img_display);
 LV_IMG_DECLARE(ui_img_forget);
 LV_IMG_DECLARE(ui_img_hide);
+LV_IMG_DECLARE(ui_img_pause);
+LV_IMG_DECLARE(ui_img_play);
+LV_IMG_DECLARE(ui_img_repeat);
 LV_IMG_DECLARE(ui_img_lock);
 LV_IMG_DECLARE(ui_img_quick_wifi);
 LV_IMG_DECLARE(ui_img_return);
 LV_IMG_DECLARE(ui_img_save);
 LV_IMG_DECLARE(ui_img_shift);
 LV_IMG_DECLARE(ui_img_show);
+LV_IMG_DECLARE(ui_img_shuffle);
+LV_IMG_DECLARE(ui_img_skip_next);
+LV_IMG_DECLARE(ui_img_skip_previous);
 LV_IMG_DECLARE(ui_img_sound);
 LV_IMG_DECLARE(ui_img_storage);
 LV_IMG_DECLARE(ui_img_volume_off);

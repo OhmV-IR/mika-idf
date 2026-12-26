@@ -737,6 +737,7 @@ static void Test_Card() {
     }
     Sleep(7000);
     CHECK((Messages() == std::vector<std::string>{"Cannot read card"}));  // Once, however often it is tried
+    CHECK(Player_Status().card == STORAGE_CARD_UNREADABLE);
     {
         std::lock_guard<std::mutex> lock(s_mutex);
         s_retry = SD_READY;
@@ -760,6 +761,23 @@ static void Test_Card() {
         s_retry = SD_READY;
     }
     CHECK(Wait_For([rescans] { return s_rescans == rescans + 2; }, 5000));
+
+    printf("Removing it while the music is stopped is told too\n");
+    CHECK(Player_Status().state == PLAYER_STOPPED && Player_Status().card == STORAGE_CARD_READY);
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        s_card = false;
+        s_retry = SD_NO_CARD;
+    }
+    CHECK(Wait_For([] { return Player_Status().card == STORAGE_CARD_NONE; }));
+    Event event;
+    CHECK(Events_Latest(EVENT_PLAYER, &event) && event.player.card == STORAGE_CARD_NONE);
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        s_retry = SD_READY;
+    }
+    CHECK(Wait_For([] { return Player_Status().card == STORAGE_CARD_READY; }, 5000));
+    CHECK((Messages().empty()));
 }
 
 static void Take_Card_Out() {

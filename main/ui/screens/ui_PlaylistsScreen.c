@@ -133,8 +133,7 @@ static void set_visible(lv_obj_t * obj, bool visible)
 
 static void open_now_playing(void)
 {
-    /* This should open ui_NowPlayingScreen, the home screen, once it exists. Until then it goes back. */
-    ui_back();
+    ui_open(&ui_NowPlayingScreen);
 }
 
 /* The list can change under a finger: a release plays what was there when the finger went down, or nothing */
