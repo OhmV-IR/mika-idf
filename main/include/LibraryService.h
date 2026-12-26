@@ -56,6 +56,10 @@ using LibrarySongs = PsramVector<uint32_t>;  // Numbers of songs
 // Starts the scan. Call it after the card was mounted. True also without a card: the library is then empty.
 bool Library_Start();
 
+// Goes through the card again, in the background, after files on it were added, renamed or deleted. A renamed song gets a
+// new number. While a scan runs, one more follows it. Does nothing without a card. Call it after Library_Start.
+void Library_Rescan();
+
 // "All songs" first, then the folders that have songs of their own, in the order of their paths.
 std::vector<Playlist> Library_Playlists();
 

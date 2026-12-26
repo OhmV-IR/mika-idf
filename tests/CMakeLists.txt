@@ -51,6 +51,27 @@ endif()
 add_test(NAME cover_tests COMMAND cover_tests)
 set_tests_properties(cover_tests PROPERTIES TIMEOUT 300)
 
+# The upload page: the requests, what they may do on a pretend SD card, and turning uploads on and off
+add_executable(upload_tests upload_tests.cpp "${MAIN}/impl/UploadFiles.cpp" "${MAIN}/impl/UploadApi.cpp"
+    "${MAIN}/impl/UploadService.cpp" "${MAIN}/impl/SongTags.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(upload_tests PRIVATE "${MAIN}/include" fakes/library)
+target_link_libraries(upload_tests PRIVATE Threads::Threads)
+target_compile_definitions(upload_tests PRIVATE LIBRARY_SAMPLES="${CMAKE_CURRENT_LIST_DIR}/library_samples")
+target_compile_options(upload_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4$<SEMICOLON>/utf-8,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME upload_tests COMMAND upload_tests)
+set_tests_properties(upload_tests PROPERTIES TIMEOUT 120)
+
+# The upload page in a browser on the PC, see upload_host.cpp
+add_executable(upload_host upload_host.cpp "${MAIN}/impl/UploadFiles.cpp" "${MAIN}/impl/UploadApi.cpp"
+    "${MAIN}/impl/SongTags.cpp")
+target_include_directories(upload_host PRIVATE "${MAIN}/include" fakes/library)
+target_compile_definitions(upload_host PRIVATE UPLOAD_PAGE="${MAIN}/upload/upload.html")
+target_compile_options(upload_host PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4$<SEMICOLON>/utf-8,-Wall>)
+if(WIN32)
+    target_link_libraries(upload_host PRIVATE ws2_32)
+endif()
+
 # The ESP32 crashes if a global variable's constructor uses a lock, so here locks refuse to work until main()
 add_executable(startup_tests startup_tests.cpp "${MAIN}/impl/Events.cpp")
 target_include_directories(startup_tests PRIVATE "${MAIN}/include")

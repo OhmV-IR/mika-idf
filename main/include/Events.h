@@ -28,6 +28,8 @@ enum EventType : uint8_t {
     EVENT_RADIO,      // Event::radio, when web radio starts, stops or changes station, and when Radio_Status has new names
     EVENT_COVER,       // A cover was loaded, or may have changed: ask again. See CoverService.h
     EVENT_COVER_WORK,  // Only for the cover service
+    EVENT_UPLOAD,     // Event::upload, when uploads are turned on or off and while a file arrives. See UploadService.h
+    EVENT_UPLOAD_WORK,  // No payload. Only for the upload service
     EVENT_TYPE_COUNT
 };
 
@@ -88,6 +90,16 @@ struct WifiWork {
     uint32_t check;  // CHECKED: which one
 };
 
+enum UploadState : uint8_t { UPLOAD_OFF, UPLOAD_STARTING, UPLOAD_ON, UPLOAD_SERVER_FAILED };
+
+struct UploadStatus {
+    UploadState state;
+    bool receiving;     // A file is arriving
+    uint32_t received;  // Bytes of that file, or of the last one
+    uint32_t size;      // Of that file
+    uint32_t files;     // Added since uploads were turned on
+};
+
 // Events are copied into every inbox, so keep payloads small and free of pointers to data that can go away. For anything
 // big, such as a song title, publish that it changed and let the service hand out a copy.
 struct Event {
@@ -104,6 +116,7 @@ struct Event {
         WifiList wifi_list;
         WifiWork wifi_work;
         RadioEvent radio;
+        UploadStatus upload;
     };
 };
 

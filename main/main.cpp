@@ -14,6 +14,7 @@
 #include "Settings.h"
 #include "Storage.h"
 #include "UiTask.h"
+#include "UploadService.h"
 #include "UsbCommands.h"
 #include "WifiService.h"
 
@@ -81,6 +82,7 @@ static const Service SERVICES[] = {
     {"USB commands", UsbCommands_Start},
 #endif
     {"Covers", Cover_Start},
+    {"Upload", Upload_Start},  // Off until something turns it on. Cleans up on the SD card
     {"Library", Library_Start},  // Last, so that the scan takes no memory from the start of the others
 };
 

@@ -875,6 +875,64 @@ static void Survives_damage_anywhere() {
     fclose(in);
 }
 
+static void A_rescan_finds_what_changed() {
+    Empty_Card();
+    Put("/Jazz/one.mp3", "cbr.mp3");
+    Put("/Jazz/two.mp3", "vbr.mp3");
+    Start();
+    const uint32_t one = Library_Find("/Jazz/one.mp3");
+    const uint32_t two = Library_Find("/Jazz/two.mp3");
+
+    Put("/Jazz/three.flac", "lossless.flac");
+    Put("/New/four.wav", "pcm.wav");
+    CHECK(LibraryFiles_Rename("/Jazz/two.mp3", "/Jazz/renamed.mp3"));
+    s_opened.clear();
+    Events();
+    Library_Rescan();
+    CHECK((s_opened == Strings{"/Jazz/renamed.mp3", "/Jazz/three.flac", "/New/four.wav"}));
+    CHECK(Library_Songs(LIBRARY_ALL_SONGS).size() == 4);
+    CHECK(Library_Find("/Jazz/one.mp3") == one);  // Keeps its number
+    CHECK(Library_Find("/Jazz/two.mp3") == LIBRARY_NO_SONG);
+    CHECK(Library_Find("/Jazz/renamed.mp3") > two);
+    CHECK(Playlist_Of("/New").songs == 1);
+    const std::vector<LibraryState> states = Events();
+    CHECK(!states.empty() && states.front().scanning && !states.back().scanning && states.back().songs == 4);
+
+    // The saved list, which now holds the deleted song, is not read again by a rescan
+    CHECK(LibraryFiles_Remove("/Jazz/one.mp3"));
+    Library_Rescan();
+    CHECK(Library_Find("/Jazz/one.mp3") == LIBRARY_NO_SONG && Library_Songs(LIBRARY_ALL_SONGS).size() == 3);
+    Start();  // And the next start reads what the rescan saved
+    CHECK(Library_Songs(LIBRARY_ALL_SONGS).size() == 3 && s_opened.empty());
+
+    // Asked for during a scan, one more follows
+    Put("/Jazz/five.mp3", "cbr.mp3");
+    s_on_open = [](const std::string& path) {
+        if (path == "/Jazz/five.mp3") {
+            s_on_open = nullptr;
+            Put("/A/six.mp3", "cbr.mp3");  // In a folder that the scan has been through
+            Library_Rescan();
+        }
+    };
+    Add_Folder("/A");
+    s_opened.clear();
+    Library_Rescan();
+    CHECK((s_opened == Strings{"/Jazz/five.mp3", "/A/six.mp3"}));
+    CHECK(Library_Songs(LIBRARY_ALL_SONGS).size() == 5);
+
+    // Without a card, or a task, nothing is lost
+    s_card_there = false;
+    Events();
+    Library_Rescan();
+    CHECK(Events().empty() && Library_Songs(LIBRARY_ALL_SONGS).size() == 5);
+    s_card_there = true;
+    s_task_fails = true;
+    Library_Rescan();
+    s_task_fails = false;
+    const std::vector<LibraryState> failed = Events();
+    CHECK(!failed.empty() && !failed.back().scanning && failed.back().songs == 5);
+}
+
 int main() {
     g_started = true;  // See refusing_mutex.h
     s_temporary = fs::temp_directory_path() /
@@ -904,6 +962,7 @@ int main() {
         {"Reads_the_older_and_rarer_kinds_of_tags", Reads_the_older_and_rarer_kinds_of_tags},
         {"Reads_tags_from_other_layouts", Reads_tags_from_other_layouts},
         {"Survives_damage_anywhere", Survives_damage_anywhere},
+        {"A_rescan_finds_what_changed", A_rescan_finds_what_changed},
     };
     for (const auto& [name, test] : tests) {
         const int before = s_failures;

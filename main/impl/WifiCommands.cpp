@@ -7,7 +7,11 @@
 #include <cstdio>
 #include <string>
 
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+
 #include "RadioCommands.h"
+#include "UploadService.h"
 #include "UsbCommands.h"
 #include "WifiService.h"
 
@@ -44,6 +48,25 @@ static void Join(const std::string& name) {
     Wifi_Join(name, UsbCommands_ReadLine(true));
 }
 
+static void Print_Upload() {
+    const UploadInfo info = Upload_Info();
+    switch (info.status.state) {
+        case UPLOAD_OFF:
+            printf("Uploads are off\n");
+            return;
+        case UPLOAD_STARTING:
+            printf("Uploads are starting, type \"wifi upload\" again\n");
+            return;
+        case UPLOAD_SERVER_FAILED:
+            printf("Uploads could not be turned on\n");
+            return;
+        case UPLOAD_ON:
+            break;
+    }
+    printf("Uploads are on. PIN %s, %s\n", info.pin.c_str(),
+           info.address.empty() ? "not on a network" : info.address.c_str());
+}
+
 // If the line is "wifi <word> <rest>", copies the rest
 static bool Is_Command(const std::string& line, const std::string& word, std::string* rest) {
     const std::string start = "wifi " + word + " ";
@@ -72,6 +95,15 @@ void WifiCommands_Run(const std::string& line) {
         }
     } else if (line == "wifi cancel") {
         Wifi_Cancel();
+    } else if (line == "wifi upload on") {
+        Upload_TurnOn();
+        vTaskDelay(pdMS_TO_TICKS(1000));  // For the PIN and address to be there
+        Print_Upload();
+    } else if (line == "wifi upload off") {
+        Upload_TurnOff();
+        Print_Upload();
+    } else if (line == "wifi upload") {
+        Print_Upload();
     } else if (!RadioCommands_Handle(line)) {
         printf("wifi scan             List the networks\n"
                "wifi join <name>      Join a network. Asks for the password if it is not saved\n"
@@ -79,6 +111,7 @@ void WifiCommands_Run(const std::string& line) {
                "wifi retry            Join the last one again\n"
                "wifi cancel           Stop joining\n"
                "wifi forget <name>    Forget a saved network\n"
+               "wifi upload [on|off]  The web page that adds music. Shows its address and PIN\n"
                "radio                 The web radio's commands\n");
     }
 }
