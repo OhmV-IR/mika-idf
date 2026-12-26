@@ -23,7 +23,7 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | `WifiStatusScreen` | 1 | 58730:538, 58730:550, 58730:559 | Joining a network. States: `connecting`, `connected`, `failed`. `failed` says why: "Wrong password" / "Check it and try again.", "Not found" / "Is it on and nearby?", or "No internet" / "Is the router online?". Limits: title 240 px, message one line of 280 px. After a wrong password, "Retry" asks for it again on `KeyboardScreen` |
 | `WelcomeScreen` | 2 | 129:273 | Handwritten "hello" shown at startup |
 | `NowPlayingScreen` | 2 | 129:266 | Home. Title, album art, controls with shuffle and repeat, and progress. Drawn playing; the hidden `PlayButton` layer is for paused |
-| `CoverFlowScreen` | 2 | 129:259 | Swipeable album covers |
+| `CoverFlowScreen` | 2 | 129:259 | Swipeable album covers. An album is a folder of the card with songs. The bar shows which album is in the middle and can be dragged, and a tap on the middle cover plays it. To stay smooth, covers are not scaled as they move: the one nearest the middle is large and the others small |
 | `PlaylistsScreen` | 2 | 129:271 | List of playlists, which are SD card folders *(purpose assumed)* |
 | `ClockScreen` | 2 | 129:270 | Time with the star-catching mascots; the screensaver |
 | `ToDoScreen` | 2 | 134:252 | Daily checklist |

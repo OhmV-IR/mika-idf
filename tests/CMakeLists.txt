@@ -206,6 +206,12 @@ add_test(NAME player_early_shutdown_tests COMMAND player_tests early_shutdown)
 set_tests_properties(player_tests player_restart_tests player_restart_paused_tests player_restart_gone_tests
     player_shutdown_mounting_tests player_early_shutdown_tests PROPERTIES TIMEOUT 300)
 
+# The albums of CoverFlowScreen, with a pretend library, covers and player
+add_executable(cover_flow_tests cover_flow_tests.cpp "${MAIN}/impl/CoverFlow.cpp")
+target_include_directories(cover_flow_tests PRIVATE "${MAIN}/include" fakes fakes/library)
+target_compile_options(cover_flow_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4$<SEMICOLON>/utf-8,-Wall>)
+add_test(NAME cover_flow_tests COMMAND cover_flow_tests)
+
 # Alarms and the timer: when they ring, with pretend time and time zone, and the service, with a pretend speaker, player,
 # radio, screen and storage
 add_executable(alarm_tests alarm_tests.cpp "${MAIN}/impl/AlarmService.cpp" "${MAIN}/impl/AlarmLogic.cpp"

@@ -27,6 +27,7 @@ extern "C" {
 #include "screens/ui_AlarmMinuteScreen.h"
 #include "screens/ui_AlarmRepeatScreen.h"
 #include "screens/ui_ClockScreen.h"
+#include "screens/ui_CoverFlowScreen.h"
 #include "screens/ui_DisplaySettingsScreen.h"
 #include "screens/ui_KeyboardScreen.h"
 #include "screens/ui_KeyboardTestScreen.h"
@@ -50,6 +51,8 @@ LV_IMG_DECLARE(ui_img_mascot5);
 LV_IMG_DECLARE(ui_img_mascot_small);
 LV_IMG_DECLARE(ui_img_mascot_settings);
 LV_IMG_DECLARE(ui_img_speech_bubble);
+LV_IMG_DECLARE(ui_img_mascot_star);
+LV_IMG_DECLARE(ui_img_speech_bubble_wide);
 
 /* Icons, one colour each. Set it with img_recolor */
 LV_IMG_DECLARE(ui_img_about);

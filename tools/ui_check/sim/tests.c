@@ -3053,6 +3053,7 @@ static void leak_callbacks(lv_obj_t * screen)
     lv_obj_add_event_cb(lv_layer_sys(), on_draw, LV_EVENT_PRESSED, NULL);
 }
 
+/* The leaks stay until the end of the run, so fewer rounds than above, or the heap does not last */
 static void Only_leaks_count_as_leaks(void)
 {
     static const ui_screen_t object = { .name = "One leaked object", .create = leak_one_object };
@@ -3064,7 +3065,7 @@ static void Only_leaks_count_as_leaks(void)
     /* Fewer rounds, or what these leak on purpose fills the heap, which the lists of the settings need */
     CHECK(!open_and_close(100, &timers));
     CHECK(!open_and_close(100, &styles));
-    CHECK(!open_and_close(40, &callbacks));  /* LVGL allows 63 on one object */
+    CHECK(!open_and_close(20, &callbacks));  /* LVGL allows 63 on one object */
 }
 
 static void Only_one_screen_and_overlay_ever_existed(void)
@@ -3168,6 +3169,226 @@ static void Wifi_changes_look_like_opening(void)
     ui_open_now(&ui_WelcomeScreen);
 }
 
+/* ---- CoverFlowScreen ---- */
+#define FLOW()         lv_obj_get_child(lv_scr_act(), 0)
+#define MIDDLE_COVER() lv_obj_get_child(FLOW(), -1)  /* It lies on top */
+#define COVER_BAR()    lv_obj_get_child(lv_scr_act(), 3)
+#define SONG_TEXT()    lv_label_get_text(lv_obj_get_child(lv_obj_get_child(lv_scr_act(), 4), 0))
+#define ALBUM_TEXT()   lv_label_get_text(lv_obj_get_child(lv_obj_get_child(lv_scr_act(), 5), 0))
+#define ALBUM_IS(name) (strcmp(ALBUM_TEXT(), name) == 0)
+
+/* The middle cover is in its place, large */
+static bool cover_at_rest(void)
+{
+    lv_obj_update_layout(lv_scr_act());
+    return lv_obj_get_x(MIDDLE_COVER()) == 125 && lv_obj_get_y(MIDDLE_COVER()) == 47 &&
+           lv_obj_get_width(MIDDLE_COVER()) == 105;
+}
+
+static void open_covers(int count, int playing)
+{
+    s_finger.state = LV_INDEV_STATE_RELEASED;
+    ui_open_now(&ui_WelcomeScreen);
+    ui_sim_albums = (ui_sim_albums_t){ .count = count, .playing = playing, .played = -1 };
+    ui_open_now(&ui_CoverFlowScreen);
+    wait(100);
+}
+
+static void lift_and_settle(void)
+{
+    s_finger.state = LV_INDEV_STATE_RELEASED;
+    wait(1000);
+}
+
+/* Covers are only kept for the albums around this one, and large ones for those beside it */
+static bool only_nearby_covers_are_held(int middle)
+{
+    int small = 0, large = 0;
+    for(int slot = 0; slot < 8; slot++) {
+        const int beside = ui_sim_albums.held[slot][0] - 1, near = ui_sim_albums.held[slot][1] - 1;
+        if(beside >= 0) {
+            small++;
+            if(LV_ABS(beside - middle) > 4) return false;
+        }
+        if(near >= 0) {
+            large++;
+            if(LV_ABS(near - middle) > 1) return false;
+        }
+    }
+    return small >= 1 && small <= 8 && large >= 1 && large <= 3;
+}
+
+static void Covers_follow_the_finger_and_snap_with_the_title(void)
+{
+    open_covers(13, 2);
+    CHECK(ALBUM_IS("Kingdom of fear") && cover_at_rest());
+
+    drag_to(250, 180);
+    drag_to(230, 180);  /* Far enough to be a drag. From here the covers stay under the finger */
+    drag_to(214, 180);
+    lv_obj_update_layout(lv_scr_act());
+    CHECK(LV_ABS(lv_obj_get_x(MIDDLE_COVER()) - (125 - 16)) <= 1);
+    CHECK(ALBUM_IS("Kingdom of fear"));
+    drag_to(182, 180);  /* Three quarters of the way to the next album */
+    CHECK(ALBUM_IS("Album 3"));
+    wait(400);          /* Held still, so letting go only snaps */
+    lift_and_settle();
+    CHECK(ALBUM_IS("Album 3") && cover_at_rest() && ui_sim_albums.played == -1);
+}
+
+static void Covers_go_on_after_a_flick_and_stop_at_the_ends(void)
+{
+    open_covers(13, 2);
+    swipe_without_waiting(280, 180, 120, 180);
+    wait(1500);
+    CHECK(cover_at_rest() && !ALBUM_IS("Kingdom of fear") && !ALBUM_IS("Album 3") && !ALBUM_IS("Album 4"));
+    for(int i = 0; i < 8; i++) swipe(60, 180, 340, 180);
+    CHECK(ui_is_open(&ui_CoverFlowScreen));  /* A swipe to the right over the covers is not back */
+    CHECK(ALBUM_IS("Album 0") && cover_at_rest());
+    for(int i = 0; i < 8; i++) swipe(340, 180, 20, 180);
+    CHECK(ALBUM_IS("Album 12") && cover_at_rest());
+    swipe(60, 65, 320, 65);  /* Above the covers it is */
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+}
+
+static void Only_a_tap_on_the_middle_cover_plays_its_album(void)
+{
+    open_covers(13, 2);
+    tap_at(70, 180);   /* A cover beside it */
+    tap_at(180, 96);   /* The title */
+    tap_at(280, 300);
+    CHECK(ui_sim_albums.played == -1 && ALBUM_IS("Kingdom of fear"));
+    tap_at(180, 180);
+    CHECK(ui_sim_albums.played == 2);
+
+    ui_sim_albums.played = -1;
+    swipe_without_waiting(280, 180, 120, 180);
+    press(180, 180);   /* Touching covers that move stops them */
+    lift_and_settle();
+    CHECK(ui_sim_albums.played == -1 && cover_at_rest());
+}
+
+static void The_bar_shows_the_place_and_can_be_dragged(void)
+{
+    open_covers(13, 2);
+    drag_to(86, 258);
+    drag_to(330, 258);
+    CHECK(ALBUM_IS("Album 12"));
+    CHECK(only_nearby_covers_are_held(12));
+    drag_to(174, 258);  /* The middle of its travel */
+    CHECK(ALBUM_IS("Album 6"));
+    CHECK(only_nearby_covers_are_held(6));
+    drag_to(10, 258);
+    CHECK(ALBUM_IS("Album 0"));
+    drag_to(108, 258);  /* Between albums 3 and 4 */
+    lift_and_settle();
+    CHECK(cover_at_rest() && ALBUM_IS("Album 3"));
+    CHECK(ui_is_open(&ui_CoverFlowScreen) && ui_sim_albums.played == -1);
+}
+
+static void Covers_load_as_their_albums_come_near(void)
+{
+    open_covers(100, 50);
+    CHECK(only_nearby_covers_are_held(50));
+    ui_sim_albums.loading = true;
+    drag_to(174, 258);
+    lift_and_settle();
+    lv_color_t placeholder = s_shown[135][130];  /* In the middle cover */
+    CHECK(placeholder.full == ui_colors.accent_soft.full);
+    ui_sim_albums.loading = false;
+    ui_CoverFlowScreen_update_covers();
+    wait(100);
+    CHECK(s_shown[135][130].full != ui_colors.accent_soft.full);
+    ui_back();
+    wait(500);
+    for(int slot = 0; slot < 8; slot++) CHECK(ui_sim_albums.held[slot][0] == 0 && ui_sim_albums.held[slot][1] == 0);
+}
+
+static void The_cover_flow_comes_back_to_the_album_it_showed(void)
+{
+    open_covers(13, -1);
+    drag_to(86, 258);
+    drag_to(174, 258);
+    lift_and_settle();
+    CHECK(ALBUM_IS("Album 6"));
+    ui_back();
+    wait(500);
+    ui_open(&ui_CoverFlowScreen);
+    wait(500);
+    CHECK(ALBUM_IS("Album 6"));
+    ui_back();
+    wait(500);
+    ui_sim_albums.playing = 9;  /* But the album that plays comes first */
+    ui_open(&ui_CoverFlowScreen);
+    wait(500);
+    CHECK(ALBUM_IS("Album 9"));
+}
+
+static void The_titles_and_covers_follow_the_library(void)
+{
+    open_covers(0, -1);
+    CHECK(ALBUM_IS("No albums") && lv_obj_has_flag(COVER_BAR(), LV_OBJ_FLAG_HIDDEN));
+    tap_at(180, 180);
+    swipe(280, 180, 80, 180);
+    CHECK(ui_sim_albums.played == -1);
+    ui_CoverFlowScreen_update_albums(true);
+    CHECK(ALBUM_IS("Looking for music..."));
+    ui_sim_albums.count = 13;
+    ui_sim_albums.playing = 2;
+    ui_CoverFlowScreen_update_albums(true);
+    wait(50);
+    CHECK(ALBUM_IS("Kingdom of fear") && cover_at_rest() && !lv_obj_has_flag(COVER_BAR(), LV_OBJ_FLAG_HIDDEN));
+
+    /* An album is found that comes before this one, which stays in the middle, now in the next place */
+    ui_sim_albums.count = 14;
+    ui_sim_albums.first_id = (uint32_t)-1;
+    ui_sim_albums.playing = -1;
+    ui_CoverFlowScreen_update_albums(false);
+    wait(50);
+    CHECK(ALBUM_IS("Album 3") && cover_at_rest());
+
+    /* The same while a finger drags: the covers stay where they are */
+    drag_to(250, 180);
+    drag_to(230, 180);
+    drag_to(214, 180);
+    lv_obj_update_layout(lv_scr_act());
+    const lv_coord_t x = lv_obj_get_x(MIDDLE_COVER());
+    ui_sim_albums.count = 15;
+    ui_sim_albums.first_id = (uint32_t)-2;
+    ui_CoverFlowScreen_update_albums(false);
+    drag_to(214, 180);
+    lv_obj_update_layout(lv_scr_act());
+    CHECK(lv_obj_get_x(MIDDLE_COVER()) == x && ALBUM_IS("Album 4"));
+    drag_to(150, 180);
+    CHECK(ALBUM_IS("Album 5"));
+    wait(400);
+    lift_and_settle();
+    CHECK(cover_at_rest() && ALBUM_IS("Album 5"));
+
+    ui_sim_albums.song = "Another song";
+    ui_CoverFlowScreen_update_song();
+    CHECK(strcmp(SONG_TEXT(), "Another song") == 0);
+    ui_sim_albums.count = 2;  /* A card with less on it */
+    ui_sim_albums.first_id = 100;
+    ui_CoverFlowScreen_update_albums(false);
+    wait(50);
+    CHECK(ALBUM_IS("Album 1") && cover_at_rest());
+}
+
+static void A_message_during_a_drag_leaves_a_cover_in_the_middle(void)
+{
+    open_covers(13, 2);
+    drag_to(250, 180);
+    drag_to(230, 180);
+    drag_to(200, 180);
+    open_message(&ERROR_MESSAGE);
+    lift_and_settle();
+    ui_MessageDialog_close();
+    wait(100);
+    CHECK(cover_at_rest() && ui_sim_albums.played == -1);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
 /* ---- WifiListScreen ---- */
 /* name, level, secured, supported, saved, connected, in_range */
 static const ui_wifi_network_t NETWORKS[] = {
@@ -3238,6 +3459,7 @@ static void Wifi_list_scans_and_shows_what_it_found(void)
     ui_WifiListScreen_set(NULL, 0, true);  /* Looking again by itself */
     CHECK(wifi_view() == WIFI_EMPTY);
 
+    wait(50);  /* Or the button that was just made has no layout yet */
     TAP(180, 276);  /* Scan again */
     CHECK(ui_sim_wifi.scans == 2 && wifi_view() == WIFI_SCANNING);
     ui_WifiListScreen_set(NULL, 0, false);
@@ -3637,6 +3859,14 @@ int main(void)
     RUN(Every_mix_of_days_can_be_chosen);
     RUN(The_alarm_hour_has_24_hours);
     RUN(The_24_hour_display_has_no_AM_or_PM);
+    RUN(Covers_follow_the_finger_and_snap_with_the_title);
+    RUN(Covers_go_on_after_a_flick_and_stop_at_the_ends);
+    RUN(Only_a_tap_on_the_middle_cover_plays_its_album);
+    RUN(The_bar_shows_the_place_and_can_be_dragged);
+    RUN(Covers_load_as_their_albums_come_near);
+    RUN(The_cover_flow_comes_back_to_the_album_it_showed);
+    RUN(The_titles_and_covers_follow_the_library);
+    RUN(A_message_during_a_drag_leaves_a_cover_in_the_middle);
     RUN(Setters_and_names);
     RUN(Fonts_have_accented_letters);
     RUN(Images_are_not_copied);

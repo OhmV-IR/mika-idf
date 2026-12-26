@@ -18,7 +18,7 @@
 
 // List every event the screens show
 static EventInbox s_inbox("UI", {EVENT_ANSWER, EVENT_BATTERY, EVENT_CLOCK, EVENT_MESSAGE, EVENT_SETTING, EVENT_STORAGE,
-                                 EVENT_WIFI, EVENT_WIFI_LIST});
+                                 EVENT_WIFI, EVENT_WIFI_LIST, EVENT_LIBRARY, EVENT_COVER, EVENT_PLAYER});
 
 // The open question about forgetting a network. 0 if there is none
 static uint32_t s_forget_question = 0;
@@ -137,6 +137,15 @@ static void Show(const Event& event) {
         case EVENT_WIFI:
             Show_Wifi(event.wifi);
             ui_QuickSettingsScreen_set_wifi(Wifi_Shown(event.wifi));
+            break;
+        case EVENT_LIBRARY:
+            ui_CoverFlowScreen_update_albums(event.library.scanning);
+            break;
+        case EVENT_COVER:
+            ui_CoverFlowScreen_update_covers();
+            break;
+        case EVENT_PLAYER:
+            ui_CoverFlowScreen_update_song();
             break;
         case EVENT_WIFI_LIST:
             Show_Wifi_List(event.wifi_list.scanning);
