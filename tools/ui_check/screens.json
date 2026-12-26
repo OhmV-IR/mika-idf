@@ -103,6 +103,13 @@
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58730:559"
       }
+    },
+    "QuickSettingsScreen": {
+      "default": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "134:254"
+      }
     }
   }
 }

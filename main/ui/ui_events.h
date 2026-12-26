@@ -21,6 +21,11 @@ void ui_event_opened(void);
 void ui_event_wifi_cancel(void);
 bool ui_event_wifi_retry(void);
 
+/* The user changed a setting. In ui_events.cpp */
+void ui_event_set_volume(int percent);
+void ui_event_set_muted(bool muted);
+void ui_event_set_brightness(int percent);
+
 /* Example: void ui_event_play_pause(lv_event_t * e); */
 
 #ifdef __cplusplus
