@@ -82,7 +82,7 @@ static void set_text(lv_obj_t * label, char * shown, const char * text)
     char copy[sizeof(s_album_text)];
     lv_snprintf(copy, sizeof(copy), "%s", text);
     if(strcmp(copy, shown) == 0) return;  /* Or it would be drawn again, such as every second while a song plays */
-    strcpy(shown, copy);
+    lv_snprintf(shown, sizeof(copy), "%s", copy);
     lv_label_set_text(label, copy);
 }
 
