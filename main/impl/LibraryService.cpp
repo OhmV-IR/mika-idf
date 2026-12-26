@@ -1,6 +1,7 @@
 #include "LibraryService.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <map>
@@ -10,6 +11,7 @@
 #include <thread>
 #include <utility>
 
+#include "CardUse.h"
 #include "Events.h"
 #include "LibraryFiles.h"
 #include "LibraryIndex.h"
@@ -41,6 +43,7 @@ static uint32_t s_next_number = 1;
 static uint32_t s_listed = 0;  // Songs that are not damaged
 static bool s_scanning = false;
 static bool s_again = false;  // Something changed during the scan
+static std::atomic<bool> s_leaving = false;  // Library_LeaveCard was called. Set while holding the mutex
 
 // ---- The list ----
 
@@ -248,6 +251,9 @@ static bool Walk(Scan& scan) {
     PsramVector<LibraryEntry> entries;
     uint32_t files = 0;
     while (!folders.empty()) {
+        if (s_leaving) {
+            return false;
+        }
         const PsramString folder = std::move(folders.back().first);
         const int depth = folders.back().second;
         folders.pop_back();
@@ -263,6 +269,9 @@ static bool Walk(Scan& scan) {
                   [](const LibraryEntry& a, const LibraryEntry& b) { return a.name < b.name; });
         const size_t first_subfolder = folders.size();
         for (const LibraryEntry& entry : entries) {
+            if (s_leaving) {
+                return false;
+            }
             if (entry.hidden || entry.name.empty() || entry.name[0] == '.') {
                 continue;
             }
@@ -313,7 +322,9 @@ static void Scan_Card(bool load) {
         Publish();
     }
     if (!Walk(*scan) || !LibraryFiles_CardThere()) {
-        printf("Library: the card could not be read, so the scan stopped\n");
+        if (!s_leaving) {
+            printf("Library: the card could not be read, so the scan stopped\n");
+        }
         return;
     }
     scan->changed = Remove_Unseen() > 0 || scan->changed;
@@ -330,12 +341,13 @@ static void Scan_Card(bool load) {
 static void Scan_Run(bool load) {
     for (bool again = true; again; load = false) {
         try {
+            const CardUse use;  // It reads the songs, and writes the index
             Scan_Card(load);
         } catch (const std::bad_alloc&) {
             printf("Library: too little memory, so not every song is listed\n");
         }
         std::lock_guard<std::mutex> lock(s_mutex);
-        again = s_again;
+        again = s_again && !s_leaving;
         s_again = false;
         s_scanning = again;
         Publish();
@@ -362,11 +374,14 @@ static bool Start_Scan(void (*run)()) {
 }
 
 void Library_Rescan() {
-    if (!LibraryFiles_CardThere()) {
+    if (s_leaving || !LibraryFiles_CardThere()) {
         return;
     }
     {
         std::lock_guard<std::mutex> lock(s_mutex);
+        if (s_leaving) {
+            return;
+        }
         if (s_scanning) {
             s_again = true;
             return;
@@ -377,8 +392,18 @@ void Library_Rescan() {
     Start_Scan(Rescan_Run);
 }
 
+void Library_LeaveCard() {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    s_leaving = true;
+}
+
+bool Library_HasLeftCard() {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return s_leaving && !s_scanning;
+}
+
 bool Library_Start() {
-    const bool card = LibraryFiles_CardThere();
+    const bool card = !s_leaving && LibraryFiles_CardThere();
     {
         std::lock_guard<std::mutex> lock(s_mutex);
         // Empty at the start of the device. tests/ start again, as after a restart

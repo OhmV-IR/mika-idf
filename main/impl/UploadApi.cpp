@@ -5,6 +5,7 @@
 #include <cstring>
 #include <string>
 
+#include "CardUse.h"
 #include "UploadCard.h"
 
 // Uses only standard C++, so tests/ can run it on a PC.
@@ -357,6 +358,7 @@ UploadReply UploadApi_Handle(const UploadRequest& request) {
     }
     request.body->Trusted();
     s_watcher->Used();
+    const CardUse use;  // Also while it waits for the rest of a file, with the file open
     try {
         if (request.path == "/api/upload") {
             return Upload(request);

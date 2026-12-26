@@ -21,6 +21,7 @@ struct FakeFile {
     static constexpr uint32_t LATER_RATE = 22050;
 };
 extern const FakeFile FAKE_FILES[7];
+static constexpr uint32_t FAKE_SECONDS = 100;  // What each file says its length is
 
 // The addresses that the pretend network knows. Those of streams play the file of the same number in FAKE_FILES
 struct FakeStream {
@@ -86,8 +87,29 @@ class Audio {
             return false;
         }
         bool inputEnded() { return file != nullptr && loaded >= file->frames; }
+        uint32_t getAudioFileDuration() { return running && file != nullptr ? FAKE_SECONDS : 0; }
+        // As the library, it cannot jump before it has read something. Each file has FAKE_SECONDS
+        int seekToPart(float part) {
+            std::lock_guard<std::mutex> lock(decoding);
+            if (file == nullptr || loaded == 0) {
+                return 0;
+            }
+            if (std::string(file->path) == "/short.wav") {
+                return -1;
+            }
+            jump_to = static_cast<size_t>(part * static_cast<float>(file->frames));
+            return 1;
+        }
         uint32_t inBufferFilled() { return static_cast<uint32_t>(loaded - position); }
         void loop() {
+            if (jump_to != SIZE_MAX) {  // Only then does it wait for the decoder, as the library does
+                std::lock_guard<std::mutex> lock(decoding);
+                position = jump_to;
+                loaded = jump_to;
+                jump_to = SIZE_MAX;
+                at_end = false;
+                return;
+            }
             if (running && loaded < file->frames) {
                 if (loaded >= file->slow_from) {
                     static constexpr std::chrono::milliseconds SLOW(3000);
@@ -116,6 +138,7 @@ class Audio {
             file = &opened;
             position = 0;
             loaded = 0;
+            jump_to = SIZE_MAX;
             at_end = false;  // The decoder may have set it again while loop() stopped the file before
             running = true;
         }
@@ -150,6 +173,7 @@ class Audio {
         const FakeFile* file = nullptr;
         std::atomic<size_t> position = 0;
         std::atomic<size_t> loaded = 0;
+        size_t jump_to = SIZE_MAX;
         size_t slow_at = SIZE_MAX;
         std::chrono::steady_clock::time_point slow_since;
         std::atomic<bool> running = false;

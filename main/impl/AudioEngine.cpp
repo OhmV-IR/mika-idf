@@ -129,6 +129,14 @@ void AudioEngine::Play(AudioSource* source) {
     switching = true;
 }
 
+// The factor to fade to: that of the volume, unless what plays must be louder than that. Never above the ceiling
+float AudioEngine::Target() const {
+    if (playing == nullptr) {
+        return gain_target;
+    }
+    return std::min(std::max(gain_target, Audio_Gain(playing->MinimumVolume(), false)), ceiling_target);
+}
+
 void AudioEngine::Switch() {
     if (playing != nullptr) {
         End();
@@ -136,12 +144,12 @@ void AudioEngine::Switch() {
     switching = false;
     playing = std::exchange(next, nullptr);
     fade = 0;
-    gain = gain_target;
     ceiling = ceiling_target;
     tone.Reset();
     if (playing != nullptr && !playing->Start()) {
         playing = nullptr;
     }
+    gain = Target();
 }
 
 void AudioEngine::End() {
@@ -179,6 +187,7 @@ void AudioEngine::Mix(size_t frames) {
     const float gain_step = 1 / (GAIN_SECONDS * frames_per_second);
     const float residue_step = 1 - 1 / (RESIDUE_SECONDS * frames_per_second);
     const bool mono = output.IsMono();
+    const float target = Target();
 
     tone.NextBlock(std::min(1.0f, BLOCK_FRAMES / (TONE_SECONDS * frames_per_second)));
 
@@ -186,9 +195,9 @@ void AudioEngine::Mix(size_t frames) {
         int32_t* const frame = &block[i * 2];
         if (i < frames) {
             fade = std::clamp(fade + fade_step, 0.0f, 1.0f);
-            gain += (gain_target - gain) * gain_step;
-            if (std::fabs(gain_target - gain) < INAUDIBLE) {
-                gain = gain_target;
+            gain += (target - gain) * gain_step;
+            if (std::fabs(target - gain) < INAUDIBLE) {
+                gain = target;
             }
             ceiling += (ceiling_target - ceiling) * gain_step;
             if (std::fabs(ceiling_target - ceiling) < INAUDIBLE) {

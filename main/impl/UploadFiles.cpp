@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "CardUse.h"
 #include "LibraryIndex.h"
 #include "UploadCard.h"
 
@@ -523,6 +524,7 @@ UploadResult UploadFiles_Receive(std::string_view folder, std::string_view name,
 }
 
 bool UploadFiles_CleanUp() {
+    const CardUse use;
     PsramVector<LibraryEntry> entries;
     if (!LibraryFiles_CardThere() || !LibraryFiles_List(UPLOAD_FOLDER, &entries)) {
         return false;  // Most likely there never was an upload

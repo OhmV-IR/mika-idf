@@ -116,7 +116,7 @@ lv_obj_t * ui_SettingsTitle_create(lv_obj_t * parent, const char * title)
     return label;
 }
 
-lv_obj_t * ui_SettingsList_create(lv_obj_t * screen, const char * title)
+static lv_obj_t * create_list(lv_obj_t * screen, const char * title, bool with_mascot)
 {
     UI_NAME(screen, "Background");
 
@@ -124,7 +124,8 @@ lv_obj_t * ui_SettingsList_create(lv_obj_t * screen, const char * title)
     lv_obj_remove_style_all(list);
     lv_obj_set_size(list, LV_HOR_RES, LV_VER_RES);
     lv_obj_set_style_pad_top(list, LIST_TOP, 0);
-    lv_obj_set_style_pad_bottom(list, 2, 0);  /* Below the mascot */
+    /* Below the mascot, or else below the last row */
+    lv_obj_set_style_pad_bottom(list, with_mascot ? 2 : LV_VER_RES - LIST_BOTTOM, 0);
     lv_obj_set_scroll_dir(list, LV_DIR_VER);
     lv_obj_set_scroll_snap_y(list, LV_SCROLL_SNAP_START);
     lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
@@ -135,14 +136,31 @@ lv_obj_t * ui_SettingsList_create(lv_obj_t * screen, const char * title)
     lv_obj_set_y(title_label, lv_obj_get_style_y(title_label, 0) - LIST_TOP);
     lv_obj_clear_flag(title_label, LV_OBJ_FLAG_SNAPPABLE);
 
-    lv_obj_t * mascot = lv_img_create(list);
-    lv_img_set_src(mascot, &ui_img_mascot_settings);
-    lv_obj_set_x(mascot, 158);
+    /* A list without a mascot has a hidden object in its place, so that the rows are where they are expected */
+    lv_obj_t * mascot = with_mascot ? lv_img_create(list) : lv_obj_create(list);
     lv_obj_clear_flag(mascot, LV_OBJ_FLAG_SNAPPABLE);
-    UI_NAME(mascot, "Mascot");
+    if(with_mascot) {
+        lv_img_set_src(mascot, &ui_img_mascot_settings);
+        lv_obj_set_x(mascot, 158);
+        UI_NAME(mascot, "Mascot");
+    }
+    else {
+        lv_obj_remove_style_all(mascot);
+        lv_obj_add_flag(mascot, LV_OBJ_FLAG_HIDDEN);
+    }
 
     place_rows(list);
     return list;
+}
+
+lv_obj_t * ui_SettingsList_create(lv_obj_t * screen, const char * title)
+{
+    return create_list(screen, title, true);
+}
+
+lv_obj_t * ui_SettingsList_create_plain(lv_obj_t * screen, const char * title)
+{
+    return create_list(screen, title, false);
 }
 
 /* ---- Rows ---- */
@@ -155,6 +173,20 @@ static lv_obj_t * add_row(lv_obj_t * list, lv_coord_t height)
     lv_obj_set_size(row, ROW_WIDTH, height);
     lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
     return row;
+}
+
+lv_obj_t * ui_SettingsList_add_empty(lv_obj_t * list)
+{
+    lv_obj_t * row = add_row(list, ROW_HEIGHT);
+    place_rows(list);
+    return row;
+}
+
+void ui_SettingsList_remove(lv_obj_t * row)
+{
+    lv_obj_t * list = lv_obj_get_parent(row);
+    lv_obj_del(row);
+    place_rows(list);
 }
 
 /* The label, and the value if there is one */

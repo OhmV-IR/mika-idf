@@ -11,12 +11,31 @@ typedef struct {
 
 extern const ui_scenario_t ui_scenarios[]; /* ends with a zeroed entry */
 
+/* The albums that CoverFlowScreen gets, and what it asked for */
+typedef struct {
+    int count, playing;  /* How many there are, and the one that plays or -1 */
+    uint32_t first_id;   /* Added to their numbers. Raise it by 1 and count by 1, and each album moves on by a place */
+    bool loading;        /* No cover is there yet */
+    const char * song;   /* What they give as the song, or NULL for the usual */
+    int played;          /* The album that a tap asked for */
+    int held[8][2];      /* The album whose cover each slot keeps, plus 1. 0 for none. A small and a large one */
+} ui_sim_albums_t;
+extern ui_sim_albums_t ui_sim_albums;
+
 /* What WifiStatusScreen asked for */
 extern int ui_sim_wifi_cancels, ui_sim_wifi_retries;
 extern bool ui_sim_wifi_forgotten; /* Retry has nothing to join */
 
+/* What WifiListScreen and WifiStatusScreen asked for besides: how often, and with what the last time */
+typedef struct {
+    int scans, joins, saved_joins, forgets;
+    char name[33], password[65];
+    bool forgets_password;
+} ui_sim_wifi_t;
+extern ui_sim_wifi_t ui_sim_wifi;
+
 /* What screens asked for last, for tests.c. Set by the callbacks in scenarios.c. tests.c first sets what it looks at
- * to a value that no screen asks for: -1 for the first three, 0 for the others */
+ * to a value that no screen asks for: -1 for the first three, 0 for the others. For NowPlayingScreen it clears all */
 typedef struct {
     int volume, brightness;
     int muted;
@@ -24,5 +43,10 @@ typedef struct {
     int measured, resets; /* How often */
     int bass, mid, treble, volume_limit; /* tests.c sets these to 100 first, because 0 dB is asked for too */
     int tone_resets;                     /* How often */
+    int plays, previous, nexts, shuffles, repeats, seeks; /* How often */
+    int shuffle, repeat;
+    uint32_t seek;
+    int playlist_plays;   /* How often a playlist was chosen */
+    uint32_t playlist;    /* The last one */
 } ui_sim_asked_t;
 extern ui_sim_asked_t ui_sim_asked;

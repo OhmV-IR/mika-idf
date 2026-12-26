@@ -105,8 +105,8 @@ starts again when the screen wakes. A finger that was there when the screen dimm
 **Playing sound.** `main/include/AudioService.h` plays a file, the built-in test sound or any other `AudioSource`, one at a
 time. Sources go through `AudioEngine`, which mixes them to mono, applies the volume and fades, to an `AudioOutput`.
 
-- **A new source**, such as an alarm sound, is an `AudioSource` that you pass to `Audio_Play`. Alarms can calculate
-  their sound, as `TestSound.cpp` does.
+- **A new source** is an `AudioSource` that you pass to `Audio_Play`. It can calculate its sound, as `TestSound.cpp` and
+  the alarm's `AlarmSound.cpp` do. One that must be heard also while muted says how loud with `MinimumVolume`.
 - **Web radio** is `main/include/RadioService.h`. Its stream and the files share one decoder, in `AudioFile.cpp`.
   Playing anything else stops the radio, and starting the radio stops what else plays.
 - **A new output**, such as Bluetooth, is an `AudioOutput`. If its `IsMono` returns false, it gets both channels. The one
@@ -233,7 +233,11 @@ big belongs in PSRAM, with `heap_caps_malloc` and `MALLOC_CAP_SPIRAM`.
 - Runs in the background. After losing the network it searches after 1 second, then 5, 10, 20, 40, 80 and 160, and then every
   5 minutes. Without internet it stays on the network and checks again after the same times.
 - To check for internet, it opens a small test page of Cloudflare, or of Google if that fails, each time it joins a network.
-- Screens use `main/include/WifiService.h`, which explains how to join and list networks.
+- `WifiListScreen` lists the networks, and opens from the settings and from the Wi-Fi symbol in quick settings. It scans
+  every 10 seconds while the screen is on, and its rows stay as they are while it is touched or scrolls. Open and saved
+  networks join with one tap. After a wrong password, Retry brings the keyboard back with what was typed.
+- The services use `main/include/WifiService.h`, which explains how to join and list networks. Screens ask through
+  `main/ui/ui_events.h`.
 - To join a network without the screens, open `idf.py monitor` and type `wifi`, which lists the commands. Passwords are not
   shown. `CONFIG_WIFI_COMMANDS=n` leaves this out.
 - **Limits:** 2.4 GHz only (iPhone hotspots need "Maximize Compatibility"). No hotel-style login pages or company
@@ -284,7 +288,7 @@ Looked at and not chosen: [ipapi.co](https://ipapi.co/terms/), whose terms forbi
 - One pop-up with volume and brightness sliders, applied live and saved. Includes mute, which changing the volume ends.
   A swipe up closes it, and so does a tap beside the controls. It does not open over the keyboard or a message.
 - Its Wi-Fi shortcut is dark when connected, pale when not, fades in and out while joining, and has a red cross after a
-  failure or without internet.
+  failure or without internet. A tap on it opens the list of networks.
 - Brightness has a minimum of about 5%, so the screen cannot be made unreadable. Its steps look even to the eye, so 50%
   is 18% of the light.
 - One idle timer dims the screen, turns it off and wakes it. A screen or service that needs the display awake, or must
@@ -302,8 +306,9 @@ BOOT is the only button firmware can read.
 | Double | Play / pause |
 | Long | Screen on / off |
 
-- Each press is an `EVENT_BUTTON`. The long press already works. A receiver of the others handles the event itself in
-  `OnEvent`, not in `Show`, which also gets old events.
+- Each press is an `EVENT_BUTTON`. The long press already works, and so does the double press, which the player takes.
+  A screen that reacts to the single press handles the event itself in `OnEvent`, not in `Show`, which also gets old
+  events.
 - Any press wakes a dimmed or dark screen and does nothing else. So a double press then counts as a single one.
 - To add a button, add it to `Button` in `Events.h` and to `BUTTONS` in `main/impl/InputService.cpp`.
 
@@ -315,10 +320,13 @@ BOOT is the only button firmware can read.
   reading makes no sense, such as with the slide switch off.
 - Low battery: `LowBatteryScreen` warns at 20% and at 10%, once each per discharge. The warning stays until a tap or a
   swipe up or right. It takes the place of a message, so the two wait for each other.
-- At 3.40 V for half a minute, the device saves the settings, stops playback, closes the SD card and enters deep sleep.
-  BOOT wakes it. Below 3.60 V it says good night and sleeps again. `main/include/BatteryGuard.h` has the numbers.
+- At 3.40 V for half a minute, the device saves the settings, stops playback, uploads and the library scan, closes the
+  SD card and enters deep sleep. It waits at most 15 seconds for them, and leaves the card mounted if one is still
+  using it. BOOT wakes it. Below 3.60 V it says good night and sleeps again. `main/include/BatteryGuard.h` has the numbers.
 - If BOOT still reads as held 10 seconds into the sleep, the device sleeps without it. RESET starts it again, or the slide switch when USB is unplugged.
-- Something new that must be saved or closed before a shutdown goes in `Shut_Down` in `main/impl/PowerService.cpp`.
+- Something new that must be saved or closed before a shutdown goes in `Shut_Down` in `main/impl/PowerService.cpp`, and
+  something new that uses the SD card goes in `CARD_USERS` there. It also holds a `CardUse` of `main/include/CardUse.h`
+  while it has a file or folder open, so that no card is mounted under it.
 - The slide switch is the only true off.
 
 ### Bluetooth
@@ -370,7 +378,19 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 | Sound | Bass, mid and treble, plus a volume cap to protect the speaker |
 | Sleep timer | Stops the music when the timer ends |
 
-- **Now playing** shows title, artist, album art, progress, shuffle and repeat, with small battery and Wi-Fi icons.
+- The player is `main/include/PlayerService.h`: it publishes `EVENT_PLAYER` and takes commands from any task. The sound
+  settings and the sleep timer are not part of it.
+- A song that cannot be played is skipped with a message, and after 5 in a row the music stops. When the card is removed
+  it stops with a message, and a card that is put in is mounted and scanned again, once nothing has a file open any
+  more.
+- When the radio or another sound starts, the music pauses and keeps its place. A double press plays and pauses, and
+  stops and starts the radio while that is what plays.
+- Where it was is kept in NVS, in the namespace `player`, not in a setting: the position is saved every 10 seconds while
+  playing. After a restart with shuffle on, the order of the other songs is mixed anew.
+- Until the screens that choose what plays exist, the `music` commands of the development build do that, typed where the
+  `wifi` ones are.
+- **Now playing** is the home screen. It shows title, artist, album art, progress, shuffle and repeat, with small battery
+  and Wi-Fi icons. Long titles scroll and dragging the progress bar seeks. Without a card or without songs, it says so.
 - **Limits:** quieter on battery than on USB. The amplifier cannot be switched off, so faint hiss is possible.
   Check the speaker's label before setting the volume cap.
 
@@ -417,6 +437,18 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 - **Timer:** countdown with quick presets (1, 5, 10, 25 minutes) and custom time, pause and cancel. It keeps running
   while other screens are open and shares the alarm's ringing screen.
 - **Limits:** alarms and timers cannot ring when the slide switch is off or the battery is flat.
+
+`main/include/AlarmService.h` describes how screens set alarms and the timer, and stop or snooze what rings.
+
+- Up to 10 alarms, kept in `alarms.txt` in the storage partition. They ring at local time: one in the hour that daylight
+  saving skips rings when the clock jumps, and one in the repeated hour rings once.
+- An alarm that was due while the device was off, or the time unknown, is told in a message and not rung. While it runs,
+  one that a correction of the clock skips by up to 10 minutes still rings.
+- After a change of time zone, an alarm rings the next time the clock there shows its time, and a move west never
+  reports one as missed that was not due. A move east can skip past one, which then counts as above.
+- The timer and a snooze are lost at a restart.
+- Ringing beeps quietly at first and louder over 30 seconds, at least at volume 50 also while muted, unless the volume
+  limit is lower. Music and radio wait, and go on afterwards.
 
 ### Screensaver
 

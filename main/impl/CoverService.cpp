@@ -1,12 +1,14 @@
 #include "CoverService.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <mutex>
 #include <string_view>
 #include <thread>
 
+#include "CardUse.h"
 #include "Events.h"
 #include "LibraryFiles.h"
 #include "LibraryService.h"
@@ -55,6 +57,7 @@ static Key s_loading;
 static bool s_busy = false;       // s_loading is being loaded
 static bool s_signalled = false;  // The task knows that something is waiting
 static uint32_t s_used = 0;
+static std::atomic<bool> s_leaving = false;  // Cover_LeaveCard was called. Set while holding the mutex
 static bool s_retry = false;  // Memory was short, so ask again at s_retry_at. Only the task uses these two
 static steady_clock::time_point s_retry_at;
 
@@ -269,7 +272,7 @@ static CoverPtr Picture_In_Folder(const PsramString& folder, int size) {
         std::sort(entries.begin(), entries.end(), [](const LibraryEntry& a, const LibraryEntry& b) {
             return Rank(a.name) != Rank(b.name) ? Rank(a.name) < Rank(b.name) : a.name < b.name;
         });
-        for (size_t i = 0; i < entries.size() && !cover; i++) {
+        for (size_t i = 0; i < entries.size() && !cover && !s_leaving; i++) {
             const PsramString path = (folder == "/" ? folder : folder + "/") + entries[i].name;
             File image(path);
             if (image.file != NULL) {
@@ -287,6 +290,7 @@ static CoverPtr Picture_In_Folder(const PsramString& folder, int size) {
 }
 
 static CoverPtr Load(const Key& key) {
+    const CardUse use;  // It opens files and folders on the card
     Song song;
     if (key.kind == SONG) {
         if (!Library_Song(key.id, &song)) {
@@ -331,7 +335,7 @@ static void Handle(const Event& event) {
 
 static bool Take_Next() {
     std::lock_guard<std::mutex> lock(s_mutex);
-    if (s_waiting.empty()) {
+    if (s_leaving || s_waiting.empty()) {
         s_signalled = false;
         return false;
     }
@@ -381,6 +385,16 @@ static void Load_Waiting() {
             Handle(event);
         }
     }
+}
+
+void Cover_LeaveCard() {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    s_leaving = true;
+}
+
+bool Cover_HasLeftCard() {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return s_leaving && !s_busy;
 }
 
 void Cover_Work(uint32_t wait_ms) {

@@ -31,6 +31,10 @@ class AudioSource {
         // True once Read will never have more
         virtual bool Finished() = 0;
 
+        // Plays at least this loud, in percent as SETTING_VOLUME, also while the volume is lower or muted. But never
+        // above the ceiling of AudioEngine::SetGain
+        virtual int MinimumVolume() { return 0; }
+
     protected:
         ~AudioSource() = default;
 };
@@ -117,6 +121,7 @@ class AudioEngine {
         bool Process();
 
     private:
+        float Target() const;
         void Switch();
         void End();
         size_t Fill();
