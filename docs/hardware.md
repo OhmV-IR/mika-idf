@@ -127,6 +127,10 @@ its two I2S controllers, because transmit and receive are independent. Only the 
 is wired to the V1 amplifier, so stereo audio must be mixed to mono. The V1 mic's L/R pin is tied high, which places its data in the right channel. On V2 both directions
 share one full-duplex bus.
 
+On V1 the amplifier's gain is 2 x (R40 + part of R42) / (R39 + rest of R42), with R39 = 15K, R40 = 1K and R42 = 10K
+adjustable, so from 0.08 to 1.47. The DAC gives up to 2.1 V RMS. The amplifier runs directly from USB or the battery.
+`LIMIT_DB` in `main/impl/AudioEngine.cpp` uses these to protect the speaker.
+
 ### Power and battery
 
 | Item | Detail |

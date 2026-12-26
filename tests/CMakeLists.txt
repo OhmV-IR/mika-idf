@@ -67,6 +67,21 @@ target_compile_options(ui_task_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-W
     $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
 add_test(NAME ui_task_tests COMMAND ui_task_tests)
 
+add_executable(audio_tests audio_tests.cpp "${MAIN}/impl/AudioService.cpp" "${MAIN}/impl/AudioEngine.cpp"
+    "${MAIN}/impl/TestSound.cpp" "${MAIN}/impl/Messages.cpp" "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(audio_tests PRIVATE "${MAIN}/include" fakes)
+target_link_libraries(audio_tests PRIVATE Threads::Threads)
+target_compile_options(audio_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME audio_tests COMMAND audio_tests)
+
+add_executable(audio_file_tests audio_file_tests.cpp "${MAIN}/impl/AudioFile.cpp")
+target_include_directories(audio_file_tests PRIVATE fakes/audio_file "${MAIN}/include")
+target_link_libraries(audio_file_tests PRIVATE Threads::Threads)
+target_compile_options(audio_file_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME audio_file_tests COMMAND audio_file_tests)
+
 add_executable(wifi_tests wifi_tests.cpp "${MAIN}/impl/WifiService.cpp" "${MAIN}/impl/WifiLogic.cpp"
     "${MAIN}/impl/WifiNetworks.cpp" "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
 target_include_directories(wifi_tests PRIVATE "${MAIN}/include")
@@ -85,5 +100,5 @@ add_test(NAME clock_tests COMMAND clock_tests)
 add_test(NAME clock_restart_tests COMMAND clock_tests restart)
 set_tests_properties(clock_tests clock_restart_tests PROPERTIES TIMEOUT 120)
 
-set_tests_properties(app_tests startup_tests battery_tests message_tests settings_tests display_tests ui_task_tests wifi_tests PROPERTIES
-    TIMEOUT 60)
+set_tests_properties(audio_tests audio_file_tests app_tests startup_tests battery_tests message_tests settings_tests display_tests
+    ui_task_tests wifi_tests PROPERTIES TIMEOUT 60)

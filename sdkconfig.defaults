@@ -27,6 +27,9 @@ CONFIG_ESP_WIFI_RX_IRAM_OPT=n
 
 CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
 
+# Keeps sound playing while flash is written, for example to save the volume
+CONFIG_I2S_ISR_IRAM_SAFE=y
+
 # SD card: long filenames, returned as UTF-8 because LVGL draws UTF-8 text.
 # Dynamic buffers size each open file's cache to the card's 512-byte sectors instead of 4 KB.
 CONFIG_FATFS_LFN_HEAP=y

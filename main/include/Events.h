@@ -20,6 +20,7 @@ enum EventType : uint8_t {
     EVENT_SCREEN,   // Event::screen, when it dims, turns off or wakes. See DisplayService.h
     EVENT_MESSAGE,  // A message is waiting to be shown. Only for the UI task: use Messages.h to show one
     EVENT_ANSWER,   // Event::answer, when the user answered a question. See Messages.h
+    EVENT_AUDIO,    // Something must play or stop. Only for the audio task: use AudioService.h to play sound
     EVENT_WIFI,       // Event::wifi, when joining a network makes progress or the connection changes. See WifiService.h
     EVENT_WIFI_LIST,  // Event::wifi_list, when Wifi_Networks changed, or a scan starts or ends
     EVENT_WIFI_WORK,  // Event::wifi_work. Only for the Wi-Fi service

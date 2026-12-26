@@ -20,3 +20,7 @@ idf_component_get_property(main_library main COMPONENT_LIB)
 set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/main/ui/components/ui_CurvedTitle.c"
                             TARGET_DIRECTORY ${main_library} PROPERTIES COMPILE_OPTIONS -O2)
 
+# And these calculate every sample of the sound
+set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/main/impl/AudioEngine.cpp" "${CMAKE_CURRENT_LIST_DIR}/main/impl/TestSound.cpp"
+                            TARGET_DIRECTORY ${main_library} PROPERTIES COMPILE_OPTIONS -O2)
+

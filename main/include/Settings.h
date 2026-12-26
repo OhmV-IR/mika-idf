@@ -114,6 +114,7 @@ class TextSetting final : public TypedSetting<std::string> {
 // Changing a key makes devices forget the value they have stored.
 
 inline IntSetting SETTING_VOLUME("volume", 50, 0, 100);           // Percent
+inline BoolSetting SETTING_MUTED("muted", false);                 // Keeps the volume for later
 inline IntSetting SETTING_BRIGHTNESS("brightness", 100, 5, 100);  // Percent. Below 5 the screen is unreadable
 
 // Seconds without use until the screen dims, and until it turns off. Both count from the last use, so a settings page

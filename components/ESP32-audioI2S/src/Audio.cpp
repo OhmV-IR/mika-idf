@@ -348,8 +348,10 @@ Audio::~Audio() {
     stopSong();
     setDefaults();
 
-    i2s_channel_disable(m_i2s_tx_handle);
-    i2s_del_channel(m_i2s_tx_handle);
+    if (!m_pcm_output) {
+        i2s_channel_disable(m_i2s_tx_handle);
+        i2s_del_channel(m_i2s_tx_handle);
+    }
     stopAudioTask();
     vSemaphoreDelete(mutex_playAudioData);
     vSemaphoreDelete(mutex_audioTask);
@@ -451,6 +453,7 @@ void Audio::setDefaults() {
     m_f_stream = false;
     m_f_decode_ready = false;
     m_f_eof = false;
+    m_f_inputEnded = false;
     m_f_ID3v1TagFound = false;
     m_f_lockInBuffer = false;
     m_f_acceptRanges = false;
@@ -3396,6 +3399,11 @@ void IRAM_ATTR Audio::playChunk() {
     }
     processSpectrum();
     if (m_f_forceMono) stereo2mono(m_outBuff.get(), m_validSamples);
+    if (m_pcm_output) {
+        m_pcm_output(m_outBuff.get(), m_validSamples, m_i2s_items.sampleRate);
+        m_validSamples = 0;
+        return;
+    }
     //------------------------------------------------------------------------------------------
     if (m_f_output48KHz && m_i2s_items.sampleRate != 48000) {
         m_validSamples = resampleTo48kStereo(m_resampler, m_outBuff.get(), m_validSamples, m_samplesBuff48K.get()); // have new amount of samples
@@ -4038,6 +4046,7 @@ ps_ptr<char> Audio::m3u8redirection(uint8_t* codec) {
 }
 // —————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
 void Audio::processLocalFile() {
+    if (m_f_running && m_dataMode == AUDIO_LOCALFILE && !m_audiofile) m_f_inputEnded = true; // it could not be opened
     if (!(m_audiofile && m_f_running && m_dataMode == AUDIO_LOCALFILE)) return; // guard
 
     m_prlf.availableBytes = 0;
@@ -4063,11 +4072,14 @@ void Audio::processLocalFile() {
         m_audioDataReadPtr = m_prlf.newFilePos;
         m_resumeFilePos = -1;
         m_f_allDataReceived = false;
+        m_f_inputEnded = false;
         return;
     }
 
     m_prlf.availableBytes = min(InBuff.writeSpace(), (size_t)(m_audioFileSize - m_audioFilePosition));
     m_prlf.bytesAddedToBuffer = audioFileRead(InBuff.getWritePtr(), min(m_prlf.availableBytes, (uint32_t)UINT16_MAX));
+    // A slow card makes the read take longer. It only returns nothing at the end of the file or after an error, and both are final
+    if (m_audioFilePosition >= m_audioFileSize || (m_prlf.availableBytes > 0 && m_prlf.bytesAddedToBuffer <= 0)) m_f_inputEnded = true;
     if (m_prlf.bytesAddedToBuffer > 0) { InBuff.bytesWritten(m_prlf.bytesAddedToBuffer); }
     if (m_audioDataSize && m_audioFilePosition >= m_audioDataSize) {
         if (!m_f_allDataReceived) m_f_allDataReceived = true;
@@ -5792,9 +5804,14 @@ bool Audio::i2s_config(){
     return true;
 }
 // —————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
+bool Audio::beginWithoutI2S(pcm_output_t output) {
+    m_pcm_output = output;
+    return setPinout(0, 0, 0);
+}
+
 bool Audio::setPinout(uint8_t BCLK, uint8_t LRC, uint8_t DOUT, int8_t MCLK) {
 
-    bool result = i2s_config();
+    bool result = m_pcm_output || i2s_config();
 
     i2s_std_gpio_config_t gpio_cfg = {};
     gpio_cfg.bclk = (gpio_num_t)BCLK;
@@ -5847,6 +5864,7 @@ bool Audio::setPinout(uint8_t BCLK, uint8_t LRC, uint8_t DOUT, int8_t MCLK) {
     trim(audioI2SVers);
     info(*this, evt_info, "audioI2S %s", audioI2SVers);
 
+    if (m_pcm_output) goto exit;
     I2Sstop();
     if (i2s_channel_reconfig_std_gpio(m_i2s_tx_handle, &gpio_cfg) != ESP_OK) {
         result = false;
@@ -6190,6 +6208,7 @@ void Audio::setI2SCommFMT_LSB(bool commFMT) {
 // —————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
 void Audio::reconfigI2S() {
 
+    if (m_pcm_output) return;
     i2s_channel_disable(m_i2s_tx_handle);
 
     if (m_i2s_items.commFMT) {

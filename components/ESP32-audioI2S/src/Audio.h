@@ -120,6 +120,13 @@ class Audio {
     bool             setAudioPlayTime(uint16_t sec);
     bool             setTimeOffset(int sec);
     bool             setPinout(uint8_t BCLK, uint8_t LRC, uint8_t DOUT, int8_t MCLK = I2S_GPIO_UNUSED);
+    // mika-idf: decode only. Instead of using I2S, passes the sound to this function, on the library's task. Samples are
+    // left and right in turn. It may wait for up to 0.2 s after stopSong was called. Use this instead of setPinout.
+    typedef void (*pcm_output_t)(const int32_t* samples, size_t frames, uint32_t sampleRate);
+    bool             beginWithoutI2S(pcm_output_t output);
+    // mika-idf: true once nothing more can be read from the local file: its end, or the card failed or was removed. The
+    // library itself only stops at the size it expects, so it waits forever if there is less.
+    bool             inputEnded() { return m_f_inputEnded; }
     bool             pauseResume();
     bool             isRunning() { return m_f_running; }
     void             loop();
@@ -339,6 +346,8 @@ class Audio {
     NetworkClientSecure clientsecure;
     NetworkClient*      m_client = nullptr;
 
+    pcm_output_t      m_pcm_output = nullptr; // mika-idf: see beginWithoutI2S
+    bool              m_f_inputEnded = false; // mika-idf: see inputEnded
     SemaphoreHandle_t mutex_playAudioData;
     SemaphoreHandle_t mutex_audioTask;
     SemaphoreHandle_t mutex_audioTaskIsDecoding;
