@@ -4,6 +4,7 @@
 #include "Display_ST77916.h"
 #include "Events.h"
 #include "LVGL_Driver.h"
+#include "LibraryService.h"
 #include "Messages.h"
 #include "Services.h"
 #include "Settings.h"
@@ -138,9 +139,32 @@ static int s_low_percent;
 static bool s_shutting_down;
 static void (*s_low_closed)();
 
+// The playlists screen, and the library it shows
+const ui_screen_t ui_PlaylistsScreen = {"PlaylistsScreen"};
+static bool s_playlists_open;
+static std::vector<Playlist> s_library = {{LIBRARY_ALL_SONGS, "All songs", "/", 0}};
+static int s_listings, s_playlist_sets;
+static std::string s_playlists_shown;  // "number name," for each
+static bool s_playlists_scanning;
+static uint32_t s_playing = UI_NO_PLAYLIST;
+
+std::vector<Playlist> Library_Playlists() {
+    s_listings++;
+    return s_library;
+}
+void ui_PlaylistsScreen_set(const ui_playlist_t* playlists, uint32_t count, bool scanning) {
+    s_playlist_sets++;
+    s_playlists_shown.clear();
+    for (uint32_t i = 0; i < count; i++) {
+        s_playlists_shown += std::to_string(playlists[i].id) + " " + playlists[i].name + ",";
+    }
+    s_playlists_scanning = scanning;
+}
+void ui_PlaylistsScreen_set_playing(uint32_t playlist) { s_playing = playlist; }
+
 bool ui_is_open(const ui_screen_t* screen) {
     return (screen == &ui_MessageDialog && s_open) || (screen == &ui_LowBatteryScreen && s_low_battery) ||
-           (screen == &ui_WifiListScreen && s_list_open);
+           (screen == &ui_PlaylistsScreen && s_playlists_open) || (screen == &ui_WifiListScreen && s_list_open);
 }
 bool ui_LowBatteryScreen_open(int percent, bool shutting_down, void (*closed)()) {
     if (s_open && !shutting_down) {
@@ -287,6 +311,55 @@ static void A_screen_that_opens_shows_the_present_values() {
     Events_Publish(battery);
     Ui_Loop();
     CHECK(s_display_brightness == 90 && s_battery < 0);
+}
+
+static void Publish_Playing(uint32_t playlist, uint32_t song) {
+    Event event = {EVENT_PLAYER, {}};
+    event.player.state = PLAYER_PLAYING;
+    event.player.playlist = playlist;
+    event.player.song = song;
+    Events_Publish(event);
+    Ui_Loop();
+}
+
+static void Publish_Library(bool scanning, uint32_t songs) {
+    s_library.front().songs = songs;
+    Event event = {EVENT_LIBRARY, {}};
+    event.library = {scanning, songs};
+    Events_Publish(event);
+    Ui_Loop();
+}
+
+static void The_playlists_screen_shows_the_library_and_the_one_in_use() {
+    s_playlists_open = true;
+    ui_event_opened();  // Before the library said anything
+    CHECK(s_playlist_sets == 1 && s_playlists_shown.empty() && !s_playlists_scanning);
+
+    s_playlists_open = false;
+    s_listings = 0;
+    Publish_Library(true, 0);
+    CHECK(s_listings == 0);  // Listing sorts, so not while nobody looks
+
+    s_playlists_open = true;
+    ui_event_opened();
+    CHECK(s_playlists_shown.empty() && s_playlists_scanning);
+    s_library.push_back({3, "Jazz", "/Jazz", 2});
+    Publish_Library(false, 2);
+    CHECK(s_playlists_shown == "0 All songs,3 Jazz," && !s_playlists_scanning);
+
+    Publish_Playing(3, 8);
+    CHECK(s_playing == 3);
+    Publish_Playing(LIBRARY_ALL_SONGS, 8);
+    CHECK(s_playing == LIBRARY_ALL_SONGS);
+    Publish_Playing(LIBRARY_ALL_SONGS, LIBRARY_NO_SONG);  // Nothing is chosen
+    CHECK(s_playing == UI_NO_PLAYLIST);
+
+    Publish_Playing(3, 8);
+    s_playing = UI_NO_PLAYLIST;
+    s_playlists_shown.clear();
+    ui_event_opened();  // Opening it again shows the newest
+    CHECK(s_playing == 3 && s_playlists_shown == "0 All songs,3 Jazz,");
+    s_playlists_open = false;
 }
 
 static void Publish_Wifi(WifiState state, WifiFailure failure, bool asked) {
@@ -501,6 +574,7 @@ int main() {
     RUN(A_finger_that_is_kept_from_LVGL_is_not_lifted);
     RUN(Quick_settings_shows_the_settings_and_the_connection);
     RUN(The_status_screen_follows_what_the_user_chose);
+    RUN(The_playlists_screen_shows_the_library_and_the_one_in_use);
     RUN(A_screen_that_opens_shows_the_present_values);
     RUN(The_cover_flow_hears_of_the_library_covers_and_player);
     RUN(The_list_screen_gets_the_networks);

@@ -3053,6 +3053,213 @@ static void leak_callbacks(lv_obj_t * screen)
     lv_obj_add_event_cb(lv_layer_sys(), on_draw, LV_EVENT_PRESSED, NULL);
 }
 
+/* ---- PlaylistsScreen ---- */
+#define FOLDERS 500  /* More than fit in LVGL's coordinates */
+
+/* The text of the visible label at this point, or NULL */
+static const char * text_at(lv_obj_t * obj, const lv_point_t * point)
+{
+    if(lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) return NULL;
+    lv_area_t area;
+    lv_obj_get_coords(obj, &area);
+    if(lv_obj_check_type(obj, &lv_label_class) && _lv_area_is_point_on(&area, point, 0)) return lv_label_get_text(obj);
+    for(uint32_t i = 0; i < lv_obj_get_child_cnt(obj); i++) {
+        const char * text = text_at(lv_obj_get_child(obj, (int32_t)i), point);
+        if(text) return text;
+    }
+    return NULL;
+}
+
+/* The numbers of the folders whose names are on the screen, top to bottom. False unless each follows the one before */
+static bool folders_on_screen(int * first, int * last)
+{
+    *first = *last = -1;
+    for(int y = 40; y < 340; y++) {
+        const lv_point_t point = { 130, (lv_coord_t)y };
+        const char * text = text_at(lv_scr_act(), &point);
+        int number;
+        if(!text || sscanf(text, "Folder %d", &number) != 1 || number == *last) continue;
+        if(*first < 0) *first = number;
+        else if(number != *last + 1) return false;
+        *last = number;
+    }
+    return *first >= 0;
+}
+
+static void open_playlists(const ui_playlist_t * playlists, uint32_t count)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_PlaylistsScreen);
+    ui_PlaylistsScreen_set(playlists, count, false);
+    wait(100);
+    ui_sim_asked.plays = 0;
+}
+
+static const ui_playlist_t THREE_PLAYLISTS[] = { { 0, "All songs" }, { 7, "Jazz" }, { 9, "French" } };
+
+static void Tapping_a_playlist_plays_it_and_goes_back(void)
+{
+    static const int ys[] = { 117, 181, 245 };
+    for(int i = 0; i < 3; i++) {
+        open_playlists(THREE_PLAYLISTS, 3);
+        tap(120, ys[i]);
+        wait(500);
+        CHECK(ui_sim_asked.plays == 1 && ui_sim_asked.playlist == THREE_PLAYLISTS[i].id);
+        CHECK(ui_is_open(&ui_WelcomeScreen) && !ui_is_open(&ui_PlaylistsScreen));
+    }
+
+    open_playlists(THREE_PLAYLISTS, 3);
+    tap(270, 260);  /* The speech bubble, level with the third row */
+    wait(500);
+    CHECK(ui_sim_asked.plays == 0 && ui_is_open(&ui_PlaylistsScreen));
+    swipe(80, 181, 280, 181);  /* Back, over a row */
+    CHECK(ui_sim_asked.plays == 0 && ui_is_open(&ui_WelcomeScreen));
+}
+
+/* The dot of the row whose middle is at y */
+static bool is_marked(int y)
+{
+    lv_obj_t * list = lv_obj_get_child(lv_scr_act(), 0);
+    for(uint32_t i = 0; i < lv_obj_get_child_cnt(list); i++) {
+        lv_obj_t * row = lv_obj_get_child(list, (int32_t)i);
+        lv_area_t area;
+        lv_obj_get_coords(row, &area);
+        if(lv_obj_get_child_cnt(row) == 2 && !lv_obj_has_flag(row, LV_OBJ_FLAG_HIDDEN) && area.y1 <= y && area.y2 >= y) {
+            return lv_obj_get_style_bg_color(lv_obj_get_child(row, 0), 0).full == ui_colors.text_blue.full;
+        }
+    }
+    return false;
+}
+
+static void The_playlist_in_use_is_marked(void)
+{
+    open_playlists(THREE_PLAYLISTS, 3);
+    CHECK(!is_marked(117) && !is_marked(181) && !is_marked(245));
+    ui_PlaylistsScreen_set_playing(7);
+    CHECK(!is_marked(117) && is_marked(181) && !is_marked(245));
+    ui_PlaylistsScreen_set_playing(0);
+    CHECK(is_marked(117) && !is_marked(181));
+    ui_PlaylistsScreen_set_playing(UI_NO_PLAYLIST);
+    CHECK(!is_marked(117) && !is_marked(181) && !is_marked(245));
+}
+
+static void An_empty_card_says_why_there_is_nothing(void)
+{
+    const lv_point_t title = { 180, 122 };
+    open_playlists(NULL, 0);
+    const char * text = text_at(lv_scr_act(), &title);
+    CHECK(text && strcmp(text, "No music yet") == 0);
+    tap(120, 117);
+    wait(300);
+    CHECK(ui_sim_asked.plays == 0 && ui_is_open(&ui_PlaylistsScreen));
+    ui_PlaylistsScreen_set(NULL, 0, true);
+    wait(50);
+    text = text_at(lv_scr_act(), &title);
+    CHECK(text && strcmp(text, "Looking for music...") == 0);
+    ui_PlaylistsScreen_set(THREE_PLAYLISTS, 3, false);
+    wait(50);
+    text = text_at(lv_scr_act(), &title);
+    CHECK(!text || strcmp(text, "Looking for music...") != 0);
+    tap(120, 181);
+    wait(500);
+    CHECK(ui_sim_asked.playlist == 7);
+}
+
+/* Holds the row at y while the list changes from 'before' to 'after', then lifts the finger */
+static void change_under_a_finger(const ui_playlist_t * before, uint32_t count, int y, const ui_playlist_t * after,
+                                  uint32_t new_count)
+{
+    open_playlists(before, count);
+    press(120, y);
+    ui_PlaylistsScreen_set(after, new_count, false);
+    wait(100);
+    lift();
+    wait(500);
+}
+
+static const ui_playlist_t SIX_PLAYLISTS[] = {
+    { 0, "All songs" }, { 1, "Ambient" }, { 2, "Film music" }, { 3, "French" }, { 4, "Jazz" }, { 5, "Road trip" },
+};
+
+static void A_row_that_goes_away_under_a_finger_plays_nothing(void)
+{
+    change_under_a_finger(SIX_PLAYLISTS, 6, 245, SIX_PLAYLISTS, 2);
+    CHECK(ui_sim_asked.plays == 0 && ui_is_open(&ui_PlaylistsScreen));
+}
+
+static void An_emptied_list_under_a_finger_plays_nothing(void)
+{
+    change_under_a_finger(SIX_PLAYLISTS, 6, 117, NULL, 0);
+    CHECK(ui_sim_asked.plays == 0 && ui_is_open(&ui_PlaylistsScreen));
+}
+
+static void A_playlist_that_moves_under_a_finger_is_not_swapped_for_another(void)
+{
+    static const ui_playlist_t before[] = { { 0, "All songs" }, { 2, "Jazz" }, { 3, "Pop" } };
+    static const ui_playlist_t added_above[] = { { 0, "All songs" }, { 1, "Ambient" }, { 2, "Jazz" }, { 3, "Pop" } };
+    static const ui_playlist_t added_below[] = { { 0, "All songs" }, { 2, "Jazz" }, { 3, "Pop" }, { 4, "Rock" } };
+    change_under_a_finger(before, 3, 181, added_above, 4);
+    CHECK(ui_sim_asked.plays == 0 && ui_is_open(&ui_PlaylistsScreen));
+    tap(120, 181);  /* A new touch plays what is there now */
+    wait(500);
+    CHECK(ui_sim_asked.plays == 1 && ui_sim_asked.playlist == 1);
+    /* A change that leaves the row alone does not lose the tap */
+    change_under_a_finger(before, 3, 181, added_below, 4);
+    CHECK(ui_sim_asked.plays == 1 && ui_sim_asked.playlist == 2);
+}
+
+static void Many_playlists_scroll_all_the_way_and_back(void)
+{
+    static char names[FOLDERS][16];
+    static ui_playlist_t many[FOLDERS];
+    for(int i = 0; i < FOLDERS; i++) {
+        snprintf(names[i], sizeof(names[i]), "Folder %d", i);
+        many[i] = (ui_playlist_t){ .id = 1000 + i, .name = names[i] };
+    }
+    open_playlists(many, FOLDERS);
+    int first, last, before = -1, swipes = 0;
+    CHECK(folders_on_screen(&first, &last) && first == 0);
+
+    while(last != FOLDERS - 1 && swipes++ < 400) {
+        swipe(180, 290, 180, 90);
+        CHECK(folders_on_screen(&first, &last) && first >= before);
+        before = first;
+    }
+    CHECK(last == FOLDERS - 1);
+    swipe(180, 290, 180, 90);
+    swipe(180, 290, 180, 90);  /* Stays at the end */
+    CHECK(folders_on_screen(&first, &last) && first == FOLDERS - 4 && last == FOLDERS - 1);
+    tap(120, 245);
+    wait(500);
+    CHECK(ui_sim_asked.plays == 1 && ui_sim_asked.playlist == 1000 + FOLDERS - 1);
+
+    open_playlists(many, FOLDERS);
+    for(int i = 0; i < 40; i++) swipe(180, 290, 180, 90);
+    CHECK(folders_on_screen(&first, &last) && first > 100);
+    /* More songs are found: the list stays where it is */
+    int after, after_last;
+    many[FOLDERS - 1].name = "Folder X";
+    ui_PlaylistsScreen_set(many, FOLDERS, true);
+    wait(100);
+    CHECK(folders_on_screen(&after, &after_last) && after == first && after_last == last);
+    /* Swipes without a pause, which reach further than the list follows at once */
+    for(int i = 0; i < 80; i++) swipe_without_waiting(180, 90, 180, 290);
+    wait(1000);
+    for(swipes = 0; first != 0 && swipes < 400; swipes++) {
+        swipe(180, 90, 180, 290);
+        if(ui_has_overlay()) { ui_back(); wait(500); }
+        CHECK(folders_on_screen(&first, &last));
+    }
+    CHECK(first == 0);
+
+    /* A list that gets shorter does not stay past its end */
+    for(int i = 0; i < 20; i++) swipe(180, 290, 180, 90);
+    ui_PlaylistsScreen_set(many, 2, false);
+    wait(100);
+    CHECK(folders_on_screen(&first, &last) && first == 0 && last == 1);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
 /* The leaks stay until the end of the run, so fewer rounds than above, or the heap does not last */
 static void Only_leaks_count_as_leaks(void)
 {
@@ -3062,9 +3269,9 @@ static void Only_leaks_count_as_leaks(void)
     static const ui_screen_t callbacks = { .name = "Leaked callbacks", .create = leak_callbacks };
     CHECK(open_and_close(200, &NEW_SCREEN));
     CHECK(!open_and_close(200, &object));
-    /* Fewer rounds, or what these leak on purpose fills the heap, which the lists of the settings need */
-    CHECK(!open_and_close(100, &timers));
-    CHECK(!open_and_close(100, &styles));
+    /* Fewer rounds for those that leak every time: what they leak stays, and LVGL's heap would run out */
+    CHECK(!open_and_close(40, &timers));
+    CHECK(!open_and_close(40, &styles));
     CHECK(!open_and_close(20, &callbacks));  /* LVGL allows 63 on one object */
 }
 
@@ -3874,6 +4081,13 @@ int main(void)
     RUN(Curved_title_is_not_drawn_again_while_nothing_changes);
     RUN(Curved_title_without_memory_is_straight);
     RUN(Curved_title_reports_a_missing_letter);
+    RUN(Tapping_a_playlist_plays_it_and_goes_back);
+    RUN(The_playlist_in_use_is_marked);
+    RUN(An_empty_card_says_why_there_is_nothing);
+    RUN(A_row_that_goes_away_under_a_finger_plays_nothing);
+    RUN(An_emptied_list_under_a_finger_plays_nothing);
+    RUN(A_playlist_that_moves_under_a_finger_is_not_swapped_for_another);
+    RUN(Many_playlists_scroll_all_the_way_and_back);
     RUN(Opening_and_closing_200_times_loses_no_memory);
     RUN(Only_one_screen_and_overlay_ever_existed);
     RUN(Only_leaks_count_as_leaks);  /* Last, because it leaks */

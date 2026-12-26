@@ -40,6 +40,9 @@ void ui_event_set_brightness(int percent);
 void ui_event_set_dim_after(int seconds);
 void ui_event_set_off_after(int seconds);
 
+/* A playlist of ui_PlaylistsScreen was tapped: play it from the start. */
+void ui_event_play_playlist(uint32_t playlist);
+
 /* Find out how full the SD card and the internal storage are. The answer goes to ui_StorageScreen_set, and can take
  * seconds. */
 void ui_event_measure_storage(void);

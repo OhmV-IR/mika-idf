@@ -2,6 +2,8 @@
 #include "ui_events.h"
 
 #include "Events.h"
+#include "LibraryService.h"
+#include "PlayerService.h"
 #include "Settings.h"
 #include "WifiService.h"
 
@@ -52,6 +54,10 @@ void ui_event_set_dim_after(int seconds) {
 
 void ui_event_set_off_after(int seconds) {
     SETTING_OFF_AFTER.Set(seconds);
+}
+
+void ui_event_play_playlist(uint32_t playlist) {
+    Player_Play(playlist, LIBRARY_NO_SONG);
 }
 
 void ui_event_measure_storage(void) {

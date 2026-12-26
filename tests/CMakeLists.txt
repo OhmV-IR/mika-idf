@@ -134,7 +134,7 @@ add_test(NAME display_tests COMMAND display_tests)
 
 add_executable(ui_task_tests ui_task_tests.cpp "${MAIN}/impl/UiTask.cpp" "${MAIN}/impl/Messages.cpp"
     "${MAIN}/impl/DisplayService.cpp" "${MAIN}/impl/ScreenLogic.cpp" "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
-target_include_directories(ui_task_tests PRIVATE "${MAIN}/include" fakes)
+target_include_directories(ui_task_tests PRIVATE "${MAIN}/include" fakes fakes/library)
 target_link_libraries(ui_task_tests PRIVATE Threads::Threads)
 target_compile_options(ui_task_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
     $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
@@ -158,7 +158,7 @@ add_test(NAME audio_file_tests COMMAND audio_file_tests)
 add_executable(system_tests system_tests.cpp "${MAIN}/impl/SystemService.cpp" "${MAIN}/impl/ui_events.cpp"
     "${MAIN}/impl/WifiService.cpp" "${MAIN}/impl/WifiLogic.cpp" "${MAIN}/impl/WifiNetworks.cpp"
     "${MAIN}/impl/Messages.cpp" "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
-target_include_directories(system_tests PRIVATE "${MAIN}/include" fakes)
+target_include_directories(system_tests PRIVATE "${MAIN}/include" fakes fakes/library)
 target_link_libraries(system_tests PRIVATE Threads::Threads)
 target_compile_options(system_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
     $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
