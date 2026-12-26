@@ -52,6 +52,11 @@ void ui_event_set_muted(bool muted) { ui_sim_asked.muted = muted; }
 void ui_event_set_brightness(int percent) { ui_sim_asked.brightness = percent; }
 void ui_event_set_dim_after(int seconds) { ui_sim_asked.dim_after = seconds; }
 void ui_event_set_off_after(int seconds) { ui_sim_asked.off_after = seconds; }
+void ui_event_set_volume_limit(int percent) { ui_sim_asked.volume_limit = percent; }
+void ui_event_set_bass(int decibels) { ui_sim_asked.bass = decibels; }
+void ui_event_set_mid(int decibels) { ui_sim_asked.mid = decibels; }
+void ui_event_set_treble(int decibels) { ui_sim_asked.treble = decibels; }
+void ui_event_reset_tone(void) { ui_sim_asked.tone_resets++; }
 void ui_event_measure_storage(void) { ui_sim_asked.measured++; }
 void ui_event_play_playlist(uint32_t playlist) { ui_sim_asked.playlist_plays++; ui_sim_asked.playlist = playlist; }
 void ui_event_factory_reset(void) { ui_sim_asked.resets++; }
@@ -467,6 +472,21 @@ static lv_obj_t * turn_off_after_end(void)
     return screen;
 }
 
+/* The sound page has no frame */
+static lv_obj_t * sound_settings(int bass, int mid, int treble, int limit, lv_coord_t scroll)
+{
+    lv_obj_t * screen = open(&ui_SoundSettingsScreen);
+    ui_SoundSettingsScreen_set_tone(bass, mid, treble);
+    ui_SoundSettingsScreen_set_volume_limit(limit);
+    ui_SettingsList_scroll_to(lv_obj_get_child(screen, 0), scroll);
+    return screen;
+}
+
+static lv_obj_t * sound_top(void) { return sound_settings(0, 0, 0, 100, 0); }
+static lv_obj_t * sound_changed(void) { return sound_settings(6, -6, 2, 100, 0); }
+static lv_obj_t * sound_treble(void) { return sound_settings(0, 0, -3, 100, 240); }
+static lv_obj_t * sound_end(void) { return sound_settings(0, 0, 0, 20, LV_COORD_MAX); }
+
 static lv_obj_t * storage(const ui_storage_t * storage)
 {
     lv_obj_t * screen = open(&ui_StorageScreen);
@@ -809,6 +829,10 @@ const ui_scenario_t ui_scenarios[] = {
     { "DimAfterScreen", "default", dim_after },
     { "TurnOffAfterScreen", "default", turn_off_after },
     { "TurnOffAfterScreen", "end", turn_off_after_end },
+    { "SoundSettingsScreen", "default", sound_top },
+    { "SoundSettingsScreen", "changed", sound_changed },
+    { "SoundSettingsScreen", "treble", sound_treble },
+    { "SoundSettingsScreen", "end", sound_end },
     { "StorageScreen", "measuring", storage_measuring },
     { "StorageScreen", "card", storage_card },
     { "StorageScreen", "no_card", storage_no_card },

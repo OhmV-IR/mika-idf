@@ -679,6 +679,17 @@ static void Screens_change_settings() {
     ui_event_set_dim_after(60);
     ui_event_set_off_after(600);
     CHECK(SETTING_BRIGHTNESS.Get() == 33 && SETTING_DIM_AFTER.Get() == 60 && SETTING_OFF_AFTER.Get() == 600);
+
+    ui_event_set_bass(4);
+    ui_event_set_mid(-3);
+    ui_event_set_treble(100);
+    ui_event_set_volume_limit(70);
+    CHECK(SETTING_BASS.Get() == 4 && SETTING_MID.Get() == -3 && SETTING_TREBLE.Get() == 6);
+    ui_event_reset_tone();  // The volume limit is not part of the tone
+    CHECK(SETTING_BASS.Get() == BASS_DEFAULT && SETTING_MID.Get() == MID_DEFAULT &&
+          SETTING_TREBLE.Get() == TREBLE_DEFAULT && SETTING_VOLUME_LIMIT.Get() == 70);
+    ui_event_set_volume_limit(0);
+    CHECK(SETTING_VOLUME_LIMIT.Get() == 20);
 }
 
 static void A_screen_that_is_off_looks_for_no_networks() {

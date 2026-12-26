@@ -114,10 +114,13 @@ static void Show_Storage(const StorageState& storage) {
 
 // All settings that a screen shows. Those that did not change cost next to nothing
 static void Show_Settings() {
+    ui_QuickSettingsScreen_set_volume_limit(SETTING_VOLUME_LIMIT.Get());  // Before the volume, which stops at it
     ui_QuickSettingsScreen_set_volume(SETTING_VOLUME.Get(), SETTING_MUTED.Get());
     ui_QuickSettingsScreen_set_brightness(SETTING_BRIGHTNESS.Get());
     ui_DisplaySettingsScreen_set_brightness(SETTING_BRIGHTNESS.Get());
     ui_DisplaySettingsScreen_set_times(SETTING_DIM_AFTER.Get(), SETTING_OFF_AFTER.Get());
+    ui_SoundSettingsScreen_set_tone(SETTING_BASS.Get(), SETTING_MID.Get(), SETTING_TREBLE.Get());
+    ui_SoundSettingsScreen_set_volume_limit(SETTING_VOLUME_LIMIT.Get());
 }
 
 // Only while the screen is open, because listing them sorts

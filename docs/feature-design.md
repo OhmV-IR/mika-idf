@@ -112,6 +112,10 @@ time. Sources go through `AudioEngine`, which mixes them to mono, applies the vo
 - **A new output**, such as Bluetooth, is an `AudioOutput`. If its `IsMono` returns false, it gets both channels. The one
   for the speaker is in `AudioService.cpp`, which must then also choose between them.
 - The volume is `SETTING_VOLUME`, with `SETTING_MUTED` to mute. Its upper limit is `LIMIT_DB` in `AudioEngine.cpp`.
+- The sound settings page has `SETTING_BASS`, `SETTING_MID` and `SETTING_TREBLE` (-6 to 6 dB, split at 300 and 3000 Hz)
+  and `SETTING_VOLUME_LIMIT`, where the volume stops. The engine applies them to every source. Nothing goes above the
+  limit, which is never above `LIMIT_DB`. So that a changed tone cannot clip, it turns the whole sound down as far as
+  needed: hardly at a low volume, and at the limit by 6 dB for bass at +6 dB, and never by more than 11 dB.
 - To check the speaker by ear, flash the firmware that `sdkconfig.audio-test` describes. It goes through the test step by
   step on the screen. The last step needs a file on the SD card, from `python tools/audio_test/make_right_wav.py E:/`.
 
@@ -443,8 +447,8 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 - After a change of time zone, an alarm rings the next time the clock there shows its time, and a move west never
   reports one as missed that was not due. A move east can skip past one, which then counts as above.
 - The timer and a snooze are lost at a restart.
-- Ringing beeps quietly at first and louder over 30 seconds, at least at volume 50 also while muted. Music and radio
-  wait, and go on afterwards.
+- Ringing beeps quietly at first and louder over 30 seconds, at least at volume 50 also while muted, unless the volume
+  limit is lower. Music and radio wait, and go on afterwards.
 
 ### Screensaver
 

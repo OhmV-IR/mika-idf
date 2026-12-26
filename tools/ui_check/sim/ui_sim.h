@@ -41,6 +41,8 @@ typedef struct {
     int muted;
     int dim_after, off_after;
     int measured, resets; /* How often */
+    int bass, mid, treble, volume_limit; /* tests.c sets these to 100 first, because 0 dB is asked for too */
+    int tone_resets;                     /* How often */
     int plays, previous, nexts, shuffles, repeats, seeks; /* How often */
     int shuffle, repeat;
     uint32_t seek;
