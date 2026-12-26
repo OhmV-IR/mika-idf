@@ -22,5 +22,7 @@ typedef struct {
     int muted;
     int dim_after, off_after;
     int measured, resets; /* How often */
+    int plays;            /* How often a playlist was chosen */
+    uint32_t playlist;    /* The last one */
 } ui_sim_asked_t;
 extern ui_sim_asked_t ui_sim_asked;

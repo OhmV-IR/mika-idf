@@ -24,7 +24,7 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | `WelcomeScreen` | 2 | 129:273 | Handwritten "hello" shown at startup |
 | `NowPlayingScreen` | 2 | 129:266 | Home. Title, album art, controls with shuffle and repeat, and progress. Drawn playing; the hidden `PlayButton` layer is for paused |
 | `CoverFlowScreen` | 2 | 129:259 | Swipeable album covers |
-| `PlaylistsScreen` | 2 | 129:271 | List of playlists, which are SD card folders *(purpose assumed)* |
+| `PlaylistsScreen` | 2 | 129:271 | List of playlists, which are SD card folders |
 | `ClockScreen` | 2 | 129:270 | Time with the star-catching mascots; the screensaver |
 | `ToDoScreen` | 2 | 134:252 | Daily checklist |
 | `AlarmHourScreen` | 1 | 129:268 | Alarm step 1: pick the hour. Also used to set the clock by hand. Figma shows no next or cancel: tap the box or swipe left for next, swipe right to cancel |

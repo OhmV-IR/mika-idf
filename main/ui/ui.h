@@ -31,6 +31,7 @@ extern "C" {
 #include "screens/ui_KeyboardTestScreen.h"
 #include "screens/ui_LicencesScreen.h"
 #include "screens/ui_MessageDialog.h"
+#include "screens/ui_PlaylistsScreen.h"
 #include "screens/ui_QuickSettingsScreen.h"
 #include "screens/ui_SettingsScreen.h"
 #include "screens/ui_SettingsTestScreen.h"
@@ -48,6 +49,8 @@ LV_IMG_DECLARE(ui_img_mascot5);
 LV_IMG_DECLARE(ui_img_mascot_small);
 LV_IMG_DECLARE(ui_img_mascot_settings);
 LV_IMG_DECLARE(ui_img_speech_bubble);
+LV_IMG_DECLARE(ui_img_mascot_playlists);
+LV_IMG_DECLARE(ui_img_bubble_playlists);
 
 /* Icons, one colour each. Set it with img_recolor */
 LV_IMG_DECLARE(ui_img_about);

@@ -68,6 +68,7 @@ LV_FONT_DECLARE(ui_font_mogra_12);
 LV_FONT_DECLARE(ui_font_mogra_14);            /* 13.5 */
 LV_FONT_DECLARE(ui_font_mogra_15);            /* 14.625 */
 LV_FONT_DECLARE(ui_font_mogra_17);            /* 16.875 */
+LV_FONT_DECLARE(ui_font_mogra_17_spaced);     /* 16.875 with Figma's 5% letter spacing in it, for long text */
 LV_FONT_DECLARE(ui_font_mogra_19);            /* 19.125 */
 LV_FONT_DECLARE(ui_font_mogra_20);
 LV_FONT_DECLARE(ui_font_mogra_23);            /* 22.5 */

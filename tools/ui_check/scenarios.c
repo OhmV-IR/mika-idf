@@ -30,6 +30,7 @@ void ui_event_set_brightness(int percent) { ui_sim_asked.brightness = percent; }
 void ui_event_set_dim_after(int seconds) { ui_sim_asked.dim_after = seconds; }
 void ui_event_set_off_after(int seconds) { ui_sim_asked.off_after = seconds; }
 void ui_event_measure_storage(void) { ui_sim_asked.measured++; }
+void ui_event_play_playlist(uint32_t playlist) { ui_sim_asked.plays++; ui_sim_asked.playlist = playlist; }
 void ui_event_factory_reset(void) { ui_sim_asked.resets++; }
 void ui_event_test_save(void) {}
 void ui_event_test_look(void) {}
@@ -441,7 +442,82 @@ static lv_obj_t * low_battery_shutting_down(void) { return low_battery(3, true);
 static lv_obj_t * low_battery_first_warning(void) { return low_battery(20, false); }
 static lv_obj_t * low_battery_empty(void) { return low_battery(0, true); }
 
+/* ---- PlaylistsScreen ----
+ * The first is in Figma, with its three names */
+static const ui_playlist_t THREE[] = {
+    { 0, "Original" }, { 1, "I don\xE2\x80\x99t know what to call this" }, { 2, "French" },
+};
+
+static lv_obj_t * playlists(const ui_playlist_t * list, uint32_t count, bool scanning)
+{
+    lv_obj_t * screen = open(&ui_PlaylistsScreen);
+    ui_PlaylistsScreen_set(list, count, scanning);
+    return screen;
+}
+
+static lv_obj_t * playlists_default(void) { return playlists(THREE, 3, false); }
+
+static lv_obj_t * playlists_marked(void)
+{
+    lv_obj_t * screen = playlists(THREE, 3, false);
+    ui_PlaylistsScreen_set_playing(2);
+    return screen;
+}
+
+static const ui_playlist_t LONG_NAMES[] = {
+    { 0, "All songs" },
+    { 1, "The very best of the quietest summer evenings by the sea, remastered and extended" },
+    { 2, "Supercalifragilisticexpialidociousandthensomemorewithoutanyspaces" },
+    { 3, "\xC3\x89t\xC3\xA9 \xC3\xA0 Montr\xC3\xA9" "al, les chansons qu\xE2\x80\x99on aime" },
+};
+
+static lv_obj_t * playlists_long(void) { return playlists(LONG_NAMES, 4, false); }
+
+static lv_obj_t * playlists_long_end(void)
+{
+    lv_obj_t * screen = playlists(LONG_NAMES, 4, false);
+    lv_obj_scroll_to_y(lv_obj_get_child(screen, 0), 128, LV_ANIM_OFF);
+    return screen;
+}
+
+static const ui_playlist_t SIX[] = {
+    { 0, "All songs" }, { 1, "Ambient" }, { 2, "Film music" }, { 3, "French" }, { 4, "Jazz" }, { 5, "Road trip" },
+};
+
+static lv_obj_t * playlists_many(void)
+{
+    lv_obj_t * screen = playlists(SIX, 6, false);
+    ui_PlaylistsScreen_set_playing(2);
+    return screen;
+}
+
+static lv_obj_t * playlists_between(void)
+{
+    lv_obj_t * screen = playlists_many();
+    lv_obj_scroll_to_y(lv_obj_get_child(screen, 0), 96, LV_ANIM_OFF);
+    return screen;
+}
+
+static lv_obj_t * playlists_end(void)
+{
+    lv_obj_t * screen = playlists_many();
+    lv_obj_scroll_to_y(lv_obj_get_child(screen, 0), 192, LV_ANIM_OFF);
+    return screen;
+}
+
+static lv_obj_t * playlists_empty(void) { return playlists(NULL, 0, false); }
+static lv_obj_t * playlists_scanning(void) { return playlists(NULL, 0, true); }
+
 const ui_scenario_t ui_scenarios[] = {
+    { "PlaylistsScreen", "default", playlists_default },
+    { "PlaylistsScreen", "marked", playlists_marked },
+    { "PlaylistsScreen", "long", playlists_long },
+    { "PlaylistsScreen", "long_end", playlists_long_end },
+    { "PlaylistsScreen", "many", playlists_many },
+    { "PlaylistsScreen", "between", playlists_between },
+    { "PlaylistsScreen", "end", playlists_end },
+    { "PlaylistsScreen", "empty", playlists_empty },
+    { "PlaylistsScreen", "scanning", playlists_scanning },
     { "WelcomeScreen", "default", welcome },
     { "CurvedTitle", "cover_flow", title_cover_flow },
     { "CurvedTitle", "to_do", title_to_do },

@@ -156,6 +156,13 @@
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58713:264"
       }
+    },
+    "PlaylistsScreen": {
+      "default": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "129:271"
+      }
     }
   }
 }

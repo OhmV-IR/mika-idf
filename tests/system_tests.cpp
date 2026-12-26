@@ -1,7 +1,9 @@
 // Tests for the factory reset and the storage sizes, with the real settings, messages and events, and pretend flash.
 // See CMakeLists.txt for how to run them.
 #include "Events.h"
+#include "LibraryService.h"
 #include "Messages.h"
+#include "PlayerService.h"
 #include "SD_Card.h"
 #include "Services.h"
 #include "Settings.h"
@@ -65,6 +67,12 @@ static bool Do(const std::string& what, bool works) {
     }
     Meanwhile("after " + what);
     return works;
+}
+
+static uint32_t s_played_playlist, s_played_song = 1;
+void Player_Play(uint32_t playlist, uint32_t song) {
+    s_played_playlist = playlist;
+    s_played_song = song;
 }
 
 bool SettingsStore_Open() { return true; }
@@ -661,6 +669,11 @@ static void A_shutdown_leaves_the_card_alone() {
     CHECK(s_card_reads == reads && System_HasLeftCard());
 }
 
+static void A_playlist_is_played_from_its_start() {
+    ui_event_play_playlist(4);
+    CHECK(s_played_playlist == 4 && s_played_song == LIBRARY_NO_SONG);
+}
+
 static void Screens_change_settings() {
     ui_event_set_brightness(33);
     ui_event_set_dim_after(60);
@@ -681,6 +694,7 @@ int main(int argc, char** argv) {
 #define RUN(test) (printf("%s\n", #test), test())
     RUN(Storage_is_measured_when_asked);
     RUN(Screens_change_settings);
+    RUN(A_playlist_is_played_from_its_start);
     RUN(Only_a_yes_erases_anything);
     RUN(A_failure_is_told_and_nothing_restarts);
     RUN(No_network_survives_a_reset_that_fails);

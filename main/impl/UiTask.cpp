@@ -1,11 +1,13 @@
 #include "UiTask.h"
 
 #include <chrono>
+#include <vector>
 
 #include "DisplayService.h"
 #include "Display_ST77916.h"
 #include "Events.h"
 #include "LVGL_Driver.h"
+#include "LibraryService.h"
 #include "Messages.h"
 #include "Settings.h"
 #include "UsbCommands.h"
@@ -14,7 +16,8 @@
 #include "ui.h"  // LVGL UI (main/ui)
 
 // List every event the screens show
-static EventInbox s_inbox("UI", {EVENT_BATTERY, EVENT_CLOCK, EVENT_MESSAGE, EVENT_SETTING, EVENT_STORAGE, EVENT_WIFI});
+static EventInbox s_inbox("UI", {EVENT_BATTERY, EVENT_CLOCK, EVENT_LIBRARY, EVENT_MESSAGE, EVENT_PLAYER, EVENT_SETTING,
+                                 EVENT_STORAGE, EVENT_WIFI});
 
 // Only what the user chose to join. What the device does by itself is not news for WifiStatusScreen
 static void Show_Wifi(const WifiStatus& wifi) {
@@ -73,6 +76,23 @@ static void Show_Settings() {
     ui_DisplaySettingsScreen_set_times(SETTING_DIM_AFTER.Get(), SETTING_OFF_AFTER.Get());
 }
 
+// Only while the screen is open, because listing them sorts
+static void Show_Playlists() {
+    if (!ui_is_open(&ui_PlaylistsScreen)) {
+        return;
+    }
+    const std::vector<Playlist> playlists = Library_Playlists();
+    std::vector<ui_playlist_t> shown;
+    if (playlists.front().songs > 0) {  // "All songs". Without any, there is nothing to choose
+        for (const Playlist& playlist : playlists) {
+            shown.push_back({playlist.id, playlist.name.c_str()});
+        }
+    }
+    Event event;
+    const bool scanning = Events_Latest(EVENT_LIBRARY, &event) && event.library.scanning;
+    ui_PlaylistsScreen_set(shown.data(), static_cast<uint32_t>(shown.size()), scanning);
+}
+
 // Passes a value to the screens that show it. Also called with the newest event of each type when a
 // screen opens, so only call functions here that set what a screen shows. They ignore closed screens.
 static void Show(const Event& event) {
@@ -82,6 +102,12 @@ static void Show(const Event& event) {
             break;
         case EVENT_BATTERY:
             ui_AboutScreen_set_battery(event.battery.percent);
+            break;
+        case EVENT_LIBRARY:
+            Show_Playlists();
+            break;
+        case EVENT_PLAYER:  // Without a song, no playlist is in use
+            ui_PlaylistsScreen_set_playing(event.player.song != LIBRARY_NO_SONG ? event.player.playlist : UI_NO_PLAYLIST);
             break;
         case EVENT_SETTING:
             Show_Settings();
@@ -104,6 +130,9 @@ void ui_event_opened(void) {
     Event event;
     if (!Events_Latest(EVENT_WIFI, &event)) {
         ui_QuickSettingsScreen_set_wifi(UI_QUICK_WIFI_DISCONNECTED);  // The Wi-Fi service did not start, or not yet
+    }
+    if (!Events_Latest(EVENT_LIBRARY, &event)) {
+        Show_Playlists();  // The same for the library
     }
     for (int type = 0; type < EVENT_TYPE_COUNT; type++) {
         if (Events_Latest((EventType)type, &event)) {
