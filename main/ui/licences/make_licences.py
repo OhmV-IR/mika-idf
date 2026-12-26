@@ -197,7 +197,7 @@ LIBRARIES = {
     **dict.fromkeys("""
         app_update bootloader_support btbb core cxx efuse esp-tls esp_adc esp_app_format esp_coex esp_common
         esp_driver_gpio esp_driver_i2c esp_driver_i2s esp_driver_ledc esp_driver_rmt esp_driver_sdmmc esp_driver_sdspi
-        esp_driver_spi esp_driver_tsens esp_driver_uart esp_driver_usb_serial_jtag esp_event esp_http_client
+        esp_driver_spi esp_driver_tsens esp_driver_uart esp_driver_usb_serial_jtag esp_event esp_http_client esp_http_server
         esp_hw_support esp_lcd esp_mm esp_netif esp_partition esp_phy esp_pm esp_psram esp_ringbuf esp_rom
         esp_security esp_system esp_timer esp_vfs_console esp_wifi espnow espressif__esp-dsp
         espressif__esp_diagnostics espressif__esp_lcd_st77916 hal heap log mbedcrypto mbedtls mbedx509 mesh newlib
