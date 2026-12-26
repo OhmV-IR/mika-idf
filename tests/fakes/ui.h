@@ -45,6 +45,20 @@ struct ui_storage_t {
 };
 enum ui_light_t { UI_LIGHT_ON, UI_LIGHT_DIMMED, UI_LIGHT_OFF };
 
+struct ui_wifi_network_t {
+    char name[33];
+    uint8_t level;
+    bool secured;
+    bool supported;
+    bool saved;
+    bool connected;
+    bool in_range;
+};
+
+extern const ui_screen_t ui_WifiListScreen;
+void ui_WifiListScreen_set(const ui_wifi_network_t* networks, int count, bool scanning);
+void ui_event_wifi_forget(const char* name, bool password);
+
 extern const ui_screen_t ui_MessageDialog;
 void ui_init();
 bool ui_is_open(const ui_screen_t* screen);

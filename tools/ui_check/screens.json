@@ -71,6 +71,11 @@
         "ignore": [],
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58713:244"
+      },
+      "forget-network": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58730:575"
       }
     },
     "SettingsScreen": {
@@ -155,6 +160,23 @@
         "ignore": [],
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58713:264"
+      }
+    },
+    "WifiListScreen": {
+      "list": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58730:468"
+      },
+      "scanning": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58730:458"
+      },
+      "empty": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58730:531"
       }
     }
   }

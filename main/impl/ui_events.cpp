@@ -18,6 +18,22 @@ bool ui_event_wifi_retry(void) {
     return Wifi_Retry();
 }
 
+// Not while the screen is off: nobody looks, and a scan takes power
+void ui_event_wifi_scan(void) {
+    Event screen;
+    if (!Events_Latest(EVENT_SCREEN, &screen) || screen.screen != SCREEN_OFF) {
+        Wifi_Scan();
+    }
+}
+
+void ui_event_wifi_join(const char* name, const char* password) {
+    Wifi_Join(name, password);
+}
+
+bool ui_event_wifi_join_saved(const char* name) {
+    return Wifi_JoinSaved(name);
+}
+
 void ui_event_set_volume(int percent) {
     SETTING_VOLUME.Set(percent);
 }
