@@ -315,10 +315,12 @@ BOOT is the only button firmware can read.
   reading makes no sense, such as with the slide switch off.
 - Low battery: `LowBatteryScreen` warns at 20% and at 10%, once each per discharge. The warning stays until a tap or a
   swipe up or right. It takes the place of a message, so the two wait for each other.
-- At 3.40 V for half a minute, the device saves the settings, stops playback, closes the SD card and enters deep sleep.
-  BOOT wakes it. Below 3.60 V it says good night and sleeps again. `main/include/BatteryGuard.h` has the numbers.
+- At 3.40 V for half a minute, the device saves the settings, stops playback, uploads and the library scan, closes the
+  SD card and enters deep sleep. It waits at most 15 seconds for them, and leaves the card mounted if one is still
+  using it. BOOT wakes it. Below 3.60 V it says good night and sleeps again. `main/include/BatteryGuard.h` has the numbers.
 - If BOOT still reads as held 10 seconds into the sleep, the device sleeps without it. RESET starts it again, or the slide switch when USB is unplugged.
-- Something new that must be saved or closed before a shutdown goes in `Shut_Down` in `main/impl/PowerService.cpp`.
+- Something new that must be saved or closed before a shutdown goes in `Shut_Down` in `main/impl/PowerService.cpp`, and
+  something new that uses the SD card goes in `CARD_USERS` there.
 - The slide switch is the only true off.
 
 ### Bluetooth

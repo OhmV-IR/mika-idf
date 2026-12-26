@@ -61,6 +61,10 @@ bool Cover_Start();
 CoverState Cover_OfSong(uint32_t song, int size, CoverPtr* cover);
 CoverState Cover_OfPlaylist(uint32_t playlist, int size, CoverPtr* cover);
 
+// For a shutdown, before the SD card is closed: no more covers are loaded until the restart. Returns at once.
+void Cover_LeaveCard();
+bool Cover_HasLeftCard();  // True once the one that was loading is done. Also if Cover_Start was not called
+
 // What the task does, again and again: waits up to wait_ms for something to do and then does all there is. For the
 // task itself and for tests/.
 void Cover_Work(uint32_t wait_ms);

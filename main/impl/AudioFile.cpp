@@ -56,8 +56,10 @@ static uint32_t s_chosen_attempt = 0;
 static bool s_stream_wanted = false;  // The source that was started last is the one for streams
 static StreamStatus s_stream = {};    // Without `received`
 static bool s_changed = false;  // The audio task started or stopped the source, and the file task has yet to do it
+static bool s_leaving = false;  // AudioFile_LeaveCard was called
 
 static std::atomic<Phase> s_phase = PHASE_STOPPED;
+static std::atomic<bool> s_left = false;  // The file task has closed the file for good
 
 // ---- Called by the library's task ----
 
@@ -148,6 +150,13 @@ static void Close() {
     s_discard = false;
 }
 
+// For AudioFile_LeaveCard. Leaves the buffer, which the audio task may be taking the last sound from
+static void Leave() {
+    s_discard = true;  // For good
+    s_audio->stopSong();
+    s_left = true;
+}
+
 static void Open_File(const std::string& path) {
     if (s_audio->connecttoFS(SD_FS, path.c_str())) {
         Set_Phase(PHASE_DECODING);
@@ -195,6 +204,7 @@ static void File_Run() {
         bool changed = false;
         bool open = false;
         bool stream = false;
+        bool leaving = false;
         std::string path;
         uint32_t attempt = 0;
         {
@@ -205,14 +215,19 @@ static void File_Run() {
                 s_wake.wait(lock, [] { return s_changed; });
             }
             changed = std::exchange(s_changed, false);
-            if (s_phase == PHASE_OPENING) {
+            leaving = s_leaving;
+            if (leaving && s_phase == PHASE_OPENING) {
+                s_phase = PHASE_DECODED;  // Nothing is opened any more, so there is nothing to play
+            } else if (s_phase == PHASE_OPENING) {
                 open = true;
                 stream = s_stream_wanted;
                 path = stream ? s_chosen_url : s_chosen;
                 attempt = s_chosen_attempt;
             }
         }
-        if (changed) {
+        if (changed && leaving) {
+            Leave();
+        } else if (changed) {
             Close();
             if (open && stream) {
                 Open_Stream(path, attempt);
@@ -326,6 +341,17 @@ AudioSource& AudioFile_Source() {
 void AudioFile_Choose(const char* path) {
     std::lock_guard<std::mutex> lock(s_mutex);
     s_chosen = path;
+}
+
+void AudioFile_LeaveCard() {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    s_leaving = true;
+    s_changed = true;
+    s_wake.notify_one();
+}
+
+bool AudioFile_HasLeftCard() {
+    return s_audio == nullptr || s_left;
 }
 
 bool AudioFile_Init() {

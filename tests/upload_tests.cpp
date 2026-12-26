@@ -336,8 +336,16 @@ bool UploadServer_Start() {
     s_starts += s_serving ? 1 : 0;
     return s_serving;
 }
+// Like the real one, it returns once no request is being handled
+static std::atomic<bool> s_request_running = false;
+static std::atomic<bool> s_stopping = false;
 void UploadServer_Stop() {
     CHECK(s_serving);
+    s_stopping = true;
+    while (s_request_running) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    s_stopping = false;
     s_serving = false;
 }
 std::string UploadServer_Address() {
@@ -1033,8 +1041,68 @@ static void Tells_progress_and_the_library() {
     CHECK(Wait_For([] { return s_rescans == 2; }, 1500));
 }
 
-int main() {
+// Last, because it is for good
+static void A_shutdown_ends_an_upload_and_keeps_none_of_it() {
+    Usual_Card();
+    Upload_TurnOff();
+    CHECK(Wait_For([] { return !s_serving; }));
+    Upload_TurnOn();
+    CHECK(Wait_For([] { return Upload_Info().status.state == UPLOAD_ON; }));
+    const std::string pin = Upload_Info().pin;
+    CHECK(!Upload_HasLeftCard());
+
+    // An upload that goes on until the server stops, and then takes a while to notice it
+    struct Endless : Wire {
+        std::atomic<bool> noticed = false;
+        std::atomic<bool> may_end = false;
+        int Read(uint8_t* buffer, size_t length) override {
+            if (at < data.size() / 2) {
+                return Wire::Read(buffer, std::min(length, data.size() / 2 - at));
+            }
+            while (!s_stopping) {
+                std::this_thread::sleep_for(1ms);
+            }
+            noticed = true;
+            while (!may_end) {
+                std::this_thread::sleep_for(1ms);
+            }
+            return -1;
+        }
+    } wire;
+    const std::map<std::string, Node> before = Music();
+    wire.data = File("/Jazz", "half.mp3", Sample("cbr.mp3")).data;
+    s_request_running = true;
+    std::thread request([&] {
+        CHECK(Send("upload", wire, pin.c_str()).status != 200);
+        s_request_running = false;
+    });
+    CHECK(Wait_For([] { return Upload_Info().status.receiving; }));
+    s_rescans = 0;
+    Upload_LeaveCard();
+    CHECK(Wait_For([&] { return wire.noticed.load(); }));
+    CHECK(!Upload_HasLeftCard());  // The part file is still open
+    wire.may_end = true;
+    CHECK(Wait_For([] { return Upload_HasLeftCard(); }));
+    CHECK(!s_serving && !s_request_running);
+    request.join();
+    CHECK(Temporaries().empty() && Music() == before);
+
+    Upload_TurnOn();
+    std::this_thread::sleep_for(2500ms);  // Longer than it waits before it tells the library
+    CHECK(!s_serving && Upload_Info().status.state == UPLOAD_OFF && Upload_HasLeftCard());
+    CHECK(s_rescans == 0);
+}
+
+int main(int argc, char**) {
     g_started = true;  // See refusing_mutex.h
+    if (argc > 1) {  // A shutdown at the start of the device, before the upload service
+        Upload_LeaveCard();
+        CHECK(Upload_HasLeftCard());
+        Upload_TurnOn();
+        CHECK(Upload_Info().status.state == UPLOAD_OFF && Upload_HasLeftCard() && s_starts == 0);
+        printf("%d failures\n", s_failures.load());
+        return s_failures == 0 ? 0 : 1;
+    }
     s_temporary = fs::temp_directory_path() /
                   ("mika_upload_tests_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directories(s_temporary);
@@ -1058,6 +1126,7 @@ int main() {
         {"Needs_the_pin", Needs_the_pin},
         {"Turns_on_and_off", Turns_on_and_off},  // Before the next one, which needs the service started
         {"Tells_progress_and_the_library", Tells_progress_and_the_library},
+        {"A_shutdown_ends_an_upload_and_keeps_none_of_it", A_shutdown_ends_an_upload_and_keeps_none_of_it},
     };
     for (const auto& [name, test] : tests) {
         const int before = s_failures;

@@ -19,6 +19,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <map>
 #include <new>
@@ -131,6 +132,8 @@ static void Put_Bytes(const std::string& path, const std::string& contents) {
     Put_File(path, file);
 }
 
+static std::function<void()> s_on_open;
+
 bool LibraryFiles_CardThere() {
     return true;
 }
@@ -157,6 +160,9 @@ FILE* LibraryFiles_Open(const char* path, const char* mode) {
         return nullptr;
     }
     s_opened.push_back(path);
+    if (s_on_open) {
+        s_on_open();
+    }
     return fopen(found->second.file.string().c_str(), mode);
 }
 
@@ -1104,8 +1110,44 @@ static void Survives_damaged_songs() {
     CHECK(read == 2700);
 }
 
-int main() {
+// Last, because it is for good
+static void A_shutdown_loads_no_more_covers() {
+    s_card.clear();
+    Put("/a.mp3", "apic.mp3");
+    Put("/b.mp3", "apic.mp3");
+    Start();
+    const uint32_t a = Song_Number("/a.mp3");
+    const uint32_t b = Song_Number("/b.mp3");
+    s_opened.clear();
+    CoverPtr cover;
+    CHECK(Cover_OfSong(a, 64, &cover) == COVER_LOADING);
+    CHECK(Cover_OfSong(b, 64, &cover) == COVER_LOADING);
+    // Asked to while the first is loading
+    static bool left_while_loading;
+    s_on_open = [] {
+        Cover_LeaveCard();
+        left_while_loading = Cover_HasLeftCard();
+    };
+    Work();
+    s_on_open = nullptr;
+    CHECK(!left_while_loading);
+    CHECK(Cover_HasLeftCard());
+    CHECK(s_opened.size() == 1);
+    s_opened.clear();
+    Cover_OfSong(a, 64, &cover);
+    Cover_OfSong(b, 64, &cover);
+    Work();
+    CHECK(s_opened.empty());
+}
+
+int main(int argc, char**) {
     g_started = true;  // See refusing_mutex.h
+    if (argc > 1) {  // A shutdown at the start of the device, before the covers
+        Cover_LeaveCard();
+        CHECK(Cover_HasLeftCard());
+        printf("%d failures\n", s_failures);
+        return s_failures == 0 ? 0 : 1;
+    }
 #ifdef _MSC_VER
     _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);  // End at once, without a window that waits
 #endif
@@ -1135,6 +1177,7 @@ int main() {
         {"Keeps_big_things_in_PSRAM", Keeps_big_things_in_PSRAM},
         {"Loads_again_after_memory_ran_out", Loads_again_after_memory_ran_out},
         {"Survives_damaged_songs", Survives_damaged_songs},
+        {"A_shutdown_loads_no_more_covers", A_shutdown_loads_no_more_covers},
     };
     for (const auto& [name, test] : tests) {
         const int before = s_failures;
