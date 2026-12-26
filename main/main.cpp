@@ -10,6 +10,7 @@
 #include "Settings.h"
 #include "Storage.h"
 #include "SystemService.h"
+#include "TimeZoneService.h"
 #include "UiTask.h"
 #include "UsbCommands.h"
 #include "WifiService.h"
@@ -71,6 +72,7 @@ static const Service SERVICES[] = {
     {"UI", Ui_Start},
     {"Display", Display_Start},  // Turns the backlight on, so after the display is set up
     {"Power", Power_Start},
+    {"Time zone", TimeZone_Start},  // Before the clock, so that its first time is already local
     {"Clock", Clock_Start},
     {"System", System_Start},
     {"SD card", SdCard_Start},   // Can take a few seconds
@@ -81,14 +83,6 @@ static const Service SERVICES[] = {
 #endif
 };
 
-static void Log_Free_Memory()
-{
-    printf("Free memory: %u KB internal (largest block %u KB), %u KB PSRAM\n",
-           (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) / 1024),
-           (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) / 1024),
-           (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
-}
-
 // setup() and loop() run on the UI task, see UiTask.h
 void setup()
 {
@@ -97,7 +91,7 @@ void setup()
     delay(500); // Give serial time to initialize
 
     Services_Start(SERVICES, sizeof(SERVICES) / sizeof(SERVICES[0]));
-    Log_Free_Memory();
+    Service_LogMemory("after startup");
 }
 
 void loop()

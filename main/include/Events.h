@@ -14,7 +14,8 @@
 
 enum EventType : uint8_t {
     EVENT_BATTERY,  // Event::battery, every few seconds
-    EVENT_CLOCK,    // Event::clock, every second
+    EVENT_CLOCK,    // Event::clock, every second, once the time can be trusted. See ClockService.h
+    EVENT_CLOCK_CHANGE,  // Event::clock_change, right after EVENT_CLOCK when the time jumped, or the minute or day changed
     EVENT_SETTING,  // Event::setting, when it has changed. See Settings.h
     EVENT_SCREEN,   // Event::screen, when it dims, turns off or wakes. See DisplayService.h
     EVENT_MESSAGE,  // A message is waiting to be shown. Only for the UI task: use Messages.h to show one
@@ -37,6 +38,12 @@ constexpr int BATTERY_UNKNOWN = -1;
 struct BatteryState {
     float volts;  // Averaged over about a minute. While percent is BATTERY_UNKNOWN, ignore it: it may be near zero
     int percent;  // Rough, 0 to 100. BATTERY_UNKNOWN if the voltage makes no sense, such as with the switch off
+};
+
+struct ClockChange {
+    bool jumped;  // The time was set. Also true the first time
+    bool minute;  // Of local time, as is the day. If the day changed, so did the minute
+    bool day;
 };
 
 struct MessageAnswer {
@@ -85,7 +92,8 @@ struct Event {
     EventType type;
     union {
         BatteryState battery;
-        struct tm clock;  // Local time. tm_yday and tm_isdst are not filled in
+        struct tm clock;  // Local time
+        ClockChange clock_change;
         const Setting* setting;  // Which one. Its Get has the new value
         ScreenState screen;
         MessageAnswer answer;

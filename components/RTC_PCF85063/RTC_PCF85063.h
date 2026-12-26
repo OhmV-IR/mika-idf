@@ -1,12 +1,11 @@
 #pragma once
 
-#include "I2C_Driver.h"
+#include <ctime>
 
+#include "I2C_Driver.h"
 
 //PCF85063_ADDRESS
 #define PCF85063_ADDRESS    (0x51)
-//
-#define YEAR_OFFSET			    (1970)
 // registar overview - crtl & status reg
 #define RTC_CTRL_1_ADDR     (0x00)
 #define RTC_CTRL_2_ADDR     (0x01)
@@ -19,7 +18,7 @@
 #define RTC_DAY_ADDR		    (0x07)
 #define RTC_WDAY_ADDR		    (0x08)
 #define RTC_MONTH_ADDR		  (0x09)
-#define RTC_YEAR_ADDR		    (0x0A)	// years 0-99; calculate real year = 1970 + RCC reg year
+#define RTC_YEAR_ADDR		    (0x0A)	// 0 to 99, from 2000: it takes every fourth year from 0 for a leap year
 // registar overview - alarm reg
 #define RTC_SECOND_ALARM	  (0x0B)
 #define RTC_MINUTE_ALARM	  (0x0C)
@@ -71,15 +70,21 @@ typedef struct {
 }datetime_t;
 
 
-void PCF85063_Init(void);
+enum RtcResult {
+    RTC_OK,
+    RTC_NO_TIME,    // It lost its power since PCF85063_Write_Time, or was never set by it
+    RTC_NO_ANSWER,
+};
+
+// Whole seconds in UTC, since 1970. To know the time better than that, read until it changes.
+RtcResult PCF85063_Read_Time(time_t *utc);
+
+// Any time from 2000 to 2099. The next second starts RTC_FIRST_SECOND_US after this returns, so call it that long before
+// the end of the second `utc`. False if the chip did not answer. It may then have no time until this is done again.
+bool PCF85063_Write_Time(time_t utc);
+#define RTC_FIRST_SECOND_US (507900)
+
 void PCF85063_Reset(void);
-
-void PCF85063_Set_Time(datetime_t time);
-void PCF85063_Set_Date(datetime_t date);
-void PCF85063_Set_All(datetime_t time);
-
-bool PCF85063_Read_Time(datetime_t *time);  // False if the chip did not answer; time is then unchanged
-
 
 void PCF85063_Enable_Alarm(void);
 uint8_t PCF85063_Get_Alarm_Flag();

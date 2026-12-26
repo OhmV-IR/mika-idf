@@ -191,8 +191,12 @@ directly, so it does not need to be copied into RAM. Album art is decoded into P
 Copying the pictures out of PSRAM takes 4.4 ms of the drawing. To measure again, flash a build with
 `CONFIG_UI_SCREENSHOT=y` and run `python tools/ui_check/check.py --slides --device --port COM4`. A screen with more to
 draw takes longer to make a picture of, but its slide has as many frames. The display is sent to without waiting for its
-sync signal (GPIO18), so a frame can be shown while it is half replaced. After startup, normal firmware has
-110 KB of internal memory free instead of 93 KB, because the optimised display drivers take up less of it.
+sync signal (GPIO18), so a frame can be shown while it is half replaced.
+
+**Internal memory.** The log says how much is free after startup, and again after each check for internet. The largest users
+are the sound buffers (48 KB), the two drawing buffers (51 KB), LVGL's widgets (32 KB) and the stacks of the tasks. Wi-Fi
+adds buffers and a stack of about 30 KB in all (calculated), and keeps the rest in PSRAM: see `sdkconfig.defaults`. Memory for something
+big belongs in PSRAM, with `heap_caps_malloc` and `MALLOC_CAP_SPIRAM`.
 
 ### Storage
 
@@ -225,10 +229,43 @@ sync signal (GPIO18), so a frame can be shown while it is half replaced. After s
 
 ### Clock
 
-- Syncs over Wi-Fi with NTP and stores the time in the RTC chip.
-- Finds the time zone from the internet connection's location, with a manual override. Handles daylight saving.
+- Syncs with `pool.ntp.org` after connecting and then every hour, and stores UTC in the RTC chip, which sets the system
+  time after a restart. A chip that does not answer is logged and tried again. The device works without it, but then
+  does not know the time after a restart until it syncs.
+- `main/include/ClockService.h` describes how services and screens use the time. There are no clock events until the time can
+  be trusted. The system time is always UTC; only what people see is local time.
+- Finds the time zone from the internet connection's location, with a manual override. Handles daylight saving: see
+  "Time zone" below.
 - Without Wi-Fi, the time can be set by hand using the alarm's hour and minute pickers.
 - **Limit:** without a rechargeable RTC battery, the time is lost when power is removed, until the next sync.
+
+### Time zone
+
+- `main/include/TimeZoneService.h` describes it, and has the zones by region and city, the choice and setting it.
+- Automatic is the default: looked up after the first connection since the start, then once a day. After a failure the
+  last zone is kept, and it is tried again after 1 minute, then twice as long each time, up to an hour. A zone chosen by
+  hand always wins, and then nothing is looked up.
+- **Daylight saving rules** are in the firmware (`main/impl/TimeZoneData.cpp`, from tzdata 2026f, released 2026-10-27), so
+  clocks change on time without a network. Rules change a few times a year: to update, see
+  `tools/timezones/make_zones.py`, and give the new firmware to the device.
+- Cuba until March 2027, and Gaza, Hebron and most of Greenland for longer, cannot be written as one rule. Their changes are listed one
+  by one, and the service switches them, which needs it to run: a time worked out ahead, such as of an alarm beyond the
+  next change, can be an hour off there.
+- **Limit:** the zone is that of the internet connection. Behind a VPN, or with some mobile networks, it can be another
+  one. Choose it by hand then.
+
+**Lookup service: [ipwho.is](https://ipwho.is)**, by ipwhois.io. It is asked for
+`https://ipwho.is/?fields=success,timezone.id`, without a key or account. Its terms, read 2026-12-25:
+
+| Where | What it says |
+|---|---|
+| [Documentation](https://ipwhois.io/documentation) | The free endpoint costs $0, needs no key, takes HTTPS, allows 1,000 requests a day for each address and allows commercial use. No uptime guarantee |
+| [Terms of Service](https://ipwhois.io/terms), last updated 2026-05-21 | Use of the API is granted "for your personal or internal business purposes". No reselling or passing on of the service. Fair use: access can be limited for excessive use. Provided as is. They can change without notice |
+| [Privacy Policy](https://ipwhois.io/privacy), last updated 2026-01-18 | Usage data, which may include the IP address, can be kept in log files |
+
+Looked at and not chosen: [ipapi.co](https://ipapi.co/terms/), whose terms forbid keeping its data for more than 24 hours;
+[freeipapi.com](https://freeipapi.com), which answers with every zone of the country; and
+[GeoJS](https://www.geojs.io/tos/), whose terms do not say that it is free.
 
 ### Volume, brightness and quick settings
 

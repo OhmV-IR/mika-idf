@@ -1,5 +1,7 @@
 #include "UiTask.h"
 
+#include <chrono>
+
 #include "DisplayService.h"
 #include "Display_ST77916.h"
 #include "Events.h"
@@ -82,15 +84,11 @@ static void OnEvent(const Event& event) {
     Show(event);
 
     // Log the battery once a minute, to follow it without a screen
-    static int last_minute = -1;
-    if (event.type == EVENT_CLOCK && event.clock.tm_min != last_minute) {
-        last_minute = event.clock.tm_min;
-        Event latest;
-        BatteryState battery = {0, BATTERY_UNKNOWN};
-        if (Events_Latest(EVENT_BATTERY, &latest)) {
-            battery = latest.battery;
-        }
-        printf("UI: %02d:%02d, battery %.2f V, ", event.clock.tm_hour, event.clock.tm_min, battery.volts);
+    static std::chrono::steady_clock::time_point next_log = {};
+    if (event.type == EVENT_BATTERY && std::chrono::steady_clock::now() >= next_log) {
+        next_log = std::chrono::steady_clock::now() + std::chrono::minutes(1);
+        const BatteryState& battery = event.battery;
+        printf("UI: battery %.2f V, ", battery.volts);
         if (battery.percent == BATTERY_UNKNOWN) {
             printf("unknown %%\n");
         } else {

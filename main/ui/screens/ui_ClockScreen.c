@@ -21,7 +21,7 @@ static void create(lv_obj_t * screen)
     s_time = lv_label_create(screen);
     lv_obj_add_style(s_time, &ui_style_text_time, 0);
     lv_obj_set_style_text_letter_space(s_time, 2, 0);
-    lv_label_set_text(s_time, "3:42");
+    lv_label_set_text(s_time, "--:--");  /* Until the device knows the time */
     lv_obj_set_pos(s_time, 136, 27);
     lv_obj_set_size(s_time, 170, 50);
     UI_NAME(s_time, "Time");

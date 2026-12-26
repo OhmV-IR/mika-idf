@@ -202,7 +202,8 @@ to regenerate `sdkconfig` from it.
 
 | Setting | Value |
 |---|---|
-| PSRAM | Octal, 80 MHz. `malloc` uses it for blocks over 16 KB; `heap_caps_malloc` with `MALLOC_CAP_SPIRAM` asks for it directly |
+| PSRAM | Octal, 80 MHz. `malloc` uses it for blocks over 16 KB; `heap_caps_malloc` with `MALLOC_CAP_SPIRAM` asks for it directly. Wi-Fi, the network and TLS use it too |
+| Compiler | Optimises for size, which also keeps the code that must be in internal memory small |
 | CPU speed | 240 MHz |
 | SD card filenames | Up to 255 characters, as UTF-8 |
 

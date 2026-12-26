@@ -9,6 +9,7 @@
 #include <ctime>
 #include <dirent.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <unistd.h>
 
 #include "driver/gpio.h"
@@ -19,6 +20,8 @@
 #include "freertos/task.h"
 
 #include "Bench.h"
+#include "ClockService.h"
+#include "RTC_PCF85063.h"
 #include "SD_Card.h"
 #include "SettingsStore.h"
 #include "Storage.h"
@@ -372,12 +375,27 @@ BenchAnswer Bench_Secret(const BenchWords& words) {
 
 // ---- The clock ----
 
-BenchAnswer Bench_Clock(const BenchWords&) {
-    const time_t now = time(nullptr);
-    struct tm local = {};
-    localtime_r(&now, &local);
+BenchAnswer Bench_Clock(const BenchWords& words) {
+    int32_t utc = 0;
+    if (words.size() == 3 && words[1] == "set" && Bench_Number(words[2], &utc)) {
+        const bool set = Clock_Set(utc);
+        return {set, set ? "" : "not a time from 2026 on"};
+    }
+    if (words.size() == 2 && words[1] == "forget") {
+        const uint8_t nothing = 0;
+        const bool failed = I2C_Write(PCF85063_ADDRESS, RTC_RAM_by_ADDR, &nothing, 1);
+        return {!failed, failed ? "the clock chip did not answer" : ""};
+    }
+    if (words.size() != 1) {
+        return {false, "clock, clock set <seconds since 1970>, or clock forget"};
+    }
+    timeval now = {};
+    gettimeofday(&now, nullptr);
+    const struct tm local = Clock_ToLocal(now.tv_sec);
     char text[32];
     strftime(text, sizeof(text), "%Y-%m-%dT%H:%M:%S", &local);
-    return {true, Bench_Format("unix=%lld local=%s", (long long)now, text)};
+    time_t trusted = 0;
+    return {true, Bench_Format("unix=%lld ms=%d trusted=%d local=%s", (long long)now.tv_sec, (int)(now.tv_usec / 1000),
+                               Clock_Now(&trusted) ? 1 : 0, text)};
 }
 #endif
