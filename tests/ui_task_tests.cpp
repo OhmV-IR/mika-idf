@@ -112,8 +112,21 @@ static int s_low_percent;
 static bool s_shutting_down;
 static void (*s_low_closed)();
 
+// The screensaver and the keyboard
+const ui_screen_t ui_Screensaver = {"Screensaver"};
+const ui_screen_t ui_KeyboardScreen = {"KeyboardScreen"};
+static bool s_screensaver, s_keyboard;
+static int s_screensaver_opens;
+void ui_open(const ui_screen_t* screen) {
+    CHECK(screen == &ui_Screensaver);  // The UI task opens nothing else this way
+    s_screensaver = true;
+    s_screensaver_opens++;
+}
+void ui_close_screensaver() { s_screensaver = false; }
+
 bool ui_is_open(const ui_screen_t* screen) {
-    return (screen == &ui_MessageDialog && s_open) || (screen == &ui_LowBatteryScreen && s_low_battery);
+    return (screen == &ui_MessageDialog && s_open) || (screen == &ui_LowBatteryScreen && s_low_battery) ||
+           (screen == &ui_Screensaver && s_screensaver) || (screen == &ui_KeyboardScreen && s_keyboard);
 }
 bool ui_LowBatteryScreen_open(int percent, bool shutting_down, void (*closed)()) {
     if (s_open && !shutting_down) {
@@ -313,6 +326,88 @@ static void Quick_settings_shows_the_settings_and_the_connection() {
     CHECK(s_wifi == UI_QUICK_WIFI_CONNECTED);
 }
 
+static void Turning_off_without_dimming_opens_no_screensaver() {
+    Display_Wake();
+    Ui_Loop();
+    CHECK(!s_screensaver);
+    Display_TurnOff();  // Turned off without dimming, such as by a long press: nothing to cover
+    Ui_Loop();
+    CHECK(!s_screensaver);
+    Display_Wake();
+    Ui_Loop();
+}
+
+static void Run_For(std::chrono::milliseconds time) {
+    const auto end = std::chrono::steady_clock::now() + time;
+    while (std::chrono::steady_clock::now() < end) {
+        Ui_Loop();
+        std::this_thread::sleep_for(5ms);
+    }
+}
+
+// With the shortest time to dim, 5 seconds. Needs the display's task
+static void The_screensaver_appears_when_idle_and_goes_on_a_touch() {
+    s_low_battery = false;  // Left by the test before, and no message opens while it shows
+    SETTING_DIM_AFTER.Set(5);
+    SETTING_OFF_AFTER.Set(600);
+    Display_Wake();
+    s_screensaver_opens = 0;
+    Run_For(4s);
+    CHECK(!s_screensaver);
+    Run_For(1500ms);
+    CHECK(s_screensaver && Screen() == SCREEN_DIMMED);
+
+    // Closed by something else, such as ui_show_screen: it stays closed until the screen dims again
+    ui_close_screensaver();
+    Run_For(200ms);
+    CHECK(!s_screensaver && s_screensaver_opens == 1);
+    Display_Wake();
+    Run_For(5500ms);
+    CHECK(s_screensaver && s_screensaver_opens == 2);
+
+    // The touch that wakes does nothing else
+    CHECK(Read(true) == LV_INDEV_STATE_RELEASED);
+    Run_For(100ms);
+    CHECK(!s_screensaver && Screen() == SCREEN_ACTIVE);
+    Lift();
+
+    // A press of the button does this
+    Run_For(5500ms);
+    CHECK(s_screensaver);
+    Display_Wake();
+    Run_For(100ms);
+    CHECK(!s_screensaver);
+
+    // It stays when the backlight goes off, and goes when something wakes the screen, such as a message
+    Run_For(5500ms);
+    CHECK(s_screensaver);
+    Display_TurnOff();
+    Run_For(100ms);
+    CHECK(s_screensaver && Screen() == SCREEN_OFF);
+    Message_Show("Wake", "");
+    Run_For(100ms);
+    CHECK(!s_screensaver && Screen() == SCREEN_ACTIVE && s_open);
+    Close(false);
+}
+
+static void The_screensaver_does_not_appear_while_typing() {
+    SETTING_DIM_AFTER.Set(5);
+    SETTING_OFF_AFTER.Set(600);
+    Display_Wake();
+    s_keyboard = true;
+    Run_For(6s);
+    CHECK(!s_screensaver && Screen() == SCREEN_ACTIVE);
+
+    // The idle time starts again when the keyboard closes
+    s_keyboard = false;
+    Run_For(4s);
+    CHECK(!s_screensaver);
+    Run_For(1500ms);
+    CHECK(s_screensaver);
+    Display_Wake();
+    Run_For(100ms);
+}
+
 // With the shortest times: dimmed after 5 seconds and off after 10
 static void A_question_does_not_keep_the_screen_on() {
     SETTING_DIM_AFTER.Set(5);
@@ -397,8 +492,11 @@ int main() {
     RUN(Quick_settings_shows_the_settings_and_the_connection);
     RUN(The_status_screen_follows_what_the_user_chose);
     RUN(A_screen_that_opens_shows_the_present_values);
+    RUN(Turning_off_without_dimming_opens_no_screensaver);
     RUN(A_question_does_not_keep_the_screen_on);
     RUN(A_low_battery_warning_wakes_the_screen_and_shows_once);
+    RUN(The_screensaver_appears_when_idle_and_goes_on_a_touch);
+    RUN(The_screensaver_does_not_appear_while_typing);
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures);
     fflush(stdout);
     std::_Exit(s_failures ? 1 : 0);  // The display's task is still running

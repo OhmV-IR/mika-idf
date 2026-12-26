@@ -136,7 +136,8 @@ static void wait(uint32_t ms)
         /* LVGL also counts the stage, which only holds pictures, and its two layers */
         const uint32_t screens = lv_disp_get_default()->screen_cnt - 3;
         const uint32_t overlays = lv_obj_get_child_cnt(lv_layer_top()) -
-                                  (ui_is_open(&ui_MessageDialog) || ui_is_open(&ui_LowBatteryScreen));  /* Messages */
+                                  (ui_is_open(&ui_MessageDialog) || ui_is_open(&ui_LowBatteryScreen)) -  /* Messages */
+                                  ui_is_open(&ui_Screensaver);
         s_most_screens = LV_MAX(s_most_screens, screens);
         s_most_overlays = LV_MAX(s_most_overlays, overlays);
     }
@@ -3073,6 +3074,151 @@ static void Only_one_screen_and_overlay_ever_existed(void)
     CHECK(s_most_overlays == 1);
 }
 
+/* ---- The screensaver ---- */
+static void The_screensaver_looks_like_the_clock_and_tells_the_time(void)
+{
+    static lv_color_t clock[H][W];
+    static const int TIMES[][2] = { {-1, -1}, {15, 42} };  /* The first before the device knows the time */
+    for(int i = 0; i < 2; i++) {
+        ui_open_now(&ui_ClockScreen);
+        if(TIMES[i][0] >= 0) ui_ClockScreen_set_time(TIMES[i][0], TIMES[i][1]);
+        wait(100);
+        memcpy(clock, s_shown, sizeof(clock));
+        ui_open_now(&ui_WelcomeScreen);
+        wait(100);
+        ui_open(&ui_Screensaver);
+        if(TIMES[i][0] >= 0) ui_ClockScreen_set_time(TIMES[i][0], TIMES[i][1]);
+        wait(100);  /* It does not slide */
+        CHECK(memcmp(clock, s_shown, sizeof(clock)) == 0);
+        lv_obj_t * cover = lv_obj_get_child(lv_layer_top(), 0);
+        CHECK(strcmp(lv_label_get_text(lv_obj_get_child(cover, 0)), i == 0 ? "--:--" : "3:42") == 0);
+        ui_close_screensaver();
+    }
+    /* Over the clock itself, and each shows the newest time */
+    ui_open_now(&ui_ClockScreen);
+    ui_open(&ui_Screensaver);
+    ui_ClockScreen_set_time(9, 5);
+    wait(100);
+    memcpy(clock, s_shown, sizeof(clock));
+    ui_close_screensaver();
+    wait(100);
+    CHECK(ui_is_open(&ui_ClockScreen) && !ui_is_open(&ui_Screensaver));
+    CHECK(memcmp(clock, s_shown, sizeof(clock)) == 0);
+    ui_ClockScreen_set_time(9, 6);  /* The screensaver is closed, and its label gone */
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void The_screensaver_leaves_what_is_below_as_it_was(void)
+{
+    static lv_color_t before[H][W];
+    s_typing_lost = 0;
+    ui_open_now(&ui_SettingsScreen);
+    swipe(180, 280, 180, 150);  /* Scroll the list, which opening it again would not keep */
+    ui_open_now(&TYPING);
+    lv_label_set_text(s_typing, "Blue7");
+    wait(100);
+    memcpy(before, s_shown, sizeof(before));
+    const uint32_t round_layer = lv_obj_get_child_cnt(lv_layer_top());
+
+    ui_open(&ui_Screensaver);
+    wait(100);
+    CHECK(ui_is_open(&ui_Screensaver) && ui_is_open(&TYPING) && ui_is_open(&ui_SettingsScreen));
+    CHECK(memcmp(before, s_shown, sizeof(before)) != 0);
+    ui_open(&ui_Screensaver);  /* Only one */
+    CHECK(lv_obj_get_child_cnt(lv_layer_top()) == round_layer + 1);
+    ui_close_screensaver();
+    ui_close_screensaver();    /* Closing it again changes nothing */
+    wait(100);
+    CHECK(!ui_is_open(&ui_Screensaver) && ui_is_open(&TYPING) && ui_is_open(&ui_SettingsScreen));
+    CHECK(s_typing_lost == 0 && lv_obj_get_child_cnt(lv_layer_top()) == round_layer);
+    CHECK(memcmp(before, s_shown, sizeof(before)) == 0);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* The same as on the device, where the idle timer keeps the touch that wakes it from LVGL */
+static void The_touch_that_wakes_the_screensaver_does_nothing_else(void)
+{
+    ui_open_now(&BUTTON);
+    s_clicks = 0;
+    for(int way = 0; way < 3; way++) {
+        set_light(UI_LIGHT_DIMMED);
+        ui_open(&ui_Screensaver);
+        wait(100);
+        /* The finger stays down while the UI task uncovers the screen */
+        s_finger.point.x = 180;
+        s_finger.point.y = way == 2 ? 20 : 180;
+        s_finger.state = LV_INDEV_STATE_PRESSED;
+        wait(100);
+        CHECK(s_light == UI_LIGHT_ON);
+        ui_close_screensaver();
+        wait(100);
+        if(way == 1) s_finger.point.x = 320;  /* A swipe right would go back */
+        if(way == 2) s_finger.point.y = 250;  /* A pull from the top would open quick settings */
+        wait(100);
+        lift();
+        wait(400);
+        CHECK(s_clicks == 0 && ui_is_open(&BUTTON) && !ui_is_open(&ui_QuickSettingsScreen));
+    }
+    TAP(180, 180);  /* The next one counts again */
+    CHECK(s_clicks == 1);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* Such as one that the screen manager shows by name while nothing woke the display: nothing below gets its touches */
+static void A_swipe_on_the_screensaver_does_nothing(void)
+{
+    ui_open_now(&BUTTON);
+    s_clicks = 0;
+    ui_open(&ui_Screensaver);
+    wait(100);
+    TAP(180, 180);
+    SWIPE_RIGHT();
+    SWIPE_DOWN();
+    swipe(180, 20, 180, 250);
+    CHECK(s_clicks == 0 && ui_is_open(&ui_Screensaver) && ui_is_open(&BUTTON) && !ui_is_open(&ui_QuickSettingsScreen));
+    ui_close_screensaver();
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void A_message_stays_above_the_screensaver(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    for(int screensaver_first = 0; screensaver_first < 2; screensaver_first++) {
+        if(screensaver_first) ui_open(&ui_Screensaver);
+        open_message(&QUESTION);
+        if(!screensaver_first) ui_open(&ui_Screensaver);
+        wait(700);
+        const uint32_t count = lv_obj_get_child_cnt(lv_layer_top());
+        CHECK(count == 2 && ui_is_open(&ui_MessageDialog) && ui_is_open(&ui_Screensaver));
+        TAP_NO();  /* The message is what is seen and touched */
+        CHECK(!ui_is_open(&ui_MessageDialog) && ui_is_open(&ui_Screensaver));
+        ui_close_screensaver();
+    }
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* The heap holds it over whatever can be open. An LVGL assert ends the test if not */
+static void The_screensaver_fits_over_every_screen(void)
+{
+    static const char * const NAMES[] = {
+        "SettingsScreen", "DisplaySettingsScreen", "AboutScreen", "StorageScreen", "LicencesScreen", "LicenceScreen",
+        "AlarmHourScreen", "AlarmMinuteScreen", "AlarmRepeatScreen", "WifiStatusScreen", "LowBatteryScreen",
+    };
+    for(size_t i = 0; i < sizeof(NAMES) / sizeof(NAMES[0]); i++) {
+        CHECK(ui_show_screen(NAMES[i]));
+        ui_open_now(&ui_QuickSettingsScreen);
+        open_message(&QUESTION);
+        ui_open(&ui_Screensaver);
+        wait(100);
+        CHECK(ui_is_open(&ui_Screensaver));
+        ui_close_screensaver();
+        ui_close_message();
+        ui_back();
+        wait(500);
+    }
+    ui_open_now(&ui_WelcomeScreen);
+}
+
 /* ---- WifiStatusScreen ---- */
 static void open_wifi(ui_wifi_state_t state)
 {
@@ -3267,6 +3413,12 @@ int main(void)
     RUN(The_alarm_hour_has_24_hours);
     RUN(The_24_hour_display_has_no_AM_or_PM);
     RUN(Setters_and_names);
+    RUN(The_screensaver_looks_like_the_clock_and_tells_the_time);
+    RUN(The_screensaver_leaves_what_is_below_as_it_was);
+    RUN(The_touch_that_wakes_the_screensaver_does_nothing_else);
+    RUN(A_swipe_on_the_screensaver_does_nothing);
+    RUN(A_message_stays_above_the_screensaver);
+    RUN(The_screensaver_fits_over_every_screen);
     RUN(Fonts_have_accented_letters);
     RUN(Images_are_not_copied);
     RUN(Curved_title_is_in_the_picture_and_follows_the_theme);

@@ -4,6 +4,7 @@
 // The pretend card finds names as FAT does: in any capitals, by their short form such as "MIKA~1", without the dots and
 // spaces at the end, and with a backslash between folders. So a name that is passed on unchecked would get through here
 // as it would on the card.
+#include "DisplayService.h"
 #include "Events.h"
 #include "LibraryFiles.h"
 #include "LibraryService.h"
@@ -317,6 +318,13 @@ TagsResult UploadCard_CheckSong(const char* path, uint32_t size, AudioFormat for
 
 static std::atomic<int> s_rescans = 0;
 void Library_Rescan() { s_rescans++; }
+
+static std::atomic<int> s_awake_time = 0;  // Seconds, of the newest hold for an upload
+void Display_KeepAwake(AwakeReason reason, std::chrono::seconds time) {
+    if (reason == AWAKE_UPLOADING) {
+        s_awake_time = static_cast<int>(time.count());
+    }
+}
 
 bool Service_StartTask(const char*, void (*run)(), uint32_t, unsigned) {
     std::thread(run).detach();
@@ -1004,6 +1012,7 @@ static void Tells_progress_and_the_library() {
         int Read(uint8_t* buffer, size_t length) override {
             if (at > data.size() / 2 && !looked) {
                 looked = true;
+                CHECK(s_awake_time >= 30);  // Or the screensaver could appear while the file arrives
                 const UploadInfo info = Upload_Info();
                 CHECK(info.status.receiving && info.file == "one.mp3" && Upload_IdleSeconds() == 0);
                 CHECK(info.status.received > 0 && info.status.received < info.status.size);
@@ -1012,6 +1021,7 @@ static void Tells_progress_and_the_library() {
         }
     } wire;
     wire.data = File("/Jazz", "one.mp3", Sample("cbr.mp3")).data;
+    s_awake_time = 0;
     CHECK(Send("upload", wire, pin.c_str()).status == 200 && wire.looked);
     Wire two = File("/Jazz", "two.mp3", Sample("cbr.mp3"));
     CHECK(Send("upload", two, pin.c_str()).status == 200);

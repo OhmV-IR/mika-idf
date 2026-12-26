@@ -35,6 +35,9 @@ void Display_TurnOff();
 // Stops an active screen from dimming and turning off for this long from now, and then the idle time starts again. It
 // does not wake the screen: call Display_Wake too if it must be seen.
 //
+// This is also how to hold off the screensaver, which appears when the screen dims. One that is already there stays
+// until the screen wakes, so what must be seen, such as a ringing alarm, calls Display_Wake.
+//
 // The limit is 15 minutes, so that a feature that never lets go cannot drain the battery. One that needs longer calls
 // this again now and then, which replaces its earlier time. Zero lets go. Each reason is separate, so when one lets go,
 // the others still keep the screen awake.
