@@ -71,12 +71,12 @@ static lv_obj_t * quick_state(int volume, bool muted, int brightness, ui_wifi_t 
     return screen;
 }
 
-static lv_obj_t * quick_muted(void) { return quick_state(70, true, 100, UI_WIFI_DISCONNECTED); }
-static lv_obj_t * quick_lowest(void) { return quick_state(0, false, 5, UI_WIFI_CONNECTED); }
-static lv_obj_t * quick_highest(void) { return quick_state(100, false, 100, UI_WIFI_CONNECTED); }
-static lv_obj_t * quick_connecting(void) { return quick_state(50, false, 53, UI_WIFI_CONNECTING); }
-static lv_obj_t * quick_no_internet(void) { return quick_state(50, false, 53, UI_WIFI_NO_INTERNET); }
-static lv_obj_t * quick_failed(void) { return quick_state(50, false, 53, UI_WIFI_FAILED); }
+static lv_obj_t * quick_muted(void) { return quick_state(70, true, 100, UI_QUICK_WIFI_DISCONNECTED); }
+static lv_obj_t * quick_lowest(void) { return quick_state(0, false, 5, UI_QUICK_WIFI_CONNECTED); }
+static lv_obj_t * quick_highest(void) { return quick_state(100, false, 100, UI_QUICK_WIFI_CONNECTED); }
+static lv_obj_t * quick_connecting(void) { return quick_state(50, false, 53, UI_QUICK_WIFI_CONNECTING); }
+static lv_obj_t * quick_no_internet(void) { return quick_state(50, false, 53, UI_QUICK_WIFI_NO_INTERNET); }
+static lv_obj_t * quick_failed(void) { return quick_state(50, false, 53, UI_QUICK_WIFI_FAILED); }
 
 static lv_obj_t * keyboard(const char * prompt, const char * text, bool password)
 {

@@ -30,13 +30,13 @@ static void Show_Wifi(const WifiStatus& wifi) {
 static ui_wifi_t Wifi_Shown(const WifiStatus& wifi) {
     switch (wifi.state) {
         case WIFI_CONNECTING:
-            return UI_WIFI_CONNECTING;
+            return UI_QUICK_WIFI_CONNECTING;
         case WIFI_CONNECTED:
-            return UI_WIFI_CONNECTED;
+            return UI_QUICK_WIFI_CONNECTED;
         case WIFI_FAILED:
-            return wifi.failure == WIFI_NO_INTERNET ? UI_WIFI_NO_INTERNET : UI_WIFI_FAILED;
+            return wifi.failure == WIFI_NO_INTERNET ? UI_QUICK_WIFI_NO_INTERNET : UI_QUICK_WIFI_FAILED;
         default:
-            return UI_WIFI_DISCONNECTED;
+            return UI_QUICK_WIFI_DISCONNECTED;
     }
 }
 
@@ -69,7 +69,7 @@ void ui_event_opened(void) {
     Show_Settings();
     Event event;
     if (!Events_Latest(EVENT_WIFI, &event)) {
-        ui_QuickSettingsScreen_set_wifi(UI_WIFI_DISCONNECTED);  // The Wi-Fi service did not start, or not yet
+        ui_QuickSettingsScreen_set_wifi(UI_QUICK_WIFI_DISCONNECTED);  // The Wi-Fi service did not start, or not yet
     }
     for (int type = 0; type < EVENT_TYPE_COUNT; type++) {
         if (Events_Latest((EventType)type, &event)) {

@@ -225,7 +225,7 @@ static void The_status_screen_follows_what_the_user_chose() {
 
 static void Quick_settings_shows_the_settings_and_the_connection() {
     ui_event_opened();  // Before there was any Wi-Fi event
-    CHECK(s_volume == 50 && !s_muted && s_brightness == 100 && s_wifi == UI_WIFI_DISCONNECTED);
+    CHECK(s_volume == 50 && !s_muted && s_brightness == 100 && s_wifi == UI_QUICK_WIFI_DISCONNECTED);
     SETTING_VOLUME.Set(30);
     SETTING_MUTED.Set(true);
     SETTING_BRIGHTNESS.Set(60);
@@ -237,14 +237,14 @@ static void Quick_settings_shows_the_settings_and_the_connection() {
     event.wifi.failure = WIFI_NO_INTERNET;
     Events_Publish(event);
     Ui_Loop();
-    CHECK(s_wifi == UI_WIFI_NO_INTERNET);
+    CHECK(s_wifi == UI_QUICK_WIFI_NO_INTERNET);
     event.wifi.state = WIFI_CONNECTED;
     Events_Publish(event);
     Ui_Loop();
-    CHECK(s_wifi == UI_WIFI_CONNECTED);
-    s_wifi = UI_WIFI_DISCONNECTED;
+    CHECK(s_wifi == UI_QUICK_WIFI_CONNECTED);
+    s_wifi = UI_QUICK_WIFI_DISCONNECTED;
     ui_event_opened();  // Opening it again shows the newest
-    CHECK(s_wifi == UI_WIFI_CONNECTED);
+    CHECK(s_wifi == UI_QUICK_WIFI_CONNECTED);
 }
 
 // With the shortest times: dimmed after 5 seconds and off after 10

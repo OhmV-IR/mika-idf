@@ -44,7 +44,7 @@ bool ui_is_open(const ui_screen_t* screen);
 void ui_ClockScreen_set_time(int hour, int minute);
 void ui_WifiStatusScreen_set(ui_wifi_state_t state, const char* name);
 void ui_WifiStatusScreen_stopped();
-enum ui_wifi_t { UI_WIFI_DISCONNECTED, UI_WIFI_CONNECTING, UI_WIFI_CONNECTED, UI_WIFI_NO_INTERNET, UI_WIFI_FAILED };
+enum ui_wifi_t { UI_QUICK_WIFI_DISCONNECTED, UI_QUICK_WIFI_CONNECTING, UI_QUICK_WIFI_CONNECTED, UI_QUICK_WIFI_NO_INTERNET, UI_QUICK_WIFI_FAILED };
 void ui_QuickSettingsScreen_set_volume(int percent, bool muted);
 void ui_QuickSettingsScreen_set_brightness(int percent);
 void ui_QuickSettingsScreen_set_wifi(ui_wifi_t wifi);

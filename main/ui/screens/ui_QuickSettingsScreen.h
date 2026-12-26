@@ -11,11 +11,11 @@ extern const ui_screen_t ui_QuickSettingsScreen;
 
 /* What the Wi-Fi shortcut shows */
 typedef enum {
-    UI_WIFI_DISCONNECTED,  /* Pale */
-    UI_WIFI_CONNECTING,    /* Fades in and out */
-    UI_WIFI_CONNECTED,     /* Dark, as in Figma */
-    UI_WIFI_NO_INTERNET,   /* Dark with a red cross */
-    UI_WIFI_FAILED,        /* Pale with a red cross */
+    UI_QUICK_WIFI_DISCONNECTED,  /* Pale */
+    UI_QUICK_WIFI_CONNECTING,    /* Fades in and out */
+    UI_QUICK_WIFI_CONNECTED,     /* Dark, as in Figma */
+    UI_QUICK_WIFI_NO_INTERNET,   /* Dark with a red cross */
+    UI_QUICK_WIFI_FAILED,        /* Pale with a red cross */
 } ui_wifi_t;
 
 /* These do nothing while the pop-up is closed. percent is 0 to 100 for the volume, and 5 to 100 for the brightness. */

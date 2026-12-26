@@ -140,7 +140,7 @@ static void on_tap(lv_event_t * e)
 /* The red cross on the Wi-Fi symbol, as WifiStatusScreen marks a failure */
 static void draw_wifi_mark(lv_event_t * e)
 {
-    if(s_wifi != UI_WIFI_NO_INTERNET && s_wifi != UI_WIFI_FAILED) return;
+    if(s_wifi != UI_QUICK_WIFI_NO_INTERNET && s_wifi != UI_QUICK_WIFI_FAILED) return;
     lv_draw_ctx_t * ctx = lv_event_get_draw_ctx(e);
     lv_area_t a;
     lv_obj_get_coords(lv_event_get_target(e), &a);
@@ -164,12 +164,12 @@ static void set_icon_opa(void * icon, int32_t opa)
 static void show_wifi(ui_wifi_t wifi)
 {
     s_wifi = wifi;
-    const bool pale = wifi == UI_WIFI_DISCONNECTED || wifi == UI_WIFI_FAILED;
+    const bool pale = wifi == UI_QUICK_WIFI_DISCONNECTED || wifi == UI_QUICK_WIFI_FAILED;
     lv_obj_set_style_img_recolor(s_wifi_icon, pale ? ui_colors.accent : ui_colors.icon, 0);
 
     lv_anim_del(s_wifi_icon, set_icon_opa);
     set_icon_opa(s_wifi_icon, LV_OPA_COVER);
-    if(wifi == UI_WIFI_CONNECTING) {
+    if(wifi == UI_QUICK_WIFI_CONNECTING) {
         lv_anim_t a;
         lv_anim_init(&a);
         lv_anim_set_var(&a, s_wifi_icon);
@@ -226,7 +226,7 @@ static void create(lv_obj_t * screen)
     s_wifi_icon = add_icon(screen, &ui_img_quick_wifi, 166, 297);
     lv_obj_add_event_cb(s_wifi_icon, draw_wifi_mark, LV_EVENT_DRAW_POST, NULL);
     UI_NAME(s_wifi_icon, "WifiIcon");
-    s_wifi = UI_WIFI_CONNECTED;
+    s_wifi = UI_QUICK_WIFI_CONNECTED;
 }
 
 void ui_QuickSettingsScreen_set_volume(int percent, bool muted)
