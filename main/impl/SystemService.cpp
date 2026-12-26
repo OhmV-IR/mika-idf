@@ -1,5 +1,7 @@
 #include "SystemService.h"
 
+#include <atomic>
+
 #include "Events.h"
 #include "Messages.h"
 #include "SD_Card.h"
@@ -11,6 +13,9 @@
 #include "esp_system.h"
 
 static EventInbox s_inbox("System", {EVENT_MEASURE_STORAGE, EVENT_FACTORY_RESET, EVENT_ANSWER});
+
+static std::atomic<bool> s_leaving_card = false;
+static std::atomic<bool> s_measuring_card = false;
 
 static CardState Card_State(SD_Result result) {
     switch (result) {
@@ -32,7 +37,9 @@ static void Measure_Storage() {
 
     uint64_t card_used = 0;
     uint64_t card_total = 0;
-    storage.card = Card_State(SD_GetUsage(&card_used, &card_total));
+    s_measuring_card = true;  // Before the check, so that System_HasLeftCard cannot miss it
+    storage.card = s_leaving_card ? STORAGE_CARD_UNKNOWN : Card_State(SD_GetUsage(&card_used, &card_total));
+    s_measuring_card = false;
     if (storage.card == STORAGE_CARD_READY) {
         storage.card_used_kb = (uint32_t)(card_used / 1024);
         storage.card_free_kb = (uint32_t)((card_total - card_used) / 1024);
@@ -107,6 +114,14 @@ static void System_Run() {
                 break;
         }
     }
+}
+
+void System_LeaveCard() {
+    s_leaving_card = true;
+}
+
+bool System_HasLeftCard() {
+    return s_leaving_card && !s_measuring_card;
 }
 
 bool System_Start() {

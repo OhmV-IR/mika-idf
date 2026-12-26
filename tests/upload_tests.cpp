@@ -4,6 +4,7 @@
 // The pretend card finds names as FAT does: in any capitals, by their short form such as "MIKA~1", without the dots and
 // spaces at the end, and with a backslash between folders. So a name that is passed on unchecked would get through here
 // as it would on the card.
+#include "CardUse.h"
 #include "Events.h"
 #include "LibraryFiles.h"
 #include "LibraryService.h"
@@ -176,7 +177,16 @@ bool LibraryFiles_CardThere() {
     return s_there;
 }
 
+// Files and folders opened without a CardUse, which a card that is mounted meanwhile would pull away
+static std::atomic<int> s_unheld = 0;
+static void Check_Held() {
+    if (card_use::users == 0) {
+        s_unheld++;
+    }
+}
+
 bool LibraryFiles_List(const char* folder, PsramVector<LibraryEntry>* entries) {
+    Check_Held();
     const std::string at = Fat_Path(folder);
     if (!s_there || at.empty() || !Is_Folder(at)) {
         return false;
@@ -193,6 +203,7 @@ bool LibraryFiles_List(const char* folder, PsramVector<LibraryEntry>* entries) {
 static fs::path s_temporary;
 
 FILE* LibraryFiles_Open(const char* path, const char*) {
+    Check_Held();
     const std::string at = Fat_Path(path);
     if (!s_there || s_card.count(at) == 0 || s_card[at].folder) {
         return nullptr;
@@ -268,6 +279,7 @@ static int s_next_file = 3;
 static int s_syncs = 0;
 
 int UploadCard_Create(const char* path) {
+    Check_Held();
     const std::string at = Fat_Path(path);
     if (!s_there || at.empty() || s_card.count(at) != 0 || !Is_Folder(Parent_Of(at))) {
         return -1;
@@ -337,8 +349,16 @@ bool UploadServer_Start() {
     s_starts += s_serving ? 1 : 0;
     return s_serving;
 }
+// Like the real one, it returns once no request is being handled
+static std::atomic<bool> s_request_running = false;
+static std::atomic<bool> s_stopping = false;
 void UploadServer_Stop() {
     CHECK(s_serving);
+    s_stopping = true;
+    while (s_request_running) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    s_stopping = false;
     s_serving = false;
 }
 std::string UploadServer_Address() {
@@ -348,6 +368,8 @@ std::string UploadServer_Address() {
 uint32_t UploadServer_Random() { return s_random += 7654321; }
 
 // ---- Requests ----
+
+static bool s_holds_card = false;  // The request's body is only read while the card is held
 
 // The body of a request, which arrives in pieces
 struct Wire : UploadSource {
@@ -359,6 +381,9 @@ struct Wire : UploadSource {
     bool trusted = false;
     void Trusted() override { trusted = true; }
     int Read(uint8_t* buffer, size_t length) override {
+        if (s_holds_card) {
+            CHECK(!CardMount().Allowed());  // Also while it waits for data, so that no card is mounted
+        }
         if (at >= stopped_after) {
             return -1;
         }
@@ -394,7 +419,10 @@ static Watcher s_watcher;
 
 static UploadReply Send(const char* request, Wire& body, const char* pin = "123456") {
     const std::string path = std::string("/api/") + request;
-    return UploadApi_Handle({path, pin, body.data.size(), &body});
+    s_holds_card = true;
+    const UploadReply reply = UploadApi_Handle({path, pin, body.data.size(), &body});
+    s_holds_card = false;
+    return reply;
 }
 
 static UploadReply Post(const char* request, const std::string& text, const char* pin = "123456") {
@@ -1109,8 +1137,68 @@ static void Tells_progress_and_the_library() {
     CHECK(Wait_For([] { return s_rescans == 2; }, 1500));
 }
 
-int main() {
+// Last, because it is for good
+static void A_shutdown_ends_an_upload_and_keeps_none_of_it() {
+    Usual_Card();
+    Upload_TurnOff();
+    CHECK(Wait_For([] { return !s_serving; }));
+    Upload_TurnOn();
+    CHECK(Wait_For([] { return Upload_Info().status.state == UPLOAD_ON; }));
+    const std::string pin = Upload_Info().pin;
+    CHECK(!Upload_HasLeftCard());
+
+    // An upload that goes on until the server stops, and then takes a while to notice it
+    struct Endless : Wire {
+        std::atomic<bool> noticed = false;
+        std::atomic<bool> may_end = false;
+        int Read(uint8_t* buffer, size_t length) override {
+            if (at < data.size() / 2) {
+                return Wire::Read(buffer, std::min(length, data.size() / 2 - at));
+            }
+            while (!s_stopping) {
+                std::this_thread::sleep_for(1ms);
+            }
+            noticed = true;
+            while (!may_end) {
+                std::this_thread::sleep_for(1ms);
+            }
+            return -1;
+        }
+    } wire;
+    const std::map<std::string, Node> before = Music();
+    wire.data = File("/Jazz", "half.mp3", Sample("cbr.mp3")).data;
+    s_request_running = true;
+    std::thread request([&] {
+        CHECK(Send("upload", wire, pin.c_str()).status != 200);
+        s_request_running = false;
+    });
+    CHECK(Wait_For([] { return Upload_Info().status.receiving; }));
+    s_rescans = 0;
+    Upload_LeaveCard();
+    CHECK(Wait_For([&] { return wire.noticed.load(); }));
+    CHECK(!Upload_HasLeftCard());  // The part file is still open
+    wire.may_end = true;
+    CHECK(Wait_For([] { return Upload_HasLeftCard(); }));
+    CHECK(!s_serving && !s_request_running);
+    request.join();
+    CHECK(Temporaries().empty() && Music() == before);
+
+    Upload_TurnOn();
+    std::this_thread::sleep_for(2500ms);  // Longer than it waits before it tells the library
+    CHECK(!s_serving && Upload_Info().status.state == UPLOAD_OFF && Upload_HasLeftCard());
+    CHECK(s_rescans == 0);
+}
+
+int main(int argc, char**) {
     g_started = true;  // See refusing_mutex.h
+    if (argc > 1) {  // A shutdown at the start of the device, before the upload service
+        Upload_LeaveCard();
+        CHECK(Upload_HasLeftCard());
+        Upload_TurnOn();
+        CHECK(Upload_Info().status.state == UPLOAD_OFF && Upload_HasLeftCard() && s_starts == 0);
+        printf("%d failures\n", s_failures.load());
+        return s_failures == 0 ? 0 : 1;
+    }
     s_temporary = fs::temp_directory_path() /
                   ("mika_upload_tests_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directories(s_temporary);
@@ -1135,6 +1223,7 @@ int main() {
         {"Manages_radio_stations", Manages_radio_stations},
         {"Turns_on_and_off", Turns_on_and_off},  // Before the next one, which needs the service started
         {"Tells_progress_and_the_library", Tells_progress_and_the_library},
+        {"A_shutdown_ends_an_upload_and_keeps_none_of_it", A_shutdown_ends_an_upload_and_keeps_none_of_it},
     };
     for (const auto& [name, test] : tests) {
         const int before = s_failures;
@@ -1145,6 +1234,7 @@ int main() {
 
     Upload_TurnOff();
     Wait_For([] { return !s_serving; });
+    CHECK(s_unheld == 0);  // Every user of the card holds it while something is open
     fs::remove_all(s_temporary);
     printf("%d failures\n", s_failures.load());
     fflush(stdout);

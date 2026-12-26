@@ -7,10 +7,12 @@
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <utility>
 
 #include "Audio.h"
+#include "CardUse.h"
 #include "SD_Card.h"
 #include "Services.h"
 #include "esp_heap_caps.h"
@@ -51,17 +53,46 @@ static constexpr size_t LONGEST_TEXT = 200;    // Of a station's name or a song,
 static std::mutex s_mutex;
 static std::condition_variable s_wake;
 static std::string s_chosen;
+static uint32_t s_chosen_start_ms = 0;
+static uint32_t s_chosen_seconds = 0;
 static std::string s_chosen_url;
 static uint32_t s_chosen_attempt = 0;
 static bool s_stream_wanted = false;  // The source that was started last is the one for streams
 static StreamStatus s_stream = {};    // Without `received`
 static bool s_changed = false;  // The audio task started or stopped the source, and the file task has yet to do it
+static bool s_leaving = false;  // AudioFile_LeaveCard was called
 
 static std::atomic<Phase> s_phase = PHASE_STOPPED;
+static std::atomic<bool> s_left = false;  // The file task has closed the file for good
+
+// About the files. s_file_chosen is the number of the last one that was chosen, the others are about the one that the
+// audio task started last
+static std::atomic<uint32_t> s_file_chosen = 0;
+static std::atomic<uint32_t> s_file_attempt = 0;
+static std::atomic<uint32_t> s_file_start_ms = 0;  // Where in the song it began
+static std::atomic<uint32_t> s_file_played_ms = 0;
+static std::atomic<uint32_t> s_file_seconds = 0;
+static std::atomic<bool> s_file_sound = false;
+static std::atomic<uint32_t> s_file_ended = 0;   // The attempt that came to its end last
+static std::atomic<uint32_t> s_file_paused = 0;  // The attempt that is held, or 0
+static std::optional<CardUse> s_card_use;          // While a file is open. Used by the file task only
+static std::atomic<bool> s_skipping = false;  // The decoder's sound is thrown away until it has jumped to the start
+
+// The jump to where a file is to begin. Used by the file task only
+static constexpr std::chrono::seconds JUMP_WITHIN(10);  // Long tags take a while to read before it can
+static std::string s_jump_path;
+static uint32_t s_jump_ms = 0;
+static uint32_t s_jump_seconds = 0;
+static std::chrono::steady_clock::time_point s_jump_until;
+static bool s_jumping = false;  // The library was told, and does it in the next loop()
 
 // ---- Called by the library's task ----
 
 static void Decoded(const int32_t* samples, size_t frames, uint32_t rate) {
+    if (s_skipping) {
+        s_active++;
+        return;
+    }
     if (rate != s_rate) {
         s_emptying = true;
         while (!s_discard && xStreamBufferIsEmpty(s_buffer) == pdFALSE) {
@@ -145,15 +176,68 @@ static void Close() {
     s_rate = 0;
     s_received = 0;
     s_ended = false;
+    s_skipping = false;
+    s_jumping = false;
+    s_card_use.reset();
     s_discard = false;
 }
 
-static void Open_File(const std::string& path) {
+// For AudioFile_LeaveCard. Leaves the buffer, which the audio task may be taking the last sound from
+static void Leave() {
+    s_discard = true;  // For good
+    s_skipping = false;
+    s_jumping = false;
+    s_audio->stopSong();
+    s_card_use.reset();
+    s_left = true;
+}
+
+static void Open_File(const std::string& path, uint32_t start_ms, uint32_t seconds) {
+    s_jump_path = path;
+    s_jump_ms = start_ms;
+    s_jump_seconds = seconds;
+    s_jump_until = std::chrono::steady_clock::now() + JUMP_WITHIN;
+    s_skipping = start_ms > 0;
+    s_card_use.emplace();  // Waits if a card is being mounted
     if (s_audio->connecttoFS(SD_FS, path.c_str())) {
         Set_Phase(PHASE_DECODING);
     } else {
         printf("Audio: cannot open %s\n", path.c_str());
+        s_card_use.reset();
+        s_skipping = false;
         Set_Phase(PHASE_DECODED);
+    }
+}
+
+// Call after each loop(). Jumps to where the file is to begin, once the library knows enough of it
+static void Jump() {
+    if (!s_skipping) {
+        return;
+    }
+    bool failed = false;
+    if (s_jumping) {
+        failed = !s_audio->isRunning();  // The library stops if it finds no sound where it jumped to
+        s_skipping = failed;
+        s_jumping = false;
+    } else if (s_audio->isRunning()) {
+        const uint32_t seconds = s_jump_seconds != 0 ? s_jump_seconds : s_audio->getAudioFileDuration();
+        const int result =
+            seconds == 0 ? 0 : s_audio->seekToPart(std::min(static_cast<float>(s_jump_ms) / (seconds * 1000.0f), 1.0f));
+        s_jumping = result > 0;
+        failed = result < 0 || (result == 0 && std::chrono::steady_clock::now() >= s_jump_until);
+    }
+    if (failed) {
+        printf("Audio: cannot start in the middle of %s\n", s_jump_path.c_str());
+        {
+            std::lock_guard<std::mutex> lock(s_mutex);
+            if (s_changed || s_leaving) {
+                return;  // It is no longer wanted
+            }
+            s_file_start_ms = 0;
+        }
+        const std::string path = s_jump_path;
+        Close();
+        Open_File(path, 0, s_jump_seconds);
     }
 }
 
@@ -195,8 +279,11 @@ static void File_Run() {
         bool changed = false;
         bool open = false;
         bool stream = false;
+        bool leaving = false;
         std::string path;
         uint32_t attempt = 0;
+        uint32_t start_ms = 0;
+        uint32_t seconds = 0;
         {
             std::unique_lock<std::mutex> lock(s_mutex);
             if (s_phase == PHASE_DECODING) {
@@ -205,22 +292,33 @@ static void File_Run() {
                 s_wake.wait(lock, [] { return s_changed; });
             }
             changed = std::exchange(s_changed, false);
-            if (s_phase == PHASE_OPENING) {
+            leaving = s_leaving;
+            if (leaving && s_phase == PHASE_OPENING) {
+                s_phase = PHASE_DECODED;  // Nothing is opened any more, so there is nothing to play
+            } else if (s_phase == PHASE_OPENING) {
                 open = true;
                 stream = s_stream_wanted;
                 path = stream ? s_chosen_url : s_chosen;
                 attempt = s_chosen_attempt;
+                start_ms = s_chosen_start_ms;
+                seconds = s_chosen_seconds;
             }
         }
-        if (changed) {
+        if (changed && leaving) {
+            Leave();
+        } else if (changed) {
             Close();
             if (open && stream) {
                 Open_Stream(path, attempt);
             } else if (open) {
-                Open_File(path);
+                Open_File(path, start_ms, seconds);
             }
         } else {
             s_audio->loop();
+            Jump();
+            if (!s_streaming && s_file_seconds == 0) {
+                s_file_seconds = s_audio->getAudioFileDuration();
+            }
             if (!s_streaming && s_audio->isRunning() && Is_Stuck()) {
                 printf("Audio: the file ended early. Was the card removed?\n");
                 s_audio->stopSong();
@@ -229,6 +327,7 @@ static void File_Run() {
                 if (s_streaming) {
                     Set_Stream_State(STREAM_ENDED);
                 }
+                s_card_use.reset();
                 Set_Phase(PHASE_DECODED);
             }
         }
@@ -247,6 +346,15 @@ class DecodedSource final : public AudioSource {
             if (s_audio == nullptr) {
                 return false;
             }
+            if (!stream) {
+                std::lock_guard<std::mutex> lock(s_mutex);
+                s_file_start_ms = s_chosen_start_ms;
+                s_file_seconds = s_chosen_seconds;
+                s_file_played_ms = 0;
+                s_file_sound = false;
+                played_us = 0;
+                s_file_attempt = s_file_chosen.load();
+            }
             Change(PHASE_OPENING, stream);
             waiting = true;
             return true;
@@ -257,7 +365,7 @@ class DecodedSource final : public AudioSource {
         uint32_t SampleRate() override { return told_rate = Has_Sound() ? s_rate.load() : 0; }
 
         size_t Read(int32_t* samples, size_t frames) override {
-            if (!Has_Sound()) {
+            if (!Has_Sound() || Paused()) {
                 return 0;
             }
             const bool emptying = s_emptying;
@@ -276,12 +384,28 @@ class DecodedSource final : public AudioSource {
                 waiting = true;
                 return 0;  // The caller does not know this rate yet. It asks before the next Read
             }
-            return xStreamBufferReceive(s_buffer, samples, std::min(available, frames * FRAME_BYTES), 0) / FRAME_BYTES;
+            const size_t count =
+                xStreamBufferReceive(s_buffer, samples, std::min(available, frames * FRAME_BYTES), 0) / FRAME_BYTES;
+            if (!stream && count > 0 && told_rate > 0) {
+                played_us += static_cast<uint32_t>(count * 1000000ULL / told_rate);
+                s_file_played_ms += played_us / 1000;
+                played_us %= 1000;
+                s_file_sound = true;
+            }
+            return count;
         }
 
-        bool Finished() override { return s_phase == PHASE_DECODED && xStreamBufferIsEmpty(s_buffer) == pdTRUE; }
+        bool Finished() override {
+            const bool finished = !Paused() && s_phase == PHASE_DECODED && xStreamBufferIsEmpty(s_buffer) == pdTRUE;
+            if (finished && !stream) {
+                s_file_ended = s_file_attempt.load();
+            }
+            return finished;
+        }
 
     private:
+        bool Paused() const { return !stream && s_file_paused != 0 && s_file_paused == s_file_attempt; }
+
         static bool Has_Sound() { return s_phase == PHASE_DECODING || s_phase == PHASE_DECODED; }
 
         static void Change(Phase phase, bool stream) {
@@ -296,6 +420,7 @@ class DecodedSource final : public AudioSource {
         const size_t enough;  // To wait for before starting
         bool waiting = true;  // For the buffer to fill
         uint32_t told_rate = 0;  // What SampleRate returned last
+        uint32_t played_us = 0;  // Of a file, what is not yet a whole millisecond in s_file_played_ms
 };
 }  // namespace
 
@@ -323,9 +448,38 @@ AudioSource& AudioFile_Source() {
     return s_source;
 }
 
-void AudioFile_Choose(const char* path) {
+uint32_t AudioFile_Choose(const char* path, uint32_t start_ms, uint32_t seconds) {
     std::lock_guard<std::mutex> lock(s_mutex);
     s_chosen = path;
+    s_chosen_start_ms = start_ms;
+    s_chosen_seconds = seconds;
+    return ++s_file_chosen;
+}
+
+void AudioFile_Pause(uint32_t attempt, bool paused) {
+    s_file_paused = paused ? attempt : 0;
+}
+
+FileStatus AudioFile_FileStatus() {
+    std::lock_guard<std::mutex> lock(s_mutex);  // Start changes these together
+    const uint32_t attempt = s_file_attempt;
+    return {s_file_chosen,
+            attempt,
+            s_file_sound,
+            attempt != 0 && s_file_ended == attempt,
+            s_file_start_ms + s_file_played_ms,
+            s_file_seconds};
+}
+
+void AudioFile_LeaveCard() {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    s_leaving = true;
+    s_changed = true;
+    s_wake.notify_one();
+}
+
+bool AudioFile_HasLeftCard() {
+    return s_audio == nullptr || s_left;
 }
 
 bool AudioFile_Init() {

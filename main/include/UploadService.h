@@ -36,6 +36,11 @@ bool Upload_Start();
 void Upload_TurnOn();  // Does nothing if already on
 void Upload_TurnOff();
 
+// For a shutdown, before the SD card is closed: turns uploads off until the restart. Returns at once.
+void Upload_LeaveCard();
+// True once the upload that was going on has ended, and its part file is deleted. Also if Upload_Start was not called
+bool Upload_HasLeftCard();
+
 struct UploadInfo {
     UploadStatus status = {};  // As in EVENT_UPLOAD
     std::string pin;      // Only while the state is UPLOAD_ON

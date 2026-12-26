@@ -1,4 +1,14 @@
 /*
+ * MODIFIED FOR MIKA-IDF. This is not the original ESP32-audioI2S by schreibfaul1 (GPL-3.0).
+ *
+ * Changes made by the mika-idf project, last on 26 December 2026:
+ *   May 2026          Two functions of Decoder given bodies, so that it links
+ *   24 December 2026  inputEnded, to end files that stop early
+ *   25 December 2026  AAC decoder restored, and changes for lost streams and long playlists
+ *   26 December 2026  seekToPart, to jump in a file
+ */
+
+/*
  * Audio.h
  *
  */
@@ -127,6 +137,9 @@ class Audio {
     // mika-idf: true once nothing more can be read from the local file: its end, or the card failed or was removed. The
     // library itself only stops at the size it expects, so it waits forever if there is less.
     bool             inputEnded() { return m_f_inputEnded; }
+    // mika-idf: jumps to this part, 0 to 1, of the local file's sound, in the next loop(). 1 if it will, 0 if it cannot
+    // yet, because too little of the file has been read, and -1 if this file does not allow it
+    int              seekToPart(float part);
     bool             pauseResume();
     bool             isRunning() { return m_f_running; }
     void             loop();
