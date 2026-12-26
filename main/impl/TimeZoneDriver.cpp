@@ -10,6 +10,11 @@
 static constexpr char URL[] = "https://ipwho.is/?fields=success,timezone.id";
 static constexpr int TIMEOUT_MS = 10000;
 
+// The C library's own, which no header declares. localtime_r and mktime hold this lock while they read TZ
+extern "C" void __tz_lock();         // NOLINT(bugprone-reserved-identifier): the library's name
+extern "C" void __tz_unlock();       // NOLINT(bugprone-reserved-identifier): the library's name
+extern "C" void _tzset_unlocked();  // NOLINT(bugprone-reserved-identifier): the library's name
+
 bool TimeZoneDriver_Lookup(std::string* answer) {
     esp_http_client_config_t config = {};
     config.url = URL;
@@ -34,10 +39,13 @@ bool TimeZoneDriver_Lookup(std::string* answer) {
 }
 
 void TimeZoneDriver_SetRule(const char* rule) {
+    // setenv does not take the lock itself, and can write over the old rule while another task is reading it
+    __tz_lock();
     if (rule[0] == '\0') {
-        unsetenv("TZ");
+        unsetenv("TZ");  // NOLINT(concurrency-mt-unsafe): TZ is only read under the lock held here
     } else {
-        setenv("TZ", rule, 1);
+        setenv("TZ", rule, 1);  // NOLINT(concurrency-mt-unsafe): as above
     }
-    tzset();
+    _tzset_unlocked();  // tzset would take the lock again, and wait forever
+    __tz_unlock();
 }

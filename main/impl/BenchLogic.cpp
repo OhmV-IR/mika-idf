@@ -193,6 +193,7 @@ void FakeTouch::Read(uint8_t (&panel)[PANEL_BYTES], bool* worked, uint32_t now_m
         panel[4] = (uint8_t)(y >> 8);
         panel[5] = (uint8_t)y;
     } else if (finger != Finger::NONE) {
+        *worked = true;  // A lift. The driver would keep the finger down for a while after a read that failed
         memset(panel, 0, PANEL_BYTES);
     }
 }

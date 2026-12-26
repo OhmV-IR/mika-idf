@@ -10,6 +10,7 @@ testtemplate/
 managed_components/
 build-curved-title-test/
 build/
+build-audio-test/
 build-clang/
 build-keyboard-test/
 build-settings-test/

@@ -20,7 +20,7 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | `MessageDialog` | 1 | 58713:235, 58713:244 | Shared pop-up for errors and confirmations: title, a message of up to 4 lines (about 90 characters), one or two buttons. States: `error`, `confirm` |
 | `LowBatteryScreen` | 1 | 58713:255, 58713:264 | Warning before the device shuts itself down. States: `warning`, `shutting-down` |
 | `WifiListScreen` | 1 | 58730:458, 58730:468, 58730:531 | Networks with signal strength, lock and saved status. States: `scanning`, `list`, `empty`. The bin on a saved network asks before it forgets: `MessageDialog:forget-network` (58730:575) |
-| `WifiStatusScreen` | 1 | 58730:538, 58730:550, 58730:559 | Joining a network. States: `connecting`, `connected`, `failed`. `failed` says why: "Wrong password" / "Check it and try again.", "Not found" / "Is it on and nearby?", or "No internet" / "Is the router online?". Limits: title 240 px, message one line of 280 px |
+| `WifiStatusScreen` | 1 | 58730:538, 58730:550, 58730:559 | Joining a network. States: `connecting`, `connected`, `failed`. `failed` says why: "Wrong password" / "Check it and try again.", "Not found" / "Is it on and nearby?", or "No internet" / "Is the router online?". Limits: title 240 px, message one line of 280 px. After a wrong password, "Retry" asks for it again on `KeyboardScreen` |
 | `WelcomeScreen` | 2 | 129:273 | Handwritten "hello" shown at startup |
 | `NowPlayingScreen` | 2 | 129:266 | Home. Title, album art, controls with shuffle and repeat, and progress. Drawn playing; the hidden `PlayButton` layer is for paused |
 | `CoverFlowScreen` | 2 | 129:259 | Swipeable album covers |
@@ -30,7 +30,7 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | `AlarmHourScreen` | 1 | 129:268 | Alarm step 1: pick the hour. Also used to set the clock by hand. Figma shows no next or cancel: tap the box or swipe left for next, swipe right to cancel |
 | `AlarmMinuteScreen` | 1 | 129:269 | Alarm step 2: pick the minute, 00 to 59, with leading zeros. Also used to set the clock by hand. Goes on and back like `AlarmHourScreen` |
 | `TimezoneScreen` | 1 | 58735:483, 58735:595, 58735:707, 58735:794, 58736:619 | Choose a time zone by hand: automatic, or a region and then a city, each with its current time. States: `regions`, `regions-by-hand`, `cities`, `cities-chosen`, `cities-long-title`. Rows are `TimezoneRow` (58735:482), whose description says how it behaves. In LVGL also `TimezoneCitiesScreen`, the cities of a region |
-| `AlarmRepeatScreen` | 2 | 134:253 | Alarm step 3: AM/PM and repeat days |
+| `AlarmRepeatScreen` | 2 | 134:253 | Alarm step 3: AM/PM and repeat days. The ticked box on the right finishes. Figma shows nothing chosen: the chosen one of AM and PM has a box around it, like the number on the pickers, and a ticked day has a filled circle |
 | `ColorPickerScreen` | 3 | 129:261 | Colour gradient for choosing a colour *(purpose assumed)* |
 | `MessagesScreen` | 3 | 129:257, 129:258 | Encouragement and reminders. States: `messages`, `empty` |
 | `MoodIntroScreen` | 3 | 129:263 | "It will only take 1 minute" prompt |

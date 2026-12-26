@@ -52,6 +52,10 @@ uint8_t CST816_Touch_Reset(void);
 void CST816_AutoSleep(bool Sleep_State);
 uint16_t CST816_Read_cfg(void);
 String Touch_GestureName(void);
+// Reads the chip into touch_data. False if the read failed, touch_data is then unchanged
 uint8_t Touch_Read_Data(void);
+// Reads the chip. True if a finger is down, and x and y then say where. A failed read is not a lifted finger: the last
+// answer is kept, for up to 100 ms of failing reads. A read that works and sees no finger is a lift at once
+bool Touch_Read_Finger(uint16_t *x, uint16_t *y);
 void example_touchpad_read(void);
 void IRAM_ATTR Touch_CST816_ISR(void);

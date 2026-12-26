@@ -28,6 +28,9 @@ extern uint16_t Flash_Size;
 // Blocks for up to a few seconds, so do not call it from the UI once the app is running.
 SD_Result SD_Init();
 
+// SD_Init, for trying again and again while there is no card: tries once, and logs nothing if that fails.
+SD_Result SD_Retry();
+
 // Ask the card whether it is still there. False after it was removed, even if it was put back,
 // until SD_Init mounts it again.
 bool SD_IsAvailable();
@@ -46,5 +49,5 @@ void Flash_test();
 // Search for a specific file in a directory
 bool File_Search(const char* directory, const char* fileName);
 
-// Retrieve files with specific extension from a directory
-uint16_t Folder_retrieval(const char* directory, const char* fileExtension, char File_Name[][100], uint16_t maxFiles);
+// The mounted card's drive number in FatFS, for f_opendir and the like. -1 if no card is mounted.
+int SD_FatDrive();

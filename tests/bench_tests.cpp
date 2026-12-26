@@ -160,12 +160,22 @@ static void A_drag_reaches_its_end() {
 static void Failed_reads() {
     FakeTouch touch;
     touch.Drag(9, 9, 9, 9, 1000);
-    CHECK(Read(touch, 0, false).touched);  // The panel sleeps, and does not answer, while nobody touches it
+    CHECK(Read(touch, 0, false).touched);  // A pretended touch works even if the real read failed
     touch.Fail(2);
     CHECK(!Read(touch, 30).worked && !Read(touch, 60).touched);
     CHECK(Read(touch, 90).touched);
     const FakeTouch::Counts counts = touch.Get();
     CHECK(counts.reads == 4 && counts.failed == 1 && counts.real == 0);
+}
+
+static void A_lift_is_answered_while_the_panel_sleeps() {
+    FakeTouch touch;
+    touch.Drag(9, 9, 9, 9, 0);
+    CHECK(Read(touch, 0, false).touched && Read(touch, 30, false).touched);
+    for (const uint32_t now : {60u, 90u}) {
+        const Reading reading = Read(touch, now, false);
+        CHECK(reading.worked && !reading.touched);
+    }
 }
 
 static void A_real_finger_is_counted() {
@@ -197,6 +207,7 @@ int main() {
     RUN(A_busy_screen_does_not_miss_a_tap);
     RUN(A_drag_reaches_its_end);
     RUN(Failed_reads);
+    RUN(A_lift_is_answered_while_the_panel_sleeps);
     RUN(A_real_finger_is_counted);
     printf("%d failures\n", s_failures);
     return s_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;

@@ -1,5 +1,10 @@
 #include "SD_Card.h"
 
+#include <mutex>
+
+#include "esp_log.h"
+#include "ff.h"  // Before diskio_sdmmc.h, which needs its types
+#include "diskio_sdmmc.h"
 #include "driver/sdmmc_host.h"
 #include "esp_vfs_fat.h"
 #include "sdmmc_cmd.h"
@@ -15,6 +20,8 @@ fs::FS SD_FS(s_fs_impl);
 
 static sdmmc_card_t *s_card = NULL;  // NULL while no card is mounted
 static SD_Result s_last_result = SD_NO_CARD;  // Of SD_Init
+// Held while s_card is used or changes, because unmounting frees the card while other tasks may ask about it
+static std::recursive_mutex s_card_mutex;
 
 static void SD_D3_EN(){
   Set_EXIO(EXIO_PIN3, High);
@@ -60,7 +67,37 @@ static SD_Result SD_ResultFromError(esp_err_t err) {
   }
 }
 
-SD_Result SD_Init() {
+// With quiet set, the drivers' own errors are not logged either
+static esp_err_t SD_MountAttempts(int attempts, bool quiet) {
+  static const char *const TAGS[] = {"sdmmc_common", "sdmmc_sd", "sdmmc_req", "sdmmc_cmd", "vfs_fat_sdmmc"};
+  esp_log_level_t levels[sizeof(TAGS) / sizeof(TAGS[0])];
+  if (quiet) {
+    for (size_t i = 0; i < sizeof(TAGS) / sizeof(TAGS[0]); i++) {
+      levels[i] = esp_log_level_get(TAGS[i]);
+      esp_log_level_set(TAGS[i], ESP_LOG_NONE);
+    }
+  }
+  esp_err_t err = ESP_FAIL;
+  for (int attempt = 1; attempt <= attempts; attempt++) {
+    err = SD_Mount();
+    if (err == ESP_OK) {
+      break;
+    }
+    if (!quiet) {
+      printf("SD mount attempt %d failed: %s\r\n", attempt, esp_err_to_name(err));
+      vTaskDelay(pdMS_TO_TICKS(100));
+    }
+  }
+  if (quiet) {
+    for (size_t i = 0; i < sizeof(TAGS) / sizeof(TAGS[0]); i++) {
+      esp_log_level_set(TAGS[i], levels[i]);
+    }
+  }
+  return err;
+}
+
+static SD_Result SD_Mounted(int attempts, bool quiet) {
+  std::lock_guard<std::recursive_mutex> lock(s_card_mutex);
   if (SD_IsAvailable()) {
     return SD_READY;
   }
@@ -68,15 +105,7 @@ SD_Result SD_Init() {
 
   SD_D3_EN();
 
-  esp_err_t err = ESP_FAIL;
-  for (int attempt = 1; attempt <= SD_MOUNT_ATTEMPTS; attempt++) {
-    err = SD_Mount();
-    if (err == ESP_OK) {
-      break;
-    }
-    printf("SD mount attempt %d failed: %s\r\n", attempt, esp_err_to_name(err));
-    vTaskDelay(pdMS_TO_TICKS(100));
-  }
+  const esp_err_t err = SD_MountAttempts(attempts, quiet);
 
   SD_Result result = SD_ResultFromError(err);
   s_last_result = result;
@@ -94,11 +123,21 @@ SD_Result SD_Init() {
   return SD_READY;
 }
 
+SD_Result SD_Init() {
+  return SD_Mounted(SD_MOUNT_ATTEMPTS, false);
+}
+
+SD_Result SD_Retry() {
+  return SD_Mounted(1, true);
+}
+
 bool SD_IsAvailable() {
+  std::lock_guard<std::recursive_mutex> lock(s_card_mutex);
   return s_card != NULL && sdmmc_get_status(s_card) == ESP_OK;
 }
 
 SD_Result SD_GetUsage(uint64_t *used, uint64_t *total) {
+  std::lock_guard<std::recursive_mutex> lock(s_card_mutex);
   if (s_card == NULL) {
     return s_last_result == SD_READY ? SD_NO_CARD : s_last_result;
   }
@@ -116,6 +155,7 @@ SD_Result SD_GetUsage(uint64_t *used, uint64_t *total) {
 }
 
 void SD_End() {
+  std::lock_guard<std::recursive_mutex> lock(s_card_mutex);
   if (s_card == NULL) {
     return;
   }
@@ -162,49 +202,13 @@ bool File_Search(const char* directory, const char* fileName) {
   return false;
 }
 
-uint16_t Folder_retrieval(const char* directory, const char* fileExtension, char File_Name[][100], uint16_t maxFiles) {
-  // Check if SD is available before proceeding
-  if (!SD_IsAvailable()) {
-    printf("SD card not available for folder retrieval\r\n");
-    return 0;
+int SD_FatDrive() {
+  std::lock_guard<std::recursive_mutex> lock(s_card_mutex);
+  if (s_card == NULL) {
+    return -1;
   }
-  
-  File Path = SD_FS.open(directory);
-  if (!Path) {
-    printf("Path: <%s> does not exist\r\n", directory);
-    return 0;
-  }
-  
-  uint16_t fileCount = 0;
-  char filePath[100];
-  File file = Path.openNextFile();
-  
-  while (file && fileCount < maxFiles) {
-    if (!file.isDirectory() && strstr(file.name(), fileExtension)) {
-      strncpy(File_Name[fileCount], file.name(), 99);
-      File_Name[fileCount][99] = '\0'; // Ensure null termination
-      
-      if (strcmp(directory, "/") == 0) {
-        snprintf(filePath, 100, "%s%s", directory, file.name());
-      } else {
-        snprintf(filePath, 100, "%s/%s", directory, file.name());
-      }
-      
-      printf("File found: %s\r\n", filePath);
-      fileCount++;
-    }
-    file = Path.openNextFile();
-  }
-  
-  Path.close();
-  
-  if (fileCount > 0) {
-    printf("Retrieved %d %s files\r\n", fileCount, fileExtension);
-    return fileCount;
-  } else {
-    printf("No files with extension '%s' found in directory: %s\r\n", fileExtension, directory);
-    return 0;
-  }
+  BYTE drive = ff_diskio_get_pdrv_card(s_card);
+  return drive == 0xFF ? -1 : drive;
 }
 
 void Flash_test() {

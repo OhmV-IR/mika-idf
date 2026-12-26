@@ -11,10 +11,25 @@ typedef struct {
 
 extern const ui_scenario_t ui_scenarios[]; /* ends with a zeroed entry */
 
-/* What screens asked for last, for tests.c. Set by the callbacks in scenarios.c */
+/* What WifiStatusScreen asked for */
+extern int ui_sim_wifi_cancels, ui_sim_wifi_retries;
+extern bool ui_sim_wifi_forgotten; /* Retry has nothing to join */
+
+/* What WifiListScreen and WifiStatusScreen asked for besides: how often, and with what the last time */
 typedef struct {
-    int brightness, dim_after, off_after;  /* 0: nothing */
-    int measured, resets;                  /* How often */
+    int scans, joins, saved_joins, forgets;
+    char name[33], password[65];
+    bool forgets_password;
+} ui_sim_wifi_t;
+extern ui_sim_wifi_t ui_sim_wifi;
+
+/* What screens asked for last, for tests.c. Set by the callbacks in scenarios.c. tests.c first sets what it looks at
+ * to a value that no screen asks for: -1 for the first three, 0 for the others */
+typedef struct {
+    int volume, brightness;
+    int muted;
+    int dim_after, off_after;
+    int measured, resets; /* How often */
     int zones, zone_region, zone_city;     /* How often a time zone was chosen, and the last one */
 } ui_sim_asked_t;
 extern ui_sim_asked_t ui_sim_asked;

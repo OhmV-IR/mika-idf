@@ -29,6 +29,13 @@ struct ui_message_t {
     const char* cancel;
     void (*closed)(bool confirmed);
 };
+enum ui_wifi_state_t {
+    UI_WIFI_CONNECTING,
+    UI_WIFI_CONNECTED,
+    UI_WIFI_WRONG_PASSWORD,
+    UI_WIFI_NOT_FOUND,
+    UI_WIFI_NO_INTERNET,
+};
 enum ui_card_t { UI_CARD_READY, UI_CARD_NONE, UI_CARD_UNREADABLE, UI_CARD_UNKNOWN };
 struct ui_storage_t {
     ui_card_t card;
@@ -38,6 +45,20 @@ struct ui_storage_t {
 };
 enum ui_light_t { UI_LIGHT_ON, UI_LIGHT_DIMMED, UI_LIGHT_OFF };
 
+struct ui_wifi_network_t {
+    char name[33];
+    uint8_t level;
+    bool secured;
+    bool supported;
+    bool saved;
+    bool connected;
+    bool in_range;
+};
+
+extern const ui_screen_t ui_WifiListScreen;
+void ui_WifiListScreen_set(const ui_wifi_network_t* networks, int count, bool scanning);
+void ui_event_wifi_forget(const char* name, bool password);
+
 extern const ui_screen_t ui_MessageDialog;
 void ui_init();
 bool ui_is_open(const ui_screen_t* screen);
@@ -46,6 +67,12 @@ void ui_ClockScreen_set_time(int hour, int minute);
 void ui_ClockScreen_set_24_hour(bool on);
 void ui_AlarmHourScreen_set_24_hour(bool on);
 void ui_TimezoneScreen_refresh();
+void ui_WifiStatusScreen_set(ui_wifi_state_t state, const char* name);
+void ui_WifiStatusScreen_stopped();
+enum ui_wifi_t { UI_QUICK_WIFI_DISCONNECTED, UI_QUICK_WIFI_CONNECTING, UI_QUICK_WIFI_CONNECTED, UI_QUICK_WIFI_NO_INTERNET, UI_QUICK_WIFI_FAILED };
+void ui_QuickSettingsScreen_set_volume(int percent, bool muted);
+void ui_QuickSettingsScreen_set_brightness(int percent);
+void ui_QuickSettingsScreen_set_wifi(ui_wifi_t wifi);
 void ui_AboutScreen_set_version(const char* version);
 void ui_AboutScreen_set_battery(int percent);
 void ui_DisplaySettingsScreen_set_brightness(int percent);
@@ -54,3 +81,6 @@ void ui_StorageScreen_set(const ui_storage_t* storage);
 void ui_MessageDialog_open(const ui_message_t* message);
 void ui_MessageDialog_set_light(ui_light_t light);
 void ui_MessageDialog_ignore_finger();
+
+extern const ui_screen_t ui_LowBatteryScreen;
+bool ui_LowBatteryScreen_open(int percent, bool shutting_down, void (*closed)());

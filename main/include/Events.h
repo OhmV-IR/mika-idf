@@ -18,14 +18,28 @@ enum EventType : uint8_t {
     EVENT_CLOCK_CHANGE,  // Event::clock_change, right after EVENT_CLOCK when the time jumped, or the minute or day changed
     EVENT_SETTING,  // Event::setting, when it has changed. See Settings.h
     EVENT_SCREEN,   // Event::screen, when it dims, turns off or wakes. See DisplayService.h
+    EVENT_LIBRARY,  // Event::library, while songs are found, and when a scan starts or ends. See LibraryService.h
     EVENT_MESSAGE,  // A message is waiting to be shown. Only for the UI task: use Messages.h to show one
     EVENT_ANSWER,   // Event::answer, when the user answered a question. See Messages.h
+    EVENT_BUTTON,   // Event::button, when a button was pressed. See InputService.h
+    EVENT_AUDIO,    // Something must play or stop. Only for the audio task: use AudioService.h to play sound
     EVENT_STORAGE,  // Event::storage, some time after EVENT_MEASURE_STORAGE
     EVENT_MEASURE_STORAGE,  // Asks SystemService how full the SD card and the internal storage are
     EVENT_FACTORY_RESET,    // Asks SystemService to erase everything. It asks the user first
     EVENT_WIFI,       // Event::wifi, when joining a network makes progress or the connection changes. See WifiService.h
     EVENT_WIFI_LIST,  // Event::wifi_list, when Wifi_Networks changed, or a scan starts or ends
     EVENT_WIFI_WORK,  // Event::wifi_work. Only for the Wi-Fi service
+    EVENT_RADIO,      // Event::radio, when web radio starts, stops or changes station, and when Radio_Status has new names
+    EVENT_COVER,       // A cover was loaded, or may have changed: ask again. See CoverService.h
+    EVENT_COVER_WORK,  // Only for the cover service
+    EVENT_UPLOAD,     // Event::upload, when uploads are turned on or off and while a file arrives. See UploadService.h
+    EVENT_UPLOAD_WORK,  // No payload. Only for the upload service
+    EVENT_LOW_BATTERY,  // Event::low_battery, when the user must be told that the battery is low. See PowerService.h
+    EVENT_PLAYER,       // Event::player, when the music player changes, and every second while it plays. See PlayerService.h
+    EVENT_PLAYER_WORK,  // No payload. Only for the player service
+    EVENT_ALARM,        // Event::alarm, when an alarm or the timer starts or stops ringing, and when Alarm_List changes
+    EVENT_TIMER,        // Event::timer, when the timer changes, and every second while it runs. See AlarmService.h
+    EVENT_ALARM_WORK,   // No payload. Only for the alarm service
     EVENT_TYPE_COUNT
 };
 
@@ -46,9 +60,62 @@ struct ClockChange {
     bool day;
 };
 
+enum RadioState : uint8_t { RADIO_STOPPED, RADIO_CONNECTING, RADIO_PLAYING, RADIO_FAILED };
+enum RadioFailure : uint8_t { RADIO_UNAVAILABLE, RADIO_NO_WIFI };
+
+struct RadioEvent {
+    RadioState state;
+    RadioFailure failure;  // Only if the state is RADIO_FAILED
+    uint8_t station;       // In Radio_Stations. See RadioService.h
+};
+
+enum PlayerState : uint8_t { PLAYER_STOPPED, PLAYER_PAUSED, PLAYER_PLAYING };
+enum RepeatMode : uint8_t { REPEAT_OFF, REPEAT_ALL, REPEAT_ONE };
+
+struct PlayerEvent {
+    PlayerState state;
+    RepeatMode repeat;
+    bool shuffle;
+    uint32_t song;      // In the library, or 0 if there is none
+    uint32_t position;  // Seconds into the song
+    uint32_t seconds;   // The song's length, 0 if unknown
+    bool operator==(const PlayerEvent&) const = default;
+};
+
+struct AlarmEvent {
+    bool alarm;      // An alarm is ringing
+    bool timer;      // The timer is ringing
+    uint8_t hour;    // Of the alarm that started ringing last, local time
+    uint8_t minute;
+    uint32_t list;   // A new number each time Alarm_List changes
+    bool operator==(const AlarmEvent&) const = default;
+};
+
+enum TimerState : uint8_t { TIMER_IDLE, TIMER_RUNNING, TIMER_PAUSED, TIMER_RINGING };
+
+struct TimerEvent {
+    TimerState state;
+    uint32_t seconds;  // How long it was set to. Stays after it ends, to start it again
+    uint32_t left;     // Seconds, rounded up
+    bool operator==(const TimerEvent&) const = default;
+};
+
+struct LibraryState {
+    bool scanning;
+    uint32_t songs;  // How many there are now
+};
+
 struct MessageAnswer {
     uint32_t question;  // The number that Message_Ask returned
     bool confirmed;
+};
+
+enum Button : uint8_t { BUTTON_BOOT, BUTTON_COUNT };
+enum PressKind : uint8_t { PRESS_SINGLE, PRESS_DOUBLE, PRESS_LONG, PRESS_KIND_COUNT };
+
+struct ButtonPress {
+    Button button;
+    PressKind kind;
 };
 
 enum CardState : uint8_t {
@@ -86,21 +153,45 @@ struct WifiWork {
     uint32_t check;  // CHECKED: which one
 };
 
+enum UploadState : uint8_t { UPLOAD_OFF, UPLOAD_STARTING, UPLOAD_ON, UPLOAD_SERVER_FAILED };
+
+struct UploadStatus {
+    UploadState state;
+    bool receiving;     // A file is arriving
+    uint32_t received;  // Bytes of that file, or of the last one
+    uint32_t size;      // Of that file
+    uint32_t files;     // Added since uploads were turned on
+};
+
+struct LowBattery {
+    uint32_t number;     // A new one each time, so that the screen shows each warning once
+    uint8_t percent;
+    bool shutting_down;  // The device is saving and about to sleep. Otherwise it is a warning
+};
+
 // Events are copied into every inbox, so keep payloads small and free of pointers to data that can go away. For anything
 // big, such as a song title, publish that it changed and let the service hand out a copy.
 struct Event {
     EventType type;
     union {
         BatteryState battery;
+        LibraryState library;
         struct tm clock;  // Local time
         ClockChange clock_change;
         const Setting* setting;  // Which one. Its Get has the new value
         ScreenState screen;
         MessageAnswer answer;
+        ButtonPress button;
         StorageState storage;
         WifiStatus wifi;
         WifiList wifi_list;
         WifiWork wifi_work;
+        RadioEvent radio;
+        UploadStatus upload;
+        LowBattery low_battery;
+        PlayerEvent player;
+        AlarmEvent alarm;
+        TimerEvent timer;
     };
 };
 

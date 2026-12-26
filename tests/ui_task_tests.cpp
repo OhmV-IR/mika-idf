@@ -9,6 +9,7 @@
 #include "Settings.h"
 #include "SettingsStore.h"
 #include "UiTask.h"
+#include "WifiService.h"
 #include "esp_app_desc.h"
 #include "ui.h"
 
@@ -17,6 +18,7 @@
 #include <cstdlib>
 #include <string>
 #include <thread>
+#include <vector>
 
 using namespace std::chrono_literals;
 
@@ -63,14 +65,48 @@ void ui_ClockScreen_set_24_hour(bool on) { s_clock_24_hour = on; }
 void ui_AlarmHourScreen_set_24_hour(bool on) { s_alarm_24_hour = on; }
 void ui_TimezoneScreen_refresh() { s_zone_refreshes++; }
 
+static int s_wifi_sets, s_wifi_stops;
+static ui_wifi_state_t s_wifi_state;
+static std::string s_wifi_name;
+void ui_WifiStatusScreen_set(ui_wifi_state_t state, const char* name) {
+    s_wifi_sets++;
+    s_wifi_state = state;
+    s_wifi_name = name;
+}
+void ui_WifiStatusScreen_stopped() { s_wifi_stops++; }
+// The Wi-Fi service's list, and what the list screen got of it
+static std::vector<WifiListItem> s_networks;
+static std::vector<std::string> s_forgotten;
+std::vector<WifiListItem> Wifi_Networks() { return s_networks; }
+void Wifi_Forget(const std::string& name) { s_forgotten.push_back(name); }
+const ui_screen_t ui_WifiListScreen = {"WifiListScreen"};
+static bool s_list_open;
+static int s_list_sets;
+static std::vector<ui_wifi_network_t> s_list;
+static bool s_list_scanning;
+void ui_WifiListScreen_set(const ui_wifi_network_t* networks, int count, bool scanning) {
+    s_list_sets++;
+    s_list.assign(networks, networks + count);
+    s_list_scanning = scanning;
+}
+// What quick settings shows
+static int s_volume, s_brightness;
+static bool s_muted;
+static ui_wifi_t s_wifi;
+void ui_QuickSettingsScreen_set_volume(int percent, bool muted) {
+    s_volume = percent;
+    s_muted = muted;
+}
+void ui_QuickSettingsScreen_set_brightness(int percent) { s_brightness = percent; }
+void ui_QuickSettingsScreen_set_wifi(ui_wifi_t wifi) { s_wifi = wifi; }
 static std::string s_version;
-static int s_battery, s_brightness, s_dim_after, s_off_after;
+static int s_battery, s_display_brightness, s_dim_after, s_off_after;
 static ui_storage_t s_storage;
 static const esp_app_desc_t APP = {"1.2.3"};
 const esp_app_desc_t* esp_app_get_description() { return &APP; }
 void ui_AboutScreen_set_version(const char* version) { s_version = version; }
 void ui_AboutScreen_set_battery(int percent) { s_battery = percent; }
-void ui_DisplaySettingsScreen_set_brightness(int percent) { s_brightness = percent; }
+void ui_DisplaySettingsScreen_set_brightness(int percent) { s_display_brightness = percent; }
 void ui_DisplaySettingsScreen_set_times(int dim_after, int off_after) {
     s_dim_after = dim_after;
     s_off_after = off_after;
@@ -86,16 +122,38 @@ void lv_indev_wait_release(lv_indev_t* indev) { s_waits_for_release += indev == 
 // The dialog
 const ui_screen_t ui_MessageDialog = {"MessageDialog"};
 static bool s_open;
-static std::string s_title;
+static std::string s_title, s_text;
 static void (*s_closed)(bool confirmed);
 static ui_light_t s_light = UI_LIGHT_ON;
 static ui_light_t s_light_in_lvgl = UI_LIGHT_ON;  // What it was when LVGL last ran
 static int s_ignored;
 
-bool ui_is_open(const ui_screen_t* screen) { return screen == &ui_MessageDialog && s_open; }
+// The low battery screen, which takes the message's place
+const ui_screen_t ui_LowBatteryScreen = {"LowBatteryScreen"};
+static bool s_low_battery;
+static int s_low_percent;
+static bool s_shutting_down;
+static void (*s_low_closed)();
+
+bool ui_is_open(const ui_screen_t* screen) {
+    return (screen == &ui_MessageDialog && s_open) || (screen == &ui_LowBatteryScreen && s_low_battery) ||
+           (screen == &ui_WifiListScreen && s_list_open);
+}
+bool ui_LowBatteryScreen_open(int percent, bool shutting_down, void (*closed)()) {
+    if (s_open && !shutting_down) {
+        return false;
+    }
+    s_open = false;
+    s_low_battery = true;
+    s_low_percent = percent;
+    s_shutting_down = shutting_down;
+    s_low_closed = closed;
+    return true;
+}
 void ui_MessageDialog_open(const ui_message_t* message) {
     s_open = true;
     s_title = message->title;
+    s_text = message->text;
     s_closed = message->closed;
 }
 void ui_MessageDialog_set_light(ui_light_t light) { s_light = light; }
@@ -211,11 +269,11 @@ static void A_screen_that_opens_shows_the_present_values() {
     SETTING_DIM_AFTER.Set(30);
     SETTING_OFF_AFTER.Set(600);
     SETTING_VOLUME.Set(7);  // The newest event is about another setting
-    s_battery = s_brightness = s_dim_after = s_off_after = 0;
+    s_battery = s_display_brightness = s_dim_after = s_off_after = 0;
     s_storage = {};
     ui_event_opened();
     CHECK(s_version == "1.2.3" && s_battery == 64);
-    CHECK(s_brightness == 35 && s_dim_after == 30 && s_off_after == 600);
+    CHECK(s_display_brightness == 35 && s_dim_after == 30 && s_off_after == 600);
     CHECK(s_storage.card == UI_CARD_UNREADABLE && s_storage.card_used_kb == 1 && s_storage.card_free_kb == 2);
     CHECK(s_storage.internal_ready && s_storage.internal_used_kb == 3 && s_storage.internal_free_kb == 4);
 
@@ -225,7 +283,123 @@ static void A_screen_that_opens_shows_the_present_values() {
     battery.battery.percent = BATTERY_UNKNOWN;
     Events_Publish(battery);
     Ui_Loop();
-    CHECK(s_brightness == 90 && s_battery < 0);
+    CHECK(s_display_brightness == 90 && s_battery < 0);
+}
+
+static void Publish_Wifi(WifiState state, WifiFailure failure, bool asked) {
+    Event event = {EVENT_WIFI, {}};
+    event.wifi = {state, failure, asked, "Home"};
+    Events_Publish(event);
+    Ui_Loop();
+}
+
+static void The_status_screen_follows_what_the_user_chose() {
+    s_wifi_sets = s_wifi_stops = 0;  // Earlier tests publish Wi-Fi events too
+    Publish_Wifi(WIFI_CONNECTING, {}, true);
+    CHECK(s_wifi_sets == 1 && s_wifi_state == UI_WIFI_CONNECTING && s_wifi_name == "Home");
+    Publish_Wifi(WIFI_FAILED, WIFI_WRONG_PASSWORD, true);
+    CHECK(s_wifi_state == UI_WIFI_WRONG_PASSWORD);
+    Publish_Wifi(WIFI_FAILED, WIFI_NOT_FOUND, true);
+    CHECK(s_wifi_state == UI_WIFI_NOT_FOUND);
+    Publish_Wifi(WIFI_FAILED, WIFI_NO_INTERNET, true);
+    CHECK(s_wifi_state == UI_WIFI_NO_INTERNET);
+    Publish_Wifi(WIFI_CONNECTED, {}, true);
+    CHECK(s_wifi_sets == 5 && s_wifi_state == UI_WIFI_CONNECTED && s_wifi_stops == 0);
+
+    // What the device does by itself is not shown, but ends what the screen showed as connecting
+    Publish_Wifi(WIFI_DISCONNECTED, {}, false);
+    Publish_Wifi(WIFI_CONNECTING, {}, false);
+    CHECK(s_wifi_sets == 5 && s_wifi_stops == 2);
+    ui_event_opened();  // A screen that opens later does not end it
+    CHECK(s_wifi_sets == 5 && s_wifi_stops == 2);
+}
+
+static void Quick_settings_shows_the_settings_and_the_connection() {
+    ui_event_opened();  // Before there was any Wi-Fi event
+    CHECK(s_volume == 50 && !s_muted && s_brightness == 100 && s_wifi == UI_QUICK_WIFI_DISCONNECTED);
+    SETTING_VOLUME.Set(30);
+    SETTING_MUTED.Set(true);
+    SETTING_BRIGHTNESS.Set(60);
+    Ui_Loop();
+    CHECK(s_volume == 30 && s_muted && s_brightness == 60);
+
+    Event event = {EVENT_WIFI, {}};
+    event.wifi.state = WIFI_FAILED;
+    event.wifi.failure = WIFI_NO_INTERNET;
+    Events_Publish(event);
+    Ui_Loop();
+    CHECK(s_wifi == UI_QUICK_WIFI_NO_INTERNET);
+    event.wifi.state = WIFI_CONNECTED;
+    Events_Publish(event);
+    Ui_Loop();
+    CHECK(s_wifi == UI_QUICK_WIFI_CONNECTED);
+    s_wifi = UI_QUICK_WIFI_DISCONNECTED;
+    ui_event_opened();  // Opening it again shows the newest
+    CHECK(s_wifi == UI_QUICK_WIFI_CONNECTED);
+}
+
+static void Publish_List(bool scanning) {
+    Event event = {EVENT_WIFI_LIST, {}};
+    event.wifi_list = {scanning};
+    Events_Publish(event);
+    Ui_Loop();
+}
+
+static void The_list_screen_gets_the_networks() {
+    s_networks = {{"Home", 3, WIFI_PASSWORD, true, true, true},
+                  {"Cafe", 1, WIFI_OPEN, false, false, true},
+                  {"A name that is exactly 32 bytes!", 2, WIFI_UNSUPPORTED, false, false, true},
+                  {"Away", 0, WIFI_PASSWORD, true, false, false}};
+    s_list_sets = 0;
+    Publish_List(true);
+    CHECK(s_list_sets == 0);  // Not while it is closed
+
+    s_list_open = true;
+    ui_event_opened();  // Opening it shows the newest
+    CHECK(s_list_sets == 1 && s_list_scanning && s_list.size() == 4);
+    if (s_list.size() == 4) {
+        CHECK(std::string(s_list[0].name) == "Home" && s_list[0].level == 3 && s_list[0].secured);
+        CHECK(s_list[0].saved && s_list[0].connected && s_list[0].supported && s_list[0].in_range);
+        CHECK(!s_list[1].secured && s_list[1].supported && !s_list[1].saved && !s_list[1].connected);
+        CHECK(std::string(s_list[2].name) == "A name that is exactly 32 bytes!" && !s_list[2].supported);
+        CHECK(s_list[2].secured);
+        CHECK(s_list[3].saved && !s_list[3].in_range && s_list[3].level == 0);
+    }
+
+    s_networks.resize(1);
+    Publish_List(false);
+    CHECK(s_list_sets == 2 && !s_list_scanning && s_list.size() == 1);
+    s_list_open = false;
+}
+
+static void A_network_is_forgotten_only_after_a_yes() {
+    if (s_open) {
+        Close(false);  // Left by the test before
+        Ui_Loop();
+    }
+    for (bool yes : {false, true}) {
+        ui_event_wifi_forget("Home", true);
+        CHECK(!s_open && s_forgotten.empty());
+        Ui_Loop();
+        CHECK(s_open && s_title == "Forget network?" && s_text == "I will forget the password of Home.");
+        Close(yes);
+        Ui_Loop();
+        CHECK(s_forgotten.size() == (yes ? 1u : 0u));
+    }
+    CHECK(s_forgotten.size() == 1 && s_forgotten[0] == "Home");
+
+    // An open network has no password, and the yes to another question forgets nothing
+    s_forgotten.clear();
+    ui_event_wifi_forget("Cafe", false);
+    Ui_Loop();
+    CHECK(s_text == "I will forget the network Cafe.");
+    Close(false);
+    Ui_Loop();
+    Message_Ask("Factory reset?", "", "Erase");
+    Ui_Loop();
+    Close(true);
+    Ui_Loop();
+    CHECK(s_forgotten.empty());
 }
 
 static void Times_follow_the_12_or_24_hour_setting_and_the_minute() {
@@ -276,6 +450,62 @@ static void A_question_does_not_keep_the_screen_on() {
     CHECK(dimmed && s_light_in_lvgl == UI_LIGHT_OFF && s_open && s_title == "Forgotten");
 }
 
+static void Publish_Low_Battery(uint32_t number, int percent, bool shutting_down) {
+    Event event = {EVENT_LOW_BATTERY, {}};
+    event.low_battery = {number, (uint8_t)percent, shutting_down};
+    Events_Publish(event);
+}
+
+static void Dismiss_Warning() {
+    s_low_battery = false;
+    s_low_closed();
+}
+
+static void A_low_battery_warning_wakes_the_screen_and_shows_once() {
+    if (s_open) {
+        Close(false);  // Left by the test before
+    }
+    Display_TurnOff();
+    Ui_Loop();
+    Publish_Low_Battery(1, 20, false);
+    Ui_Loop();
+    CHECK(s_low_battery && s_low_percent == 20 && !s_shutting_down);
+    CHECK(Screen() == SCREEN_ACTIVE);
+    // A message waits while it shows, and follows when it closes
+    Message_Show("Later", "");
+    Ui_Loop();
+    CHECK(!s_open);
+    Dismiss_Warning();
+    CHECK(s_open && s_title == "Later");
+    Close(false);
+    Ui_Loop();
+    CHECK(!s_low_battery);  // Only once
+
+    // It waits for a message, also when the inbox overflows with other events in the meantime
+    Message_Show("First", "");
+    Ui_Loop();
+    Publish_Low_Battery(2, 10, false);
+    Event clock = {EVENT_CLOCK, {}};
+    for (size_t i = 0; i < 2 * EventInbox::CAPACITY; i++) {
+        Events_Publish(clock);
+    }
+    Ui_Loop();
+    CHECK(s_open && !s_low_battery);
+    Close(false);
+    Ui_Loop();
+    CHECK(s_low_battery && s_low_percent == 10);
+    Dismiss_Warning();
+
+    // Saying good night does not wait
+    Message_Ask("Question", "", "Yes");
+    Ui_Loop();
+    CHECK(s_open);
+    Display_TurnOff();
+    Publish_Low_Battery(3, 3, true);
+    Ui_Loop();
+    CHECK(s_low_battery && s_shutting_down && !s_open && Screen() == SCREEN_ACTIVE);
+}
+
 int main() {
     g_started = true;  // See refusing_mutex.h
     CHECK(Ui_Start());
@@ -284,9 +514,14 @@ int main() {
     RUN(A_message_wakes_the_screen);
     RUN(The_dialog_knows_the_light_although_the_inbox_is_full);
     RUN(A_finger_that_is_kept_from_LVGL_is_not_lifted);
+    RUN(Quick_settings_shows_the_settings_and_the_connection);
+    RUN(The_status_screen_follows_what_the_user_chose);
     RUN(A_screen_that_opens_shows_the_present_values);
     RUN(Times_follow_the_12_or_24_hour_setting_and_the_minute);
+    RUN(The_list_screen_gets_the_networks);
+    RUN(A_network_is_forgotten_only_after_a_yes);
     RUN(A_question_does_not_keep_the_screen_on);
+    RUN(A_low_battery_warning_wakes_the_screen_and_shows_once);
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures);
     fflush(stdout);
     std::_Exit(s_failures ? 1 : 0);  // The display's task is still running

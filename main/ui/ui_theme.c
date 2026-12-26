@@ -6,6 +6,8 @@ lv_style_t ui_style_screen;
 lv_style_t ui_style_row;
 lv_style_t ui_style_row_pressed;
 lv_style_t ui_style_row_marked;
+lv_style_t ui_style_row_button;
+lv_style_t ui_style_row_button_pressed;
 lv_style_t ui_style_text_time;
 lv_style_t ui_style_text_digits;
 lv_style_t ui_style_text_instruction;
@@ -24,6 +26,7 @@ void ui_theme_init(void)
     ui_colors.text_blue    = lv_color_hex(0x435998);
     ui_colors.icon         = lv_color_hex(0x1D1B20);
     ui_colors.track        = lv_color_hex(0xE8DEF8);
+    ui_colors.error        = lv_color_hex(0xFF383C);
     ui_colors.key          = lv_color_hex(0xB8C2FF);
     ui_colors.keyboard     = lv_color_hex(0xD3D5ED);
     ui_colors.mood_sad     = lv_color_hex(0xFF383C);
@@ -32,6 +35,7 @@ void ui_theme_init(void)
     ui_colors.accent       = lv_color_hex(0x939ED6);
     ui_colors.accent_soft  = lv_color_hex(0xC2C6FA);
     ui_colors.accent_mid   = lv_color_hex(0xAFB8F5);
+    ui_colors.tint         = lv_color_hex(0x2550D0);
     ui_theme_apply();
 }
 
@@ -64,6 +68,16 @@ void ui_theme_apply(void)
 
     lv_style_reset(&ui_style_row_marked);
     lv_style_set_bg_color(&ui_style_row_marked, ui_colors.text_blue);
+
+    lv_style_reset(&ui_style_row_button);
+    lv_style_set_bg_color(&ui_style_row_button, ui_colors.tint);
+    lv_style_set_bg_opa(&ui_style_row_button, 0x38);
+    lv_style_set_radius(&ui_style_row_button, LV_RADIUS_CIRCLE);
+    lv_style_set_bg_img_recolor(&ui_style_row_button, ui_colors.text_blue);
+    lv_style_set_bg_img_recolor_opa(&ui_style_row_button, LV_OPA_COVER);
+
+    lv_style_reset(&ui_style_row_button_pressed);
+    lv_style_set_bg_opa(&ui_style_row_button_pressed, 0x70);
 
     text_style(&ui_style_text_time,        &ui_font_mogra_39, ui_colors.text_blue);
     text_style(&ui_style_text_digits,      &ui_font_mogra_38, ui_colors.text_blue);

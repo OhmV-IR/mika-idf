@@ -127,6 +127,10 @@ its two I2S controllers, because transmit and receive are independent. Only the 
 is wired to the V1 amplifier, so stereo audio must be mixed to mono. The V1 mic's L/R pin is tied high, which places its data in the right channel. On V2 both directions
 share one full-duplex bus.
 
+On V1 the amplifier's gain is 2 x (R40 + part of R42) / (R39 + rest of R42), with R39 = 15K, R40 = 1K and R42 = 10K
+adjustable, so from 0.08 to 1.47. The DAC gives up to 2.1 V RMS. The amplifier runs directly from USB or the battery.
+`LIMIT_DB` in `main/impl/AudioEngine.cpp` uses these to protect the speaker.
+
 ### Power and battery
 
 | Item | Detail |
@@ -140,7 +144,7 @@ share one full-duplex bus.
 
 | Function | Pin |
 |---|---|
-| BOOT button | GPIO0, usable as an app button after boot |
+| BOOT button | GPIO0, usable as an app button after boot. Wakes the device from deep sleep |
 | USB D- / D+ | GPIO19 / GPIO20 |
 | UART0 TX / RX | GPIO43 / GPIO44 |
 | Used internally by PSRAM | GPIO33 to GPIO37 |
@@ -205,7 +209,7 @@ to regenerate `sdkconfig` from it.
 | PSRAM | Octal, 80 MHz. `malloc` uses it for blocks over 16 KB; `heap_caps_malloc` with `MALLOC_CAP_SPIRAM` asks for it directly. Wi-Fi, the network and TLS use it too |
 | Compiler | Optimises for size, which also keeps the code that must be in internal memory small |
 | CPU speed | 240 MHz |
-| SD card filenames | Up to 255 characters, as UTF-8 |
+| SD card filenames | Up to 255 characters, as UTF-8. FatFS needs `components/SD_Card/long_file_names.h` for names in other scripts, and `readdir` and Arduino's `openNextFile` still cut names at 255 bytes, so list folders with `f_readdir` |
 
 **PSRAM cannot be read or written while flash is being written.** A task that writes flash (NVS, LittleFS,
 updates) needs its stack in internal memory, which is what `xTaskCreate` gives it. An interrupt that must

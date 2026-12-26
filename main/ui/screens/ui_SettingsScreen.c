@@ -3,6 +3,7 @@
 /* Every settings page: add yours here. The design has them in the order Wi-Fi, Display, Sound, Clock, Storage, About, and
  * the icons of all six are in ui.h. */
 static const ui_settings_page_t PAGES[] = {
+    { "Wi-Fi",   "WifiRow",    &ui_img_wifi,    &ui_WifiListScreen },
     { "Display", "DisplayRow", &ui_img_display, &ui_DisplaySettingsScreen },
     { "Storage", "StorageRow", &ui_img_storage, &ui_StorageScreen },
     { "About",   "AboutRow",   &ui_img_about,   &ui_AboutScreen },

@@ -9,8 +9,9 @@
 #define TOO_EARLY_MS   500  /* A touch this soon after the dialog became visible was meant for what was there before */
 #define MAX_LINES      4
 
-/* Reading the touch panel can fail, which looks as if the finger is gone. It counts as lifted after this long, and after
- * this many reads, because the UI task can be too busy to read for a while. */
+/* A finger counts as lifted only after being gone this long, and for this many reads, because the UI task can be too busy
+ * to read for a while. The touch driver already keeps a finger through reads that fail for a short time. This is on top of
+ * that, as an answer may erase everything: for reads that fail for longer, and a chip that misses a finger for a moment. */
 #define LIFTED_MS      100
 #define LIFTED_READS   4
 
@@ -30,7 +31,7 @@ static uint32_t s_usable_since;
 
 /* ---- The finger ----
  * An answer may erase everything, so it is not left to LVGL's clicks. Those also come when the finger slid off the button
- * or was there before the button was, and when a read of the touch panel fails while the finger rests on it. Here a
+ * or was there before the button was, and when the touch panel misses a finger that rests on it. Here a
  * button counts only if the finger went down on it after the dialog was usable for a while, stayed on it, and is really
  * gone. Otherwise nothing happens. */
 static struct {

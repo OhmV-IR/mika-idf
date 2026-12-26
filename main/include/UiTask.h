@@ -8,5 +8,6 @@
 // Starts the display, touch and LVGL.
 bool Ui_Start();
 
-// Handles waiting events, then lets LVGL work. Call it from loop().
+// Handles waiting events, then lets LVGL work. Call it from loop(), or from a service's start that keeps the UI task
+// waiting while something must show.
 void Ui_Loop();

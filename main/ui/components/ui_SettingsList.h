@@ -10,6 +10,8 @@
  * Four rows fit on the screen, and a slider takes the place of two. With more, the list scrolls and stops at whole rows.
  * Rows move to the right near the top and bottom, to keep their text inside the round glass.
  * Everything is deleted with the screen.
+ *
+ * WifiListScreen has the same list without the mascot, with rows of its own that come and go.
  */
 #pragma once
 
@@ -23,6 +25,9 @@ extern "C" {
 
 /* The title is copied. Call it once for a screen. */
 lv_obj_t * ui_SettingsList_create(lv_obj_t * screen, const char * title);
+
+/* The same without the mascot, for a list that is not a settings page. */
+lv_obj_t * ui_SettingsList_create_plain(lv_obj_t * screen, const char * title);
 
 /* Only the title, for a page that is not a list. */
 lv_obj_t * ui_SettingsTitle_create(lv_obj_t * parent, const char * title);
@@ -65,6 +70,12 @@ typedef struct {
 /* Adds count rows, numbered from 0, and returns the first. The others follow it among the children of the list. It keeps
  * the pointer, so make details a static constant. When what describe gives has changed, call lv_obj_invalidate(list). */
 lv_obj_t * ui_SettingsList_add_details(lv_obj_t * list, int count, const ui_details_t * details);
+/* A row without content, for one that looks like none of the above. Whatever goes into it needs
+ * LV_OBJ_FLAG_IGNORE_LAYOUT. */
+lv_obj_t * ui_SettingsList_add_empty(lv_obj_t * list);
+
+/* Deletes a row. The rows below take its place */
+void ui_SettingsList_remove(lv_obj_t * row);
 
 /* ---- Changing rows ---- */
 void ui_SettingsRow_set_label(lv_obj_t * row, const char * label);

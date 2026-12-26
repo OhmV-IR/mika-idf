@@ -138,6 +138,11 @@ LICENCES = {
         "Part of ESP32-audioI2S, and adapted from this one:",
         whole(NOTICES / "nayuki-flac.txt")],  # https://www.nayuki.io/res/simple-flac-implementation/SimpleDecodeFlacToWav.java
     "Helix MP3": ["The MP3 decoder in ESP32-audioI2S is based on this one.", whole(HELIX / "LICENSE.txt"), whole(HELIX / "RPSL.txt")],
+    "FAAD2": [
+        "The AAC decoder in ESP32-audioI2S. Under the GNU General Public License, version 2 or any later version.",
+        "Code from FAAD2 is copyright (c) Nero AG, www.nero.com",  # FAAD2's authors ask for exactly this line
+        comment(AUDIO / "src/aac_decoder/libfaad/neaacdec.h", "FAAD2 - Freeware", "Mpeg4AAClicense"),
+        whole(COMPILER / "gcc/COPYING")],  # The text of version 2
     "Waveshare": [
         "The drivers for the parts on the board started as Waveshare's example code for ESP32-S3-Touch-LCD-1.85C, and were "
         "changed since then. Copyright Waveshare, under the Apache License 2.0.", APACHE],
@@ -173,6 +178,9 @@ LICENCES = {
 
 # Files that contain code of others, and the entry above that has the notice
 ADAPTED = {
+    **dict.fromkeys(["ESP32-audioI2S/src/aac_decoder/" + name for name in (
+        "aac_decoder.cpp", "aac_decoder.h", "libfaad/defines.h", "libfaad/neaacdec.cpp", "libfaad/neaacdec.h",
+        "libfaad/settings.h", "libfaad/structs.h", "libfaad/tables.h")], "FAAD2"),
     "ESP32-audioI2S/src/flac_decoder/flac_decoder.cpp": "FLAC decoder",
     "ESP32-audioI2S/src/mp3_decoder/mp3_decoder.h": "Helix MP3",
     **dict.fromkeys(["ESP32-audioI2S/src/opus_decoder/" + name for name in (
@@ -197,7 +205,7 @@ LIBRARIES = {
     **dict.fromkeys("""
         app_update bootloader_support btbb core cxx efuse esp-tls esp_adc esp_app_format esp_coex esp_common
         esp_driver_gpio esp_driver_i2c esp_driver_i2s esp_driver_ledc esp_driver_rmt esp_driver_sdmmc esp_driver_sdspi
-        esp_driver_spi esp_driver_tsens esp_driver_uart esp_driver_usb_serial_jtag esp_event esp_http_client
+        esp_driver_spi esp_driver_tsens esp_driver_uart esp_driver_usb_serial_jtag esp_event esp_http_client esp_http_server
         esp_hw_support esp_lcd esp_mm esp_netif esp_partition esp_phy esp_pm esp_psram esp_ringbuf esp_rom
         esp_security esp_system esp_timer esp_vfs_console esp_wifi espnow espressif__esp-dsp
         espressif__esp_diagnostics espressif__esp_lcd_st77916 hal heap log mbedcrypto mbedtls mbedx509 mesh newlib
