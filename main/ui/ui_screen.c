@@ -57,8 +57,6 @@ void ui_screen_watch(void (*picture)(bool starts), void (*slide)(bool starts))
 
 const lv_color_t * ui_screen_picture(int i) { return s_pixels[i]; }
 
-void ui_screen_forget_history(void) { s_history_count = 0; }
-
 static void tell_picture(bool starts) { if(s_on_picture) s_on_picture(starts); }
 static void tell_slide(bool starts) { if(s_on_slide) s_on_slide(starts); }
 #else
@@ -317,6 +315,11 @@ void ui_back(void)
 {
     if(s_overlay.root) close_overlay(true);
     else if(s_history_count > 0) open(s_history[s_history_count - 1], true);
+}
+
+void ui_screen_forget_history(void)
+{
+    s_history_count = 0;
 }
 
 bool ui_has_overlay(void)

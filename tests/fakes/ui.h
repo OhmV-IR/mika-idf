@@ -61,6 +61,9 @@ void ui_event_wifi_forget(const char* name, bool password);
 
 extern const ui_screen_t ui_MessageDialog;
 void ui_init();
+void ui_startup_done();
+struct lv_disp_t;
+void lv_refr_now(lv_disp_t* disp);
 bool ui_is_open(const ui_screen_t* screen);
 void ui_event_opened();
 void ui_ClockScreen_set_time(int hour, int minute);

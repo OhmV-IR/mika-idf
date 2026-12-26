@@ -58,7 +58,11 @@ static int s_waits_for_release;  // How often LVGL was told to ignore the touch
 
 bool LCD_Init() { return true; }
 void Lvgl_Init() {}
-void ui_init() {}
+static bool s_ui_made;
+static int s_pictures, s_startups_done;
+void ui_init() { s_ui_made = true; }
+void ui_startup_done() { s_startups_done++; }
+void lv_refr_now(lv_disp_t*) { s_pictures += s_ui_made; }  // Only counts once there is something to draw
 void ui_ClockScreen_set_time(int, int) {}
 
 static int s_album_updates, s_cover_updates, s_song_updates;
@@ -221,6 +225,18 @@ static void Lift() {
 }
 
 // ---- Tests ----
+
+// Right after Ui_Start, which drew WelcomeScreen
+static void Startup_problems_show_after_the_welcome_screen() {
+    CHECK(s_pictures == 1);  // Without waiting for Ui_Loop, which the other services keep waiting
+    Message_Show("No SD card", "");
+    CHECK(!s_open && s_startups_done == 0);
+    Ui_StartupDone();
+    CHECK(s_startups_done == 1);
+    Ui_Loop();
+    CHECK(s_open && s_title == "No SD card");
+    Close(false);
+}
 
 static void A_message_wakes_the_screen() {
     for (bool question : {false, true}) {
@@ -597,6 +613,7 @@ int main() {
     CHECK(Ui_Start());
     Display_Wake();
 #define RUN(test) (printf("%s\n", #test), test())
+    RUN(Startup_problems_show_after_the_welcome_screen);
     RUN(A_message_wakes_the_screen);
     RUN(The_dialog_knows_the_light_although_the_inbox_is_full);
     RUN(A_finger_that_is_kept_from_LVGL_is_not_lifted);

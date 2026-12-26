@@ -297,13 +297,29 @@ static void Read_Touch(lv_indev_drv_t* driver, lv_indev_data_t* data) {
     }
 }
 
+// How long after power on, apart from the bootloader, to record how long startup takes
+static long long Since_Start_Ms() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
 bool Ui_Start() {
     bool lcd_ready = LCD_Init();
     Lvgl_Init();
     lv_indev_get_next(NULL)->driver->read_cb = Read_Touch;  // The touch panel is the only input device
 
     ui_init();
+    if (lcd_ready) {
+        // Now, and not in loop(): the services that follow keep this task for seconds. The panel holds random pixels
+        // until this replaces them, and the backlight is still off
+        lv_refr_now(NULL);
+        printf("UI: first picture drawn after %lld ms\n", Since_Start_Ms());
+    }
     return lcd_ready;
+}
+
+void Ui_StartupDone() {
+    ui_startup_done();
+    printf("UI: ready after %lld ms\n", Since_Start_Ms());
 }
 
 void Ui_Loop() {
