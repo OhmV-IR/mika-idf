@@ -25,6 +25,79 @@ void ui_event_set_dim_after(int seconds) { ui_sim_asked.dim_after = seconds; }
 void ui_event_set_off_after(int seconds) { ui_sim_asked.off_after = seconds; }
 void ui_event_measure_storage(void) { ui_sim_asked.measured++; }
 void ui_event_factory_reset(void) { ui_sim_asked.resets++; }
+/* The time zones, with the cities and times of the Figma frames of TimezoneScreen */
+typedef struct {
+    const char * city;
+    const char * time;
+} zone_city_t;
+
+static const zone_city_t NORTH_AMERICA[] = {
+    { "Anchorage", "10:41 AM" }, { "Chicago", "1:41 PM" }, { "Denver", "12:41 PM" }, { "Edmonton", "1:41 PM" },
+    { "Halifax", "3:41 PM" }, { "New York", "2:41 PM" },
+};
+static const zone_city_t SOUTH_AMERICA[] = { { "S\xC3\xA3o Paulo", "4:41 PM" } };
+static const zone_city_t EUROPE[] = { { "London", "7:41 PM" } };
+static const zone_city_t AFRICA[] = { { "Cairo", "9:41 PM" } };
+static const zone_city_t ASIA[] = {
+    { "Almaty", "12:41 AM" }, { "Amman", "10:41 PM" }, { "Baghdad", "10:41 PM" }, { "Baku", "11:41 PM" },
+    { "Bangkok", "2:41 AM" }, { "Karachi", "12:41 AM" }, { "Kathmandu", "1:26 AM" }, { "Kolkata", "1:11 AM" },
+    { "Kuala Lumpur", "3:41 AM" }, { "Kuwait", "10:41 PM" }, { "Manila", "3:41 AM" }, { "Tokyo", "4:41 AM" },
+};
+static const zone_city_t AUSTRALIA[] = { { "Sydney", "6:41 AM" } };
+static const zone_city_t PACIFIC[] = { { "Auckland", "8:41 AM" } };
+
+#define REGION(name, cities) { name, cities, sizeof(cities) / sizeof(cities[0]) }
+static const struct {
+    const char * name;
+    const zone_city_t * cities;
+    int count;
+} ZONES[UI_ZONE_REGIONS] = {
+    REGION("North America", NORTH_AMERICA), REGION("South America", SOUTH_AMERICA), REGION("Europe", EUROPE),
+    REGION("Africa", AFRICA), REGION("Asia", ASIA), REGION("Australia", AUSTRALIA), REGION("Pacific", PACIFIC),
+};
+
+int ui_sim_zone_cities;
+const char * ui_sim_zone_time;
+static int s_zone_region = -1, s_zone_city = -1;  /* Chosen by hand */
+
+void ui_sim_zone_choose(int region, int city)
+{
+    s_zone_region = region;
+    s_zone_city = region < 0 ? -1 : city;
+}
+
+const char * ui_event_zone_region(int region) { return ZONES[region].name; }
+int ui_event_zone_count(int region) { return ui_sim_zone_cities ? ui_sim_zone_cities : ZONES[region].count; }
+
+const char * ui_event_zone_city(int region, int city)
+{
+    static char many[48];
+    if(city < 0 || city >= ui_event_zone_count(region)) return "";
+    if(!ui_sim_zone_cities) return ZONES[region].cities[city].city;
+    lv_snprintf(many, sizeof(many), "New Salem, North Dakota and more %d", city);
+    return many;
+}
+
+void ui_event_zone_choice(ui_zone_choice_t * choice)
+{
+    *choice = (ui_zone_choice_t){ s_zone_region < 0, s_zone_region, s_zone_city, "Toronto" };
+}
+
+void ui_event_zone_time(int region, int city, char * text, size_t size)
+{
+    const char * time = ui_sim_zone_time;
+    if(!time) time = region < 0 || ui_sim_zone_cities ? "2:41 PM" : ZONES[region].cities[city].time;
+    lv_snprintf(text, (uint32_t)size, "%s", time);
+}
+
+void ui_event_set_zone(int region, int city)
+{
+    ui_sim_asked.zones++;
+    ui_sim_asked.zone_region = region;
+    ui_sim_asked.zone_city = city;
+    ui_sim_zone_choose(region, city);
+}
+
 void ui_event_test_save(void) {}
 void ui_event_test_look(void) {}
 
@@ -359,6 +432,42 @@ static lv_obj_t * alarm_minute_default(void) { return alarm_minute(3, 3); }
 static lv_obj_t * alarm_minute_wide(void) { return alarm_minute(12, 42); }
 static lv_obj_t * alarm_minute_wrapped(void) { return alarm_minute(10, 0); }
 
+/* ---- Time zone ---- */
+enum { NORTH_AMERICA_REGION = 0, ASIA_REGION = 4, KOLKATA = 7 };
+
+static lv_obj_t * timezone_regions(void) { return open(&ui_TimezoneScreen); }
+
+static lv_obj_t * timezone_regions_by_hand(void)
+{
+    ui_sim_zone_choose(ASIA_REGION, KOLKATA);
+    return open(&ui_TimezoneScreen);
+}
+
+static lv_obj_t * timezone_cities_of(int region)
+{
+    ui_init();
+    ui_TimezoneCitiesScreen_open(region);
+    for(int i = 0; i < 50; i++) { lv_tick_inc(10); lv_timer_handler(); }  /* Let it finish sliding in */
+    return lv_scr_act();
+}
+
+static lv_obj_t * timezone_cities(void) { return timezone_cities_of(ASIA_REGION); }
+
+static lv_obj_t * timezone_cities_chosen(void)
+{
+    ui_sim_zone_choose(ASIA_REGION, KOLKATA);
+    return timezone_cities_of(ASIA_REGION);
+}
+
+static lv_obj_t * timezone_cities_long_title(void) { return timezone_cities_of(NORTH_AMERICA_REGION); }
+
+static lv_obj_t * timezone_names_too_long(void)
+{
+    ui_sim_zone_cities = 8;
+    ui_sim_zone_choose(ASIA_REGION, 1);
+    return timezone_cities_of(ASIA_REGION);
+}
+
 const ui_scenario_t ui_scenarios[] = {
     { "WelcomeScreen", "default", welcome },
     { "CurvedTitle", "cover_flow", title_cover_flow },
@@ -385,6 +494,12 @@ const ui_scenario_t ui_scenarios[] = {
     { "SettingsScreen", "end", settings_end },
     { "SettingsScreen", "display", settings_display },
     { "SettingsScreen", "about", settings_about },
+    { "TimezoneScreen", "regions", timezone_regions },
+    { "TimezoneScreen", "regions_by_hand", timezone_regions_by_hand },
+    { "TimezoneScreen", "cities", timezone_cities },
+    { "TimezoneScreen", "cities_chosen", timezone_cities_chosen },
+    { "TimezoneScreen", "cities_long_title", timezone_cities_long_title },
+    { "TimezoneScreen", "names_too_long", timezone_names_too_long },  /* Not in Figma */
     /* The other states and pages have no frame of their own */
     { "SettingsScreen", "default", settings },
     { "SettingsScreen", "pressed", settings_pressed },

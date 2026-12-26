@@ -1,4 +1,5 @@
-/* Figma: SettingsRow 58716:282, whose description has the sizes and says how rows move at the round edge */
+/* Figma: SettingsRow 58716:282, whose description has the sizes and says how rows move at the round edge, and
+ * TimezoneRow 58735:482 */
 #include "ui_SettingsList.h"
 
 #include <string.h>
@@ -111,7 +112,8 @@ lv_obj_t * ui_SettingsTitle_create(lv_obj_t * parent, const char * title)
     lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
     lv_label_set_text(label, title);
     lv_obj_set_size(label, 240, fonts[size]->line_height);
-    lv_obj_set_pos(label, 60, (lv_coord_t)(15 + ui_font_mogra_28.line_height - fonts[size]->line_height));
+    /* The middle size is at y 24 in TimezoneScreen. The smallest ends where the largest does */
+    lv_obj_set_pos(label, 60, (lv_coord_t)(size == 1 ? 24 : 15 + ui_font_mogra_28.line_height - fonts[size]->line_height));
     UI_NAME(label, "Title");
     return label;
 }
@@ -216,6 +218,119 @@ lv_obj_t * ui_SettingsList_add_choice(lv_obj_t * list, const char * label, lv_ev
     lv_obj_add_style(row, &ui_style_row_pressed, LV_STATE_PRESSED);
     lv_obj_add_event_cb(row, tapped, LV_EVENT_CLICKED, user_data);
     return row;
+}
+
+/* ---- Rows that draw themselves ---- */
+#define DETAIL_PAD   7   /* Above the name */
+#define ICON_GAP     10
+#define LINE_BYTES   64  /* The most of a line that is drawn */
+
+typedef struct {
+    lv_obj_t obj;
+    const ui_details_t * details;
+    int number;
+} detail_row_t;
+
+/* One line, ending in dots if it does not fit */
+static void draw_line(lv_draw_ctx_t * ctx, const char * text, const lv_font_t * font, lv_color_t color,
+                      const lv_area_t * area)
+{
+    const lv_coord_t room = lv_area_get_width(area);
+    char cut[LINE_BYTES];
+    if(lv_txt_get_width(text, (uint32_t)strlen(text), font, 0, LV_TEXT_FLAG_NONE) > room) {
+        const lv_coord_t dots = lv_txt_get_width("...", 3, font, 0, LV_TEXT_FLAG_NONE);
+        uint32_t length = 0, next = 0;
+        while(text[next]) {
+            _lv_txt_encoded_next(text, &next);  /* A letter can have several bytes */
+            if(next > sizeof(cut) - 4 || lv_txt_get_width(text, next, font, 0, LV_TEXT_FLAG_NONE) + dots > room) break;
+            length = next;
+        }
+        memcpy(cut, text, length);
+        memcpy(cut + length, "...", 4);
+        text = cut;
+    }
+
+    lv_draw_label_dsc_t dsc;
+    lv_draw_label_dsc_init(&dsc);
+    dsc.font = font;
+    dsc.color = color;
+    dsc.flag = LV_TEXT_FLAG_EXPAND;  /* Never a second line */
+    lv_draw_label(ctx, &dsc, area, text, NULL);
+}
+
+/* In the middle of the row's height, with its left side at x */
+static void draw_icon(lv_draw_ctx_t * ctx, const lv_img_dsc_t * image, const lv_area_t * row, lv_coord_t x)
+{
+    lv_draw_img_dsc_t dsc;
+    lv_draw_img_dsc_init(&dsc);
+    dsc.recolor = ui_colors.text_blue;
+    dsc.recolor_opa = LV_OPA_COVER;
+    const lv_coord_t y = (lv_coord_t)(row->y1 + (ROW_HEIGHT - image->header.h) / 2);
+    const lv_area_t area = { x, y, (lv_coord_t)(x + image->header.w - 1), (lv_coord_t)(y + image->header.h - 1) };
+    lv_draw_img(ctx, &dsc, &area, image);
+}
+
+static void draw_detail(const detail_row_t * row, lv_draw_ctx_t * ctx)
+{
+    ui_detail_t detail = { .name = "" };
+    row->details->describe(row->number, &detail);
+    lv_area_t area;
+    lv_obj_get_coords(&row->obj, &area);
+
+    /* The icons from the right, and the texts in what is left */
+    lv_coord_t end = (lv_coord_t)(area.x1 + ROW_WIDTH - ROW_PAD);
+    if(detail.chevron) {
+        end = (lv_coord_t)(end - ui_img_chevron.header.w);
+        draw_icon(ctx, &ui_img_chevron, &area, end);
+        end = (lv_coord_t)(end - ICON_GAP);
+    }
+    if(detail.tick) {
+        end = (lv_coord_t)(end - ui_img_tick.header.w);
+        draw_icon(ctx, &ui_img_tick, &area, end);
+        end = (lv_coord_t)(end - ICON_GAP);
+    }
+
+    lv_area_t line = { (lv_coord_t)(area.x1 + ROW_PAD), (lv_coord_t)(area.y1 + DETAIL_PAD), (lv_coord_t)(end - 1), 0 };
+    line.y2 = (lv_coord_t)(line.y1 + ui_font_mogra_20.line_height - 1);
+    draw_line(ctx, detail.name, &ui_font_mogra_20, ui_colors.text, &line);
+    line.y1 = (lv_coord_t)(line.y2 + 1);
+    line.y2 = (lv_coord_t)(line.y1 + ui_font_mogra_15.line_height - 1);
+    draw_line(ctx, detail.text, &ui_font_mogra_15, ui_colors.text_blue, &line);
+}
+
+static void detail_event(const lv_obj_class_t * type, lv_event_t * e)
+{
+    if(lv_obj_event_base(type, e) != LV_RES_OK) return;  /* Draws the background */
+
+    detail_row_t * row = (detail_row_t *)lv_event_get_target(e);
+    const lv_event_code_t code = lv_event_get_code(e);
+    if(code == LV_EVENT_DRAW_MAIN) draw_detail(row, lv_event_get_draw_ctx(e));
+    else if(code == LV_EVENT_CLICKED) row->details->tapped(row->number);  /* The row may be deleted now */
+}
+
+static const lv_obj_class_t detail_row_class = {
+    .base_class = &lv_obj_class,
+    .event_cb = detail_event,
+    .width_def = ROW_WIDTH,
+    .height_def = ROW_HEIGHT,
+    .instance_size = sizeof(detail_row_t),
+};
+
+lv_obj_t * ui_SettingsList_add_details(lv_obj_t * list, int count, const ui_details_t * details)
+{
+    lv_obj_t * first = NULL;
+    for(int i = 0; i < count; i++) {
+        lv_obj_t * row = lv_obj_class_create_obj(&detail_row_class, list);
+        lv_obj_class_init_obj(row);
+        ((detail_row_t *)row)->details = details;
+        ((detail_row_t *)row)->number = i;
+        lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_add_style(row, &ui_style_row, 0);
+        lv_obj_add_style(row, &ui_style_row_pressed, LV_STATE_PRESSED);
+        if(!first) first = row;
+    }
+    place_rows(list);  /* Once for all of them, which for many rows is much quicker */
+    return first;
 }
 
 /* ---- Slider ---- */

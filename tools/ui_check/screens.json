@@ -113,6 +113,33 @@
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "129:269"
       }
+    },
+    "TimezoneScreen": {
+      "regions": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58735:483"
+      },
+      "regions_by_hand": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58735:595"
+      },
+      "cities": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58735:707"
+      },
+      "cities_chosen": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58735:794"
+      },
+      "cities_long_title": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58736:619"
+      }
     }
   }
 }

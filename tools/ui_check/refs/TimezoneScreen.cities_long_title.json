@@ -1,0 +1,84 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "List",
+      "type": "frame",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Title",
+      "type": "text",
+      "box": [
+        60.0,
+        24.0,
+        240.0,
+        27.0
+      ]
+    },
+    {
+      "name": "AnchorageRow",
+      "type": "instance",
+      "box": [
+        44.0,
+        56.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "ChicagoRow",
+      "type": "instance",
+      "box": [
+        44.0,
+        120.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "DenverRow",
+      "type": "instance",
+      "box": [
+        44.0,
+        184.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "EdmontonRow",
+      "type": "instance",
+      "box": [
+        44.0,
+        248.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "HalifaxRow",
+      "type": "instance",
+      "box": [
+        108.0,
+        312.0,
+        272.0,
+        56.0
+      ]
+    }
+  ]
+}

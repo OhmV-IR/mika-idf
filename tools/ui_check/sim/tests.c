@@ -2051,6 +2051,104 @@ static void Choosing_the_times_to_dim_and_turn_off(void)
     CHECK(marked_row() == -1);
 }
 
+/* ---- Time zone. The fake zones are in scenarios.c; its Asia has 12 cities, with Kolkata the eighth ---- */
+static lv_coord_t list_scroll(void) { return lv_obj_get_scroll_y(settings_list()); }
+
+static void scroll_list(lv_coord_t y)
+{
+    ui_SettingsList_scroll_to(settings_list(), y);
+    wait(100);
+}
+
+static void Choosing_a_time_zone(void)
+{
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    ui_sim_zone_choose(-1, -1);
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_TimezoneScreen);
+    CHECK(list_scroll() == 0);
+
+    /* Into a region and back without choosing: the regions are where they were */
+    scroll_list(3 * 64);
+    tap_at(180, ROW_Y(2));  /* Asia */
+    CHECK(ui_is_open(&ui_TimezoneCitiesScreen) && list_scroll() == 0);
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_TimezoneScreen) && list_scroll() == 3 * 64 && ui_sim_asked.zones == 0);
+
+    /* A city is chosen at once, and the regions show it */
+    tap_at(180, ROW_Y(2));
+    scroll_list(6 * 64);
+    tap_at(180, ROW_Y(1));  /* Kolkata */
+    CHECK(ui_sim_asked.zones == 1 && ui_sim_asked.zone_region == 4 && ui_sim_asked.zone_city == 7);
+    CHECK(ui_is_open(&ui_TimezoneScreen) && list_scroll() == 4 * 64);  /* Asia second from the top */
+
+    /* Both open with the choice in view */
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_TimezoneScreen);
+    wait(100);
+    CHECK(list_scroll() == 4 * 64);
+    tap_at(180, ROW_Y(1));  /* Asia */
+    CHECK(ui_is_open(&ui_TimezoneCitiesScreen) && list_scroll() == 6 * 64);  /* Kolkata second from the top */
+    SWIPE_RIGHT();
+    tap_at(180, ROW_Y(0));  /* Another region starts at its top */
+    CHECK(ui_is_open(&ui_TimezoneCitiesScreen) && list_scroll() == 0);
+    SWIPE_RIGHT();
+
+    /* Automatic is chosen at once too, and the screen stays */
+    scroll_list(0);
+    tap_at(180, ROW_Y(0));
+    CHECK(ui_sim_asked.zones == 2 && ui_sim_asked.zone_region == -1);
+    CHECK(ui_is_open(&ui_TimezoneScreen) && list_scroll() == 0);
+}
+
+static void Time_zone_times_change_when_told(void)
+{
+    static lv_color_t before[H][W];
+    const ui_screen_t * const screens[] = { &ui_TimezoneScreen, &ui_TimezoneCitiesScreen };
+    ui_sim_zone_choose(-1, -1);
+    for(int i = 0; i < 2; i++) {
+        ui_open_now(screens[i]);
+        wait(100);
+        memcpy(before, s_shown, sizeof(before));
+        ui_sim_zone_time = "3:00 AM";
+        ui_TimezoneScreen_refresh();
+        wait(100);
+        CHECK(memcmp(before, s_shown, sizeof(before)) != 0);
+        ui_sim_zone_time = NULL;
+        ui_TimezoneScreen_refresh();
+        wait(100);
+        CHECK(memcmp(before, s_shown, sizeof(before)) == 0);
+    }
+    ui_open_now(&ui_WelcomeScreen);
+    ui_TimezoneScreen_refresh();  /* Closed: nothing to do */
+}
+
+static bool open_and_close(int times, const ui_screen_t * extra);
+
+/* North America has 104 cities, some with long names */
+static void Hundreds_of_time_zones_fit(void)
+{
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    ui_sim_zone_cities = 120;
+    ui_sim_zone_choose(0, 119);
+    ui_open_now(&ui_WelcomeScreen);
+    ui_TimezoneCitiesScreen_open(0);
+    wait(500);
+    lv_mem_monitor_t heap;
+    lv_mem_monitor(&heap);
+    printf("  120 cities: %.1f KB of LVGL heap free\n", heap.free_size / 1024.0);
+    CHECK(heap.free_size > 6 * 1024);  /* Room for an overlay or a message above it */
+    lv_obj_t * last = lv_obj_get_child(settings_list(), (int32_t)lv_obj_get_child_cnt(settings_list()) - 1);
+    lv_area_t place;
+    lv_obj_get_coords(last, &place);
+    CHECK(place.y1 == 248 && place.y2 == 303);  /* It opened at the chosen one, which is the last: whole, at the bottom */
+    tap_at(180, ROW_Y(3));
+    CHECK(ui_sim_asked.zones == 1 && ui_sim_asked.zone_city == 119);
+    CHECK(open_and_close(5, NULL));
+    ui_sim_zone_cities = 0;
+    ui_sim_zone_choose(-1, -1);
+}
+
 static bool storage_shows(const char * label1, const char * value1, const char * label2, const char * value2)
 {
     const char * expected[2][2] = { { label1, value1 }, { label2, value2 } };
@@ -2873,6 +2971,9 @@ int main(void)
     RUN(Lists_come_back_to_the_same_place);
     RUN(The_brightness_follows_the_finger);
     RUN(Choosing_the_times_to_dim_and_turn_off);
+    RUN(Choosing_a_time_zone);
+    RUN(Time_zone_times_change_when_told);
+    RUN(Hundreds_of_time_zones_fit);
     RUN(Storage_is_measured_again_while_the_page_is_open);
     RUN(About_asks_for_a_factory_reset);
     RUN(Licences_can_be_read_completely);

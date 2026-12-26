@@ -14,7 +14,8 @@
 #include "ui.h"  // LVGL UI (main/ui)
 
 // List every event the screens show
-static EventInbox s_inbox("UI", {EVENT_BATTERY, EVENT_CLOCK, EVENT_MESSAGE, EVENT_SETTING, EVENT_STORAGE});
+static EventInbox s_inbox("UI",
+    {EVENT_BATTERY, EVENT_CLOCK, EVENT_CLOCK_CHANGE, EVENT_MESSAGE, EVENT_SETTING, EVENT_STORAGE});
 
 static ui_card_t Card(CardState card) {
     switch (card) {
@@ -44,6 +45,10 @@ static void Show_Storage(const StorageState& storage) {
 static void Show_Settings() {
     ui_DisplaySettingsScreen_set_brightness(SETTING_BRIGHTNESS.Get());
     ui_DisplaySettingsScreen_set_times(SETTING_DIM_AFTER.Get(), SETTING_OFF_AFTER.Get());
+    const bool hour_24 = SETTING_HOUR_24.Get();
+    ui_ClockScreen_set_24_hour(hour_24);
+    ui_AlarmHourScreen_set_24_hour(hour_24);
+    ui_TimezoneScreen_refresh();  // Also for the choice and the zone that was found
 }
 
 // Passes a value to the screens that show it. Also called with the newest event of each type when a
@@ -52,6 +57,9 @@ static void Show(const Event& event) {
     switch (event.type) {
         case EVENT_CLOCK:
             ui_ClockScreen_set_time(event.clock.tm_hour, event.clock.tm_min);
+            break;
+        case EVENT_CLOCK_CHANGE:
+            ui_TimezoneScreen_refresh();  // Its times have no seconds, so once a minute is enough
             break;
         case EVENT_BATTERY:
             ui_AboutScreen_set_battery(event.battery.percent);

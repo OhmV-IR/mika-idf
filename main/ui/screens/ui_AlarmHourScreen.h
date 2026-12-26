@@ -1,7 +1,7 @@
 /**
  * @file ui_AlarmHourScreen.h
- * Asks for an hour from 1 to 12. For an hour and a minute, use ui_AlarmTime_open in ui_AlarmMinuteScreen.h, which opens
- * this screen first. For only an hour:
+ * Asks for an hour, from 1 to 12, or from 0 to 23 with 24 hours. For an hour and a minute, use ui_AlarmTime_open in
+ * ui_AlarmMinuteScreen.h, which opens this screen first. For only an hour:
  *
  *   static void on_hour(int hour)
  *   {
@@ -26,6 +26,9 @@ extern "C" {
  * If the user cancels, the screen before this one opens again and next is not called.
  * Does nothing if the screen is already open. */
 void ui_AlarmHourScreen_open(int hour, void (*next)(int hour));
+
+/* Offers 0 to 23 instead of 1 to 12, from the next ui_AlarmHourScreen_open. */
+void ui_AlarmHourScreen_set_24_hour(bool on);
 
 /* Use the function above. This is for the list of screens in ui.c, and for going back to it. */
 extern const ui_screen_t ui_AlarmHourScreen;

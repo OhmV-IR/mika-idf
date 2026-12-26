@@ -4,6 +4,7 @@
 #include <string.h>
 
 static lv_obj_t * s_time;  /* Valid only while the screen is open */
+static bool s_24_hour;
 
 static lv_obj_t * add_mascot(lv_obj_t * screen, const lv_img_dsc_t * image, int x, int y)
 {
@@ -42,11 +43,17 @@ static void create(lv_obj_t * screen)
     LV_UNUSED(mascots);
 }
 
+void ui_ClockScreen_set_24_hour(bool on)
+{
+    s_24_hour = on;
+}
+
 void ui_ClockScreen_set_time(int hour, int minute)
 {
     if(!ui_is_open(&ui_ClockScreen)) return;
     char text[16];
-    lv_snprintf(text, sizeof(text), "%d:%02d", hour % 12 ? hour % 12 : 12, minute);
+    if(!s_24_hour) hour = hour % 12 ? hour % 12 : 12;
+    lv_snprintf(text, sizeof(text), "%d:%02d", hour, minute);
     if(strcmp(text, lv_label_get_text(s_time)) != 0) lv_label_set_text(s_time, text);
 }
 

@@ -32,6 +32,7 @@ extern "C" {
 #include "screens/ui_SettingsScreen.h"
 #include "screens/ui_SettingsTestScreen.h"
 #include "screens/ui_StorageScreen.h"
+#include "screens/ui_TimezoneScreen.h"
 #include "screens/ui_WelcomeScreen.h"
 
 /* Images, drawn straight from flash */
@@ -57,6 +58,7 @@ LV_IMG_DECLARE(ui_img_shift);
 LV_IMG_DECLARE(ui_img_show);
 LV_IMG_DECLARE(ui_img_sound);
 LV_IMG_DECLARE(ui_img_storage);
+LV_IMG_DECLARE(ui_img_tick);
 LV_IMG_DECLARE(ui_img_wifi);
 
 /* Sets up the theme and screen manager, and opens the first screen. */

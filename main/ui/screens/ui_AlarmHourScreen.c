@@ -3,6 +3,7 @@
 /* Kept while the next screen is open, for when the user comes back */
 static int s_hour = 3;  /* As in Figma, for a screenshot of the device */
 static void (*s_next)(int hour);
+static bool s_24_hour;
 
 static lv_obj_t * s_value;  /* Valid only while the screen is open */
 
@@ -50,7 +51,7 @@ static void create(lv_obj_t * screen)
 
     /* Figma 102:245, 102:247, 102:249, 102:251, 102:253, 58698:322 */
     lv_obj_t * picker = ui_NumberPicker_create(screen, &(ui_number_picker_t){
-        .min = 1, .max = 12, .value = s_hour,
+        .min = s_24_hour ? 0 : 1, .max = s_24_hour ? 23 : 12, .value = s_hour,
         .x = {36, 91.125f, 168.75f, 239.625f, 301.5f}, .y = 158.625f,
         .changed = on_changed, .tapped = go_on,
     });
@@ -65,9 +66,14 @@ static void create(lv_obj_t * screen)
 void ui_AlarmHourScreen_open(int hour, void (*next)(int hour))
 {
     if(ui_is_open(&ui_AlarmHourScreen)) return;
-    s_hour = LV_CLAMP(1, hour, 12);
+    s_hour = s_24_hour ? LV_CLAMP(0, hour, 23) : LV_CLAMP(1, hour, 12);
     s_next = next;
     ui_open(&ui_AlarmHourScreen);
+}
+
+void ui_AlarmHourScreen_set_24_hour(bool on)
+{
+    s_24_hour = on;
 }
 
 const ui_screen_t ui_AlarmHourScreen = {

@@ -57,6 +57,12 @@ void Lvgl_Init() {}
 void ui_init() {}
 void ui_ClockScreen_set_time(int, int) {}
 
+static bool s_clock_24_hour, s_alarm_24_hour;
+static int s_zone_refreshes;
+void ui_ClockScreen_set_24_hour(bool on) { s_clock_24_hour = on; }
+void ui_AlarmHourScreen_set_24_hour(bool on) { s_alarm_24_hour = on; }
+void ui_TimezoneScreen_refresh() { s_zone_refreshes++; }
+
 static std::string s_version;
 static int s_battery, s_brightness, s_dim_after, s_off_after;
 static ui_storage_t s_storage;
@@ -222,6 +228,37 @@ static void A_screen_that_opens_shows_the_present_values() {
     CHECK(s_brightness == 90 && s_battery < 0);
 }
 
+static void Times_follow_the_12_or_24_hour_setting_and_the_minute() {
+    ui_event_opened();
+    Ui_Loop();
+    CHECK(!s_clock_24_hour && !s_alarm_24_hour);
+
+    s_zone_refreshes = 0;
+    SETTING_HOUR_24.Set(true);
+    Ui_Loop();
+    CHECK(s_clock_24_hour && s_alarm_24_hour && s_zone_refreshes == 1);
+
+    // A screen that opens gets it too
+    s_clock_24_hour = s_alarm_24_hour = false;
+    ui_event_opened();
+    CHECK(s_clock_24_hour && s_alarm_24_hour);
+
+    // Once a minute, and not every second
+    s_zone_refreshes = 0;
+    Event clock = {EVENT_CLOCK, {}};
+    Events_Publish(clock);
+    Ui_Loop();
+    CHECK(s_zone_refreshes == 0);
+    Event change = {EVENT_CLOCK_CHANGE, {}};
+    change.clock_change = {false, true, false};
+    Events_Publish(change);
+    Ui_Loop();
+    CHECK(s_zone_refreshes == 1);
+    SETTING_HOUR_24.Set(false);
+    Ui_Loop();
+    CHECK(!s_clock_24_hour && !s_alarm_24_hour);
+}
+
 // With the shortest times: dimmed after 5 seconds and off after 10
 static void A_question_does_not_keep_the_screen_on() {
     SETTING_DIM_AFTER.Set(5);
@@ -248,6 +285,7 @@ int main() {
     RUN(The_dialog_knows_the_light_although_the_inbox_is_full);
     RUN(A_finger_that_is_kept_from_LVGL_is_not_lifted);
     RUN(A_screen_that_opens_shows_the_present_values);
+    RUN(Times_follow_the_12_or_24_hour_setting_and_the_minute);
     RUN(A_question_does_not_keep_the_screen_on);
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures);
     fflush(stdout);

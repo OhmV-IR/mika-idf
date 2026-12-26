@@ -98,8 +98,8 @@ set_tests_properties(app_tests startup_tests battery_tests message_tests setting
     TIMEOUT 300)
 
 add_executable(timezone_tests timezone_tests.cpp "${MAIN}/impl/TimeZoneService.cpp" "${MAIN}/impl/TimeZoneData.cpp"
-    "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
-target_include_directories(timezone_tests PRIVATE "${MAIN}/include")
+    "${MAIN}/impl/ui_zones.cpp" "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(timezone_tests PRIVATE "${MAIN}/include" fakes)
 target_link_libraries(timezone_tests PRIVATE Threads::Threads)
 target_compile_options(timezone_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
     $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)

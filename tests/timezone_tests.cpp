@@ -11,6 +11,7 @@
 #include "TimeZoneData.h"
 #include "TimeZoneDriver.h"
 #include "TimeZoneSchedule.h"
+#include "ui_events.h"  // The fake, without LVGL
 
 #include <atomic>
 #include <chrono>
@@ -308,6 +309,11 @@ static void Local_time_is_right_around_the_changes() {
             printf("  %s: %s, not %s (rule %s)\n", test.zone, local.c_str(), test.local, Rule().c_str());
             s_failures++;
         }
+        const std::string told = Format(test.utc + TimeZone_SecondsAhead(test.zone, test.utc));
+        if (told != test.local) {
+            printf("  %s: told %s, not %s\n", test.zone, told.c_str(), test.local);
+            s_failures++;
+        }
     }
     s_now = 0;
 }
@@ -317,7 +323,8 @@ static void The_list_has_each_region_and_city() {
     for (int region = 0; region < TIMEZONE_REGION_COUNT; region++) {
         CHECK(TimeZone_RegionName((TimeZoneRegion)region)[0] != '\0');
         const auto cities = TimeZone_Cities((TimeZoneRegion)region);
-        CHECK(!cities.empty());
+        // TimezoneScreen has them in one list of 64 px rows, and LVGL's coordinates end at 8191
+        CHECK(!cities.empty() && cities.size() <= 120);
         for (const TimeZoneCity& city : cities) {
             CHECK(city.region == region && zones.insert(city.zone).second);
             CHECK(TimeZone_City(city.zone) == &city);
@@ -378,6 +385,28 @@ static void It_reads_the_rules_as_the_c_library_does() {
     }
 }
 #endif
+
+// For the times that TimezoneScreen shows, while TZ is another zone
+static void The_time_in_any_zone_follows_its_rule() {
+    std::map<std::string, const char*> zones;  // One zone of each rule
+    for (const TimeZoneName& zone : TIME_ZONE_NAMES) {
+        if (zone.rules->change_count == 0) {
+            zones.emplace(zone.rules->rule, zone.name);
+        }
+    }
+    CHECK(zones.size() > 50);
+    for (const auto& [rule, name] : zones) {
+        for (time_t utc = At(2027, 1, 1, 0, 7); utc < At(2029, 1, 1); utc += 15 * 60) {
+            if (TimeZone_SecondsAhead(name, utc) != Ahead_Of(rule, utc)) {
+                printf("  %s at %lld: %ld, not %ld\n", rule.c_str(), (long long)utc,
+                       (long)TimeZone_SecondsAhead(name, utc), Ahead_Of(rule, utc));
+                s_failures++;
+                break;
+            }
+        }
+    }
+    CHECK(TimeZone_SecondsAhead("Mars/Olympus", At(2027, 1, 1)) == 0 && TimeZone_SecondsAhead("", At(2027, 1, 1)) == 0);
+}
 
 // ---- When it is looked up ----
 
@@ -510,6 +539,59 @@ static void A_change_that_the_rule_cannot_say_happens() {
     CHECK(Rule() == "CST5CDT,M3.2.0/0,M11.1.0/1");
 }
 
+// ---- What TimezoneScreen is told, in main/impl/ui_zones.cpp ----
+
+static std::string Time_Of(int region, int city) {
+    char text[16];
+    ui_event_zone_time(region, city, text, sizeof(text));
+    return text;
+}
+
+static int City_Number(int region, const char* name) {
+    for (int city = 0; city < ui_event_zone_count(region); city++) {
+        if (strcmp(ui_event_zone_city(region, city), name) == 0) {
+            return city;
+        }
+    }
+    return -1;
+}
+
+// After the tests above, so that Kolkata was found
+static void The_screen_is_told_the_choice_and_the_times() {
+    CHECK(UI_ZONE_REGIONS == TIMEZONE_REGION_COUNT);
+    CHECK(strcmp(ui_event_zone_region(TIMEZONE_ASIA), "Asia") == 0 && strcmp(ui_event_zone_region(-1), "") == 0);
+    CHECK(strcmp(ui_event_zone_region(UI_ZONE_REGIONS), "") == 0 && ui_event_zone_count(UI_ZONE_REGIONS) == 0);
+    s_now = At(2027, 1, 15, 12);
+
+    // Chosen by hand. The zone that was found is still told
+    const int tokyo = City_Number(TIMEZONE_ASIA, "Tokyo");
+    ui_event_set_zone(TIMEZONE_ASIA, tokyo);
+    ui_zone_choice_t choice = {};
+    ui_event_zone_choice(&choice);
+    CHECK(!choice.automatic && choice.region == TIMEZONE_ASIA && choice.city == tokyo);
+    CHECK(choice.found_city != nullptr && strcmp(choice.found_city, "Kolkata") == 0);
+    CHECK(Time_Of(TIMEZONE_ASIA, tokyo) == "9:00 PM" && Time_Of(-1, -1) == "5:30 PM");
+    SETTING_HOUR_24.Set(true);
+    CHECK(Time_Of(TIMEZONE_ASIA, tokyo) == "21:00" && Time_Of(-1, -1) == "17:30");
+    SETTING_HOUR_24.Set(false);
+    s_now = At(2027, 1, 15, 15);
+    CHECK(Time_Of(TIMEZONE_ASIA, tokyo) == "12:00 AM");
+    s_now = At(2027, 1, 15, 3, 5);
+    CHECK(Time_Of(TIMEZONE_ASIA, tokyo) == "12:05 PM");
+
+    // Cities that are not there change nothing
+    ui_event_set_zone(TIMEZONE_ASIA, 1000);
+    ui_event_set_zone(UI_ZONE_REGIONS, 0);
+    CHECK(Choice_Is(false, "Asia/Tokyo"));
+    CHECK(Time_Of(TIMEZONE_ASIA, 1000) == "--:--" && strcmp(ui_event_zone_city(TIMEZONE_ASIA, -1), "") == 0);
+    s_now = 0;  // The time cannot be trusted
+    CHECK(Time_Of(TIMEZONE_ASIA, tokyo) == "--:--" && Time_Of(-1, -1) == "--:--");
+
+    ui_event_set_zone(-1, -1);
+    ui_event_zone_choice(&choice);
+    CHECK(choice.automatic && choice.region == -1 && choice.city == -1 && Choice_Is(true, "Asia/Kolkata"));
+}
+
 // After a restart, with what was stored before it
 static void It_has_the_zone_at_once_after_a_restart(const char* chosen, bool automatic, const char* zone) {
     s_stored["time_zone"] = std::string(chosen);
@@ -534,6 +616,7 @@ int main(int argc, char** argv) {
         Local_time_is_right_around_the_changes();
         The_list_has_each_region_and_city();
         Every_name_and_rule_can_be_used();
+        The_time_in_any_zone_follows_its_rule();
 #ifdef __linux__
         It_reads_the_rules_as_the_c_library_does();
 #endif
@@ -545,6 +628,7 @@ int main(int argc, char** argv) {
         A_zone_set_by_hand_wins();
         The_last_zone_is_kept_if_the_lookup_fails();
         A_change_that_the_rule_cannot_say_happens();
+        The_screen_is_told_the_choice_and_the_times();
     }
     printf("%s: %d failures\n", s_failures == 0 ? "passed" : "FAILED", s_failures.load());
     fflush(stdout);
