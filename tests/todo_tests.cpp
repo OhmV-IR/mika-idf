@@ -284,6 +284,44 @@ static void Finished_days_are_recorded() {
     CHECK(list.FinishedDays().front() == Date(2027, 1, 1) + days(5));
 }
 
+static void A_wrong_tap_keeps_a_finished_day() {
+    const std::vector<sys_days> first = {Date(2026, 12, 26)};
+    TodoList list;
+    list.SetToday(Date(2026, 12, 26), 0s, 0s);
+    list.Add("A");
+    list.SetTicked(list.Items()[0].id, true, 0s);
+    list.Add("For tomorrow");
+    list.SetTicked(list.Items()[1].id, true, 0s);
+    TodoList restarted;
+    CHECK(restarted.Parse(list.Format()));
+    list.SetTicked(list.Items()[1].id, false, 0s);
+    CHECK(list.FinishedDays() == first);
+
+    // Also when the second tap comes after a restart
+    restarted.SetToday(Date(2026, 12, 26), 0s, 0s);
+    restarted.SetTicked(restarted.Items()[1].id, false, 0s);
+    CHECK(restarted.FinishedDays() == first);
+
+    // A list that is not all ticked has nothing to take back
+    list.SetTicked(list.Items()[0].id, false, 0s);
+    CHECK(list.FinishedDays() == first);
+
+    // Back to a finished day after a change of zone, with the ticks cleared in between
+    list.Remove(list.Items()[1].id);
+    list.SetToday(Date(2026, 12, 27), 0s, 1s);
+    list.SetToday(Date(2026, 12, 26), 0s, 2s);
+    list.SetTicked(list.Items()[0].id, true, 2s);
+    list.SetTicked(list.Items()[0].id, false, 2s);
+    CHECK(list.FinishedDays() == first);
+
+    // And with a tick that was made for the day after it, which is finished too
+    list.SetToday(Date(2026, 12, 27), 0s, 3s);
+    list.SetTicked(list.Items()[0].id, true, 3s);
+    list.SetToday(Date(2026, 12, 26), 0s, 4s);
+    list.SetTicked(list.Items()[0].id, false, 4s);
+    CHECK((list.FinishedDays() == std::vector<sys_days>{Date(2026, 12, 26), Date(2026, 12, 27)}));
+}
+
 // ---- The service ----
 
 static void Set_Time(time_t utc, const Zone& zone = NEW_YORK) {
@@ -421,10 +459,17 @@ static void The_service_keeps_the_list() {
     Todo_Add("D");
     std::this_thread::sleep_for(1500ms);
     CHECK(Messages() == 1);  // Not tried over and over
-    s_save_fails = false;
-    Todo_Add("E");
+    Todo_Add("E");  // Tried again at once, and fails again
     std::this_thread::sleep_for(100ms);
-    CHECK(Saved().find("item 0 D\nitem 0 E\n") != std::string::npos);
+    CHECK(Messages() == 1);  // Told once, until a save works
+    s_save_fails = false;
+    Todo_Add("F");
+    std::this_thread::sleep_for(100ms);
+    CHECK(Saved().find("item 0 D\nitem 0 E\nitem 0 F\n") != std::string::npos);
+    s_save_fails = true;
+    Todo_Add("G");
+    std::this_thread::sleep_for(100ms);
+    CHECK(Messages() == 2);
 }
 
 static void Off_over_midnight() {
@@ -461,6 +506,7 @@ int main(int argc, char** argv) {
         A_new_day_clears_the_ticks_and_keeps_the_items();
         Nothing_clears_while_the_date_is_unknown();
         Finished_days_are_recorded();
+        A_wrong_tap_keeps_a_finished_day();
         The_service_keeps_the_list();
     }
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures);

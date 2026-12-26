@@ -38,6 +38,10 @@ bool TodoList::AllTicked() const {
     return !items.empty() && std::all_of(items.begin(), items.end(), [](const Todo& item) { return item.ticked; });
 }
 
+bool TodoList::Is_Finished(Day finished_day) const {
+    return std::binary_search(finished.begin(), finished.end(), finished_day);
+}
+
 void TodoList::Record(Day day_finished) {
     const auto place = std::lower_bound(finished.begin(), finished.end(), day_finished);
     if (place != finished.end() && *place == day_finished) {
@@ -94,6 +98,7 @@ bool TodoList::Remove(uint32_t id) {
     const bool was_ticked = item->ticked;
     items.erase(item);
     std::erase_if(unknown, [id](const Unknown& tick) { return tick.id == id; });
+    std::erase(extra, id);
     if (!was_ticked) {
         Finish_If_All_Ticked();  // It may have been the last one that was left to do
     }
@@ -105,14 +110,20 @@ bool TodoList::SetTicked(uint32_t id, bool ticked, seconds up) {
     if (item == items.end() || item->ticked == ticked) {
         return false;
     }
+    const bool was_all_ticked = AllTicked();
+    const bool was_finished = finished_unknown || (day && Is_Finished(*day));
     item->ticked = ticked;
     std::erase_if(unknown, [id](const Unknown& tick) { return tick.id == id; });
+    const bool was_extra = std::erase(extra, id) > 0;
     if (ticked) {
+        if (was_finished) {
+            extra.push_back(id);
+        }
         if (!today) {
             unknown.push_back({id, up});
         }
         Finish_If_All_Ticked();
-    } else {
+    } else if (was_all_ticked && !was_extra) {
         finished_unknown = false;
         if (today) {
             Forget(*today);
@@ -143,6 +154,15 @@ bool TodoList::SetToday(Day new_today, seconds since_midnight, seconds up, bool*
             }
         }
     }
+    if (day && changed) {
+        extra.clear();
+        // Arriving on a day that is finished already, the ticks that stayed are not the ones that finished it
+        for (const Todo& item : items) {
+            if (item.ticked && Is_Finished(new_today)) {
+                extra.push_back(item.id);
+            }
+        }
+    }
     day = new_today;
     if (finished_unknown && AllTicked()) {
         const size_t before = finished.size();
@@ -158,7 +178,7 @@ bool TodoList::SetToday(Day new_today, seconds since_midnight, seconds up, bool*
 // One thing on a line: the header, the day of the ticks, the items and the finished days.
 //     todo 1
 //     day 2026-12-26
-//     item 1 Make bed        (1 is ticked)
+//     item 1 Make bed        (1 is ticked, 2 is ticked when the day was finished already)
 //     done 2026-12-25
 
 static std::string Format_Day(TodoList::Day day) {
@@ -196,7 +216,8 @@ std::string TodoList::Format() const {
         contents += "day " + Format_Day(*day) + '\n';
     }
     for (const Todo& item : items) {
-        contents += item.ticked ? "item 1 " : "item 0 ";
+        const bool is_extra = std::find(extra.begin(), extra.end(), item.id) != extra.end();
+        contents += !item.ticked ? "item 0 " : is_extra ? "item 2 " : "item 1 ";
         contents += item.text;
         contents += '\n';
     }
@@ -223,10 +244,13 @@ bool TodoList::Parse(const std::string& contents) {
             header = true;
         } else if (line.starts_with("day ")) {
             parsed.day = Parse_Day(line.substr(4));
-        } else if (line.starts_with("item 0 ") || line.starts_with("item 1 ")) {
-            const bool ticked = line[5] == '1';
+        } else if (line.starts_with("item 0 ") || line.starts_with("item 1 ") || line.starts_with("item 2 ")) {
+            const char state = line[5];
             if (parsed.Add(std::string(line.substr(7)))) {
-                parsed.items.back().ticked = ticked;
+                parsed.items.back().ticked = state != '0';
+                if (state == '2') {
+                    parsed.extra.push_back(parsed.items.back().id);
+                }
             }
         } else if (line.starts_with("done ")) {
             if (const std::optional<Day> finished_day = Parse_Day(line.substr(5))) {

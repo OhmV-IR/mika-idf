@@ -8,8 +8,10 @@
  *
  * Until the date is known, nothing clears. A tick made then is kept if it turns out to have been made today.
  *
- * A day counts as finished when a tick or a deletion leaves every item ticked. Unticking takes that back, and adding an
- * item does not. If that happens before the date is known, the day is recorded once it is, unless ticks then clear.
+ * A day counts as finished when a tick or a deletion leaves every item ticked. Unticking one of those takes that back.
+ * Adding an item does not, and neither does unticking one that was ticked after the day was finished, so that a wrong
+ * tap loses nothing. If a list is finished before the date is known, the day is recorded once it is, unless ticks then
+ * clear.
  *
  * Uses only standard C++, so tests/ can run it on a PC.
  */
@@ -53,6 +55,7 @@ class TodoList {
 
         std::vector<Todo>::iterator Find(uint32_t id);
         bool AllTicked() const;
+        bool Is_Finished(Day finished_day) const;
         void Record(Day day_finished);
         void Forget(Day day_not_finished);
         void Finish_If_All_Ticked();
@@ -62,6 +65,7 @@ class TodoList {
         std::optional<Day> day;    // Of the ticks. Empty until the date was known once
         std::optional<Day> today;  // Empty while the date is unknown
         std::vector<Unknown> unknown;  // Ticks made while it was
+        std::vector<uint32_t> extra;   // Ids of items ticked when their day was finished already
         bool finished_unknown = false;  // The list was finished while the date was unknown
         uint32_t last_id = 0;
 };

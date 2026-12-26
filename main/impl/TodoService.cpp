@@ -112,6 +112,7 @@ static void Load() {
 
 // Saves what changed since the last save. False if that failed, and then it can be tried again
 static bool Save() {
+    static bool told = false;  // That saving fails, until it works again. A message wakes the screen
     std::string contents;
     {
         std::lock_guard<std::mutex> lock(s_mutex);
@@ -122,9 +123,13 @@ static bool Save() {
         s_unsaved = false;  // A change from now on is saved next time
     }
     if (Storage_Save(FILE_NAME, contents)) {
+        told = false;
         return true;
     }
-    Message_Show("To-do list not saved", "Your last change may be gone after a restart.");
+    if (!told) {
+        Message_Show("To-do list not saved", "Your last change may be gone after a restart.");
+        told = true;
+    }
     std::lock_guard<std::mutex> lock(s_mutex);
     s_unsaved = true;
     return false;
