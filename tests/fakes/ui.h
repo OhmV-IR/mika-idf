@@ -97,6 +97,11 @@ void ui_MessageDialog_open(const ui_message_t* message);
 void ui_MessageDialog_set_light(ui_light_t light);
 void ui_MessageDialog_ignore_finger();
 
+extern const ui_screen_t ui_KeyboardScreen;
+extern const ui_screen_t ui_Screensaver;
+void ui_open(const ui_screen_t* screen);
+void ui_close_screensaver();
+
 extern const ui_screen_t ui_NowPlayingScreen;
 #define UI_NOW_PLAYING_COVER 64
 enum ui_music_t { UI_MUSIC_READY, UI_MUSIC_NO_CARD, UI_MUSIC_UNREADABLE, UI_MUSIC_SEARCHING, UI_MUSIC_NO_SONGS };

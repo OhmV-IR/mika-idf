@@ -458,6 +458,11 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 
 - After 20 seconds idle: dimmed `ClockScreen`. After 5 minutes: backlight off, music continues. Both can be changed.
 - Any touch or button press wakes it, and that first touch does nothing else.
+- It is `ui_Screensaver`, which covers what was open without closing it, so waking shows that as it was, also a list's
+  scroll position. A message stays above it. `UiTask.cpp` opens it when the display dims and closes it when it wakes.
+- It does not appear while the screen is kept awake with `Display_KeepAwake`. An open keyboard does that, for up to 15
+  minutes, and so does a file that arrives by upload. A ringing alarm or timer must do it too, with `AWAKE_RINGING`, and
+  call `Display_Wake`. One that is already there when a hold starts stays until something wakes the screen.
 
 ## Epic 3: Secondary features
 

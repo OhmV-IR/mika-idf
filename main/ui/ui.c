@@ -9,6 +9,7 @@ static const ui_screen_t * const SCREENS[] = {
     &ui_WelcomeScreen,
     &ui_NowPlayingScreen,
     &ui_ClockScreen,
+    &ui_Screensaver,
     &ui_QuickSettingsScreen,
     &ui_KeyboardScreen,
     &ui_MessageDialog,
@@ -61,6 +62,7 @@ bool ui_show_screen(const char * name)
     const ui_screen_t * screen;
     for(size_t i = 0; (screen = screen_at(i)) != NULL; i++) {
         if(strcmp(screen->name, name) == 0) {
+            ui_close_screensaver();  /* Or it would hide what was asked for */
             ui_open_now(screen);
             return true;
         }
@@ -81,6 +83,7 @@ bool ui_test_open_close(int times, const ui_screen_t * extra, void (*wait)(uint3
             /* Whichever screen is open, this closes it and opens another */
             ui_open(screen);
             wait(WAIT_FOR_SLIDE_MS);
+            ui_close_screensaver();  /* Or it would stay over the next ones, and never be opened again */
         }
         if(extra) {
             ui_open(extra);

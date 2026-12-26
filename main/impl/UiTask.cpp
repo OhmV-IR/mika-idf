@@ -308,6 +308,33 @@ static void Update_Light() {
     }
 }
 
+// The screensaver covers what is open when the display dims, and goes when it wakes. Only a change does either, so that a
+// screen that is shown by name while dimmed, such as for a screenshot, stays in view. Also not done when EVENT_SCREEN
+// arrives, as above
+static void Update_Screensaver() {
+    static ScreenState seen = SCREEN_ACTIVE;
+    Event event;
+    if (!Events_Latest(EVENT_SCREEN, &event) || event.screen == seen) {
+        return;
+    }
+    seen = event.screen;
+    if (seen == SCREEN_ACTIVE) {
+        ui_close_screensaver();
+    } else if (seen == SCREEN_DIMMED) {
+        ui_open(&ui_Screensaver);
+    }
+}
+
+// The screen must not dim, and so the screensaver not appear, while the user types. An open keyboard counts as typing.
+// DisplayService limits that to 15 minutes, so that a forgotten one does not drain the battery
+static void Stay_Awake_While_Typing() {
+    static bool typing = false;
+    if (ui_is_open(&ui_KeyboardScreen) != typing) {
+        typing = !typing;
+        Display_KeepAwake(AWAKE_TYPING, std::chrono::minutes(typing ? 15 : 0));
+    }
+}
+
 // Tells the idle timer about touches, and keeps those from LVGL that must do nothing, such as one that wakes the screen
 static void Read_Touch(lv_indev_drv_t* driver, lv_indev_data_t* data) {
     Lvgl_Touchpad_Read(driver, data);
@@ -351,8 +378,10 @@ void Ui_Loop() {
         Show_Message();  // After every event, because a full inbox may have dropped EVENT_MESSAGE
     }
     Show_Low_Battery();
+    Update_Screensaver();
     Update_Light();
     Lvgl_Loop();
+    Stay_Awake_While_Typing();  // After LVGL, which opens and closes the keyboard
 
 #if CONFIG_UI_SCREENSHOT
     UsbCommands_RunOnUi();

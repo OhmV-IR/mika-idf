@@ -6,6 +6,7 @@
  * Only one screen and one overlay exist at a time, so each can use most of the 32 KB LVGL heap.
  * Opening a screen deletes the one before it. An overlay is shown on top of a screen, which stays.
  * A message is shown on top of both, needs about 1 KB, and leaves them as they are.
+ * The screensaver also leaves them as they are, and is below a message.
  *
  * Call these from the UI task only.
  */
@@ -35,6 +36,8 @@ typedef struct {
     bool overlay;                     /* Shown on top of the current screen, and closed by swiping up */
     bool message;                     /* On top of the screen and the overlay, one at a time. Only for ui_MessageDialog
                                        * and ui_LowBatteryScreen */
+    bool screensaver;                 /* Covers the screen and the overlay, which stay as they are, and stays below a
+                                       * message. Appears at once. Only for ui_Screensaver */
 } ui_screen_t;
 
 /* Opens a screen or overlay, sliding it in. A screen that is already in the history goes back to it. */
@@ -49,6 +52,10 @@ void ui_back(void);
 /* Closes the message. Only for ui_MessageDialog and ui_LowBatteryScreen, because whoever asked for a message must be
  * told. */
 void ui_close_message(void);
+
+/* Removes the screensaver, if it is there. What it covered is as it was left. ui_back() does not do this: a screen below
+ * it that goes back by itself must go back, not uncover itself. */
+void ui_close_screensaver(void);
 
 /* True while an overlay is on top of the screen. ui_back() then closes that, and not the screen. */
 bool ui_has_overlay(void);
