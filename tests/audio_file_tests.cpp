@@ -106,6 +106,104 @@ static uint32_t Start_Stream(const char* url) {
     return attempt;
 }
 
+// Reads until there is no more, and returns the values of the first and last frame and how many there were
+struct Heard {
+    int32_t first = 0;
+    int32_t last = 0;
+    size_t frames = 0;
+};
+
+static Heard Read_Up_To(size_t most_frames) {
+    static int32_t samples[360 * 2];
+    AudioSource& source = AudioFile_Source();
+    Heard heard;
+    for (int waited = 0; heard.frames < most_frames && waited < 6000;) {
+        const uint32_t rate = source.SampleRate();
+        const size_t frames = rate == 0 ? 0 : source.Read(samples, std::min<size_t>(360, most_frames - heard.frames));
+        if (frames > 0) {
+            heard.first = heard.frames == 0 ? samples[0] : heard.first;
+            heard.last = samples[(frames - 1) * 2];
+            heard.frames += frames;
+        } else if (source.Finished()) {
+            break;
+        } else {
+            Sleep(1);
+            waited++;
+        }
+    }
+    return heard;
+}
+
+static void Test_Position_And_Pause() {
+    printf("The position, pause and the end of a file\n");
+    AudioSource& source = AudioFile_Source();
+    uint32_t attempt = AudioFile_Choose("/long.mp3", 0, 100);
+    CHECK(AudioFile_FileStatus().chosen == attempt && AudioFile_FileStatus().attempt != attempt);  // Not started yet
+    CHECK(source.Start());
+    CHECK(AudioFile_FileStatus().attempt == attempt && !AudioFile_FileStatus().sound);
+    CHECK(Read_Up_To(96000).frames == 96000);
+    FileStatus status = AudioFile_FileStatus();
+    CHECK(status.sound && !status.ended && status.seconds == 100);
+    CHECK(status.position_ms >= 1998 && status.position_ms <= 2000);  // 2 s at 48000 Hz
+
+    AudioFile_Pause(attempt, true);
+    static int32_t samples[360 * 2];
+    Sleep(50);
+    CHECK(source.SampleRate() == 48000 && source.Read(samples, 360) == 0 && !source.Finished());
+    CHECK(AudioFile_IsFileOpen());
+    AudioFile_Pause(attempt, false);
+    const Heard after = Read_Up_To(48000);  // Goes on where it was
+    CHECK(after.first == FAKE_FILES[0].first + 96000);
+    CHECK(Read_Up_To(SIZE_MAX).frames == FAKE_FILES[0].frames - 144000);
+    CHECK(source.Finished() && AudioFile_FileStatus().ended);
+    source.Stop();
+    CHECK(AudioFile_FileStatus().ended);  // Also once the audio task has stopped it
+    for (int i = 0; i < 1000 && AudioFile_IsFileOpen(); i++) {
+        Sleep(1);
+    }
+    CHECK(!AudioFile_IsFileOpen());
+
+    printf("A pause of an earlier attempt does not hold the next one\n");
+    AudioFile_Pause(attempt, true);
+    attempt = AudioFile_Choose("/long.mp3", 0, 100);
+    CHECK(source.Start());
+    CHECK(!AudioFile_FileStatus().ended && !AudioFile_FileStatus().sound && AudioFile_FileStatus().position_ms == 0);
+    CHECK(Read_Up_To(360).frames == 360);
+    source.Stop();
+
+    printf("Starting in the middle, without any sound from before the jump\n");
+    attempt = AudioFile_Choose("/long.mp3", 40000, 100);
+    CHECK(source.Start());
+    CHECK(AudioFile_FileStatus().position_ms == 40000);
+    Heard heard = Read_Up_To(SIZE_MAX);
+    CHECK(heard.first == FAKE_FILES[0].first + 80000 && heard.frames == 120000);
+    CHECK(AudioFile_FileStatus().position_ms >= 42497);  // 120000 frames at 48000 Hz are 2.5 s
+    source.Stop();
+
+    printf("With the decoder's idea of the length, if none is given\n");
+    AudioFile_Choose("/other.mp3", 50000);
+    CHECK(source.Start());
+    heard = Read_Up_To(SIZE_MAX);
+    CHECK(heard.first == FAKE_FILES[1].first + 50000 && heard.frames == 50000);
+    CHECK(AudioFile_FileStatus().seconds == 100);
+    source.Stop();
+
+    printf("A file that cannot jump plays from the start\n");
+    AudioFile_Choose("/short.wav", 40000, 100);
+    CHECK(source.Start());
+    heard = Read_Up_To(SIZE_MAX);
+    CHECK(heard.first == FAKE_FILES[2].first && heard.frames == FAKE_FILES[2].frames);
+    CHECK(AudioFile_FileStatus().position_ms < 100);
+    source.Stop();
+
+    printf("A file that is missing ends without sound\n");
+    attempt = AudioFile_Choose("/none.mp3", 5000, 100);
+    CHECK(source.Start());
+    CHECK(Read_Up_To(SIZE_MAX).frames == 0);
+    CHECK(AudioFile_FileStatus().ended && !AudioFile_FileStatus().sound && AudioFile_FileStatus().attempt == attempt);
+    source.Stop();
+}
+
 static void Test_Streams() {
     AudioSource& source = AudioFile_Stream();
 
@@ -213,6 +311,7 @@ int main() {
     CHECK(AudioFile_Source().Finished());
     AudioFile_Source().Stop();
 
+    Test_Position_And_Pause();
     Test_Streams();
 
     printf(s_failures == 0 ? "All passed\n" : "%d checks FAILED\n", s_failures);

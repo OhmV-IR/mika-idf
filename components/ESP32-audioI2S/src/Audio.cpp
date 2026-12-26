@@ -4084,7 +4084,8 @@ void Audio::processLocalFile() {
         m_prlf.newFilePos = newInBuffStart(m_resumeFilePos);
         if (m_prlf.newFilePos < 0) AUDIO_LOG_WARN("skip to new position was not successful");
         m_haveNewFilePos = m_prlf.newFilePos;
-        m_audioDataReadPtr = m_prlf.newFilePos;
+        // mika-idf: counted from the start of the sound, as in normal play, or it ends early by the length of the header
+        m_audioDataReadPtr = m_prlf.newFilePos > (int32_t)m_audioDataStart ? m_prlf.newFilePos - m_audioDataStart : 0;
         m_resumeFilePos = -1;
         m_f_allDataReceived = false;
         m_f_inputEnded = false;
@@ -5962,6 +5963,16 @@ bool Audio::setAudioFilePosition(uint32_t pos) {
     return true;
 }
 // —————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
+int Audio::seekToPart(float part) { // mika-idf
+    if (m_dataMode != AUDIO_LOCALFILE || !m_f_running) return -1;
+    if (!m_f_stream || m_f_firstPlayCall || !m_decoder || !m_audioDataSize || m_resumeFilePos >= 0) return 0;
+    if (m_codec == CODEC_M4A && !m_stsz_position) return -1;
+    const uint32_t margin = 2 * InBuff.getMaxBlockSize(); // finding the next frame needs a whole block
+    if (m_audioDataSize <= margin) return -1;
+    const uint32_t offset = std::min<uint32_t>(std::max(part, 0.0f) * m_audioDataSize, m_audioDataSize - margin);
+    return setAudioFilePosition(m_audioDataStart + offset) ? 1 : -1;
+}
+// —————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
 bool Audio::setAudioPlayTime(uint16_t sec) {
     // e.g. setAudioPlayTime(300) sets the pointer at pos 5 min
     if ((m_dataMode != AUDIO_LOCALFILE) && (m_streamType != ST_WEBFILE)) return false; // guard
@@ -7101,7 +7112,8 @@ int32_t Audio::newInBuffStart(int32_t resumeFilePos) {
     // keep resumeFilePos within the audio data
     if (resumeFilePos < (int32_t)m_audioDataStart) resumeFilePos = m_audioDataStart;
 
-    uint32_t buffFillValue = std::min<uint32_t>(m_audioDataSize - resumeFilePos, UINT16_MAX);
+    // mika-idf: the sound ends m_audioDataSize after m_audioDataStart, not after the start of the file
+    uint32_t buffFillValue = std::min<uint32_t>(m_audioDataStart + m_audioDataSize - resumeFilePos, UINT16_MAX);
 
     AUDIO_LOG_DEBUG("new InBuff start at m_resumeFilePos %i, m_audioDataStart %i", m_resumeFilePos, m_audioDataStart);
 
@@ -7113,8 +7125,8 @@ int32_t Audio::newInBuffStart(int32_t resumeFilePos) {
     m_f_allDataReceived = false;
     audioFileSeek(resumeFilePos);
     InBuff.reset();
-    audioFileRead(InBuff.getWritePtr(), buffFillValue);
-    InBuff.bytesWritten(buffFillValue);
+    const int32_t filled = audioFileRead(InBuff.getWritePtr(), buffFillValue);
+    InBuff.bytesWritten(filled > 0 ? filled : 0); // mika-idf: only what there was
 
     int32_t offset = 0;
     int32_t newFilePos = resumeFilePos;
@@ -7144,6 +7156,7 @@ int32_t Audio::newInBuffStart(int32_t resumeFilePos) {
             if (offset < 0) return fail();
             break;
 
+        case CODEC_AAC: // mika-idf: ADTS has sync words as MP3 has. Without this, a jump ended the song
         case CODEC_MP3:
             offset = mp3_correctResumeFilePos();
             if (offset < 0) return fail();
@@ -7401,14 +7414,10 @@ int32_t Audio::mp3_correctResumeFilePos() {
 }
 // —————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————-
 int32_t Audio::wav_correctResumeFilePos() {
-    int32_t pos = m_resumeFilePos;
-    uint8_t offset = 0;
-    ;
-    // WAV must be on 4 byte limit
-    while (pos % 4 != 0) {
-        offset++;
-        pos++;
-    }
+    // mika-idf: to a whole frame, counted from the start of the sound. Elsewhere, a 24-bit file turns into loud noise
+    const uint32_t frame = std::max(1, getChannels() * getBitsPerSample() / 8);
+    const uint32_t offset = (frame - (m_resumeFilePos - m_audioDataStart) % frame) % frame;
+    const uint32_t pos = m_resumeFilePos + offset;
     if (pos >= m_audioDataStart + m_audioDataSize) return 0;
     return offset;
 }

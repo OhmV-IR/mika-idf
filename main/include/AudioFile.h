@@ -13,7 +13,29 @@ bool AudioFile_Init();
 
 // The source for files. Its Start plays the file that was chosen last.
 AudioSource& AudioFile_Source();
-void AudioFile_Choose(const char* path);
+
+// Chooses the file for the next Start, and how far into the song it begins. To jump there, `seconds` says how long the
+// song is, or 0 if unknown, and then the decoder's estimate is used. A file that does not allow a jump plays from the
+// beginning. Returns a number for this attempt, to find it in the status.
+uint32_t AudioFile_Choose(const char* path, uint32_t start_ms = 0, uint32_t seconds = 0);
+
+// Holds the sound of this attempt where it is, or lets it go on. The file stays open: stop the source to close it.
+void AudioFile_Pause(uint32_t attempt, bool paused);
+
+struct FileStatus {
+    uint32_t chosen;       // The number that the last AudioFile_Choose returned
+    uint32_t attempt;      // The one that Start began last, and that the rest is about. 0 before any
+    bool sound;            // Some of it was played
+    bool ended;            // There is no more: the end of the file, or it cannot be played
+    uint32_t position_ms;  // In the song, up to what was played
+    uint32_t seconds;      // The length that was chosen, or else the decoder's estimate. 0 if unknown
+};
+
+// Safe from any task
+FileStatus AudioFile_FileStatus();
+
+// False once a stopped file has really been closed, so that the card can be mounted again
+bool AudioFile_IsFileOpen();
 
 // ---- Web streams ----
 

@@ -127,6 +127,9 @@ class Audio {
     // mika-idf: true once nothing more can be read from the local file: its end, or the card failed or was removed. The
     // library itself only stops at the size it expects, so it waits forever if there is less.
     bool             inputEnded() { return m_f_inputEnded; }
+    // mika-idf: jumps to this part, 0 to 1, of the local file's sound, in the next loop(). 1 if it will, 0 if it cannot
+    // yet, because too little of the file has been read, and -1 if this file does not allow it
+    int              seekToPart(float part);
     bool             pauseResume();
     bool             isRunning() { return m_f_running; }
     void             loop();
