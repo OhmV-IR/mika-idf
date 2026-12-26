@@ -112,6 +112,10 @@ time. Sources go through `AudioEngine`, which mixes them to mono, applies the vo
 - **A new output**, such as Bluetooth, is an `AudioOutput`. If its `IsMono` returns false, it gets both channels. The one
   for the speaker is in `AudioService.cpp`, which must then also choose between them.
 - The volume is `SETTING_VOLUME`, with `SETTING_MUTED` to mute. Its upper limit is `LIMIT_DB` in `AudioEngine.cpp`.
+- The sound settings page has `SETTING_BASS`, `SETTING_MID` and `SETTING_TREBLE` (-6 to 6 dB, split at 300 and 3000 Hz)
+  and `SETTING_VOLUME_LIMIT`, where the volume stops. The engine applies them to every source. Nothing goes above the
+  limit, which is never above `LIMIT_DB`. So that a changed tone cannot clip, it turns the whole sound down as far as
+  needed: hardly at a low volume, and at the limit by 6 dB for bass at +6 dB, and never by more than 11 dB.
 - To check the speaker by ear, flash the firmware that `sdkconfig.audio-test` describes. It goes through the test step by
   step on the screen. The last step needs a file on the SD card, from `python tools/audio_test/make_right_wav.py E:/`.
 
@@ -314,6 +318,8 @@ BOOT is the only button firmware can read.
   A screen that reacts to the single press handles the event itself in `OnEvent`, not in `Show`, which also gets old
   events.
 - Any press wakes a dimmed or dark screen and does nothing else. So a double press then counts as a single one.
+- While something rings, a single press is to snooze an alarm, so that a sleepy press cannot switch it off for good, and
+  to stop a finished timer, in place of opening the app menu. `Ringing_Snooze` does both.
 - To add a button, add it to `Button` in `Events.h` and to `BUTTONS` in `main/impl/InputService.cpp`.
 
 **Limit:** holding BOOT while powering on enters download mode, so the device looks dead until restarted.
@@ -391,8 +397,10 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
   stops and starts the radio while that is what plays.
 - Where it was is kept in NVS, in the namespace `player`, not in a setting: the position is saved every 10 seconds while
   playing. After a restart with shuffle on, the order of the other songs is mixed anew.
-- Until it has its screens, the `music` commands of the development build control it, typed where the `wifi` ones are.
-- **Now playing** shows title, artist, album art, progress, shuffle and repeat, with small battery and Wi-Fi icons.
+- Until the screens that choose what plays exist, the `music` commands of the development build do that, typed where the
+  `wifi` ones are.
+- **Now playing** is the home screen. It shows title, artist, album art, progress, shuffle and repeat, with small battery
+  and Wi-Fi icons. Long titles scroll and dragging the progress bar seeks. Without a card or without songs, it says so.
 - **Limits:** quieter on battery than on USB. The amplifier cannot be switched off, so faint hiss is possible.
   Check the speaker's label before setting the volume cap.
 
@@ -400,7 +408,8 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 
 - Saved station list, played through the normal player. Shows the station and, if sent, the current song.
 - Shows "Live" instead of a progress bar. Previous and next change station. No seek, shuffle or repeat.
-- Stations are added from the upload page.
+- Stations are added, changed, reordered, removed, imported and exported on the upload page. A new address is tested by
+  playing it silently before it can be saved. The test stops what the speaker plays, and a station that played goes on.
 - The list is the file `radio.txt` in user data, one station on a line: the name, a tab and the address.
 - Plays MP3 and AAC over HTTP and HTTPS, and playlist links. It does not check the certificate of an HTTPS station.
 - After a dropout it connects again, up to 4 times, and waits 3 minutes for lost Wi-Fi to come back.
@@ -410,7 +419,7 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 ### Upload page
 
 - A web page served by the device, to add, rename and delete music and cover pictures from a phone or computer on the same
-  network. Folders are playlists. Radio stations will be added from it too.
+  network. Folders are playlists. It also manages the radio stations, with or without an SD card.
 - Off until turned on, also after a restart. Screens use `main/include/UploadService.h`, which explains how.
 - Protected by a PIN of 6 digits shown on the device, new each time. After 10 wrong ones none is accepted until uploads
   are turned off and on again.
@@ -434,7 +443,10 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 ### App menu, to-do, alarm, timer, clock
 
 - **App menu:** list or grid of features, opened by the button.
-- **To-do:** daily checklist, edited with the on-screen keyboard. Resets each day.
+- **To-do:** daily checklist of up to 20 items of 40 characters, edited with the on-screen keyboard. A tap ticks an item,
+  holding it changes its text, and clearing the text deletes it. Ticks clear at local midnight, or at the next start if
+  the device was off, and never while the time is unknown; a date that moves back clears nothing. The days on which the
+  whole list was ticked off are kept for Epic 3. `main/include/TodoService.h` has the list and those days.
 - **Alarm:** several alarms with repeat days, stop and snooze. Uses a built-in sound, so it works without an SD card.
 - **Timer:** countdown with quick presets (1, 5, 10, 25 minutes) and custom time, pause and cancel. It keeps running
   while other screens are open and shares the alarm's ringing screen.
@@ -449,13 +461,18 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 - After a change of time zone, an alarm rings the next time the clock there shows its time, and a move west never
   reports one as missed that was not due. A move east can skip past one, which then counts as above.
 - The timer and a snooze are lost at a restart.
-- Ringing beeps quietly at first and louder over 30 seconds, at least at volume 50 also while muted. Music and radio
-  wait, and go on afterwards.
+- Ringing beeps quietly at first and louder over 30 seconds, at least at volume 50 also while muted, unless the volume
+  limit is lower. Music and radio wait, and go on afterwards.
 
 ### Screensaver
 
 - After 20 seconds idle: dimmed `ClockScreen`. After 5 minutes: backlight off, music continues. Both can be changed.
 - Any touch or button press wakes it, and that first touch does nothing else.
+- It is `ui_Screensaver`, which covers what was open without closing it, so waking shows that as it was, also a list's
+  scroll position. A message stays above it. `UiTask.cpp` opens it when the display dims and closes it when it wakes.
+- It does not appear while the screen is kept awake with `Display_KeepAwake`. An open keyboard does that, for up to 15
+  minutes, and so does a file that arrives by upload. A ringing alarm or timer must do it too, with `AWAKE_RINGING`, and
+  call `Display_Wake`. One that is already there when a hold starts stays until something wakes the screen.
 
 ## Epic 3: Secondary features
 

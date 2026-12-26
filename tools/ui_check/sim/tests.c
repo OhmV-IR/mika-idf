@@ -136,7 +136,8 @@ static void wait(uint32_t ms)
         /* LVGL also counts the stage, which only holds pictures, and its two layers */
         const uint32_t screens = lv_disp_get_default()->screen_cnt - 3;
         const uint32_t overlays = lv_obj_get_child_cnt(lv_layer_top()) -
-                                  (ui_is_open(&ui_MessageDialog) || ui_is_open(&ui_LowBatteryScreen));  /* Messages */
+                                  (ui_is_open(&ui_MessageDialog) || ui_is_open(&ui_LowBatteryScreen)) -  /* Messages */
+                                  ui_is_open(&ui_Screensaver);
         s_most_screens = LV_MAX(s_most_screens, screens);
         s_most_overlays = LV_MAX(s_most_overlays, overlays);
     }
@@ -217,6 +218,27 @@ static void create_dialog(lv_obj_t * screen)
 static const ui_screen_t DIALOG = { .name = "Dialog", .create = create_dialog, .overlay = true };
 
 /* ---- tests ---- */
+/* Right after ui_init(), with the display still holding what it did at power on */
+static void The_welcome_screen_is_drawn_at_once_and_left_for_home(void)
+{
+    memset(s_shown, 0x5A, sizeof(s_shown));
+    lv_refr_now(NULL);  /* As Ui_Start in main/impl/UiTask.cpp does */
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+    int left = 0;
+    for(int y = 0; y < H; y++) {
+        for(int x = 0; x < W; x++) left += s_shown[y][x].full == 0x5A5A;
+    }
+    CHECK(left == 0);
+
+    ui_startup_done();
+    CHECK(ui_is_open(&ui_NowPlayingScreen) && !ui_is_open(&ui_WelcomeScreen));
+    wait(100);
+    SWIPE_RIGHT();
+    ui_back();
+    wait(600);
+    CHECK(ui_is_open(&ui_NowPlayingScreen));  /* Nothing to go back to */
+}
+
 static void Swiping_between_screens(void)
 {
     CHECK(ui_is_open(&ui_WelcomeScreen));
@@ -228,6 +250,227 @@ static void Swiping_between_screens(void)
     CHECK(ui_is_open(&ui_ClockScreen));
     SWIPE_RIGHT();
     CHECK(ui_is_open(&ui_WelcomeScreen) && !ui_is_open(&ui_ClockScreen));
+}
+
+/* ---- NowPlayingScreen ---- */
+static void press(int x, int y);
+static void lift(void);
+static void drag_to(int x, int y);
+static void tap_at(int x, int y);
+
+static const ui_now_playing_t SONG = {
+    .music = UI_MUSIC_READY, .chosen = true, .title = "Yellow", .artist = "Cold play",
+    .playing = true, .position = 10, .seconds = 200,
+};
+
+/* Whether a label with this text can be seen on obj */
+static bool reads(lv_obj_t * obj, const char * text)
+{
+    if(lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) return false;
+    if(lv_obj_check_type(obj, &lv_label_class) && strcmp(lv_label_get_text(obj), text) == 0) return true;
+    for(uint32_t i = 0; i < lv_obj_get_child_cnt(obj); i++) {
+        if(reads(lv_obj_get_child(obj, i), text)) return true;
+    }
+    return false;
+}
+
+#define READS(text) reads(lv_scr_act(), text)
+
+static void Now_playing_is_the_home_screen(void)
+{
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+    SWIPE_RIGHT();  /* Nothing to go back to */
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+    SWIPE_DOWN();
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&ui_NowPlayingScreen));
+    SWIPE_UP();
+    CHECK(!ui_is_open(&ui_QuickSettingsScreen));
+}
+
+static void open_now_playing(const ui_now_playing_t * now)
+{
+    ui_open_now(&ui_WelcomeScreen);  /* So that it is made anew */
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_NowPlayingScreen_set(now);
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    wait(100);
+}
+
+/* The middles of the buttons */
+#define TAP_SHUFFLE()  tap_at(61, 166)
+#define TAP_PREVIOUS() tap_at(118, 166)
+#define TAP_PLAY()     tap_at(175, 166)
+#define TAP_NEXT()     tap_at(232, 166)
+#define TAP_REPEAT()   tap_at(289, 166)
+
+static void The_controls_of_the_home_screen_ask_the_player(void)
+{
+    ui_now_playing_t now = SONG;
+    open_now_playing(&now);
+    CHECK(READS("Yellow") && READS("Cold play") && READS("0:10") && READS("3:20"));
+    TAP_PLAY();
+    TAP_PREVIOUS();
+    TAP_NEXT();
+    CHECK(ui_sim_asked.plays == 1 && ui_sim_asked.previous == 1 && ui_sim_asked.nexts == 1);
+    TAP_SHUFFLE();
+    CHECK(ui_sim_asked.shuffles == 1 && ui_sim_asked.shuffle == 1);
+    TAP_REPEAT();
+    CHECK(ui_sim_asked.repeats == 1 && ui_sim_asked.repeat == UI_REPEAT_ALL);
+
+    /* What is asked for next follows what the player says, not what was tapped */
+    now.shuffle = true;
+    now.repeat = UI_REPEAT_ALL;
+    ui_NowPlayingScreen_set(&now);
+    TAP_SHUFFLE();
+    TAP_REPEAT();
+    CHECK(ui_sim_asked.shuffle == 0 && ui_sim_asked.repeat == UI_REPEAT_ONE);
+    now.repeat = UI_REPEAT_ONE;
+    ui_NowPlayingScreen_set(&now);
+    CHECK(READS("1"));
+    TAP_REPEAT();
+    CHECK(ui_sim_asked.repeat == UI_REPEAT_OFF);
+    CHECK(ui_sim_asked.plays == 1 && ui_sim_asked.seeks == 0 && ui_is_open(&ui_NowPlayingScreen));
+}
+
+static void Dragging_the_progress_bar_seeks(void)
+{
+    ui_now_playing_t now = SONG;
+    open_now_playing(&now);
+    press(100, 230);
+    drag_to(150, 232);
+    drag_to(245, 236);
+    wait(100);
+    CHECK(READS("2:30") && ui_sim_asked.seeks == 0);
+    now.position = 11;  /* The song goes on meanwhile */
+    ui_NowPlayingScreen_set(&now);
+    CHECK(READS("2:30"));
+    lift();
+    CHECK(ui_sim_asked.seeks == 1 && ui_sim_asked.seek == 150);
+    CHECK(ui_is_open(&ui_NowPlayingScreen) && ui_sim_asked.plays == 0);  /* It was no swipe to the right */
+    now.position = 151;
+    ui_NowPlayingScreen_set(&now);
+    CHECK(READS("2:31"));
+
+    /* To both ends and beyond */
+    press(200, 230);
+    drag_to(2, 180);
+    lift();
+    CHECK(ui_sim_asked.seeks == 2 && ui_sim_asked.seek == 0);
+    press(100, 230);
+    drag_to(355, 230);
+    lift();
+    CHECK(ui_sim_asked.seeks == 3 && ui_sim_asked.seek == 200);
+
+    /* The song ends under the finger */
+    press(100, 230);
+    drag_to(245, 230);
+    now.title = "Trouble";
+    now.position = 0;
+    now.seconds = 240;
+    ui_NowPlayingScreen_set(&now);
+    drag_to(250, 230);
+    drag_to(260, 230);
+    wait(100);
+    CHECK(READS("0:00") && READS("4:00"));
+    lift();
+    CHECK(ui_sim_asked.seeks == 3 && READS("0:00"));
+
+    /* A message opens under the finger */
+    press(100, 230);
+    drag_to(245, 230);
+    ui_MessageDialog_open(&(ui_message_t){ .title = "Song skipped", .button = "OK" });
+    wait(100);
+    lift();
+    CHECK(ui_sim_asked.seeks == 3 && READS("0:00"));
+    ui_MessageDialog_close();
+
+    now.seconds = 0;  /* A length that is not known */
+    now.position = 5;
+    ui_NowPlayingScreen_set(&now);
+    CHECK(READS("--:--") && READS("0:05"));
+    press(100, 230);
+    drag_to(200, 230);
+    lift();
+    CHECK(ui_sim_asked.seeks == 3 && READS("0:05"));
+}
+
+static void The_home_screen_says_why_there_is_no_music(void)
+{
+    ui_now_playing_t now = SONG;
+    open_now_playing(&now);
+    static const struct {
+        ui_music_t music;
+        const char * title;
+    } WITHOUT[] = {
+        { UI_MUSIC_NO_CARD, "No SD card" }, { UI_MUSIC_UNREADABLE, "Cannot read card" },
+        { UI_MUSIC_SEARCHING, "Music" }, { UI_MUSIC_NO_SONGS, "No songs" },
+    };
+    for(size_t i = 0; i < sizeof(WITHOUT) / sizeof(WITHOUT[0]); i++) {
+        now.music = WITHOUT[i].music;
+        ui_NowPlayingScreen_set(&now);
+        CHECK(READS(WITHOUT[i].title) && !READS("Yellow") && !READS("0:10") && !READS("Nothing playing"));
+        TAP_PLAY();
+        TAP_SHUFFLE();
+        press(100, 230);
+        drag_to(245, 230);
+        lift();
+    }
+    CHECK(ui_sim_asked.plays == 0 && ui_sim_asked.shuffles == 0 && ui_sim_asked.seeks == 0);
+
+    now.music = UI_MUSIC_READY;
+    now.chosen = false;
+    ui_NowPlayingScreen_set(&now);
+    CHECK(READS("Nothing playing") && !READS("No songs") && !READS("Cold play") && !READS("0:10"));
+    TAP_PREVIOUS();
+    TAP_NEXT();
+    TAP_PLAY();
+    CHECK(ui_sim_asked.previous == 0 && ui_sim_asked.nexts == 0 && ui_sim_asked.plays == 1);
+}
+
+/* The pixels that the title is drawn on */
+static void copy_title(lv_color_t pixels[20][100])
+{
+    for(int y = 0; y < 20; y++) memcpy(pixels[y], &s_shown[13 + y][146], sizeof(pixels[y]));
+}
+
+static void A_long_title_scrolls(void)
+{
+    static lv_color_t before[20][100], after[20][100];
+    ui_now_playing_t now = SONG;
+    open_now_playing(&now);
+    copy_title(before);
+    wait(2000);
+    copy_title(after);
+    CHECK(memcmp(before, after, sizeof(before)) == 0);  /* A short one stands still */
+
+    now.title = "The Great Gig in the Sky (2011 Remastered Version)";
+    ui_NowPlayingScreen_set(&now);
+    wait(100);
+    copy_title(before);
+    wait(2000);
+    copy_title(after);
+    CHECK(memcmp(before, after, sizeof(before)) != 0);
+
+    /* The player says the same every second, which must not start the title again */
+    ui_NowPlayingScreen_set(&now);
+    wait(50);
+    copy_title(before);
+    CHECK(memcmp(before, after, sizeof(before)) != 0);  /* It went on */
+
+    /* Far too long: cut off between two letters, on one line */
+    static char endless[2000] = "a\n", shown[121] = "a ";
+    for(int i = 2; i + 2 < (int)sizeof(endless); i += 2) memcpy(endless + i, "\xC3\x89", 2);
+    endless[2] = 'b';  /* So that byte 120 is the second half of a letter */
+    endless[3] = 'c';
+    endless[4] = 'd';
+    memmove(endless + 5, endless + 6, sizeof(endless) - 6);
+    memcpy(shown, "a bcd", 5);
+    for(int i = 5; i + 2 <= 120; i += 2) memcpy(shown + i, "\xC3\x89", 2);
+    now.title = endless;
+    now.artist = endless;
+    ui_NowPlayingScreen_set(&now);
+    wait(500);
+    CHECK(strlen(shown) == 119 && READS(shown) && !READS(endless));
 }
 
 static void Swiping_down_opens_the_overlay_from_any_screen(void)
@@ -1903,10 +2146,12 @@ static void Every_settings_row_opens_its_page_wherever_it_is_tapped(void)
     ui_open(&ui_SettingsScreen);
     wait(500);
     int pages = 0;
-    for(int i = 0; ui_SettingsScreen_page(i) && i < 4; i++) {
+    for(int i = 0; ui_SettingsScreen_page(i); i++) {
+        /* Four rows fit, so the later ones are scrolled into the last place */
+        ui_SettingsList_scroll_to(settings_list(), (lv_coord_t)(64 * LV_MAX(0, i - 3)));
         for(int x = 0; x < 3; x++) {
             for(int y = -24; y <= 24; y += 24) {
-                tap_at(X[x], ROW_Y(i) + y);
+                tap_at(X[x], ROW_Y(LV_MIN(i, 3)) + y);
                 CHECK(ui_is_open(ui_SettingsScreen_page(i)));
                 SWIPE_RIGHT();
                 CHECK(ui_is_open(&ui_SettingsScreen));
@@ -1915,9 +2160,9 @@ static void Every_settings_row_opens_its_page_wherever_it_is_tapped(void)
         pages++;
     }
     CHECK(pages >= 3);
-    ui_SettingsList_scroll_to(settings_list(), LV_COORD_MAX);  /* The mascot is below the last row */
+    ui_SettingsList_scroll_to(settings_list(), LV_COORD_MAX);
     wait(500);
-    tap_at(180, 330);
+    tap_at(180, 330);  /* The mascot */
     CHECK(ui_is_open(&ui_SettingsScreen));
     SWIPE_RIGHT();
     CHECK(ui_is_open(&ui_WelcomeScreen));
@@ -2051,6 +2296,92 @@ static void The_brightness_follows_the_finger(void)
     /* Beside the slider, a swipe goes back */
     swipe(80, 210, 280, 210);
     CHECK(ui_is_open(&ui_WelcomeScreen));
+}
+
+/* The text of a row, and where the handle of its slider is */
+static const char * row_value(int row)
+{
+    return lv_label_get_text(lv_obj_get_child(lv_obj_get_child(settings_list(), 2 + row), 1));
+}
+
+static lv_coord_t handle_x(int row)
+{
+    return lv_obj_get_x(lv_obj_get_child(lv_obj_get_child(lv_obj_get_child(settings_list(), 2 + row), -1), 2));
+}
+
+static void The_sound_page_asks_for_what_is_dragged(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_SoundSettingsScreen);
+    ui_SoundSettingsScreen_set_tone(0, 0, 0);
+    ui_SoundSettingsScreen_set_volume_limit(100);
+    wait(100);
+    ui_sim_asked.bass = ui_sim_asked.mid = ui_sim_asked.treble = ui_sim_asked.volume_limit = 100;
+    ui_sim_asked.tone_resets = 0;
+
+    /* While the finger is down, so that it is heard. The page stays, although this goes sideways */
+    press(180, 136);
+    slide_slowly(330, 136);
+    CHECK(ui_sim_asked.bass == 6 && strcmp(row_value(0), "+6 dB") == 0);
+    slide_slowly(211, 136);
+    wait(100);  /* Until the last place of the finger is read */
+    CHECK(ui_sim_asked.bass == 2);
+    /* The setting that this changed does not move the handle from under the finger */
+    const lv_coord_t held = handle_x(0);
+    ui_SoundSettingsScreen_set_tone(2, 0, 0);
+    wait(100);
+    CHECK(handle_x(0) == held && ui_sim_asked.bass == 2);
+    lift();
+    CHECK(ui_is_open(&ui_SoundSettingsScreen));
+    swipe(180, 264, 30, 264);
+    CHECK(ui_sim_asked.mid == -6 && ui_sim_asked.treble == 100 && strcmp(row_value(1), "-6 dB") == 0);
+
+    /* Every step can be asked for, and shows what was asked for */
+    ui_sim_asked.bass = 100;
+    for(int decibels = -6; decibels <= 6; decibels++) {
+        char text[8];
+        ui_SoundSettingsScreen_set_tone(decibels, 0, 0);
+        lv_snprintf(text, sizeof(text), decibels > 0 ? "+%d dB" : "%d dB", decibels);
+        CHECK(strcmp(row_value(0), text) == 0);
+    }
+    CHECK(ui_sim_asked.bass == 100);  /* Showing asks for nothing */
+
+    ui_SettingsList_scroll_to(settings_list(), LV_COORD_MAX);
+    wait(100);
+    swipe(180, 146, 180, 146);
+    CHECK(ui_sim_asked.tone_resets == 1);
+    swipe(180, 264, 30, 264);
+    CHECK(ui_sim_asked.volume_limit == 20 && strcmp(row_value(4), "20%") == 0);
+    CHECK(ui_is_open(&ui_SoundSettingsScreen));
+    /* After the reset, the sliders follow the settings */
+    ui_SoundSettingsScreen_set_tone(0, 0, 0);
+    CHECK(strcmp(row_value(0), "0 dB") == 0 && strcmp(row_value(1), "0 dB") == 0 && strcmp(row_value(2), "0 dB") == 0);
+}
+
+static void The_quick_volume_stops_at_the_limit(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    SWIPE_DOWN();
+    ui_QuickSettingsScreen_set_volume_limit(40);
+    ui_QuickSettingsScreen_set_volume(80, false);  /* Kept from before the limit was lowered */
+    lv_obj_t * volume = lv_obj_get_child(lv_obj_get_child(lv_layer_top(), 0), 0);
+    CHECK(lv_slider_get_value(volume) == 40);
+    ui_sim_asked = (ui_sim_asked_t){ -1, -1, -1 };
+    swipe(120, 180, 120, 95);
+    CHECK(ui_sim_asked.volume == 40 && lv_slider_get_value(volume) == 40);
+    swipe(120, 180, 120, 240);  /* Below it, as before */
+    CHECK(ui_sim_asked.volume < 30);
+    ui_QuickSettingsScreen_set_volume(80, false);
+    ui_QuickSettingsScreen_set_volume_limit(25);
+    CHECK(lv_slider_get_value(volume) == 25);
+    SWIPE_UP();
+
+    /* Opening it again starts without a limit, until the settings are filled in */
+    SWIPE_DOWN();
+    ui_QuickSettingsScreen_set_volume(80, false);
+    volume = lv_obj_get_child(lv_obj_get_child(lv_layer_top(), 0), 0);
+    CHECK(lv_slider_get_value(volume) == 80);
+    SWIPE_UP();
 }
 
 static const char * time_shown(int row)
@@ -2456,6 +2787,14 @@ static void The_clock_and_the_alarm_hour_can_have_24_hours(void)
     ui_AlarmHourScreen_set_24_hour(true);
     CHECK(strcmp(clock_shows(19, 41), "19:41") == 0);
     CHECK(strcmp(clock_shows(0, 5), "0:05") == 0);
+
+    /* The screensaver too */
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open(&ui_Screensaver);
+    ui_ClockScreen_set_time(19, 41);
+    lv_obj_t * cover = lv_obj_get_child(lv_layer_top(), 0);
+    CHECK(strcmp(lv_label_get_text(lv_obj_get_child(cover, 0)), "19:41") == 0);
+    ui_close_screensaver();
 
     open_hour(23);
     CHECK(HOUR_IN_BOX() == 23);
@@ -3183,6 +3522,16 @@ static void leak_timers(lv_obj_t * screen)
     lv_timer_create(on_timer, 1000, NULL);
 }
 
+/* So that the leaks after this one have the memory that they had */
+static void delete_leaked_timers(void)
+{
+    lv_timer_t * next;
+    for(lv_timer_t * timer = lv_timer_get_next(NULL); timer; timer = next) {
+        next = lv_timer_get_next(timer);
+        if(timer->timer_cb == on_timer) lv_timer_del(timer);
+    }
+}
+
 static void leak_styles(lv_obj_t * screen)
 {
     lv_style_t style;
@@ -3199,6 +3548,214 @@ static void leak_callbacks(lv_obj_t * screen)
     lv_obj_add_event_cb(lv_layer_sys(), on_draw, LV_EVENT_PRESSED, NULL);
 }
 
+/* ---- PlaylistsScreen ---- */
+#define FOLDERS 500  /* More than fit in LVGL's coordinates */
+
+/* The text of the visible label at this point, or NULL */
+static const char * text_at(lv_obj_t * obj, const lv_point_t * point)
+{
+    if(lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) return NULL;
+    lv_area_t area;
+    lv_obj_get_coords(obj, &area);
+    if(lv_obj_check_type(obj, &lv_label_class) && _lv_area_is_point_on(&area, point, 0)) return lv_label_get_text(obj);
+    for(uint32_t i = 0; i < lv_obj_get_child_cnt(obj); i++) {
+        const char * text = text_at(lv_obj_get_child(obj, (int32_t)i), point);
+        if(text) return text;
+    }
+    return NULL;
+}
+
+/* The numbers of the folders whose names are on the screen, top to bottom. False unless each follows the one before */
+static bool folders_on_screen(int * first, int * last)
+{
+    *first = *last = -1;
+    for(int y = 40; y < 340; y++) {
+        const lv_point_t point = { 130, (lv_coord_t)y };
+        const char * text = text_at(lv_scr_act(), &point);
+        int number;
+        if(!text || sscanf(text, "Folder %d", &number) != 1 || number == *last) continue;
+        if(*first < 0) *first = number;
+        else if(number != *last + 1) return false;
+        *last = number;
+    }
+    return *first >= 0;
+}
+
+static void open_playlists(const ui_playlist_t * playlists, uint32_t count)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_PlaylistsScreen);
+    ui_PlaylistsScreen_set(playlists, count, false);
+    wait(100);
+    ui_sim_asked.playlist_plays = 0;
+}
+
+static const ui_playlist_t THREE_PLAYLISTS[] = { { 0, "All songs" }, { 7, "Jazz" }, { 9, "French" } };
+
+static void Tapping_a_playlist_plays_it_and_opens_now_playing(void)
+{
+    static const int ys[] = { 117, 181, 245 };
+    for(int i = 0; i < 3; i++) {
+        open_playlists(THREE_PLAYLISTS, 3);
+        tap(120, ys[i]);
+        wait(500);
+        CHECK(ui_sim_asked.playlist_plays == 1 && ui_sim_asked.playlist == THREE_PLAYLISTS[i].id);
+        CHECK(ui_is_open(&ui_NowPlayingScreen) && !ui_is_open(&ui_PlaylistsScreen));
+    }
+
+    open_playlists(THREE_PLAYLISTS, 3);
+    tap(270, 260);  /* The speech bubble, level with the third row */
+    wait(500);
+    CHECK(ui_sim_asked.playlist_plays == 0 && ui_is_open(&ui_PlaylistsScreen));
+    swipe(80, 181, 280, 181);  /* Back, over a row */
+    CHECK(ui_sim_asked.playlist_plays == 0 && ui_is_open(&ui_WelcomeScreen));
+}
+
+/* The dot of the row whose middle is at y */
+static bool is_marked(int y)
+{
+    lv_obj_t * list = lv_obj_get_child(lv_scr_act(), 0);
+    for(uint32_t i = 0; i < lv_obj_get_child_cnt(list); i++) {
+        lv_obj_t * row = lv_obj_get_child(list, (int32_t)i);
+        lv_area_t area;
+        lv_obj_get_coords(row, &area);
+        if(lv_obj_get_child_cnt(row) == 2 && !lv_obj_has_flag(row, LV_OBJ_FLAG_HIDDEN) && area.y1 <= y && area.y2 >= y) {
+            return lv_obj_get_style_bg_color(lv_obj_get_child(row, 0), 0).full == ui_colors.text_blue.full;
+        }
+    }
+    return false;
+}
+
+static void The_playlist_in_use_is_marked(void)
+{
+    open_playlists(THREE_PLAYLISTS, 3);
+    CHECK(!is_marked(117) && !is_marked(181) && !is_marked(245));
+    ui_PlaylistsScreen_set_playing(7);
+    CHECK(!is_marked(117) && is_marked(181) && !is_marked(245));
+    ui_PlaylistsScreen_set_playing(0);
+    CHECK(is_marked(117) && !is_marked(181));
+    ui_PlaylistsScreen_set_playing(UI_NO_PLAYLIST);
+    CHECK(!is_marked(117) && !is_marked(181) && !is_marked(245));
+}
+
+static void An_empty_card_says_why_there_is_nothing(void)
+{
+    const lv_point_t title = { 180, 122 };
+    open_playlists(NULL, 0);
+    const char * text = text_at(lv_scr_act(), &title);
+    CHECK(text && strcmp(text, "No music yet") == 0);
+    tap(120, 117);
+    wait(300);
+    CHECK(ui_sim_asked.playlist_plays == 0 && ui_is_open(&ui_PlaylistsScreen));
+    ui_PlaylistsScreen_set(NULL, 0, true);
+    wait(50);
+    text = text_at(lv_scr_act(), &title);
+    CHECK(text && strcmp(text, "Looking for music...") == 0);
+    ui_PlaylistsScreen_set(THREE_PLAYLISTS, 3, false);
+    wait(50);
+    text = text_at(lv_scr_act(), &title);
+    CHECK(!text || strcmp(text, "Looking for music...") != 0);
+    tap(120, 181);
+    wait(500);
+    CHECK(ui_sim_asked.playlist == 7);
+}
+
+/* Holds the row at y while the list changes from 'before' to 'after', then lifts the finger */
+static void change_under_a_finger(const ui_playlist_t * before, uint32_t count, int y, const ui_playlist_t * after,
+                                  uint32_t new_count)
+{
+    open_playlists(before, count);
+    press(120, y);
+    ui_PlaylistsScreen_set(after, new_count, false);
+    wait(100);
+    lift();
+    wait(500);
+}
+
+static const ui_playlist_t SIX_PLAYLISTS[] = {
+    { 0, "All songs" }, { 1, "Ambient" }, { 2, "Film music" }, { 3, "French" }, { 4, "Jazz" }, { 5, "Road trip" },
+};
+
+static void A_row_that_goes_away_under_a_finger_plays_nothing(void)
+{
+    change_under_a_finger(SIX_PLAYLISTS, 6, 245, SIX_PLAYLISTS, 2);
+    CHECK(ui_sim_asked.playlist_plays == 0 && ui_is_open(&ui_PlaylistsScreen));
+}
+
+static void An_emptied_list_under_a_finger_plays_nothing(void)
+{
+    change_under_a_finger(SIX_PLAYLISTS, 6, 117, NULL, 0);
+    CHECK(ui_sim_asked.playlist_plays == 0 && ui_is_open(&ui_PlaylistsScreen));
+}
+
+static void A_playlist_that_moves_under_a_finger_is_not_swapped_for_another(void)
+{
+    static const ui_playlist_t before[] = { { 0, "All songs" }, { 2, "Jazz" }, { 3, "Pop" } };
+    static const ui_playlist_t added_above[] = { { 0, "All songs" }, { 1, "Ambient" }, { 2, "Jazz" }, { 3, "Pop" } };
+    static const ui_playlist_t added_below[] = { { 0, "All songs" }, { 2, "Jazz" }, { 3, "Pop" }, { 4, "Rock" } };
+    change_under_a_finger(before, 3, 181, added_above, 4);
+    CHECK(ui_sim_asked.playlist_plays == 0 && ui_is_open(&ui_PlaylistsScreen));
+    tap(120, 181);  /* A new touch plays what is there now */
+    wait(500);
+    CHECK(ui_sim_asked.playlist_plays == 1 && ui_sim_asked.playlist == 1);
+    /* A change that leaves the row alone does not lose the tap */
+    change_under_a_finger(before, 3, 181, added_below, 4);
+    CHECK(ui_sim_asked.playlist_plays == 1 && ui_sim_asked.playlist == 2);
+}
+
+static void Many_playlists_scroll_all_the_way_and_back(void)
+{
+    static char names[FOLDERS][16];
+    static ui_playlist_t many[FOLDERS];
+    for(int i = 0; i < FOLDERS; i++) {
+        snprintf(names[i], sizeof(names[i]), "Folder %d", i);
+        many[i] = (ui_playlist_t){ .id = 1000 + i, .name = names[i] };
+    }
+    open_playlists(many, FOLDERS);
+    int first, last, before = -1, swipes = 0;
+    CHECK(folders_on_screen(&first, &last) && first == 0);
+
+    while(last != FOLDERS - 1 && swipes++ < 400) {
+        swipe(180, 290, 180, 90);
+        CHECK(folders_on_screen(&first, &last) && first >= before);
+        before = first;
+    }
+    CHECK(last == FOLDERS - 1);
+    swipe(180, 290, 180, 90);
+    swipe(180, 290, 180, 90);  /* Stays at the end */
+    CHECK(folders_on_screen(&first, &last) && first == FOLDERS - 4 && last == FOLDERS - 1);
+    tap(120, 245);
+    wait(500);
+    CHECK(ui_sim_asked.playlist_plays == 1 && ui_sim_asked.playlist == 1000 + FOLDERS - 1);
+
+    open_playlists(many, FOLDERS);
+    for(int i = 0; i < 40; i++) swipe(180, 290, 180, 90);
+    CHECK(folders_on_screen(&first, &last) && first > 100);
+    /* More songs are found: the list stays where it is */
+    int after, after_last;
+    many[FOLDERS - 1].name = "Folder X";
+    ui_PlaylistsScreen_set(many, FOLDERS, true);
+    wait(100);
+    CHECK(folders_on_screen(&after, &after_last) && after == first && after_last == last);
+    /* Swipes without a pause, which reach further than the list follows at once */
+    for(int i = 0; i < 80; i++) swipe_without_waiting(180, 90, 180, 290);
+    wait(1000);
+    for(swipes = 0; first != 0 && swipes < 400; swipes++) {
+        swipe(180, 90, 180, 290);
+        if(ui_has_overlay()) { ui_back(); wait(500); }
+        CHECK(folders_on_screen(&first, &last));
+    }
+    CHECK(first == 0);
+
+    /* A list that gets shorter does not stay past its end */
+    for(int i = 0; i < 20; i++) swipe(180, 290, 180, 90);
+    ui_PlaylistsScreen_set(many, 2, false);
+    wait(100);
+    CHECK(folders_on_screen(&first, &last) && first == 0 && last == 1);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* The leaks stay until the end of the run, so fewer rounds than above, or the heap does not last */
 static void Only_leaks_count_as_leaks(void)
 {
     static const ui_screen_t object = { .name = "One leaked object", .create = leak_one_object };
@@ -3207,16 +3764,160 @@ static void Only_leaks_count_as_leaks(void)
     static const ui_screen_t callbacks = { .name = "Leaked callbacks", .create = leak_callbacks };
     CHECK(open_and_close(200, &NEW_SCREEN));
     CHECK(!open_and_close(200, &object));
-    /* Fewer rounds, or what these leak on purpose fills the heap, which the lists of the settings need */
-    CHECK(!open_and_close(100, &timers));
-    CHECK(!open_and_close(100, &styles));
-    CHECK(!open_and_close(40, &callbacks));  /* LVGL allows 63 on one object */
+    CHECK(!open_and_close(40, &timers));
+    CHECK(!open_and_close(40, &styles));
+    CHECK(!open_and_close(20, &callbacks));  /* LVGL allows 63 on one object */
 }
 
 static void Only_one_screen_and_overlay_ever_existed(void)
 {
     CHECK(s_most_screens == 1);
     CHECK(s_most_overlays == 1);
+}
+
+/* ---- The screensaver ---- */
+static void The_screensaver_looks_like_the_clock_and_tells_the_time(void)
+{
+    static lv_color_t clock[H][W];
+    static const int TIMES[][2] = { {-1, -1}, {15, 42} };  /* The first before the device knows the time */
+    for(int i = 0; i < 2; i++) {
+        ui_open_now(&ui_ClockScreen);
+        if(TIMES[i][0] >= 0) ui_ClockScreen_set_time(TIMES[i][0], TIMES[i][1]);
+        wait(100);
+        memcpy(clock, s_shown, sizeof(clock));
+        ui_open_now(&ui_WelcomeScreen);
+        wait(100);
+        ui_open(&ui_Screensaver);
+        if(TIMES[i][0] >= 0) ui_ClockScreen_set_time(TIMES[i][0], TIMES[i][1]);
+        wait(100);  /* It does not slide */
+        CHECK(memcmp(clock, s_shown, sizeof(clock)) == 0);
+        lv_obj_t * cover = lv_obj_get_child(lv_layer_top(), 0);
+        CHECK(strcmp(lv_label_get_text(lv_obj_get_child(cover, 0)), i == 0 ? "--:--" : "3:42") == 0);
+        ui_close_screensaver();
+    }
+    /* Over the clock itself, and each shows the newest time */
+    ui_open_now(&ui_ClockScreen);
+    ui_open(&ui_Screensaver);
+    ui_ClockScreen_set_time(9, 5);
+    wait(100);
+    memcpy(clock, s_shown, sizeof(clock));
+    ui_close_screensaver();
+    wait(100);
+    CHECK(ui_is_open(&ui_ClockScreen) && !ui_is_open(&ui_Screensaver));
+    CHECK(memcmp(clock, s_shown, sizeof(clock)) == 0);
+    ui_ClockScreen_set_time(9, 6);  /* The screensaver is closed, and its label gone */
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void The_screensaver_leaves_what_is_below_as_it_was(void)
+{
+    static lv_color_t before[H][W];
+    s_typing_lost = 0;
+    ui_open_now(&ui_SettingsScreen);
+    swipe(180, 280, 180, 150);  /* Scroll the list, which opening it again would not keep */
+    ui_open_now(&TYPING);
+    lv_label_set_text(s_typing, "Blue7");
+    wait(100);
+    memcpy(before, s_shown, sizeof(before));
+    const uint32_t round_layer = lv_obj_get_child_cnt(lv_layer_top());
+
+    ui_open(&ui_Screensaver);
+    wait(100);
+    CHECK(ui_is_open(&ui_Screensaver) && ui_is_open(&TYPING) && ui_is_open(&ui_SettingsScreen));
+    CHECK(memcmp(before, s_shown, sizeof(before)) != 0);
+    ui_open(&ui_Screensaver);  /* Only one */
+    CHECK(lv_obj_get_child_cnt(lv_layer_top()) == round_layer + 1);
+    ui_close_screensaver();
+    ui_close_screensaver();    /* Closing it again changes nothing */
+    wait(100);
+    CHECK(!ui_is_open(&ui_Screensaver) && ui_is_open(&TYPING) && ui_is_open(&ui_SettingsScreen));
+    CHECK(s_typing_lost == 0 && lv_obj_get_child_cnt(lv_layer_top()) == round_layer);
+    CHECK(memcmp(before, s_shown, sizeof(before)) == 0);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* The same as on the device, where the idle timer keeps the touch that wakes it from LVGL */
+static void The_touch_that_wakes_the_screensaver_does_nothing_else(void)
+{
+    ui_open_now(&BUTTON);
+    s_clicks = 0;
+    for(int way = 0; way < 3; way++) {
+        set_light(UI_LIGHT_DIMMED);
+        ui_open(&ui_Screensaver);
+        wait(100);
+        /* The finger stays down while the UI task uncovers the screen */
+        s_finger.point.x = 180;
+        s_finger.point.y = way == 2 ? 20 : 180;
+        s_finger.state = LV_INDEV_STATE_PRESSED;
+        wait(100);
+        CHECK(s_light == UI_LIGHT_ON);
+        ui_close_screensaver();
+        wait(100);
+        if(way == 1) s_finger.point.x = 320;  /* A swipe right would go back */
+        if(way == 2) s_finger.point.y = 250;  /* A pull from the top would open quick settings */
+        wait(100);
+        lift();
+        wait(400);
+        CHECK(s_clicks == 0 && ui_is_open(&BUTTON) && !ui_is_open(&ui_QuickSettingsScreen));
+    }
+    TAP(180, 180);  /* The next one counts again */
+    CHECK(s_clicks == 1);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* Such as one that the screen manager shows by name while nothing woke the display: nothing below gets its touches */
+static void A_swipe_on_the_screensaver_does_nothing(void)
+{
+    ui_open_now(&BUTTON);
+    s_clicks = 0;
+    ui_open(&ui_Screensaver);
+    wait(100);
+    TAP(180, 180);
+    SWIPE_RIGHT();
+    SWIPE_DOWN();
+    swipe(180, 20, 180, 250);
+    CHECK(s_clicks == 0 && ui_is_open(&ui_Screensaver) && ui_is_open(&BUTTON) && !ui_is_open(&ui_QuickSettingsScreen));
+    ui_close_screensaver();
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void A_message_stays_above_the_screensaver(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    for(int screensaver_first = 0; screensaver_first < 2; screensaver_first++) {
+        if(screensaver_first) ui_open(&ui_Screensaver);
+        open_message(&QUESTION);
+        if(!screensaver_first) ui_open(&ui_Screensaver);
+        wait(700);
+        const uint32_t count = lv_obj_get_child_cnt(lv_layer_top());
+        CHECK(count == 2 && ui_is_open(&ui_MessageDialog) && ui_is_open(&ui_Screensaver));
+        TAP_NO();  /* The message is what is seen and touched */
+        CHECK(!ui_is_open(&ui_MessageDialog) && ui_is_open(&ui_Screensaver));
+        ui_close_screensaver();
+    }
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* The heap holds it over whatever can be open. An LVGL assert ends the test if not */
+static void The_screensaver_fits_over_every_screen(void)
+{
+    static const char * const NAMES[] = {
+        "SettingsScreen", "DisplaySettingsScreen", "AboutScreen", "StorageScreen", "LicencesScreen", "LicenceScreen",
+        "AlarmHourScreen", "AlarmMinuteScreen", "AlarmRepeatScreen", "WifiStatusScreen", "LowBatteryScreen",
+    };
+    for(size_t i = 0; i < sizeof(NAMES) / sizeof(NAMES[0]); i++) {
+        CHECK(ui_show_screen(NAMES[i]));
+        ui_open_now(&ui_QuickSettingsScreen);
+        open_message(&QUESTION);
+        ui_open(&ui_Screensaver);
+        wait(100);
+        CHECK(ui_is_open(&ui_Screensaver));
+        ui_close_screensaver();
+        ui_close_message();
+        ui_back();
+        wait(500);
+    }
+    ui_open_now(&ui_WelcomeScreen);
 }
 
 /* ---- WifiStatusScreen ---- */
@@ -3314,6 +4015,385 @@ static void Wifi_changes_look_like_opening(void)
     ui_open_now(&ui_WelcomeScreen);
 }
 
+/* ---- ToDoScreen ---- */
+#define TODO_Y(line)      (104 + 32 * (line))  /* The middle of a line that is shown */
+#define TAP_LINE(line)    tap(150, TODO_Y(line))
+#define TAP_ADD()         do { tap(264, 295); wait(500); } while(0)
+
+static ui_todo_t s_todos[UI_TODO_MAX];
+static char s_todo_texts[UI_TODO_MAX][UI_TODO_LENGTH + 1];
+
+static void set_todos(int count)
+{
+    for(int i = 0; i < count; i++) {
+        lv_snprintf(s_todo_texts[i], sizeof(s_todo_texts[i]), "Item %d", i + 1);
+        s_todos[i] = (ui_todo_t){ .id = (uint32_t)(100 + i), .text = s_todo_texts[i] };
+    }
+    ui_ToDoScreen_set(s_todos, count);
+    wait(50);
+}
+
+static void open_todo(int count)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_ToDoScreen);
+    set_todos(count);
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+}
+
+static lv_obj_t * todo_list(void)
+{
+    return lv_obj_get_child(lv_scr_act(), 1);
+}
+
+static void hold_line(int line)
+{
+    s_finger.point.x = 150;
+    s_finger.point.y = (lv_coord_t)TODO_Y(line);
+    s_finger.state = LV_INDEV_STATE_PRESSED;
+    wait(900);  /* Past the long press, and the keyboard's slide */
+    s_finger.state = LV_INDEV_STATE_RELEASED;
+    wait(100);
+}
+
+static void A_tap_ticks_and_unticks_a_line(void)
+{
+    open_todo(3);
+    TAP_LINE(1);
+    CHECK(ui_sim_asked.todo_ticks == 1 && ui_sim_asked.todo_id == 101 && ui_sim_asked.todo_ticked);
+    CHECK(ui_CheckRow_is_ticked(lv_obj_get_child(todo_list(), 1)));
+    TAP_LINE(1);
+    CHECK(ui_sim_asked.todo_ticks == 2 && !ui_sim_asked.todo_ticked);
+    TAP_LINE(4);  /* No line there */
+    CHECK(ui_sim_asked.todo_ticks == 2 && !ui_is_open(&ui_KeyboardScreen));
+}
+
+static void Holding_a_line_changes_its_text_or_deletes_it(void)
+{
+    open_todo(3);
+    hold_line(2);
+    CHECK(ui_is_open(&ui_KeyboardScreen) && ui_is_open(&ui_ToDoScreen));
+    CHECK(ui_sim_asked.todo_ticks == 0);  /* Letting go ticks nothing */
+    TAP_DELETE();
+    TAP_RETURN();
+    CHECK(ui_sim_asked.todo_edits == 1 && ui_sim_asked.todo_id == 102 && strcmp(ui_sim_asked.todo_text, "Item ") == 0);
+    CHECK(ui_is_open(&ui_ToDoScreen) && !ui_is_open(&ui_KeyboardScreen));
+
+    hold_line(0);
+    for(int i = 0; i < 6; i++) TAP_DELETE();
+    TAP_RETURN();
+    CHECK(ui_sim_asked.todo_edits == 2 && ui_sim_asked.todo_id == 100 && ui_sim_asked.todo_text[0] == '\0');
+
+    hold_line(0);
+    TAP_CANCEL();
+    wait(500);
+    CHECK(ui_sim_asked.todo_edits == 2 && ui_sim_asked.todo_ticks == 0 && ui_is_open(&ui_ToDoScreen));
+}
+
+static void The_keyboard_button_adds_a_line(void)
+{
+    open_todo(0);
+    TAP_ADD();
+    CHECK(ui_is_open(&ui_KeyboardScreen));
+    TAP_SPACE();
+    TAP_RETURN();
+    CHECK(ui_sim_asked.todo_adds == 0);  /* Nothing to show */
+    TAP_ADD();
+    tap(32, 130);
+    TAP_RETURN();
+    CHECK(ui_sim_asked.todo_adds == 1 && strcmp(ui_sim_asked.todo_text, "Q") == 0);
+
+    /* The new line is shown, also at the end of a long list */
+    open_todo(9);
+    TAP_ADD();
+    tap(32, 130);
+    TAP_RETURN();
+    set_todos(10);
+    CHECK(lv_obj_get_scroll_y(todo_list()) == 4 * 32);
+}
+
+static void A_full_list_takes_no_more(void)
+{
+    open_todo(UI_TODO_MAX);
+    TAP_ADD();
+    CHECK(ui_sim_asked.todo_full == 1 && !ui_is_open(&ui_KeyboardScreen));
+}
+
+static void A_long_list_scrolls_by_whole_lines(void)
+{
+    open_todo(UI_TODO_MAX);
+    swipe(150, 260, 150, 120);
+    wait(1000);
+    const lv_coord_t scrolled = lv_obj_get_scroll_y(todo_list());
+    CHECK(scrolled > 0 && scrolled % 32 == 0);
+    CHECK(ui_sim_asked.todo_ticks == 0 && !ui_is_open(&ui_KeyboardScreen) && !ui_is_open(&ui_QuickSettingsScreen));
+    TAP_LINE(0);
+    CHECK(ui_sim_asked.todo_ticks == 1 && ui_sim_asked.todo_id == (uint32_t)(100 + scrolled / 32));
+
+    set_todos(UI_TODO_MAX);  /* A change leaves the list where it is */
+    CHECK(lv_obj_get_scroll_y(todo_list()) == scrolled);
+    for(int i = 0; i < 12; i++) swipe(150, 260, 150, 100);
+    wait(1000);
+    CHECK(lv_obj_get_scroll_y(todo_list()) == (UI_TODO_MAX - 6) * 32);
+    set_todos(8);  /* And never past its end */
+    CHECK(lv_obj_get_scroll_y(todo_list()) == 2 * 32);
+
+    swipe(80, TODO_Y(2), 280, TODO_Y(2));  /* Back, from on the list */
+    wait(500);
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+
+    open_todo(3);  /* A list that fits leaves a pull down to quick settings */
+    swipe(150, TODO_Y(0), 150, TODO_Y(5));
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_sim_asked.todo_ticks == 0);
+    ui_back();
+    wait(500);
+}
+
+static void The_longest_list_and_the_keyboard_fit_in_memory(void)
+{
+    open_todo(UI_TODO_MAX);
+    lv_mem_monitor_t before, after;
+    lv_mem_monitor(&before);
+    for(int i = 0; i < 20; i++) {
+        set_todos(i % 2 ? UI_TODO_MAX : 0);
+        set_todos(UI_TODO_MAX);
+    }
+    lv_mem_monitor(&after);
+    CHECK(after.used_cnt == before.used_cnt);
+
+    hold_line(3);
+    ui_MessageDialog_open(&(ui_message_t){ .title = "List is full", .text = "A second line of text" });
+    wait(100);
+    CHECK(ui_is_open(&ui_KeyboardScreen) && ui_is_open(&ui_MessageDialog));
+    lv_mem_monitor(&after);
+    printf("  20 lines, the keyboard and a message leave %.1f KB of %.0f free\n", after.free_size / 1024.0,
+           after.total_size / 1024.0);
+    CHECK(after.free_size > 4096);
+    ui_MessageDialog_close();
+    ui_back();
+    wait(500);
+}
+
+/* ---- CoverFlowScreen ---- */
+#define FLOW()         lv_obj_get_child(lv_scr_act(), 0)
+#define MIDDLE_COVER() lv_obj_get_child(FLOW(), -1)  /* It lies on top */
+#define COVER_BAR()    lv_obj_get_child(lv_scr_act(), 3)
+#define SONG_TEXT()    lv_label_get_text(lv_obj_get_child(lv_obj_get_child(lv_scr_act(), 4), 0))
+#define ALBUM_TEXT()   lv_label_get_text(lv_obj_get_child(lv_obj_get_child(lv_scr_act(), 5), 0))
+#define ALBUM_IS(name) (strcmp(ALBUM_TEXT(), name) == 0)
+
+/* The middle cover is in its place, large */
+static bool cover_at_rest(void)
+{
+    lv_obj_update_layout(lv_scr_act());
+    return lv_obj_get_x(MIDDLE_COVER()) == 125 && lv_obj_get_y(MIDDLE_COVER()) == 47 &&
+           lv_obj_get_width(MIDDLE_COVER()) == 105;
+}
+
+static void open_covers(int count, int playing)
+{
+    s_finger.state = LV_INDEV_STATE_RELEASED;
+    ui_open_now(&ui_WelcomeScreen);
+    ui_sim_albums = (ui_sim_albums_t){ .count = count, .playing = playing, .played = -1 };
+    ui_open_now(&ui_CoverFlowScreen);
+    wait(100);
+}
+
+static void lift_and_settle(void)
+{
+    s_finger.state = LV_INDEV_STATE_RELEASED;
+    wait(1000);
+}
+
+/* Covers are only kept for the albums around this one, and large ones for those beside it */
+static bool only_nearby_covers_are_held(int middle)
+{
+    int small = 0, large = 0;
+    for(int slot = 0; slot < 8; slot++) {
+        const int beside = ui_sim_albums.held[slot][0] - 1, near = ui_sim_albums.held[slot][1] - 1;
+        if(beside >= 0) {
+            small++;
+            if(LV_ABS(beside - middle) > 4) return false;
+        }
+        if(near >= 0) {
+            large++;
+            if(LV_ABS(near - middle) > 1) return false;
+        }
+    }
+    return small >= 1 && small <= 8 && large >= 1 && large <= 3;
+}
+
+static void Covers_follow_the_finger_and_snap_with_the_title(void)
+{
+    open_covers(13, 2);
+    CHECK(ALBUM_IS("Kingdom of fear") && cover_at_rest());
+
+    drag_to(250, 180);
+    drag_to(230, 180);  /* Far enough to be a drag. From here the covers stay under the finger */
+    drag_to(214, 180);
+    lv_obj_update_layout(lv_scr_act());
+    CHECK(LV_ABS(lv_obj_get_x(MIDDLE_COVER()) - (125 - 16)) <= 1);
+    CHECK(ALBUM_IS("Kingdom of fear"));
+    drag_to(182, 180);  /* Three quarters of the way to the next album */
+    CHECK(ALBUM_IS("Album 3"));
+    wait(400);          /* Held still, so letting go only snaps */
+    lift_and_settle();
+    CHECK(ALBUM_IS("Album 3") && cover_at_rest() && ui_sim_albums.played == -1);
+}
+
+static void Covers_go_on_after_a_flick_and_stop_at_the_ends(void)
+{
+    open_covers(13, 2);
+    swipe_without_waiting(280, 180, 120, 180);
+    wait(1500);
+    CHECK(cover_at_rest() && !ALBUM_IS("Kingdom of fear") && !ALBUM_IS("Album 3") && !ALBUM_IS("Album 4"));
+    for(int i = 0; i < 8; i++) swipe(60, 180, 340, 180);
+    CHECK(ui_is_open(&ui_CoverFlowScreen));  /* A swipe to the right over the covers is not back */
+    CHECK(ALBUM_IS("Album 0") && cover_at_rest());
+    for(int i = 0; i < 8; i++) swipe(340, 180, 20, 180);
+    CHECK(ALBUM_IS("Album 12") && cover_at_rest());
+    swipe(60, 65, 320, 65);  /* Above the covers it is */
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+}
+
+static void Only_a_tap_on_the_middle_cover_plays_its_album(void)
+{
+    open_covers(13, 2);
+    tap_at(70, 180);   /* A cover beside it */
+    tap_at(180, 96);   /* The title */
+    tap_at(280, 300);
+    CHECK(ui_sim_albums.played == -1 && ALBUM_IS("Kingdom of fear"));
+    tap_at(180, 180);
+    CHECK(ui_sim_albums.played == 2);
+
+    ui_sim_albums.played = -1;
+    swipe_without_waiting(280, 180, 120, 180);
+    press(180, 180);   /* Touching covers that move stops them */
+    lift_and_settle();
+    CHECK(ui_sim_albums.played == -1 && cover_at_rest());
+}
+
+static void The_bar_shows_the_place_and_can_be_dragged(void)
+{
+    open_covers(13, 2);
+    drag_to(86, 258);
+    drag_to(330, 258);
+    CHECK(ALBUM_IS("Album 12"));
+    CHECK(only_nearby_covers_are_held(12));
+    drag_to(174, 258);  /* The middle of its travel */
+    CHECK(ALBUM_IS("Album 6"));
+    CHECK(only_nearby_covers_are_held(6));
+    drag_to(10, 258);
+    CHECK(ALBUM_IS("Album 0"));
+    drag_to(108, 258);  /* Between albums 3 and 4 */
+    lift_and_settle();
+    CHECK(cover_at_rest() && ALBUM_IS("Album 3"));
+    CHECK(ui_is_open(&ui_CoverFlowScreen) && ui_sim_albums.played == -1);
+}
+
+static void Covers_load_as_their_albums_come_near(void)
+{
+    open_covers(100, 50);
+    CHECK(only_nearby_covers_are_held(50));
+    ui_sim_albums.loading = true;
+    drag_to(174, 258);
+    lift_and_settle();
+    lv_color_t placeholder = s_shown[135][130];  /* In the middle cover */
+    CHECK(placeholder.full == ui_colors.accent_soft.full);
+    ui_sim_albums.loading = false;
+    ui_CoverFlowScreen_update_covers();
+    wait(100);
+    CHECK(s_shown[135][130].full != ui_colors.accent_soft.full);
+    ui_back();
+    wait(500);
+    for(int slot = 0; slot < 8; slot++) CHECK(ui_sim_albums.held[slot][0] == 0 && ui_sim_albums.held[slot][1] == 0);
+}
+
+static void The_cover_flow_comes_back_to_the_album_it_showed(void)
+{
+    open_covers(13, -1);
+    drag_to(86, 258);
+    drag_to(174, 258);
+    lift_and_settle();
+    CHECK(ALBUM_IS("Album 6"));
+    ui_back();
+    wait(500);
+    ui_open(&ui_CoverFlowScreen);
+    wait(500);
+    CHECK(ALBUM_IS("Album 6"));
+    ui_back();
+    wait(500);
+    ui_sim_albums.playing = 9;  /* But the album that plays comes first */
+    ui_open(&ui_CoverFlowScreen);
+    wait(500);
+    CHECK(ALBUM_IS("Album 9"));
+}
+
+static void The_titles_and_covers_follow_the_library(void)
+{
+    open_covers(0, -1);
+    CHECK(ALBUM_IS("No albums") && lv_obj_has_flag(COVER_BAR(), LV_OBJ_FLAG_HIDDEN));
+    tap_at(180, 180);
+    swipe(280, 180, 80, 180);
+    CHECK(ui_sim_albums.played == -1);
+    ui_CoverFlowScreen_update_albums(true);
+    CHECK(ALBUM_IS("Looking for music..."));
+    ui_sim_albums.count = 13;
+    ui_sim_albums.playing = 2;
+    ui_CoverFlowScreen_update_albums(true);
+    wait(50);
+    CHECK(ALBUM_IS("Kingdom of fear") && cover_at_rest() && !lv_obj_has_flag(COVER_BAR(), LV_OBJ_FLAG_HIDDEN));
+
+    /* An album is found that comes before this one, which stays in the middle, now in the next place */
+    ui_sim_albums.count = 14;
+    ui_sim_albums.first_id = (uint32_t)-1;
+    ui_sim_albums.playing = -1;
+    ui_CoverFlowScreen_update_albums(false);
+    wait(50);
+    CHECK(ALBUM_IS("Album 3") && cover_at_rest());
+
+    /* The same while a finger drags: the covers stay where they are */
+    drag_to(250, 180);
+    drag_to(230, 180);
+    drag_to(214, 180);
+    lv_obj_update_layout(lv_scr_act());
+    const lv_coord_t x = lv_obj_get_x(MIDDLE_COVER());
+    ui_sim_albums.count = 15;
+    ui_sim_albums.first_id = (uint32_t)-2;
+    ui_CoverFlowScreen_update_albums(false);
+    drag_to(214, 180);
+    lv_obj_update_layout(lv_scr_act());
+    CHECK(lv_obj_get_x(MIDDLE_COVER()) == x && ALBUM_IS("Album 4"));
+    drag_to(150, 180);
+    CHECK(ALBUM_IS("Album 5"));
+    wait(400);
+    lift_and_settle();
+    CHECK(cover_at_rest() && ALBUM_IS("Album 5"));
+
+    ui_sim_albums.song = "Another song";
+    ui_CoverFlowScreen_update_song();
+    CHECK(strcmp(SONG_TEXT(), "Another song") == 0);
+    ui_sim_albums.count = 2;  /* A card with less on it */
+    ui_sim_albums.first_id = 100;
+    ui_CoverFlowScreen_update_albums(false);
+    wait(50);
+    CHECK(ALBUM_IS("Album 1") && cover_at_rest());
+}
+
+static void A_message_during_a_drag_leaves_a_cover_in_the_middle(void)
+{
+    open_covers(13, 2);
+    drag_to(250, 180);
+    drag_to(230, 180);
+    drag_to(200, 180);
+    open_message(&ERROR_MESSAGE);
+    lift_and_settle();
+    ui_MessageDialog_close();
+    wait(100);
+    CHECK(cover_at_rest() && ui_sim_albums.played == -1);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
 /* ---- WifiListScreen ---- */
 /* name, level, secured, supported, saved, connected, in_range */
 static const ui_wifi_network_t NETWORKS[] = {
@@ -3384,6 +4464,7 @@ static void Wifi_list_scans_and_shows_what_it_found(void)
     ui_WifiListScreen_set(NULL, 0, true);  /* Looking again by itself */
     CHECK(wifi_view() == WIFI_EMPTY);
 
+    wait(50);  /* Or the button that was just made has no layout yet */
     TAP(180, 276);  /* Scan again */
     CHECK(ui_sim_wifi.scans == 2 && wifi_view() == WIFI_SCANNING);
     ui_WifiListScreen_set(NULL, 0, false);
@@ -3897,9 +4978,16 @@ int main(void)
     lv_indev_drv_register(&indev);
 
     ui_init();
-    wait(100);
 
 #define RUN(test) (printf("%s\n", #test), test())
+    RUN(The_welcome_screen_is_drawn_at_once_and_left_for_home);
+    RUN(Now_playing_is_the_home_screen);
+    RUN(The_controls_of_the_home_screen_ask_the_player);
+    RUN(Dragging_the_progress_bar_seeks);
+    RUN(The_home_screen_says_why_there_is_no_music);
+    RUN(A_long_title_scrolls);
+    ui_open_now(&ui_WelcomeScreen);  /* Where the tests below start, with nothing to go back to */
+    ui_screen_forget_history();
     RUN(The_overlay_slides_over_the_screen);
     RUN(Swiping_between_screens);
     RUN(Swiping_down_opens_the_overlay_from_any_screen);
@@ -3957,6 +5045,8 @@ int main(void)
     RUN(Hundreds_of_time_zones_fit);
     RUN(Storage_is_measured_again_while_the_page_is_open);
     RUN(About_asks_for_a_factory_reset);
+    RUN(The_sound_page_asks_for_what_is_dragged);
+    RUN(The_quick_volume_stops_at_the_limit);
     RUN(Licences_can_be_read_completely);
     RUN(Scrolling_through_a_licence_is_smooth);
     RUN(Dragging_picks_an_hour_and_snaps);
@@ -3991,13 +5081,40 @@ int main(void)
     RUN(The_date_is_set_with_pickers_and_has_only_days_that_exist);
     RUN(An_unknown_clock_is_asked_for_the_date_and_the_time);
     RUN(The_clock_page_leads_to_the_time_zone_and_switches_to_24_hours);
+    RUN(A_tap_ticks_and_unticks_a_line);
+    RUN(Holding_a_line_changes_its_text_or_deletes_it);
+    RUN(The_keyboard_button_adds_a_line);
+    RUN(A_full_list_takes_no_more);
+    RUN(A_long_list_scrolls_by_whole_lines);
+    RUN(The_longest_list_and_the_keyboard_fit_in_memory);
+    RUN(Covers_follow_the_finger_and_snap_with_the_title);
+    RUN(Covers_go_on_after_a_flick_and_stop_at_the_ends);
+    RUN(Only_a_tap_on_the_middle_cover_plays_its_album);
+    RUN(The_bar_shows_the_place_and_can_be_dragged);
+    RUN(Covers_load_as_their_albums_come_near);
+    RUN(The_cover_flow_comes_back_to_the_album_it_showed);
+    RUN(The_titles_and_covers_follow_the_library);
+    RUN(A_message_during_a_drag_leaves_a_cover_in_the_middle);
     RUN(Setters_and_names);
+    RUN(The_screensaver_looks_like_the_clock_and_tells_the_time);
+    RUN(The_screensaver_leaves_what_is_below_as_it_was);
+    RUN(The_touch_that_wakes_the_screensaver_does_nothing_else);
+    RUN(A_swipe_on_the_screensaver_does_nothing);
+    RUN(A_message_stays_above_the_screensaver);
+    RUN(The_screensaver_fits_over_every_screen);
     RUN(Fonts_have_accented_letters);
     RUN(Images_are_not_copied);
     RUN(Curved_title_is_in_the_picture_and_follows_the_theme);
     RUN(Curved_title_is_not_drawn_again_while_nothing_changes);
     RUN(Curved_title_without_memory_is_straight);
     RUN(Curved_title_reports_a_missing_letter);
+    RUN(Tapping_a_playlist_plays_it_and_opens_now_playing);
+    RUN(The_playlist_in_use_is_marked);
+    RUN(An_empty_card_says_why_there_is_nothing);
+    RUN(A_row_that_goes_away_under_a_finger_plays_nothing);
+    RUN(An_emptied_list_under_a_finger_plays_nothing);
+    RUN(A_playlist_that_moves_under_a_finger_is_not_swapped_for_another);
+    RUN(Many_playlists_scroll_all_the_way_and_back);
     RUN(Opening_and_closing_200_times_loses_no_memory);
     RUN(Only_one_screen_and_overlay_ever_existed);
     RUN(Only_leaks_count_as_leaks);  /* Last, because it leaks */

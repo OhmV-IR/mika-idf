@@ -1,0 +1,104 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "PlaylistIcon1",
+      "type": "ellipse",
+      "box": [
+        46.12,
+        105.75,
+        22.5,
+        22.5
+      ]
+    },
+    {
+      "name": "PlaylistIcon3",
+      "type": "ellipse",
+      "box": [
+        46.12,
+        234.0,
+        22.5,
+        22.5
+      ]
+    },
+    {
+      "name": "PlaylistIcon2",
+      "type": "ellipse",
+      "box": [
+        46.12,
+        168.75,
+        22.5,
+        22.5
+      ]
+    },
+    {
+      "name": "PlaylistName1",
+      "type": "text",
+      "box": [
+        86.62,
+        105.75,
+        117.0,
+        30.38
+      ]
+    },
+    {
+      "name": "PlaylistName2",
+      "type": "text",
+      "box": [
+        79.88,
+        162.0,
+        262.12,
+        34.88
+      ]
+    },
+    {
+      "name": "PlaylistName3",
+      "type": "text",
+      "box": [
+        79.88,
+        237.38,
+        176.62,
+        27.0
+      ]
+    },
+    {
+      "name": "Mascot",
+      "type": "frame",
+      "box": [
+        129.38,
+        290.25,
+        91.05,
+        79.61
+      ]
+    },
+    {
+      "name": "SpeechBubble",
+      "type": "frame",
+      "box": [
+        193.5,
+        216.0,
+        141.75,
+        95.62
+      ]
+    },
+    {
+      "name": "SpeechText",
+      "type": "text",
+      "box": [
+        210.38,
+        244.12,
+        118.12,
+        49.5
+      ]
+    }
+  ]
+}

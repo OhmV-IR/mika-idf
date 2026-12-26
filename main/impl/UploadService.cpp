@@ -5,6 +5,7 @@
 #include <mutex>
 #include <string_view>
 
+#include "DisplayService.h"
 #include "LibraryService.h"
 #include "Services.h"
 #include "UploadApi.h"
@@ -19,6 +20,7 @@ using std::chrono::steady_clock;
 static constexpr uint32_t TICK_MS = 500;                // While on, or a change has yet to reach the library
 static constexpr milliseconds RESCAN_AFTER(2000);       // Without changes, so that several files are scanned once
 static constexpr milliseconds PROGRESS_EVERY(250);
+static constexpr std::chrono::seconds AWAKE_AFTER_PIECE(30);  // Also bridges the time between the files of a batch
 
 static EventInbox s_inbox("Upload", {EVENT_UPLOAD_WORK, EVENT_WIFI});
 
@@ -74,6 +76,8 @@ class Watcher : public UploadWatcher {
             s_status.size = static_cast<uint32_t>(size);
             if (first || s_used_at - s_published_at >= PROGRESS_EVERY) {
                 Publish();
+                // So that the screensaver does not appear while a file arrives
+                Display_KeepAwake(AWAKE_UPLOADING, AWAKE_AFTER_PIECE);
             }
         }
         void Received(bool stored) override {

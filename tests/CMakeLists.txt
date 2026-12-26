@@ -53,7 +53,8 @@ set_tests_properties(cover_tests PROPERTIES TIMEOUT 300)
 
 # The upload page: the requests, what they may do on a pretend SD card, and turning uploads on and off
 add_executable(upload_tests upload_tests.cpp "${MAIN}/impl/UploadFiles.cpp" "${MAIN}/impl/UploadApi.cpp"
-    "${MAIN}/impl/UploadService.cpp" "${MAIN}/impl/SongTags.cpp" "${MAIN}/impl/Events.cpp")
+    "${MAIN}/impl/UploadService.cpp" "${MAIN}/impl/SongTags.cpp" "${MAIN}/impl/RadioStations.cpp"
+    "${MAIN}/impl/Events.cpp" fakes/radio_list.cpp)
 target_include_directories(upload_tests PRIVATE "${MAIN}/include" fakes/library)
 target_link_libraries(upload_tests PRIVATE Threads::Threads)
 target_compile_definitions(upload_tests PRIVATE LIBRARY_SAMPLES="${CMAKE_CURRENT_LIST_DIR}/library_samples")
@@ -64,7 +65,7 @@ set_tests_properties(upload_tests PROPERTIES TIMEOUT 120)
 
 # The upload page in a browser on the PC, see upload_host.cpp
 add_executable(upload_host upload_host.cpp "${MAIN}/impl/UploadFiles.cpp" "${MAIN}/impl/UploadApi.cpp"
-    "${MAIN}/impl/SongTags.cpp")
+    "${MAIN}/impl/SongTags.cpp" "${MAIN}/impl/RadioStations.cpp" fakes/radio_list.cpp)
 target_include_directories(upload_host PRIVATE "${MAIN}/include" fakes/library)
 target_compile_definitions(upload_host PRIVATE UPLOAD_PAGE="${MAIN}/upload/upload.html")
 target_compile_options(upload_host PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4$<SEMICOLON>/utf-8,-Wall>)
@@ -134,7 +135,7 @@ add_test(NAME display_tests COMMAND display_tests)
 
 add_executable(ui_task_tests ui_task_tests.cpp "${MAIN}/impl/UiTask.cpp" "${MAIN}/impl/Messages.cpp"
     "${MAIN}/impl/DisplayService.cpp" "${MAIN}/impl/ScreenLogic.cpp" "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
-target_include_directories(ui_task_tests PRIVATE "${MAIN}/include" fakes)
+target_include_directories(ui_task_tests PRIVATE "${MAIN}/include" fakes fakes/library)
 target_link_libraries(ui_task_tests PRIVATE Threads::Threads)
 target_compile_options(ui_task_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
     $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
@@ -158,7 +159,7 @@ add_test(NAME audio_file_tests COMMAND audio_file_tests)
 add_executable(system_tests system_tests.cpp "${MAIN}/impl/SystemService.cpp" "${MAIN}/impl/ui_events.cpp"
     "${MAIN}/impl/WifiService.cpp" "${MAIN}/impl/WifiLogic.cpp" "${MAIN}/impl/WifiNetworks.cpp"
     "${MAIN}/impl/Messages.cpp" "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
-target_include_directories(system_tests PRIVATE "${MAIN}/include" fakes)
+target_include_directories(system_tests PRIVATE "${MAIN}/include" fakes fakes/library)
 target_link_libraries(system_tests PRIVATE Threads::Threads)
 target_compile_options(system_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
     $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
@@ -190,6 +191,8 @@ target_link_libraries(radio_tests PRIVATE Threads::Threads)
 target_compile_options(radio_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
     $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
 add_test(NAME radio_tests COMMAND radio_tests)
+add_test(NAME radio_empty_list_tests COMMAND radio_tests empty_list)
+add_test(NAME radio_broken_storage_tests COMMAND radio_tests broken_storage)
 
 # The music player: the queue, and the service with a pretend library, sound and card
 add_executable(player_tests player_tests.cpp "${MAIN}/impl/PlayerService.cpp" "${MAIN}/impl/PlayQueue.cpp"
@@ -206,6 +209,20 @@ add_test(NAME player_shutdown_mounting_tests COMMAND player_tests shutdown_mount
 add_test(NAME player_early_shutdown_tests COMMAND player_tests early_shutdown)
 set_tests_properties(player_tests player_restart_tests player_restart_paused_tests player_restart_gone_tests
     player_shutdown_mounting_tests player_early_shutdown_tests PROPERTIES TIMEOUT 300)
+
+# What the home screen shows and asks for, with a pretend player, library, covers and screen
+add_executable(now_playing_tests now_playing_tests.cpp "${MAIN}/impl/NowPlaying.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(now_playing_tests PRIVATE "${MAIN}/include" fakes fakes/library)
+target_link_libraries(now_playing_tests PRIVATE Threads::Threads)
+target_compile_options(now_playing_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>)
+add_test(NAME now_playing_tests COMMAND now_playing_tests)
+set_tests_properties(now_playing_tests PROPERTIES TIMEOUT 60)
+
+# The albums of CoverFlowScreen, with a pretend library, covers and player
+add_executable(cover_flow_tests cover_flow_tests.cpp "${MAIN}/impl/CoverFlow.cpp")
+target_include_directories(cover_flow_tests PRIVATE "${MAIN}/include" fakes fakes/library)
+target_compile_options(cover_flow_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4$<SEMICOLON>/utf-8,-Wall>)
+add_test(NAME cover_flow_tests COMMAND cover_flow_tests)
 
 # Alarms and the timer: when they ring, with pretend time and time zone, and the service, with a pretend speaker, player,
 # radio, screen and storage
@@ -228,6 +245,17 @@ target_include_directories(audio_seek_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/.
 target_compile_options(audio_seek_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>)
 add_test(NAME audio_seek_tests COMMAND audio_seek_tests)
 
+add_executable(todo_tests todo_tests.cpp "${MAIN}/impl/TodoList.cpp" "${MAIN}/impl/TodoService.cpp"
+    "${MAIN}/impl/Events.cpp")
+target_include_directories(todo_tests PRIVATE "${MAIN}/include")
+target_link_libraries(todo_tests PRIVATE Threads::Threads)
+target_compile_options(todo_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME todo_tests COMMAND todo_tests)
+add_test(NAME todo_off_tests COMMAND todo_tests off)
+add_test(NAME todo_unreadable_tests COMMAND todo_tests unreadable)
+set_tests_properties(todo_tests todo_off_tests todo_unreadable_tests PROPERTIES TIMEOUT 120)
+
 set(COMPONENTS "${CMAKE_CURRENT_LIST_DIR}/../components")
 add_executable(touch_tests touch_tests.cpp "${COMPONENTS}/Touch_CST816/Touch_CST816.cpp")
 target_include_directories(touch_tests PRIVATE fakes "${COMPONENTS}/Touch_CST816" "${COMPONENTS}/I2C_Driver")
@@ -236,7 +264,8 @@ add_test(NAME touch_tests COMMAND touch_tests)
 set_tests_properties(touch_tests PROPERTIES TIMEOUT 60)
 
 set_tests_properties(audio_tests audio_file_tests app_tests startup_tests battery_tests message_tests settings_tests display_tests
-    ui_task_tests wifi_tests radio_tests system_tests PROPERTIES TIMEOUT 300)
+    ui_task_tests wifi_tests radio_tests radio_empty_list_tests radio_broken_storage_tests system_tests
+    PROPERTIES TIMEOUT 300)
 
 add_executable(timezone_tests timezone_tests.cpp "${MAIN}/impl/TimeZoneService.cpp" "${MAIN}/impl/TimeZoneData.cpp"
     "${MAIN}/impl/ui_zones.cpp" "${MAIN}/impl/ui_clock.cpp" "${MAIN}/impl/Messages.cpp" "${MAIN}/impl/Settings.cpp"

@@ -16,6 +16,8 @@
 #include <cstdint>
 #include <string>
 
+#include "AudioEngine.h"  // For TONE_MOST_DB
+
 // The name of a setting in flash. One that is too long for NVS does not compile.
 struct SettingKey {
     const char* text;
@@ -123,6 +125,15 @@ inline IntSetting SETTING_BRIGHTNESS("brightness", 100, 5, 100);  // Percent. Be
 // 600, 1800 and 3600 to turn off. There is no value for never.
 inline IntSetting SETTING_DIM_AFTER("dim_after", 20, 5, 600);
 inline IntSetting SETTING_OFF_AFTER("off_after", 300, 10, 3600);
+
+// The loudest the volume goes, in the same percent. 100 is the speaker's safe maximum, which nothing goes beyond
+inline IntSetting SETTING_VOLUME_LIMIT("vol_limit", 100, 20, 100);
+
+// The tone controls, in decibels. 0 leaves the sound as it is. The defaults are what the reset button goes back to
+constexpr int32_t BASS_DEFAULT = 0, MID_DEFAULT = 0, TREBLE_DEFAULT = 0;
+inline IntSetting SETTING_BASS("bass", BASS_DEFAULT, -TONE_MOST_DB, TONE_MOST_DB);
+inline IntSetting SETTING_MID("mid", MID_DEFAULT, -TONE_MOST_DB, TONE_MOST_DB);
+inline IntSetting SETTING_TREBLE("treble", TREBLE_DEFAULT, -TONE_MOST_DB, TONE_MOST_DB);
 
 // How the music player goes on. Repeat is a RepeatMode of Events.h: off, all, one
 inline BoolSetting SETTING_SHUFFLE("shuffle", false);

@@ -465,9 +465,10 @@ static void A_time_set_with_no_zone_waits_for_one() {
     Clock_GiveZone(five_hours_behind);
     time_t utc = 0;
     CHECK(calls == 1 && Clock_Now(&utc) && utc >= At(2027, 10, 1, 19, 41, 2) && utc <= At(2027, 10, 1, 19, 41, 3));
-    const Seen seen = Watch(200ms);
+    // The clock task may be writing the chip, and then tells of the jump after that, within a second
+    const Seen seen = Watch(1500ms);
     CHECK(seen.changes.size() == 1 && seen.changes[0].jumped);
-    Watch(2000ms);
+    Watch(1000ms);
     CHECK(!Chip_Has_No_Zone());
     CHECK(PCF85063_Read_Time(&utc) == RTC_OK && utc >= At(2027, 10, 1, 19, 41, 3) && utc <= At(2027, 10, 1, 19, 41, 6));
     Clock_GiveZone(five_hours_behind);

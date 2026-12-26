@@ -1,6 +1,6 @@
 /**
- * The upload page: a web page that the device serves, to add, rename and delete music from a phone or computer on the
- * same network. It is off until Upload_TurnOn, also after a restart.
+ * The upload page: a web page that the device serves, to add, rename and delete music, and to manage the radio stations,
+ * from a phone or computer on the same network. It is off until Upload_TurnOn, also after a restart.
  *
  * For a screen:
  *

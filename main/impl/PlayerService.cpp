@@ -54,6 +54,7 @@ static bool s_mounting = false;  // The task may be mounting a card
 
 static PlayQueue* s_queue;
 static std::string s_list;  // The folder of the queue's playlist, "" for all songs
+static uint32_t s_playlist = LIBRARY_ALL_SONGS;  // Its number
 static PlayerState s_state = PLAYER_STOPPED;
 static uint32_t s_position_ms = 0;  // In the current song
 static uint32_t s_seconds = 0;      // Its length, 0 if unknown
@@ -117,13 +118,24 @@ static void Save() {
     }
 }
 
+static CardState Card() {
+    if (s_card) {
+        return STORAGE_CARD_READY;
+    }
+    return s_card_result == SD_UNREADABLE     ? STORAGE_CARD_UNREADABLE
+           : s_card_result == SD_DRIVER_ERROR ? STORAGE_CARD_UNKNOWN
+                                              : STORAGE_CARD_NONE;
+}
+
 static void Publish() {
     const PlayerEvent status = {s_state,
                                 Repeat(),
                                 SETTING_SHUFFLE.Get(),
                                 s_queue->Current(),
                                 s_position_ms / 1000,
-                                s_queue->Empty() ? 0 : s_seconds};
+                                s_queue->Empty() ? 0 : s_seconds,
+                                Card(),
+                                s_playlist};
     {
         std::lock_guard<std::mutex> lock(s_mutex);
         if (status == s_status) {
@@ -352,6 +364,7 @@ static bool Fill_Queue(uint32_t playlist, uint32_t song) {
     s_queue->Set(songs, found == songs.end() ? PlayQueue::ANY : static_cast<size_t>(found - songs.begin()),
                  SETTING_SHUFFLE.Get());
     s_list = Folder_Of(playlist);
+    s_playlist = playlist;
     return true;
 }
 

@@ -1,13 +1,16 @@
 // Tests for the factory reset and the storage sizes, with the real settings, messages and events, and pretend flash.
 // See CMakeLists.txt for how to run them.
 #include "Events.h"
+#include "LibraryService.h"
 #include "Messages.h"
+#include "PlayerService.h"
 #include "SD_Card.h"
 #include "Services.h"
 #include "Settings.h"
 #include "SettingsStore.h"
 #include "Storage.h"
 #include "SystemService.h"
+#include "TodoService.h"
 #include "WifiDriver.h"
 #include "WifiService.h"
 #include "esp_system.h"
@@ -65,6 +68,12 @@ static bool Do(const std::string& what, bool works) {
     }
     Meanwhile("after " + what);
     return works;
+}
+
+static uint32_t s_played_playlist, s_played_song = 1;
+void Player_Play(uint32_t playlist, uint32_t song) {
+    s_played_playlist = playlist;
+    s_played_song = song;
 }
 
 bool SettingsStore_Open() { return true; }
@@ -637,6 +646,24 @@ static void Storage_is_measured_when_asked() {
     s_storage_works = true;
 }
 
+// The to-do list is tested by todo_tests.cpp. Here, what the screen asks for reaches it
+static std::string s_todo_asked;
+bool Todo_Add(const std::string& text) {
+    s_todo_asked += "add " + text + ";";
+    return true;
+}
+void Todo_Edit(uint32_t id, const std::string& text) { s_todo_asked += "edit " + std::to_string(id) + " " + text + ";"; }
+void Todo_SetTicked(uint32_t id, bool ticked) {
+    s_todo_asked += "tick " + std::to_string(id) + (ticked ? " yes;" : " no;");
+}
+
+static void Screens_change_the_to_do_list() {
+    ui_event_todo_add("Walk Benji");
+    ui_event_todo_edit(3, "");
+    ui_event_todo_tick(4, true);
+    CHECK(s_todo_asked == "add Walk Benji;edit 3 ;tick 4 yes;");
+}
+
 // Last of all, because it is for good
 static void A_shutdown_leaves_the_card_alone() {
     Event event;
@@ -661,11 +688,27 @@ static void A_shutdown_leaves_the_card_alone() {
     CHECK(s_card_reads == reads && System_HasLeftCard());
 }
 
+static void A_playlist_is_played_from_its_start() {
+    ui_event_play_playlist(4);
+    CHECK(s_played_playlist == 4 && s_played_song == LIBRARY_NO_SONG);
+}
+
 static void Screens_change_settings() {
     ui_event_set_brightness(33);
     ui_event_set_dim_after(60);
     ui_event_set_off_after(600);
     CHECK(SETTING_BRIGHTNESS.Get() == 33 && SETTING_DIM_AFTER.Get() == 60 && SETTING_OFF_AFTER.Get() == 600);
+
+    ui_event_set_bass(4);
+    ui_event_set_mid(-3);
+    ui_event_set_treble(100);
+    ui_event_set_volume_limit(70);
+    CHECK(SETTING_BASS.Get() == 4 && SETTING_MID.Get() == -3 && SETTING_TREBLE.Get() == 6);
+    ui_event_reset_tone();  // The volume limit is not part of the tone
+    CHECK(SETTING_BASS.Get() == BASS_DEFAULT && SETTING_MID.Get() == MID_DEFAULT &&
+          SETTING_TREBLE.Get() == TREBLE_DEFAULT && SETTING_VOLUME_LIMIT.Get() == 70);
+    ui_event_set_volume_limit(0);
+    CHECK(SETTING_VOLUME_LIMIT.Get() == 20);
 }
 
 static void A_screen_that_is_off_looks_for_no_networks() {
@@ -695,6 +738,8 @@ int main(int argc, char** argv) {
 #define RUN(test) (printf("%s\n", #test), test())
     RUN(Storage_is_measured_when_asked);
     RUN(Screens_change_settings);
+    RUN(Screens_change_the_to_do_list);
+    RUN(A_playlist_is_played_from_its_start);
     RUN(A_screen_that_is_off_looks_for_no_networks);
     RUN(Only_a_yes_erases_anything);
     RUN(A_failure_is_told_and_nothing_restarts);

@@ -415,6 +415,8 @@ static lv_obj_t * find_slider(const lv_obj_t * row)
     return lv_obj_get_child(row, -1);
 }
 
+static void on_slide(lv_event_t * e);
+
 static void show_percent(lv_obj_t * slider, int percent)
 {
     lv_obj_set_user_data(slider, (void *)(intptr_t)percent);  // NOLINT(performance-no-int-to-ptr): only kept, never followed
@@ -427,7 +429,9 @@ static void show_percent(lv_obj_t * slider, int percent)
     lv_obj_set_x(lv_obj_get_child(slider, PART_HANDLE), (lv_coord_t)handle);
 
     char text[16];
-    lv_snprintf(text, sizeof(text), "%d%%", percent);
+    const ui_slider_t * type = lv_obj_get_event_user_data(slider, on_slide);
+    if(type->describe) type->describe(percent, text, sizeof(text));
+    else lv_snprintf(text, sizeof(text), "%d%%", percent);
     ui_SettingsRow_set_value(lv_obj_get_parent(slider), text);
 }
 
