@@ -86,6 +86,23 @@
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "129:269"
       }
+    },
+    "WifiStatusScreen": {
+      "connecting": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58730:538"
+      },
+      "connected": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58730:550"
+      },
+      "failed": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58730:559"
+      }
     }
   }
 }

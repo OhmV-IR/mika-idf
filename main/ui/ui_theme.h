@@ -24,6 +24,7 @@ typedef struct {
     lv_color_t text_blue;    /* Titles and secondary text */
     lv_color_t icon;         /* Dark icons and outlines */
     lv_color_t track;        /* The empty part of sliders, progress bars and rings */
+    lv_color_t error;        /* The cross on something that failed */
     lv_color_t key;          /* Keyboard keys */
     lv_color_t keyboard;     /* Behind the keys */
     lv_color_t mood_sad;

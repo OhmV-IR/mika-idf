@@ -48,6 +48,9 @@ void ui_back(void);
 /* Closes the message. Only for ui_MessageDialog, because whoever asked for the message must be told. */
 void ui_close_message(void);
 
+/* True while an overlay is on top of the screen. ui_back() then closes that, and not the screen. */
+bool ui_has_overlay(void);
+
 /* True while the screen's widgets exist. Functions that change a screen from outside must check this first. */
 bool ui_is_open(const ui_screen_t * screen);
 

@@ -16,6 +16,7 @@ extern "C" {
 #include "components/ui_comp.h"
 #include "components/ui_CurvedTitle.h"
 #include "components/ui_NumberPicker.h"
+#include "components/ui_WifiSignal.h"
 
 /* Screens. Also add each one to SCREENS in ui.c */
 #include "screens/ui_AlarmHourScreen.h"
@@ -26,6 +27,7 @@ extern "C" {
 #include "screens/ui_MessageDialog.h"
 #include "screens/ui_QuickSettingsScreen.h"
 #include "screens/ui_WelcomeScreen.h"
+#include "screens/ui_WifiStatusScreen.h"
 
 /* Images, drawn straight from flash */
 LV_IMG_DECLARE(ui_img_mascot1);
@@ -38,11 +40,15 @@ LV_IMG_DECLARE(ui_img_speech_bubble);
 
 /* Icons, one colour each. Set it with img_recolor */
 LV_IMG_DECLARE(ui_img_cancel);
+LV_IMG_DECLARE(ui_img_cross);
 LV_IMG_DECLARE(ui_img_delete);
 LV_IMG_DECLARE(ui_img_hide);
 LV_IMG_DECLARE(ui_img_return);
 LV_IMG_DECLARE(ui_img_shift);
 LV_IMG_DECLARE(ui_img_show);
+LV_IMG_DECLARE(ui_img_wifi_dot);
+LV_IMG_DECLARE(ui_img_wifi_inner_arc);
+LV_IMG_DECLARE(ui_img_wifi_outer_arc);
 
 /* Sets up the theme and screen manager, and opens the first screen. */
 void ui_init(void);

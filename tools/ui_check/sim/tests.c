@@ -2362,6 +2362,101 @@ static void Only_one_screen_and_overlay_ever_existed(void)
     CHECK(s_most_overlays == 1);
 }
 
+/* ---- WifiStatusScreen ---- */
+static void open_wifi(ui_wifi_state_t state)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_WifiStatusScreen_set(state, "Home Wi-Fi");
+    ui_open_now(&ui_WifiStatusScreen);
+    wait(100);
+}
+
+static void Wifi_cancel_and_retry(void)
+{
+    ui_sim_wifi_cancels = ui_sim_wifi_retries = 0;
+    open_wifi(UI_WIFI_CONNECTING);
+    TAP(180, 276);
+    CHECK(ui_sim_wifi_cancels == 1 && ui_is_open(&ui_WelcomeScreen));
+
+    open_wifi(UI_WIFI_CONNECTING);
+    SWIPE_RIGHT();
+    CHECK(ui_sim_wifi_cancels == 2 && ui_is_open(&ui_WelcomeScreen));
+
+    open_wifi(UI_WIFI_WRONG_PASSWORD);
+    press(247, 276);
+    lift();
+    CHECK(ui_sim_wifi_retries == 1 && ui_is_open(&ui_WifiStatusScreen));
+    ui_WifiStatusScreen_set(UI_WIFI_CONNECTING, "Home Wi-Fi");
+    press(220, 276);  /* A second tap on Retry, where Cancel is now */
+    lift();
+    CHECK(ui_sim_wifi_cancels == 2 && ui_is_open(&ui_WifiStatusScreen));
+    wait(600);
+    TAP(220, 276);
+    CHECK(ui_sim_wifi_cancels == 3 && ui_is_open(&ui_WelcomeScreen));
+
+    open_wifi(UI_WIFI_NOT_FOUND);
+    TAP(113, 276);
+    CHECK(ui_sim_wifi_cancels == 4 && ui_is_open(&ui_WelcomeScreen));
+
+    ui_sim_wifi_forgotten = true;
+    open_wifi(UI_WIFI_NO_INTERNET);
+    TAP(247, 276);
+    CHECK(ui_sim_wifi_retries == 2 && ui_is_open(&ui_WelcomeScreen));
+    ui_sim_wifi_forgotten = false;
+}
+
+static void Wifi_goes_back_by_itself(void)
+{
+    open_wifi(UI_WIFI_CONNECTING);
+    wait(5000);
+    CHECK(ui_is_open(&ui_WifiStatusScreen));
+    ui_WifiStatusScreen_set(UI_WIFI_CONNECTED, "Home Wi-Fi");
+    wait(1500);
+    CHECK(ui_is_open(&ui_WifiStatusScreen));
+    wait(1000);
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+
+    /* Not while an overlay is on top, which going back would close instead */
+    open_wifi(UI_WIFI_CONNECTED);
+    ui_open(&ui_QuickSettingsScreen);
+    wait(5000);
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&ui_WifiStatusScreen));
+    ui_back();
+    wait(1500);
+    CHECK(ui_is_open(&ui_WifiStatusScreen));
+    wait(1000);
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+
+    open_wifi(UI_WIFI_CONNECTING);
+    ui_WifiStatusScreen_stopped();
+    wait(500);
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+    open_wifi(UI_WIFI_WRONG_PASSWORD);
+    ui_WifiStatusScreen_stopped();  /* A failure stays */
+    wait(5000);
+    CHECK(ui_is_open(&ui_WifiStatusScreen));
+}
+
+/* The widgets are moved, not made again, so every change must leave nothing of the state before */
+static void Wifi_changes_look_like_opening(void)
+{
+    static lv_color_t fresh[H][W];
+    static const ui_wifi_state_t STATES[] = {UI_WIFI_CONNECTED, UI_WIFI_WRONG_PASSWORD, UI_WIFI_NO_INTERNET};
+    for(int from = 0; from < 3; from++) {
+        for(int to = 0; to < 3; to++) {
+            if(from == to) continue;
+            open_wifi(STATES[to]);
+            wait(300);
+            memcpy(fresh, s_shown, sizeof(fresh));
+            open_wifi(STATES[from]);
+            ui_WifiStatusScreen_set(STATES[to], "Home Wi-Fi");
+            wait(300);
+            CHECK(memcmp(fresh, s_shown, sizeof(fresh)) == 0);
+        }
+    }
+    ui_open_now(&ui_WelcomeScreen);
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -2440,6 +2535,9 @@ int main(void)
     RUN(Every_minute_can_be_chosen_in_both_directions);
     RUN(The_minute_comes_after_the_hour);
     RUN(The_minute_is_kept_until_the_caller_starts_again);
+    RUN(Wifi_cancel_and_retry);
+    RUN(Wifi_goes_back_by_itself);
+    RUN(Wifi_changes_look_like_opening);
     RUN(Setters_and_names);
     RUN(Fonts_have_accented_letters);
     RUN(Images_are_not_copied);

@@ -54,6 +54,16 @@ bool LCD_Init() { return true; }
 void Lvgl_Init() {}
 void ui_init() {}
 void ui_ClockScreen_set_time(int, int) {}
+
+static int s_wifi_sets, s_wifi_stops;
+static ui_wifi_state_t s_wifi_state;
+static std::string s_wifi_name;
+void ui_WifiStatusScreen_set(ui_wifi_state_t state, const char* name) {
+    s_wifi_sets++;
+    s_wifi_state = state;
+    s_wifi_name = name;
+}
+void ui_WifiStatusScreen_stopped() { s_wifi_stops++; }
 void Lvgl_Touchpad_Read(lv_indev_drv_t*, lv_indev_data_t* data) {
     data->state = s_pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
@@ -175,6 +185,33 @@ static void A_finger_that_is_kept_from_LVGL_is_not_lifted() {
     Read(false);
 }
 
+static void Publish_Wifi(WifiState state, WifiFailure failure, bool asked) {
+    Event event = {EVENT_WIFI, {}};
+    event.wifi = {state, failure, asked, "Home"};
+    Events_Publish(event);
+    Ui_Loop();
+}
+
+static void The_status_screen_follows_what_the_user_chose() {
+    Publish_Wifi(WIFI_CONNECTING, {}, true);
+    CHECK(s_wifi_sets == 1 && s_wifi_state == UI_WIFI_CONNECTING && s_wifi_name == "Home");
+    Publish_Wifi(WIFI_FAILED, WIFI_WRONG_PASSWORD, true);
+    CHECK(s_wifi_state == UI_WIFI_WRONG_PASSWORD);
+    Publish_Wifi(WIFI_FAILED, WIFI_NOT_FOUND, true);
+    CHECK(s_wifi_state == UI_WIFI_NOT_FOUND);
+    Publish_Wifi(WIFI_FAILED, WIFI_NO_INTERNET, true);
+    CHECK(s_wifi_state == UI_WIFI_NO_INTERNET);
+    Publish_Wifi(WIFI_CONNECTED, {}, true);
+    CHECK(s_wifi_sets == 5 && s_wifi_state == UI_WIFI_CONNECTED && s_wifi_stops == 0);
+
+    // What the device does by itself is not shown, but ends what the screen showed as connecting
+    Publish_Wifi(WIFI_DISCONNECTED, {}, false);
+    Publish_Wifi(WIFI_CONNECTING, {}, false);
+    CHECK(s_wifi_sets == 5 && s_wifi_stops == 2);
+    ui_event_opened();  // A screen that opens later does not end it
+    CHECK(s_wifi_sets == 5 && s_wifi_stops == 2);
+}
+
 // With the shortest times: dimmed after 5 seconds and off after 10
 static void A_question_does_not_keep_the_screen_on() {
     SETTING_DIM_AFTER.Set(5);
@@ -200,6 +237,7 @@ int main() {
     RUN(A_message_wakes_the_screen);
     RUN(The_dialog_knows_the_light_although_the_inbox_is_full);
     RUN(A_finger_that_is_kept_from_LVGL_is_not_lifted);
+    RUN(The_status_screen_follows_what_the_user_chose);
     RUN(A_question_does_not_keep_the_screen_on);
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures);
     fflush(stdout);

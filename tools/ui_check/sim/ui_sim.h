@@ -10,3 +10,7 @@ typedef struct {
 } ui_scenario_t;
 
 extern const ui_scenario_t ui_scenarios[]; /* ends with a zeroed entry */
+
+/* What WifiStatusScreen asked for */
+extern int ui_sim_wifi_cancels, ui_sim_wifi_retries;
+extern bool ui_sim_wifi_forgotten; /* Retry has nothing to join */

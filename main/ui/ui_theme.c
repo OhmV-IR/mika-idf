@@ -21,6 +21,7 @@ void ui_theme_init(void)
     ui_colors.text_blue    = lv_color_hex(0x435998);
     ui_colors.icon         = lv_color_hex(0x1D1B20);
     ui_colors.track        = lv_color_hex(0xE8DEF8);
+    ui_colors.error        = lv_color_hex(0xFF383C);
     ui_colors.key          = lv_color_hex(0xB8C2FF);
     ui_colors.keyboard     = lv_color_hex(0xD3D5ED);
     ui_colors.mood_sad     = lv_color_hex(0xFF383C);
