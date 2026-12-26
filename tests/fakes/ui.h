@@ -65,5 +65,31 @@ void ui_MessageDialog_open(const ui_message_t* message);
 void ui_MessageDialog_set_light(ui_light_t light);
 void ui_MessageDialog_ignore_finger();
 
+extern const ui_screen_t ui_NowPlayingScreen;
+#define UI_NOW_PLAYING_COVER 64
+enum ui_music_t { UI_MUSIC_READY, UI_MUSIC_NO_CARD, UI_MUSIC_UNREADABLE, UI_MUSIC_SEARCHING, UI_MUSIC_NO_SONGS };
+enum ui_repeat_t { UI_REPEAT_OFF, UI_REPEAT_ALL, UI_REPEAT_ONE };
+struct ui_now_playing_t {
+    ui_music_t music;
+    bool chosen;
+    const char* title;
+    const char* artist;
+    const uint16_t* cover;
+    bool playing;
+    bool shuffle;
+    ui_repeat_t repeat;
+    uint32_t position;
+    uint32_t seconds;
+};
+void ui_NowPlayingScreen_set(const ui_now_playing_t* now);
+void ui_event_play_pause();
+void ui_event_previous();
+void ui_event_next();
+void ui_event_set_shuffle(bool shuffle);
+void ui_event_set_repeat(ui_repeat_t repeat);
+void ui_event_seek(uint32_t seconds);
+void ui_NowPlayingScreen_set_battery(int percent);
+void ui_NowPlayingScreen_set_wifi(ui_wifi_t wifi);
+
 extern const ui_screen_t ui_LowBatteryScreen;
 bool ui_LowBatteryScreen_open(int percent, bool shutting_down, void (*closed)());

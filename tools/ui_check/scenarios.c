@@ -31,6 +31,12 @@ void ui_event_set_dim_after(int seconds) { ui_sim_asked.dim_after = seconds; }
 void ui_event_set_off_after(int seconds) { ui_sim_asked.off_after = seconds; }
 void ui_event_measure_storage(void) { ui_sim_asked.measured++; }
 void ui_event_factory_reset(void) { ui_sim_asked.resets++; }
+void ui_event_play_pause(void) { ui_sim_asked.plays++; }
+void ui_event_previous(void) { ui_sim_asked.previous++; }
+void ui_event_next(void) { ui_sim_asked.nexts++; }
+void ui_event_set_shuffle(bool shuffle) { ui_sim_asked.shuffles++; ui_sim_asked.shuffle = shuffle; }
+void ui_event_set_repeat(ui_repeat_t repeat) { ui_sim_asked.repeats++; ui_sim_asked.repeat = repeat; }
+void ui_event_seek(uint32_t seconds) { ui_sim_asked.seeks++; ui_sim_asked.seek = seconds; }
 void ui_event_test_save(void) {}
 void ui_event_test_look(void) {}
 
@@ -50,6 +56,79 @@ static lv_obj_t * title_messages(void) { return open(&ui_CurvedTitleTestScreens[
 static lv_obj_t * title_relax_start(void) { return open(&ui_CurvedTitleTestScreens[5]); }
 
 static lv_obj_t * welcome(void) { return open(&ui_WelcomeScreen); }
+
+/* Stands in for the album art of the Figma frame, which is not in the repository: an orange disc on black */
+static const uint16_t * figma_cover(void)
+{
+    static uint16_t pixels[UI_NOW_PLAYING_COVER * UI_NOW_PLAYING_COVER];
+    for(int y = 0; y < UI_NOW_PLAYING_COVER; y++) {
+        for(int x = 0; x < UI_NOW_PLAYING_COVER; x++) {
+            const int dx = 2 * x - 63, dy = 2 * y - 66;  /* Twice the distance from the middle of the disc */
+            pixels[y * UI_NOW_PLAYING_COVER + x] =
+                dx * dx + dy * dy <= 32 * 32 ? lv_color_hex(0xBE6A0C).full : lv_color_black().full;
+        }
+    }
+    return pixels;
+}
+
+static const ui_now_playing_t YELLOW = {
+    .music = UI_MUSIC_READY, .chosen = true, .title = "Yellow", .artist = "Cold play",
+    .playing = true, .position = 84, .seconds = 176,
+};
+
+static lv_obj_t * now_playing(ui_now_playing_t now, int battery, ui_wifi_t wifi)
+{
+    lv_obj_t * screen = open(&ui_NowPlayingScreen);
+    ui_NowPlayingScreen_set(&now);
+    ui_NowPlayingScreen_set_battery(battery);
+    ui_NowPlayingScreen_set_wifi(wifi);
+    return screen;
+}
+
+/* In Figma. The other states have no frame of their own */
+static lv_obj_t * now_playing_playing(void)
+{
+    ui_now_playing_t now = YELLOW;
+    now.cover = figma_cover();
+    return now_playing(now, 80, UI_QUICK_WIFI_CONNECTED);
+}
+
+static lv_obj_t * now_playing_paused(void)
+{
+    ui_now_playing_t now = YELLOW;
+    now.playing = false;
+    return now_playing(now, 15, UI_QUICK_WIFI_DISCONNECTED);
+}
+
+static lv_obj_t * now_playing_nothing(void)
+{
+    const ui_now_playing_t now = { .music = UI_MUSIC_READY };
+    return now_playing(now, 100, UI_QUICK_WIFI_CONNECTED);
+}
+
+/* Shuffle and repeat on, texts too long for their places and a song of more than an hour */
+static lv_obj_t * now_playing_long(void)
+{
+    ui_now_playing_t now = YELLOW;
+    now.title = "The Great Gig in the Sky (2011 Remastered Version)";
+    now.artist = "Godspeed You! Black Emperor";
+    now.shuffle = true;
+    now.repeat = UI_REPEAT_ONE;
+    now.position = 3599;
+    now.seconds = 6000;
+    return now_playing(now, 0, UI_QUICK_WIFI_NO_INTERNET);
+}
+
+static lv_obj_t * now_playing_without(ui_music_t music)
+{
+    const ui_now_playing_t now = { .music = music };
+    return now_playing(now, 60, UI_QUICK_WIFI_FAILED);
+}
+
+static lv_obj_t * now_playing_no_card(void) { return now_playing_without(UI_MUSIC_NO_CARD); }
+static lv_obj_t * now_playing_unreadable(void) { return now_playing_without(UI_MUSIC_UNREADABLE); }
+static lv_obj_t * now_playing_searching(void) { return now_playing_without(UI_MUSIC_SEARCHING); }
+static lv_obj_t * now_playing_no_songs(void) { return now_playing_without(UI_MUSIC_NO_SONGS); }
 static lv_obj_t * clock_screen(void)
 {
     lv_obj_t * screen = open(&ui_ClockScreen);
@@ -443,6 +522,14 @@ static lv_obj_t * low_battery_empty(void) { return low_battery(0, true); }
 
 const ui_scenario_t ui_scenarios[] = {
     { "WelcomeScreen", "default", welcome },
+    { "NowPlayingScreen", "playing", now_playing_playing },
+    { "NowPlayingScreen", "paused", now_playing_paused },
+    { "NowPlayingScreen", "nothing-playing", now_playing_nothing },
+    { "NowPlayingScreen", "long-texts", now_playing_long },
+    { "NowPlayingScreen", "no-card", now_playing_no_card },
+    { "NowPlayingScreen", "unreadable-card", now_playing_unreadable },
+    { "NowPlayingScreen", "searching", now_playing_searching },
+    { "NowPlayingScreen", "no-songs", now_playing_no_songs },
     { "CurvedTitle", "cover_flow", title_cover_flow },
     { "CurvedTitle", "to_do", title_to_do },
     { "CurvedTitle", "mood_intro", title_mood_intro },

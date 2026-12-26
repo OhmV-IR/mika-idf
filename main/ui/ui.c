@@ -7,6 +7,7 @@
 /* Every screen, so that it can be opened by name and tested. The pages of SettingsScreen are in its own list. */
 static const ui_screen_t * const SCREENS[] = {
     &ui_WelcomeScreen,
+    &ui_NowPlayingScreen,
     &ui_ClockScreen,
     &ui_QuickSettingsScreen,
     &ui_KeyboardScreen,
@@ -34,7 +35,7 @@ void ui_init(void)
 {
     ui_theme_init();
     ui_screen_init(&ui_QuickSettingsScreen);
-    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_NowPlayingScreen);  /* Home */
 #if CONFIG_UI_KEYBOARD_TEST
     ui_open_now(&ui_KeyboardTestScreen);
 #endif

@@ -7,6 +7,7 @@
 #include "Events.h"
 #include "LVGL_Driver.h"
 #include "Messages.h"
+#include "NowPlaying.h"
 #include "Settings.h"
 #include "UsbCommands.h"
 
@@ -14,7 +15,8 @@
 #include "ui.h"  // LVGL UI (main/ui)
 
 // List every event the screens show
-static EventInbox s_inbox("UI", {EVENT_BATTERY, EVENT_CLOCK, EVENT_MESSAGE, EVENT_SETTING, EVENT_STORAGE, EVENT_WIFI});
+static EventInbox s_inbox("UI", {EVENT_BATTERY, EVENT_CLOCK, EVENT_COVER, EVENT_LIBRARY, EVENT_MESSAGE, EVENT_PLAYER,
+                                 EVENT_SETTING, EVENT_STORAGE, EVENT_WIFI});
 
 // Only what the user chose to join. What the device does by itself is not news for WifiStatusScreen
 static void Show_Wifi(const WifiStatus& wifi) {
@@ -82,6 +84,7 @@ static void Show(const Event& event) {
             break;
         case EVENT_BATTERY:
             ui_AboutScreen_set_battery(event.battery.percent);
+            ui_NowPlayingScreen_set_battery(event.battery.percent);
             break;
         case EVENT_SETTING:
             Show_Settings();
@@ -92,6 +95,12 @@ static void Show(const Event& event) {
         case EVENT_WIFI:
             Show_Wifi(event.wifi);
             ui_QuickSettingsScreen_set_wifi(Wifi_Shown(event.wifi));
+            ui_NowPlayingScreen_set_wifi(Wifi_Shown(event.wifi));
+            break;
+        case EVENT_PLAYER:
+        case EVENT_LIBRARY:
+        case EVENT_COVER:
+            NowPlaying_Show();
             break;
         default:
             break;
@@ -101,6 +110,7 @@ static void Show(const Event& event) {
 void ui_event_opened(void) {
     ui_AboutScreen_set_version(esp_app_get_description()->version);
     Show_Settings();
+    NowPlaying_Show();  // Also before the player and the library have said anything
     Event event;
     if (!Events_Latest(EVENT_WIFI, &event)) {
         ui_QuickSettingsScreen_set_wifi(UI_QUICK_WIFI_DISCONNECTED);  // The Wi-Fi service did not start, or not yet

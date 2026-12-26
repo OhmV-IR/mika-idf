@@ -22,7 +22,7 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | `WifiListScreen` | 1 | 58730:458, 58730:468, 58730:531 | Networks with signal strength, lock and saved status. States: `scanning`, `list`, `empty`. The bin on a saved network asks before it forgets: `MessageDialog:forget-network` (58730:575) |
 | `WifiStatusScreen` | 1 | 58730:538, 58730:550, 58730:559 | Joining a network. States: `connecting`, `connected`, `failed`. `failed` says why: "Wrong password" / "Check it and try again.", "Not found" / "Is it on and nearby?", or "No internet" / "Is the router online?". Limits: title 240 px, message one line of 280 px |
 | `WelcomeScreen` | 2 | 129:273 | Handwritten "hello" shown at startup |
-| `NowPlayingScreen` | 2 | 129:266 | Home. Title, album art, controls with shuffle and repeat, and progress. Drawn playing; the hidden `PlayButton` layer is for paused |
+| `NowPlayingScreen` | 2 | 129:266 | Home. Title, album art, controls with shuffle and repeat, and progress. Drawn playing; the hidden `PlayButton` layer is for paused. The waveform and speech bubble are decoration. Built without a frame: `paused`, `nothing-playing`, `no-card`, `unreadable-card`, `searching`, `no-songs` and the small battery and Wi-Fi icons |
 | `CoverFlowScreen` | 2 | 129:259 | Swipeable album covers |
 | `PlaylistsScreen` | 2 | 129:271 | List of playlists, which are SD card folders *(purpose assumed)* |
 | `ClockScreen` | 2 | 129:270 | Time with the star-catching mascots; the screensaver |

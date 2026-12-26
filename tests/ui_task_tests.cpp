@@ -5,6 +5,7 @@
 #include "Events.h"
 #include "LVGL_Driver.h"
 #include "Messages.h"
+#include "NowPlaying.h"
 #include "Services.h"
 #include "Settings.h"
 #include "SettingsStore.h"
@@ -89,6 +90,12 @@ void ui_DisplaySettingsScreen_set_times(int dim_after, int off_after) {
     s_off_after = off_after;
 }
 void ui_StorageScreen_set(const ui_storage_t* storage) { s_storage = *storage; }
+// What the home screen shows. NowPlaying.cpp has tests of its own
+static int s_home_battery, s_music_shows;
+static ui_wifi_t s_home_wifi;
+void ui_NowPlayingScreen_set_battery(int percent) { s_home_battery = percent; }
+void ui_NowPlayingScreen_set_wifi(ui_wifi_t wifi) { s_home_wifi = wifi; }
+void NowPlaying_Show() { s_music_shows++; }
 void Lvgl_Touchpad_Read(lv_indev_drv_t*, lv_indev_data_t* data) {
     data->state = s_pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
@@ -313,6 +320,27 @@ static void Quick_settings_shows_the_settings_and_the_connection() {
     CHECK(s_wifi == UI_QUICK_WIFI_CONNECTED);
 }
 
+static void The_home_screen_follows_the_music_the_battery_and_the_connection() {
+    for (const EventType type : {EVENT_PLAYER, EVENT_LIBRARY, EVENT_COVER}) {
+        const int shows = s_music_shows;
+        Events_Publish({type, {}});
+        Ui_Loop();
+        CHECK(s_music_shows == shows + 1);
+    }
+    const int shows = s_music_shows;
+    ui_event_opened();
+    CHECK(s_music_shows > shows);
+
+    Event battery = {EVENT_BATTERY, {}};
+    battery.battery = {3.7f, 41};
+    Events_Publish(battery);
+    Event wifi = {EVENT_WIFI, {}};
+    wifi.wifi.state = WIFI_CONNECTED;
+    Events_Publish(wifi);
+    Ui_Loop();
+    CHECK(s_home_battery == 41 && s_home_wifi == UI_QUICK_WIFI_CONNECTED);
+}
+
 // With the shortest times: dimmed after 5 seconds and off after 10
 static void A_question_does_not_keep_the_screen_on() {
     SETTING_DIM_AFTER.Set(5);
@@ -397,6 +425,7 @@ int main() {
     RUN(Quick_settings_shows_the_settings_and_the_connection);
     RUN(The_status_screen_follows_what_the_user_chose);
     RUN(A_screen_that_opens_shows_the_present_values);
+    RUN(The_home_screen_follows_the_music_the_battery_and_the_connection);
     RUN(A_question_does_not_keep_the_screen_on);
     RUN(A_low_battery_warning_wakes_the_screen_and_shows_once);
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures);

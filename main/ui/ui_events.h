@@ -6,6 +6,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #include "lvgl.h"
 
@@ -35,7 +36,15 @@ void ui_event_measure_storage(void);
 /* Ask the user if everything should be erased, and do so after a yes. */
 void ui_event_factory_reset(void);
 
-/* Example: void ui_event_play_pause(lv_event_t * e); */
+/* The controls of NowPlayingScreen, which steer the music. In NowPlaying.cpp. */
+typedef enum { UI_REPEAT_OFF, UI_REPEAT_ALL, UI_REPEAT_ONE } ui_repeat_t;
+
+void ui_event_play_pause(void);
+void ui_event_previous(void);
+void ui_event_next(void);
+void ui_event_set_shuffle(bool shuffle);
+void ui_event_set_repeat(ui_repeat_t repeat);
+void ui_event_seek(uint32_t seconds);  /* From the start of the song */
 
 #ifdef __cplusplus
 }

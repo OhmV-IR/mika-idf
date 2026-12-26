@@ -206,6 +206,14 @@ add_test(NAME player_early_shutdown_tests COMMAND player_tests early_shutdown)
 set_tests_properties(player_tests player_restart_tests player_restart_paused_tests player_restart_gone_tests
     player_shutdown_mounting_tests player_early_shutdown_tests PROPERTIES TIMEOUT 300)
 
+# What the home screen shows and asks for, with a pretend player, library, covers and screen
+add_executable(now_playing_tests now_playing_tests.cpp "${MAIN}/impl/NowPlaying.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(now_playing_tests PRIVATE "${MAIN}/include" fakes fakes/library)
+target_link_libraries(now_playing_tests PRIVATE Threads::Threads)
+target_compile_options(now_playing_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>)
+add_test(NAME now_playing_tests COMMAND now_playing_tests)
+set_tests_properties(now_playing_tests PROPERTIES TIMEOUT 60)
+
 # The calculations behind jumping in a file, which Audio.cpp uses
 add_executable(audio_seek_tests audio_seek_tests.cpp)
 target_include_directories(audio_seek_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../components/ESP32-audioI2S/src")
