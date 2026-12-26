@@ -137,6 +137,12 @@ static void on_tap(lv_event_t * e)
     if(p.x < CONTROLS_LEFT || p.x >= CONTROLS_RIGHT || p.y < CONTROLS_TOP || p.y >= CONTROLS_BOTTOM) ui_back();
 }
 
+static void on_wifi(lv_event_t * e)
+{
+    LV_UNUSED(e);
+    ui_open(&ui_WifiListScreen);
+}
+
 /* The red cross on the Wi-Fi symbol, as WifiStatusScreen marks a failure */
 static void draw_wifi_mark(lv_event_t * e)
 {
@@ -218,9 +224,9 @@ static void create(lv_obj_t * screen)
     UI_NAME(dim_icon, "DimIcon");
     LV_UNUSED(dim_icon);
 
-    /* Figma 41:3173 and 36:949.
-     * TODO: open the Wi-Fi settings when this is tapped, once that screen exists. */
+    /* Figma 41:3173 and 36:949. A tap opens the list of networks */
     lv_obj_t * wifi_button = add_round_button(screen, 157, 288, 46);
+    lv_obj_add_event_cb(wifi_button, on_wifi, LV_EVENT_CLICKED, NULL);
     lv_obj_set_style_bg_opa(wifi_button, LV_OPA_COVER, 0);
     UI_NAME(wifi_button, "WifiButton");
     s_wifi_icon = add_icon(screen, &ui_img_quick_wifi, 166, 297);

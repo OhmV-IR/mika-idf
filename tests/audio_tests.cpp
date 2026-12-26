@@ -1,5 +1,6 @@
 // Tests for the sound: the mix to mono, the volume, changing source without clicks, and the service, with a pretend
 // speaker. See CMakeLists.txt for how to run them.
+#include "AlarmSound.h"
 #include "AudioEngine.h"
 #include "AudioFile.h"
 #include "AudioService.h"
@@ -399,6 +400,84 @@ static float Loudest_Played() {
     return static_cast<float>(loudest) / FULL;
 }
 
+// A sound that must be heard, such as an alarm
+class Insistent final : public Constant {
+    public:
+        Insistent() : Constant(LOUDEST, LOUDEST) {}
+        int MinimumVolume() override { return 50; }
+};
+
+static void Test_Minimum_Volume() {
+    printf("A source can play louder than the volume, also while muted\n");
+    Recorder speaker(true);
+    AudioEngine engine(speaker);
+    engine.SetGain(Audio_Gain(100, true));
+    Constant music(LOUDEST, LOUDEST);
+    engine.Play(&music);
+    Run(engine, 20);
+    CHECK(speaker.Last(0) == 0);
+
+    Insistent alarm;
+    engine.Play(&alarm);
+    Run(engine, 40);
+    CHECK(Near(speaker.Last(0), Audio_Gain(50, false)));
+    engine.SetGain(Audio_Gain(20, false));  // Lower than it asks for
+    Run(engine, 40);
+    CHECK(Near(speaker.Last(0), Audio_Gain(50, false)));
+    engine.SetGain(Audio_Gain(100, false));  // A higher volume counts
+    Run(engine, 40);
+    CHECK(Near(speaker.Last(0), Audio_Gain(100, false)));
+
+    engine.SetGain(0);
+    engine.Play(&music);  // Muted again, as before
+    Run(engine, 40);
+    CHECK(speaker.Last(0) == 0);
+    CHECK(speaker.Biggest_Step() < 0.01f);
+}
+
+// The loudest sample of the next second and a bit, which holds a whole group of beeps and its pause. Counts silent frames
+static float Loudest_Of(AlarmSound& sound, size_t* silent = nullptr) {
+    float loudest = 0;
+    std::vector<int32_t> block(AudioEngine::BLOCK_FRAMES * 2);
+    for (int i = 0; i < 160; i++) {
+        CHECK(sound.Read(block.data(), AudioEngine::BLOCK_FRAMES) == AudioEngine::BLOCK_FRAMES);
+        for (size_t frame = 0; frame < AudioEngine::BLOCK_FRAMES; frame++) {
+            loudest = std::max(loudest, std::fabs(static_cast<float>(block[frame * 2]) / FULL));
+            if (silent != nullptr && block[frame * 2] == 0) {
+                (*silent)++;
+            }
+        }
+    }
+    return loudest;
+}
+
+static void Test_Alarm_Sound() {
+    printf("The alarm sound starts quietly and gets louder\n");
+    AlarmSound sound;
+    sound.Begin();
+    CHECK(sound.Start());
+    CHECK(sound.SampleRate() == 48000);
+    CHECK(sound.MinimumVolume() > 0);
+    size_t silent = 0;
+    const float first = Loudest_Of(sound, &silent);
+    CHECK(first > 0.05f && first < 0.15f);
+    CHECK(silent > 160 * AudioEngine::BLOCK_FRAMES / 2);  // Beeps, not one tone
+    float before = first;
+    for (int i = 0; i < 30; i++) {  // Half a minute, and more
+        const float now = Loudest_Of(sound);
+        CHECK(now >= before - 0.001f);
+        before = now;
+    }
+    CHECK(Near(before, 0.9f));
+    CHECK(!sound.Finished());
+
+    CHECK(sound.Start());  // After an interruption
+    CHECK(Near(Loudest_Of(sound), 0.9f));
+    sound.Begin();  // The next ringing
+    CHECK(sound.Start());
+    CHECK(Loudest_Of(sound) < 0.15f);
+}
+
 static void Test_Start_Failures() {
     printf("A failure to start is reported\n");
     s_speaker_works = false;
@@ -498,6 +577,8 @@ int main() {
     Test_Quiet_Clicks();
     Test_Failures();
     Test_Test_Sound();
+    Test_Minimum_Volume();
+    Test_Alarm_Sound();
     Test_Start_Failures();
     Test_Service();
     Test_Who_Has_The_Speaker();

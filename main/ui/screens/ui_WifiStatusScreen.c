@@ -37,6 +37,10 @@ static char s_name[33];
 static bool s_joining;  /* The service said that it is joining, and has not taken that back */
 static bool s_stopped;  /* It took it back, so the screen goes back */
 
+/* What the user typed last, to correct it if it was wrong. Wiped when the screen closes */
+static char s_password[65];
+static char s_password_name[33];
+
 /* Valid only while the screen is open */
 static lv_obj_t * s_title, * s_mascot, * s_signal, * s_mark, * s_network, * s_message, * s_cancel, * s_retry;
 static lv_timer_t * s_timer;
@@ -87,6 +91,36 @@ static void show(void)
     show_if(s_retry, failed);
 }
 
+/* volatile, or the compiler may leave out writes to memory that is not read again */
+static void forget_password(void)
+{
+    volatile char * p = s_password;
+    for(size_t i = 0; i < sizeof(s_password); i++) p[i] = 0;
+}
+
+static void on_password(const char * password)
+{
+    if(password[0] == '\0') return;  /* Nothing to try */
+    forget_password();
+    lv_snprintf(s_password, sizeof(s_password), "%s", password);
+    ui_event_wifi_join(s_password_name, s_password);
+    ui_open(&ui_WifiStatusScreen);  /* If it is open already, the keyboard is gone and this does nothing */
+    s_retried = lv_tick_get();      /* Cancel is near the keyboard's return key */
+}
+
+void ui_WifiStatusScreen_ask_password(const char * name)
+{
+    if(strcmp(name, s_password_name) != 0) {
+        forget_password();
+        lv_snprintf(s_password_name, sizeof(s_password_name), "%s", name);
+    }
+    char prompt[64];
+    lv_snprintf(prompt, sizeof(prompt), "Password for %s", s_password_name);
+    ui_KeyboardScreen_open(&(ui_keyboard_t){
+        .prompt = prompt, .text = s_password, .max_length = 64, .password = true, .confirmed = on_password,
+    });
+}
+
 /* The screen may be closed when this returns */
 static void cancel(void)
 {
@@ -104,7 +138,8 @@ static void on_retry(lv_event_t * e)
 {
     LV_UNUSED(e);
     s_retried = lv_tick_get();
-    if(!ui_event_wifi_retry()) ui_back();  /* The network was forgotten */
+    if(s_state == UI_WIFI_WRONG_PASSWORD) ui_WifiStatusScreen_ask_password(s_name);  /* The same would fail again */
+    else if(!ui_event_wifi_retry()) ui_back();  /* The network was forgotten */
 }
 
 static bool swipe(lv_dir_t direction)
@@ -218,6 +253,7 @@ static void create(lv_obj_t * screen)
 static void destroy(void)
 {
     lv_timer_del(s_timer);
+    forget_password();
 }
 
 void ui_WifiStatusScreen_set(ui_wifi_state_t state, const char * name)

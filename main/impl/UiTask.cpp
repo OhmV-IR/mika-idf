@@ -1,22 +1,30 @@
 #include "UiTask.h"
 
 #include <chrono>
+#include <cstdio>
+#include <vector>
 
 #include "DisplayService.h"
 #include "Display_ST77916.h"
 #include "Events.h"
 #include "LVGL_Driver.h"
+#include "LibraryService.h"
 #include "Messages.h"
 #include "NowPlaying.h"
 #include "Settings.h"
 #include "UsbCommands.h"
+#include "WifiService.h"
 
 #include "esp_app_desc.h"
 #include "ui.h"  // LVGL UI (main/ui)
 
 // List every event the screens show
-static EventInbox s_inbox("UI", {EVENT_BATTERY, EVENT_CLOCK, EVENT_COVER, EVENT_LIBRARY, EVENT_MESSAGE, EVENT_PLAYER,
-                                 EVENT_SETTING, EVENT_STORAGE, EVENT_WIFI});
+static EventInbox s_inbox("UI", {EVENT_ANSWER, EVENT_BATTERY, EVENT_CLOCK, EVENT_COVER, EVENT_LIBRARY, EVENT_MESSAGE,
+                                 EVENT_PLAYER, EVENT_SETTING, EVENT_STORAGE, EVENT_WIFI, EVENT_WIFI_LIST});
+
+// The open question about forgetting a network. 0 if there is none
+static uint32_t s_forget_question = 0;
+static char s_forget_name[33];
 
 // Only what the user chose to join. What the device does by itself is not news for WifiStatusScreen
 static void Show_Wifi(const WifiStatus& wifi) {
@@ -28,6 +36,43 @@ static void Show_Wifi(const WifiStatus& wifi) {
                                   : wifi.state == WIFI_CONNECTED ? UI_WIFI_CONNECTED
                                                                  : FAILURES[wifi.failure];
     ui_WifiStatusScreen_set(state, wifi.name);
+}
+
+static void Show_Wifi_List(bool scanning) {
+    if (!ui_is_open(&ui_WifiListScreen)) {
+        return;
+    }
+    std::vector<ui_wifi_network_t> shown;
+    for (const WifiListItem& item : Wifi_Networks()) {
+        ui_wifi_network_t network = {};
+        snprintf(network.name, sizeof(network.name), "%s", item.name.c_str());
+        network.level = item.level;
+        network.secured = item.security != WIFI_OPEN;
+        network.supported = item.security != WIFI_UNSUPPORTED;
+        network.saved = item.saved;
+        network.connected = item.connected;
+        network.in_range = item.in_range;
+        shown.push_back(network);
+    }
+    ui_WifiListScreen_set(shown.data(), static_cast<int>(shown.size()), scanning);
+}
+
+void ui_event_wifi_forget(const char* name, bool password) {
+    char text[sizeof(Message::text)];
+    snprintf(s_forget_name, sizeof(s_forget_name), "%s", name);
+    snprintf(text, sizeof(text), password ? "I will forget the password of %s." : "I will forget the network %s.",
+             s_forget_name);
+    s_forget_question = Message_Ask("Forget network?", text, "Forget");
+}
+
+static void Answer(const MessageAnswer& answer) {
+    if (s_forget_question == 0 || answer.question != s_forget_question) {
+        return;  // Somebody else's question
+    }
+    s_forget_question = 0;
+    if (answer.confirmed) {
+        Wifi_Forget(s_forget_name);
+    }
 }
 
 static ui_wifi_t Wifi_Shown(const WifiStatus& wifi) {
@@ -75,6 +120,23 @@ static void Show_Settings() {
     ui_DisplaySettingsScreen_set_times(SETTING_DIM_AFTER.Get(), SETTING_OFF_AFTER.Get());
 }
 
+// Only while the screen is open, because listing them sorts
+static void Show_Playlists() {
+    if (!ui_is_open(&ui_PlaylistsScreen)) {
+        return;
+    }
+    const std::vector<Playlist> playlists = Library_Playlists();
+    std::vector<ui_playlist_t> shown;
+    if (playlists.front().songs > 0) {  // "All songs". Without any, there is nothing to choose
+        for (const Playlist& playlist : playlists) {
+            shown.push_back({playlist.id, playlist.name.c_str()});
+        }
+    }
+    Event event;
+    const bool scanning = Events_Latest(EVENT_LIBRARY, &event) && event.library.scanning;
+    ui_PlaylistsScreen_set(shown.data(), static_cast<uint32_t>(shown.size()), scanning);
+}
+
 // Passes a value to the screens that show it. Also called with the newest event of each type when a
 // screen opens, so only call functions here that set what a screen shows. They ignore closed screens.
 static void Show(const Event& event) {
@@ -85,6 +147,16 @@ static void Show(const Event& event) {
         case EVENT_BATTERY:
             ui_AboutScreen_set_battery(event.battery.percent);
             ui_NowPlayingScreen_set_battery(event.battery.percent);
+            break;
+        case EVENT_LIBRARY:
+            Show_Playlists();
+            ui_CoverFlowScreen_update_albums(event.library.scanning);
+            NowPlaying_Show();
+            break;
+        case EVENT_PLAYER:  // Without a song, no playlist is in use
+            ui_PlaylistsScreen_set_playing(event.player.song != LIBRARY_NO_SONG ? event.player.playlist : UI_NO_PLAYLIST);
+            ui_CoverFlowScreen_update_song();
+            NowPlaying_Show();
             break;
         case EVENT_SETTING:
             Show_Settings();
@@ -97,10 +169,12 @@ static void Show(const Event& event) {
             ui_QuickSettingsScreen_set_wifi(Wifi_Shown(event.wifi));
             ui_NowPlayingScreen_set_wifi(Wifi_Shown(event.wifi));
             break;
-        case EVENT_PLAYER:
-        case EVENT_LIBRARY:
         case EVENT_COVER:
+            ui_CoverFlowScreen_update_covers();
             NowPlaying_Show();
+            break;
+        case EVENT_WIFI_LIST:
+            Show_Wifi_List(event.wifi_list.scanning);
             break;
         default:
             break;
@@ -114,6 +188,9 @@ void ui_event_opened(void) {
     Event event;
     if (!Events_Latest(EVENT_WIFI, &event)) {
         ui_QuickSettingsScreen_set_wifi(UI_QUICK_WIFI_DISCONNECTED);  // The Wi-Fi service did not start, or not yet
+    }
+    if (!Events_Latest(EVENT_LIBRARY, &event)) {
+        Show_Playlists();  // The same for the library
     }
     for (int type = 0; type < EVENT_TYPE_COUNT; type++) {
         if (Events_Latest((EventType)type, &event)) {
@@ -131,6 +208,10 @@ static void OnEvent(const Event& event) {
     // missed while it did not exist must not close it
     if (event.type == EVENT_WIFI && !event.wifi.asked) {
         ui_WifiStatusScreen_stopped();
+    }
+
+    if (event.type == EVENT_ANSWER) {
+        Answer(event.answer);
     }
 
     // Log the battery once a minute, to follow it without a screen
