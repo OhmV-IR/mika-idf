@@ -35,6 +35,7 @@ typedef struct {
     lv_color_t accent;       /* #4E65AB at 49%: pale icons, lines, the filled part of sliders */
     lv_color_t accent_soft;  /* #3E64D5 at 13%: round buttons, the filled part of rings */
     lv_color_t accent_mid;   /* #2550D0 at 22%: playlist dots */
+    lv_color_t tint;         /* #2550D0, to lay over another colour with little opacity: the bin of a Wi-Fi row */
 } ui_colors_t;
 
 extern ui_colors_t ui_colors;
@@ -49,6 +50,8 @@ extern lv_style_t ui_style_screen;            /* Background colour. The screen m
 extern lv_style_t ui_style_row;
 extern lv_style_t ui_style_row_pressed;
 extern lv_style_t ui_style_row_marked;        /* The present choice */
+extern lv_style_t ui_style_row_button;        /* A round button at the end of a row */
+extern lv_style_t ui_style_row_button_pressed;
 
 extern lv_style_t ui_style_text_time;         /* 39.375 blue   The time on ClockScreen */
 extern lv_style_t ui_style_text_digits;       /* 38.25  blue   Hour and minute pickers */
@@ -68,6 +71,7 @@ LV_FONT_DECLARE(ui_font_mogra_12);
 LV_FONT_DECLARE(ui_font_mogra_14);            /* 13.5 */
 LV_FONT_DECLARE(ui_font_mogra_15);            /* 14.625 */
 LV_FONT_DECLARE(ui_font_mogra_17);            /* 16.875 */
+LV_FONT_DECLARE(ui_font_mogra_17_spaced);     /* 16.875 with Figma's 5% letter spacing in it, for long text */
 LV_FONT_DECLARE(ui_font_mogra_19);            /* 19.125 */
 LV_FONT_DECLARE(ui_font_mogra_20);
 LV_FONT_DECLARE(ui_font_mogra_23);            /* 22.5 */

@@ -1,6 +1,7 @@
 #include "SD_Card.h"
 #include "TCA9554PWR.h"
 
+#include "AlarmService.h"
 #include "AudioService.h"
 #include "AudioTest.h"
 #include "ClockService.h"
@@ -86,6 +87,7 @@ static const Service SERVICES[] = {
     {"Wi-Fi", Wifi_Start},       // Needs much internal memory, so the others go first
     {"Radio", Radio_Start},
     {"Player", Player_Start},
+    {"Alarms", Alarm_Start},     // After the clock and the sound that it uses
 #if CONFIG_USB_COMMANDS
     {"USB commands", UsbCommands_Start},
 #endif

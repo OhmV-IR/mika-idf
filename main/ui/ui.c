@@ -22,6 +22,8 @@ static const ui_screen_t * const SCREENS[] = {
     &ui_WifiStatusScreen,
     &ui_AlarmRepeatScreen,
     &ui_LowBatteryScreen,
+    &ui_PlaylistsScreen,
+    &ui_CoverFlowScreen,
 };
 #define SCREEN_COUNT (sizeof(SCREENS) / sizeof(SCREENS[0]))
 
