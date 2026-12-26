@@ -35,6 +35,8 @@ enum EventType : uint8_t {
     EVENT_UPLOAD,     // Event::upload, when uploads are turned on or off and while a file arrives. See UploadService.h
     EVENT_UPLOAD_WORK,  // No payload. Only for the upload service
     EVENT_LOW_BATTERY,  // Event::low_battery, when the user must be told that the battery is low. See PowerService.h
+    EVENT_PLAYER,       // Event::player, when the music player changes, and every second while it plays. See PlayerService.h
+    EVENT_PLAYER_WORK,  // No payload. Only for the player service
     EVENT_TYPE_COUNT
 };
 
@@ -62,6 +64,19 @@ struct RadioEvent {
     RadioState state;
     RadioFailure failure;  // Only if the state is RADIO_FAILED
     uint8_t station;       // In Radio_Stations. See RadioService.h
+};
+
+enum PlayerState : uint8_t { PLAYER_STOPPED, PLAYER_PAUSED, PLAYER_PLAYING };
+enum RepeatMode : uint8_t { REPEAT_OFF, REPEAT_ALL, REPEAT_ONE };
+
+struct PlayerEvent {
+    PlayerState state;
+    RepeatMode repeat;
+    bool shuffle;
+    uint32_t song;      // In the library, or 0 if there is none
+    uint32_t position;  // Seconds into the song
+    uint32_t seconds;   // The song's length, 0 if unknown
+    bool operator==(const PlayerEvent&) const = default;
 };
 
 struct LibraryState {
@@ -153,6 +168,7 @@ struct Event {
         RadioEvent radio;
         UploadStatus upload;
         LowBattery low_battery;
+        PlayerEvent player;
     };
 };
 

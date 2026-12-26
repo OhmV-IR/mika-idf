@@ -124,6 +124,10 @@ inline IntSetting SETTING_BRIGHTNESS("brightness", 100, 5, 100);  // Percent. Be
 inline IntSetting SETTING_DIM_AFTER("dim_after", 20, 5, 600);
 inline IntSetting SETTING_OFF_AFTER("off_after", 300, 10, 3600);
 
+// How the music player goes on. Repeat is a RepeatMode of Events.h: off, all, one
+inline BoolSetting SETTING_SHUFFLE("shuffle", false);
+inline IntSetting SETTING_REPEAT("repeat", 0, 0, 2);
+
 // The saved Wi-Fi networks and their passwords. Only for WifiNetworks.cpp, everything else uses WifiService.h
 inline TextSetting SETTING_WIFI_NETWORKS("wifi_networks", "", 8 * (1 + 32 + 1 + 64));
 
