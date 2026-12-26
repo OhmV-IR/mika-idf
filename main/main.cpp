@@ -9,6 +9,7 @@
 #include "InputService.h"
 #include "Messages.h"
 #include "LibraryService.h"
+#include "PlayerService.h"
 #include "PowerService.h"
 #include "RadioService.h"
 #include "Services.h"
@@ -84,6 +85,7 @@ static const Service SERVICES[] = {
 #endif
     {"Wi-Fi", Wifi_Start},       // Needs much internal memory, so the others go first
     {"Radio", Radio_Start},
+    {"Player", Player_Start},
 #if CONFIG_USB_COMMANDS
     {"USB commands", UsbCommands_Start},
 #endif

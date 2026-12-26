@@ -97,7 +97,7 @@ float PowerBoard_BatteryVolts() {
 
 // ---- What uses the SD card. Each lets go of it some time after it was asked to ----
 
-enum User { AUDIO, LIBRARY, COVERS, UPLOAD, STORAGE_CHECK, USERS };
+enum User { PLAYER, AUDIO, LIBRARY, COVERS, UPLOAD, STORAGE_CHECK, USERS };
 static constexpr uint64_t NEVER = UINT64_MAX;
 
 static uint64_t s_takes[USERS];    // In ms
@@ -114,6 +114,8 @@ static void Leave(User user, const char* name) {
 static bool Has_Left(User user) { return s_left_at[user] != NEVER && s_ms >= s_left_at[user]; }
 
 void Audio_Stop() { s_sound_stops++; }
+void Player_LeaveCard() { Leave(PLAYER, "player"); }
+bool Player_HasLeftCard() { return Has_Left(PLAYER); }
 void AudioFile_LeaveCard() { Leave(AUDIO, "audio"); }
 bool AudioFile_HasLeftCard() { return Has_Left(AUDIO); }
 void Library_LeaveCard() { Leave(LIBRARY, "library"); }
@@ -282,9 +284,11 @@ static void Everything_that_uses_the_card_is_stopped_first() {
     Run run = Boot(DISCHARGE);
     CHECK(run.slept && s_sound_stops == 1);
     const int closed = Position("close SD card");
-    for (const char* user : {"leave audio", "leave library", "leave covers", "leave upload", "leave storage check"}) {
+    for (const char* user : {"leave player", "leave audio", "leave library", "leave covers", "leave upload",
+                             "leave storage check"}) {
         CHECK(Position(user) >= 0 && Position(user) < closed);
     }
+    CHECK(Position("leave player") < Position("leave audio"));  // It must know why the sound stops
     CHECK(s_slept_at - s_asked_at == 5000);  // All had let go before the screen had said goodbye
 }
 

@@ -359,7 +359,10 @@ static AudioSource* s_file = nullptr;
 static std::string s_chosen;
 bool AudioFile_Init() { return s_files_work; }
 AudioSource& AudioFile_Source() { return *s_file; }
-void AudioFile_Choose(const char* path) { s_chosen = path; }
+uint32_t AudioFile_Choose(const char* path, uint32_t, uint32_t) {
+    s_chosen = path;
+    return 1;
+}
 
 static std::string Shown() {
     Message message;
