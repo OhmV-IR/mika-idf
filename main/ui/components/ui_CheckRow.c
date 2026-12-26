@@ -2,6 +2,7 @@
 
 #define TICK_SIZE   14
 #define TICK_BORDER 2  /* 1.5 in Figma */
+#define TEXT_X      20
 
 static void show_tick(lv_obj_t * row)
 {
@@ -39,7 +40,7 @@ lv_obj_t * ui_CheckRow_create(lv_obj_t * parent, const char * text, bool ticked)
     lv_obj_t * label = lv_label_create(row);
     lv_obj_add_style(label, &ui_style_text_label, 0);
     lv_label_set_text(label, text);
-    lv_obj_set_pos(label, 20, 6);
+    lv_obj_set_pos(label, TEXT_X, 6);
 
     lv_obj_add_event_cb(row, on_changed, LV_EVENT_VALUE_CHANGED, NULL);  /* The first, so before the caller's */
     show_tick(row);
@@ -49,4 +50,21 @@ lv_obj_t * ui_CheckRow_create(lv_obj_t * parent, const char * text, bool ticked)
 bool ui_CheckRow_is_ticked(const lv_obj_t * row)
 {
     return lv_obj_has_state(row, LV_STATE_CHECKED);
+}
+
+void ui_CheckRow_set(lv_obj_t * row, const char * text, bool ticked)
+{
+    lv_label_set_text(lv_obj_get_child(row, 1), text);
+    if(ticked) lv_obj_add_state(row, LV_STATE_CHECKED);
+    else lv_obj_clear_state(row, LV_STATE_CHECKED);
+    show_tick(row);
+}
+
+void ui_CheckRow_cut_long_text(lv_obj_t * row)
+{
+    lv_obj_t * label = lv_obj_get_child(row, 1);
+    lv_obj_update_layout(row);
+    lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
+    lv_obj_set_size(label, (lv_coord_t)(lv_obj_get_width(row) - TEXT_X),
+                    lv_obj_get_style_text_font(label, 0)->line_height);
 }

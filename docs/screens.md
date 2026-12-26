@@ -26,7 +26,7 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | `CoverFlowScreen` | 2 | 129:259 | Swipeable album covers |
 | `PlaylistsScreen` | 2 | 129:271 | List of playlists, which are SD card folders *(purpose assumed)* |
 | `ClockScreen` | 2 | 129:270 | Time with the star-catching mascots; the screensaver |
-| `ToDoScreen` | 2 | 134:252 | Daily checklist |
+| `ToDoScreen` | 2 | 134:252 | Daily checklist. Six lines show, and more scroll. Figma shows nothing ticked and no way to edit: a ticked line has a filled circle, holding a line edits it, and an empty list says "Nothing to do yet" |
 | `AlarmHourScreen` | 1 | 129:268 | Alarm step 1: pick the hour. Also used to set the clock by hand. Figma shows no next or cancel: tap the box or swipe left for next, swipe right to cancel |
 | `AlarmMinuteScreen` | 1 | 129:269 | Alarm step 2: pick the minute, 00 to 59, with leading zeros. Also used to set the clock by hand. Goes on and back like `AlarmHourScreen` |
 | `TimezoneScreen` | 1 | 58735:483, 58735:595, 58735:707, 58735:794, 58736:619 | Choose a time zone by hand: automatic, or a region and then a city, each with its current time. States: `regions`, `regions-by-hand`, `cities`, `cities-chosen`, `cities-long-title`. Rows are `TimezoneRow` (58735:482), whose description says how it behaves |

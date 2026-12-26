@@ -3038,6 +3038,16 @@ static void leak_timers(lv_obj_t * screen)
     lv_timer_create(on_timer, 1000, NULL);
 }
 
+/* So that the leaks after this one have the memory that they had */
+static void delete_leaked_timers(void)
+{
+    lv_timer_t * next;
+    for(lv_timer_t * timer = lv_timer_get_next(NULL); timer; timer = next) {
+        next = lv_timer_get_next(timer);
+        if(timer->timer_cb == on_timer) lv_timer_del(timer);
+    }
+}
+
 static void leak_styles(lv_obj_t * screen)
 {
     lv_style_t style;
@@ -3063,6 +3073,7 @@ static void Only_leaks_count_as_leaks(void)
     CHECK(open_and_close(200, &NEW_SCREEN));
     CHECK(!open_and_close(200, &object));
     CHECK(!open_and_close(200, &timers));
+    delete_leaked_timers();
     CHECK(!open_and_close(200, &styles));
     CHECK(!open_and_close(40, &callbacks));  /* LVGL allows 63 on one object */
 }
@@ -3168,6 +3179,165 @@ static void Wifi_changes_look_like_opening(void)
     ui_open_now(&ui_WelcomeScreen);
 }
 
+/* ---- ToDoScreen ---- */
+#define TODO_Y(line)      (104 + 32 * (line))  /* The middle of a line that is shown */
+#define TAP_LINE(line)    tap(150, TODO_Y(line))
+#define TAP_ADD()         do { tap(264, 295); wait(500); } while(0)
+
+static ui_todo_t s_todos[UI_TODO_MAX];
+static char s_todo_texts[UI_TODO_MAX][UI_TODO_LENGTH + 1];
+
+static void set_todos(int count)
+{
+    for(int i = 0; i < count; i++) {
+        lv_snprintf(s_todo_texts[i], sizeof(s_todo_texts[i]), "Item %d", i + 1);
+        s_todos[i] = (ui_todo_t){ .id = (uint32_t)(100 + i), .text = s_todo_texts[i] };
+    }
+    ui_ToDoScreen_set(s_todos, count);
+    wait(50);
+}
+
+static void open_todo(int count)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_ToDoScreen);
+    set_todos(count);
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+}
+
+static lv_obj_t * todo_list(void)
+{
+    return lv_obj_get_child(lv_scr_act(), 1);
+}
+
+static void hold_line(int line)
+{
+    s_finger.point.x = 150;
+    s_finger.point.y = (lv_coord_t)TODO_Y(line);
+    s_finger.state = LV_INDEV_STATE_PRESSED;
+    wait(900);  /* Past the long press, and the keyboard's slide */
+    s_finger.state = LV_INDEV_STATE_RELEASED;
+    wait(100);
+}
+
+static void A_tap_ticks_and_unticks_a_line(void)
+{
+    open_todo(3);
+    TAP_LINE(1);
+    CHECK(ui_sim_asked.todo_ticks == 1 && ui_sim_asked.todo_id == 101 && ui_sim_asked.todo_ticked);
+    CHECK(ui_CheckRow_is_ticked(lv_obj_get_child(todo_list(), 1)));
+    TAP_LINE(1);
+    CHECK(ui_sim_asked.todo_ticks == 2 && !ui_sim_asked.todo_ticked);
+    TAP_LINE(4);  /* No line there */
+    CHECK(ui_sim_asked.todo_ticks == 2 && !ui_is_open(&ui_KeyboardScreen));
+}
+
+static void Holding_a_line_changes_its_text_or_deletes_it(void)
+{
+    open_todo(3);
+    hold_line(2);
+    CHECK(ui_is_open(&ui_KeyboardScreen) && ui_is_open(&ui_ToDoScreen));
+    CHECK(ui_sim_asked.todo_ticks == 0);  /* Letting go ticks nothing */
+    TAP_DELETE();
+    TAP_RETURN();
+    CHECK(ui_sim_asked.todo_edits == 1 && ui_sim_asked.todo_id == 102 && strcmp(ui_sim_asked.todo_text, "Item ") == 0);
+    CHECK(ui_is_open(&ui_ToDoScreen) && !ui_is_open(&ui_KeyboardScreen));
+
+    hold_line(0);
+    for(int i = 0; i < 6; i++) TAP_DELETE();
+    TAP_RETURN();
+    CHECK(ui_sim_asked.todo_edits == 2 && ui_sim_asked.todo_id == 100 && ui_sim_asked.todo_text[0] == '\0');
+
+    hold_line(0);
+    TAP_CANCEL();
+    wait(500);
+    CHECK(ui_sim_asked.todo_edits == 2 && ui_sim_asked.todo_ticks == 0 && ui_is_open(&ui_ToDoScreen));
+}
+
+static void The_keyboard_button_adds_a_line(void)
+{
+    open_todo(0);
+    TAP_ADD();
+    CHECK(ui_is_open(&ui_KeyboardScreen));
+    TAP_SPACE();
+    TAP_RETURN();
+    CHECK(ui_sim_asked.todo_adds == 0);  /* Nothing to show */
+    TAP_ADD();
+    tap(32, 130);
+    TAP_RETURN();
+    CHECK(ui_sim_asked.todo_adds == 1 && strcmp(ui_sim_asked.todo_text, "Q") == 0);
+
+    /* The new line is shown, also at the end of a long list */
+    open_todo(9);
+    TAP_ADD();
+    tap(32, 130);
+    TAP_RETURN();
+    set_todos(10);
+    CHECK(lv_obj_get_scroll_y(todo_list()) == 4 * 32);
+}
+
+static void A_full_list_takes_no_more(void)
+{
+    open_todo(UI_TODO_MAX);
+    TAP_ADD();
+    CHECK(ui_sim_asked.todo_full == 1 && !ui_is_open(&ui_KeyboardScreen));
+}
+
+static void A_long_list_scrolls_by_whole_lines(void)
+{
+    open_todo(UI_TODO_MAX);
+    swipe(150, 260, 150, 120);
+    wait(1000);
+    const lv_coord_t scrolled = lv_obj_get_scroll_y(todo_list());
+    CHECK(scrolled > 0 && scrolled % 32 == 0);
+    CHECK(ui_sim_asked.todo_ticks == 0 && !ui_is_open(&ui_KeyboardScreen) && !ui_is_open(&ui_QuickSettingsScreen));
+    TAP_LINE(0);
+    CHECK(ui_sim_asked.todo_ticks == 1 && ui_sim_asked.todo_id == (uint32_t)(100 + scrolled / 32));
+
+    set_todos(UI_TODO_MAX);  /* A change leaves the list where it is */
+    CHECK(lv_obj_get_scroll_y(todo_list()) == scrolled);
+    for(int i = 0; i < 12; i++) swipe(150, 260, 150, 100);
+    wait(1000);
+    CHECK(lv_obj_get_scroll_y(todo_list()) == (UI_TODO_MAX - 6) * 32);
+    set_todos(8);  /* And never past its end */
+    CHECK(lv_obj_get_scroll_y(todo_list()) == 2 * 32);
+
+    swipe(80, TODO_Y(2), 280, TODO_Y(2));  /* Back, from on the list */
+    wait(500);
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+
+    open_todo(3);  /* A list that fits leaves a pull down to quick settings */
+    swipe(150, TODO_Y(0), 150, TODO_Y(5));
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_sim_asked.todo_ticks == 0);
+    ui_back();
+    wait(500);
+}
+
+static void The_longest_list_and_the_keyboard_fit_in_memory(void)
+{
+    open_todo(UI_TODO_MAX);
+    lv_mem_monitor_t before, after;
+    lv_mem_monitor(&before);
+    for(int i = 0; i < 20; i++) {
+        set_todos(i % 2 ? UI_TODO_MAX : 0);
+        set_todos(UI_TODO_MAX);
+    }
+    lv_mem_monitor(&after);
+    CHECK(after.used_cnt == before.used_cnt);
+
+    hold_line(3);
+    ui_MessageDialog_open(&(ui_message_t){ .title = "List is full", .text = "A second line of text" });
+    wait(100);
+    CHECK(ui_is_open(&ui_KeyboardScreen) && ui_is_open(&ui_MessageDialog));
+    lv_mem_monitor(&after);
+    printf("  20 lines, the keyboard and a message leave %.1f KB of %.0f free\n", after.free_size / 1024.0,
+           after.total_size / 1024.0);
+    CHECK(after.free_size > 4096);
+    ui_MessageDialog_close();
+    ui_back();
+    wait(500);
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -3266,6 +3436,12 @@ int main(void)
     RUN(Every_mix_of_days_can_be_chosen);
     RUN(The_alarm_hour_has_24_hours);
     RUN(The_24_hour_display_has_no_AM_or_PM);
+    RUN(A_tap_ticks_and_unticks_a_line);
+    RUN(Holding_a_line_changes_its_text_or_deletes_it);
+    RUN(The_keyboard_button_adds_a_line);
+    RUN(A_full_list_takes_no_more);
+    RUN(A_long_list_scrolls_by_whole_lines);
+    RUN(The_longest_list_and_the_keyboard_fit_in_memory);
     RUN(Setters_and_names);
     RUN(Fonts_have_accented_letters);
     RUN(Images_are_not_copied);

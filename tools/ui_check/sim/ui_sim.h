@@ -22,5 +22,9 @@ typedef struct {
     int muted;
     int dim_after, off_after;
     int measured, resets; /* How often */
+    int todo_adds, todo_edits, todo_ticks, todo_full; /* How often */
+    uint32_t todo_id;     /* Of the last edit or tick */
+    bool todo_ticked;     /* By the last tick */
+    char todo_text[64];   /* Of the last add or edit */
 } ui_sim_asked_t;
 extern ui_sim_asked_t ui_sim_asked;

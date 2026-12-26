@@ -1,0 +1,124 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "ToDoItem1",
+      "type": "instance",
+      "box": [
+        61.0,
+        88.0,
+        180.0,
+        32.0
+      ]
+    },
+    {
+      "name": "ToDoItem2",
+      "type": "instance",
+      "box": [
+        61.0,
+        120.0,
+        180.0,
+        32.0
+      ]
+    },
+    {
+      "name": "ToDoItem3",
+      "type": "instance",
+      "box": [
+        61.0,
+        152.0,
+        180.0,
+        32.0
+      ]
+    },
+    {
+      "name": "ToDoItem4",
+      "type": "instance",
+      "box": [
+        61.0,
+        184.0,
+        180.0,
+        32.0
+      ]
+    },
+    {
+      "name": "ToDoItem5",
+      "type": "instance",
+      "box": [
+        61.0,
+        216.0,
+        180.0,
+        32.0
+      ]
+    },
+    {
+      "name": "ToDoItem6",
+      "type": "instance",
+      "box": [
+        61.0,
+        248.0,
+        180.0,
+        32.0
+      ]
+    },
+    {
+      "name": "KeyboardButton",
+      "type": "instance",
+      "box": [
+        237.38,
+        273.38,
+        54.0,
+        45.0
+      ]
+    },
+    {
+      "name": "Mascot",
+      "type": "frame",
+      "box": [
+        243.89,
+        94.5,
+        104.03,
+        68.93
+      ]
+    },
+    {
+      "name": "ScreenTitle",
+      "type": "text-path",
+      "box": [
+        95.62,
+        15.75,
+        168.75,
+        112.5
+      ]
+    },
+    {
+      "name": "SpeechBubble",
+      "type": "frame",
+      "box": [
+        238.5,
+        149.63,
+        92.41,
+        72.17
+      ]
+    },
+    {
+      "name": "SpeechText",
+      "type": "frame",
+      "box": [
+        250.59,
+        161.11,
+        82.7,
+        49.02
+      ]
+    }
+  ]
+}

@@ -8,13 +8,15 @@
 #include "LVGL_Driver.h"
 #include "Messages.h"
 #include "Settings.h"
+#include "TodoService.h"
 #include "UsbCommands.h"
 
 #include "esp_app_desc.h"
 #include "ui.h"  // LVGL UI (main/ui)
 
 // List every event the screens show
-static EventInbox s_inbox("UI", {EVENT_BATTERY, EVENT_CLOCK, EVENT_MESSAGE, EVENT_SETTING, EVENT_STORAGE, EVENT_WIFI});
+static EventInbox s_inbox("UI", {EVENT_BATTERY, EVENT_CLOCK, EVENT_MESSAGE, EVENT_SETTING, EVENT_STORAGE, EVENT_TODO,
+                                 EVENT_WIFI});
 
 // Only what the user chose to join. What the device does by itself is not news for WifiStatusScreen
 static void Show_Wifi(const WifiStatus& wifi) {
@@ -73,6 +75,21 @@ static void Show_Settings() {
     ui_DisplaySettingsScreen_set_times(SETTING_DIM_AFTER.Get(), SETTING_OFF_AFTER.Get());
 }
 
+static_assert(UI_TODO_MAX == MOST_TODOS && UI_TODO_LENGTH == LONGEST_TODO, "The screen must take the whole list");
+
+static void Show_Todos() {
+    if (!ui_is_open(&ui_ToDoScreen)) {  // The list is copied to be read
+        return;
+    }
+    const std::vector<Todo> todos = Todo_Get();
+    ui_todo_t shown[UI_TODO_MAX];
+    int count = 0;
+    for (const Todo& todo : todos) {
+        shown[count++] = {todo.id, todo.text.c_str(), todo.ticked};
+    }
+    ui_ToDoScreen_set(shown, count);
+}
+
 // Passes a value to the screens that show it. Also called with the newest event of each type when a
 // screen opens, so only call functions here that set what a screen shows. They ignore closed screens.
 static void Show(const Event& event) {
@@ -88,6 +105,9 @@ static void Show(const Event& event) {
             break;
         case EVENT_STORAGE:
             Show_Storage(event.storage);
+            break;
+        case EVENT_TODO:
+            Show_Todos();
             break;
         case EVENT_WIFI:
             Show_Wifi(event.wifi);

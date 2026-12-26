@@ -35,6 +35,7 @@ extern "C" {
 #include "screens/ui_SettingsScreen.h"
 #include "screens/ui_SettingsTestScreen.h"
 #include "screens/ui_StorageScreen.h"
+#include "screens/ui_ToDoScreen.h"
 #include "screens/ui_WelcomeScreen.h"
 #include "screens/ui_LowBatteryScreen.h"
 #include "screens/ui_WifiStatusScreen.h"
@@ -48,6 +49,8 @@ LV_IMG_DECLARE(ui_img_mascot5);
 LV_IMG_DECLARE(ui_img_mascot_small);
 LV_IMG_DECLARE(ui_img_mascot_settings);
 LV_IMG_DECLARE(ui_img_speech_bubble);
+LV_IMG_DECLARE(ui_img_todo_bubble);
+LV_IMG_DECLARE(ui_img_todo_mascot);
 
 /* Icons, one colour each. Set it with img_recolor */
 LV_IMG_DECLARE(ui_img_about);
@@ -60,6 +63,7 @@ LV_IMG_DECLARE(ui_img_cross);
 LV_IMG_DECLARE(ui_img_delete);
 LV_IMG_DECLARE(ui_img_display);
 LV_IMG_DECLARE(ui_img_hide);
+LV_IMG_DECLARE(ui_img_keyboard);
 LV_IMG_DECLARE(ui_img_quick_wifi);
 LV_IMG_DECLARE(ui_img_return);
 LV_IMG_DECLARE(ui_img_save);
@@ -67,6 +71,7 @@ LV_IMG_DECLARE(ui_img_shift);
 LV_IMG_DECLARE(ui_img_show);
 LV_IMG_DECLARE(ui_img_sound);
 LV_IMG_DECLARE(ui_img_storage);
+LV_IMG_DECLARE(ui_img_todo_weee);
 LV_IMG_DECLARE(ui_img_volume_off);
 LV_IMG_DECLARE(ui_img_volume_up);
 LV_IMG_DECLARE(ui_img_wifi);

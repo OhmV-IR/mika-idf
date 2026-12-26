@@ -35,6 +35,7 @@ enum EventType : uint8_t {
     EVENT_UPLOAD,     // Event::upload, when uploads are turned on or off and while a file arrives. See UploadService.h
     EVENT_UPLOAD_WORK,  // No payload. Only for the upload service
     EVENT_LOW_BATTERY,  // Event::low_battery, when the user must be told that the battery is low. See PowerService.h
+    EVENT_TODO,       // The to-do list changed: Todo_Get has the new one. See TodoService.h
     EVENT_TYPE_COUNT
 };
 
