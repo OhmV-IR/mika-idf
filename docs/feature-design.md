@@ -398,7 +398,8 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 
 - Saved station list, played through the normal player. Shows the station and, if sent, the current song.
 - Shows "Live" instead of a progress bar. Previous and next change station. No seek, shuffle or repeat.
-- Stations are added from the upload page.
+- Stations are added, changed, reordered, removed, imported and exported on the upload page. A new address is tested by
+  playing it silently before it can be saved. The test stops what the speaker plays, and a station that played goes on.
 - The list is the file `radio.txt` in user data, one station on a line: the name, a tab and the address.
 - Plays MP3 and AAC over HTTP and HTTPS, and playlist links. It does not check the certificate of an HTTPS station.
 - After a dropout it connects again, up to 4 times, and waits 3 minutes for lost Wi-Fi to come back.
@@ -408,7 +409,7 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 ### Upload page
 
 - A web page served by the device, to add, rename and delete music and cover pictures from a phone or computer on the same
-  network. Folders are playlists. Radio stations will be added from it too.
+  network. Folders are playlists. It also manages the radio stations, with or without an SD card.
 - Off until turned on, also after a restart. Screens use `main/include/UploadService.h`, which explains how.
 - Protected by a PIN of 6 digits shown on the device, new each time. After 10 wrong ones none is accepted until uploads
   are turned off and on again.

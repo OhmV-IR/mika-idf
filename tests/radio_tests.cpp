@@ -39,8 +39,13 @@ static std::mutex s_fake_mutex;  // Held while using the fakes below
 static std::map<std::string, std::string> s_files;
 static StorageLoadResult s_load_failure = STORAGE_LOADED;  // Or STORAGE_ERROR, to pretend that the storage is broken
 
+static bool s_save_fails = false;
+
 bool Storage_Save(const char* name, const std::string& contents) {
     std::lock_guard<std::mutex> lock(s_fake_mutex);
+    if (s_save_fails) {
+        return false;
+    }
     s_files[name] = contents;
     return true;
 }
@@ -188,6 +193,27 @@ static void Test_Stations() {
         many += "x\thttp://a\n";
     }
     CHECK(RadioStations_Parse(many).size() == MOST_RADIO_STATIONS);
+
+    printf("Only what can be read back, and shown, can be saved\n");
+    for (const RadioStation& station : builtin) {
+        CHECK(RadioStations_Problem(station) == nullptr);
+    }
+    CHECK(RadioStations_Problem({"Ünïcode 漢字 <b>&\"", "http://a/ü?b=c&d#e"}) == nullptr);
+    CHECK(RadioStations_Problem({std::string(LONGEST_STATION_NAME, 'x'), "https://a"}) == nullptr);
+    CHECK(RadioStations_Problem({"x", "http://" + std::string(LONGEST_STATION_URL - 7, 'a')}) == nullptr);
+    for (const std::string& name : {std::string(), std::string("   "), std::string("a\tb"), std::string("a\nb"),
+                                    std::string("a\0b", 3), std::string("a\x7f"), std::string("\xff"),
+                                    std::string(LONGEST_STATION_NAME + 1, 'x')}) {
+        CHECK(RadioStations_Problem({name, "http://a"}) != nullptr);
+    }
+    for (const std::string& url :
+         {std::string(), std::string("a"), std::string("ftp://a"), std::string("javascript:alert(1)"),
+          std::string("http://"), std::string("https://"), std::string("http:///a"), std::string("http://?a"), std::string("HTTP://a"),
+          std::string(" http://a"), std::string("http://a b"), std::string("http://a\r\nHost: b"),
+          std::string("http://a\tb"), std::string("http://\xc0\xaf"),
+          "http://" + std::string(LONGEST_STATION_URL - 6, 'a')}) {
+        CHECK(RadioStations_Problem({"x", url}) != nullptr);
+    }
 }
 
 // ---- When to try again, with a pretend clock ----
@@ -485,6 +511,193 @@ static void Test_Service_Gives_Up() {
     CHECK(std::string(message.text).find(Radio_Stations()[0].name) != std::string::npos);
 }
 
+// The number of the test, which plays or fails
+static uint32_t Tested(const std::string& url, bool plays) {
+    const uint32_t test = Radio_Test(url);
+    Open_Stream(plays ? STREAM_OPEN : STREAM_ENDED, plays ? 100 : 0);
+    CHECK(Wait_For([test] { return Radio_TestResult(test) != RADIO_TEST_RUNNING; }));
+    return test;
+}
+
+static const AudioSource* Wanted() {
+    std::lock_guard<std::mutex> lock(s_fake_mutex);
+    return s_wanted;
+}
+
+static void Test_Service_Tests_An_Address() {
+    printf("An address is tested by playing it, without letting it be heard\n");
+    Set_Wifi(WIFI_CONNECTED);
+    Radio_Stop();
+    uint32_t test = Radio_Test("http://new/1");
+    CHECK(Url() == "http://new/1");
+    CHECK(Wanted() != nullptr && Wanted() != &s_stream_source);
+    AudioSource* const silent = const_cast<AudioSource*>(Wanted());
+    int32_t samples[2] = {};
+    CHECK(silent->SampleRate() == 0 && silent->Read(samples, 1) == 0);
+    Sleep(500);
+    CHECK(Radio_TestResult(test) == RADIO_TEST_RUNNING);  // Connecting. What the last stream received does not count
+    Open_Stream(STREAM_OPEN, 0);
+    Sleep(500);
+    CHECK(Radio_TestResult(test) == RADIO_TEST_RUNNING);  // Connected, but no sound yet
+    Open_Stream(STREAM_OPEN, 100);
+    CHECK(Wait_For([test] { return Radio_TestResult(test) == RADIO_TEST_PLAYS; }));
+    CHECK(Wanted() == nullptr);
+    CHECK(Radio_Status().state == RADIO_STOPPED);  // Nothing played before, so nothing does after
+
+    test = Tested("http://new/bad", false);
+    CHECK(Radio_TestResult(test) == RADIO_TEST_NO_SOUND);
+    CHECK(Wanted() == nullptr);
+    CHECK(Radio_TestResult(test - 1) == RADIO_TEST_INTERRUPTED);  // Only the last test is known
+
+    test = Radio_Test("http://new/2");
+    Audio_Play(s_music);
+    CHECK(Wait_For([test] { return Radio_TestResult(test) == RADIO_TEST_INTERRUPTED; }));
+    CHECK(Wanted() == &s_music);
+    Set_Wifi(WIFI_DISCONNECTED);
+    test = Radio_Test("http://new/3");
+    CHECK(Radio_TestResult(test) == RADIO_TEST_NO_WIFI);
+    CHECK(Wanted() == &s_music);  // Nothing is stopped for a test that cannot be done
+    Set_Wifi(WIFI_CONNECTED);
+
+    printf("An address that never gives sound is given up\n");
+    test = Radio_Test("http://silent/");
+    CHECK(Wait_For([test] { return Radio_TestResult(test) == RADIO_TEST_NO_SOUND; }, 25000));
+}
+
+static void Test_Service_Resumes() {
+    printf("A station that played goes on after the tests\n");
+    Radio_Play(1);
+    Open_Stream(STREAM_OPEN, 100);
+    CHECK(Wait_For([] { return Radio_Status().state == RADIO_PLAYING; }));
+    Tested("http://new/bad", false);
+    Tested("http://new/bad", false);  // Right after another one
+    CHECK(Radio_Status().state == RADIO_STOPPED && Wanted() != &s_stream_source);
+    CHECK(Wait_For([] { return Wanted() == &s_stream_source; }, 6000));
+    CHECK(Url() == Radio_Stations()[1].url && Radio_Status().station == 1);
+
+    printf("Unless something else was played, or the radio was used meanwhile\n");
+    Tested("http://new/bad", false);
+    Audio_Play(s_music);
+    Sleep(3500);
+    CHECK(Wanted() == &s_music);
+    Radio_Play(0);
+    Tested("http://new/bad", false);
+    Radio_Stop();
+    Sleep(3500);
+    CHECK(Wanted() == nullptr && Radio_Status().state == RADIO_STOPPED);
+    Radio_Play(0);
+    const uint32_t test = Radio_Test("http://new/4");
+    Radio_Play(2);
+    CHECK(Radio_TestResult(test) == RADIO_TEST_INTERRUPTED);
+    CHECK(Wanted() == &s_stream_source && Url() == Radio_Stations()[2].url);
+    Radio_Stop();
+}
+
+static void Test_Service_Changes_The_List() {
+    printf("A changed list is saved, and on the device at once\n");
+    static EventInbox inbox("list", {EVENT_RADIO});
+    Set_Wifi(WIFI_CONNECTED);
+    const std::vector<RadioStation> builtin = RadioStations_Builtin();
+    const RadioStation a = builtin[0], b = builtin[1], c = builtin[2];
+    const RadioStation added = {"Added", "http://added/"};
+    Event event;
+
+    CHECK(Radio_SaveStations({a, added}) == RADIO_SAVE_UNTESTED);
+    Tested(added.url, false);
+    CHECK(Radio_SaveStations({a, added}) == RADIO_SAVE_UNTESTED);  // It did not play
+    Tested(added.url, true);
+    CHECK(Radio_SaveStations({a, {"", added.url}}) == RADIO_SAVE_INVALID);
+    CHECK(Radio_SaveStations({a, {"x", "ftp://x"}}) == RADIO_SAVE_INVALID);
+    CHECK(Radio_SaveStations(std::vector<RadioStation>(MOST_RADIO_STATIONS + 1, a)) == RADIO_SAVE_INVALID);
+    s_save_fails = true;
+    CHECK(Radio_SaveStations({a, added}) == RADIO_SAVE_FAILED);
+    s_save_fails = false;
+    CHECK(Radio_Stations() == builtin);
+    while (inbox.Receive(&event, 0)) {
+    }
+    CHECK(Radio_SaveStations({a, b, c, added}) == RADIO_SAVED);
+    CHECK((Radio_Stations() == std::vector<RadioStation>{a, b, c, added}));
+    CHECK(s_files["radio.txt"] == RadioStations_Format({a, b, c, added}));
+    CHECK(inbox.Receive(&event, 0));
+
+    printf("The station that plays stays chosen wherever it moves, and by its new name\n");
+    Radio_Play(1);
+    Open_Stream(STREAM_OPEN, 100);
+    CHECK(Wait_For([] { return Radio_Status().state == RADIO_PLAYING; }));
+    uint32_t attempts = Attempts();
+    CHECK(Radio_SaveStations({c, a, {"Renamed", b.url}}) == RADIO_SAVED);
+    CHECK(Radio_Status().station == 2 && Radio_Status().name == "Renamed");
+    CHECK(Radio_Status().state == RADIO_PLAYING && Attempts() == attempts);  // It goes on
+    Radio_Next();
+    CHECK(Radio_Status().station == 0 && Url() == c.url);
+
+    printf("With a new address it connects again, and when removed it stops\n");
+    Tested("http://new/5", true);
+    CHECK(Wait_For([] { return Wanted() == &s_stream_source; }, 6000));
+    CHECK(Radio_SaveStations({{c.name, "http://new/5"}, a, {"Renamed", b.url}}) == RADIO_SAVED);
+    CHECK(Radio_Status().station == 0 && Url() == "http://new/5");
+    CHECK(Wanted() == &s_stream_source);
+    CHECK(Radio_SaveStations({a, {"Renamed", b.url}}) == RADIO_SAVED);
+    CHECK(Radio_Status().state == RADIO_STOPPED && Radio_Status().station == 0 && Radio_Status().name == a.name);
+    CHECK(Wanted() == nullptr);
+
+    printf("A station whose address is changed while it waits to go on does so with the new one\n");
+    Radio_Play(0);
+    Tested("http://new/6", true);
+    CHECK(Radio_SaveStations({{a.name, "http://new/6"}, {"Renamed", b.url}}) == RADIO_SAVED);
+    CHECK(Wait_For([] { return Wanted() == &s_stream_source; }, 6000));
+    CHECK(Url() == "http://new/6");
+
+    printf("Changing both the name and the address of the station that plays is not removing it\n");
+    Tested("http://new/7", true);
+    CHECK(Wait_For([] { return Wanted() == &s_stream_source; }, 6000));  // The radio plays the old one again
+    CHECK(Radio_SaveStations({{"Other", "http://new/7"}, {"Renamed", b.url}}) == RADIO_SAVED);
+    CHECK(Radio_Status().station == 0 && Radio_Status().name == "Other" && Url() == "http://new/7");
+    CHECK(Radio_Status().state == RADIO_CONNECTING && Wanted() == &s_stream_source);
+    // The same as the upload page does it: the test stops the radio, and it goes on after the list was saved
+    Tested("http://new/8", true);
+    CHECK(Radio_SaveStations({{"Another", "http://new/8"}, {"Renamed", b.url}}) == RADIO_SAVED);
+    CHECK(Wait_For([] { return Wanted() == &s_stream_source; }, 6000));
+    CHECK(Radio_Status().name == "Another" && Url() == "http://new/8");
+
+    printf("Removing the station that plays stops it, also if another has the same name\n");
+    Tested(a.url, true);
+    CHECK(Radio_SaveStations({{"Same", a.url}, {"Same", b.url}}) == RADIO_SAVED);
+    Radio_Play(0);
+    CHECK(Url() == a.url);
+    attempts = Attempts();
+    CHECK(Radio_SaveStations({{"Same", b.url}}) == RADIO_SAVED);
+    CHECK(Radio_Status().state == RADIO_STOPPED && Wanted() == nullptr && Attempts() == attempts);
+
+    printf("All can be removed\n");
+    CHECK(Radio_SaveStations({}) == RADIO_SAVED);
+    CHECK(Radio_Stations().empty() && s_files["radio.txt"].empty() && Wanted() == nullptr);
+    Radio_Next();
+    Radio_Previous();
+    Radio_Play(0);
+    Radio_Stop();
+    CHECK(Wanted() == nullptr && Radio_Status().name.empty());
+}
+
+// A list from which every station was removed stays empty after a restart
+static void Test_Empty_List() {
+    printf("An empty list stays empty\n");
+    s_files["radio.txt"] = "";
+    CHECK(Radio_Start());
+    Sleep(300);
+    CHECK(Radio_Stations().empty());
+    CHECK(Radio_SaveStations({}) == RADIO_SAVED);
+}
+
+static void Test_Broken_Storage() {
+    printf("A list that could not be read is not written over\n");
+    s_load_failure = STORAGE_ERROR;
+    CHECK(Radio_Start());
+    CHECK(Wait_For([] { return !Radio_Stations().empty(); }));
+    CHECK(Radio_SaveStations({}) == RADIO_SAVE_FAILED);
+    CHECK(s_files.empty());
+}
+
 static void Test_Commands() {
     printf("The developer commands\n");
     CHECK(!RadioCommands_Handle("wifi scan"));
@@ -506,8 +719,14 @@ static void Test_Commands() {
     CHECK(Radio_Status().state == RADIO_STOPPED);
 }
 
-int main() {
+int main(int argc, char** argv) {
     g_started = true;
+    if (argc > 1) {  // Each needs a start of its own
+        std::string(argv[1]) == "empty_list" ? Test_Empty_List() : Test_Broken_Storage();
+        printf(s_failures == 0 ? "All passed\n" : "%d checks FAILED\n", s_failures);
+        fflush(stdout);
+        std::_Exit(s_failures == 0 ? 0 : 1);
+    }
     Test_Stations();
     Test_Gives_Up();
     Test_No_Answer();
@@ -523,6 +742,9 @@ int main() {
     Test_Service_Stops();
     Test_Service_Gives_Up();
     Test_Commands();
+    Test_Service_Tests_An_Address();
+    Test_Service_Resumes();
+    Test_Service_Changes_The_List();  // Last, because it changes the list
     printf(s_failures == 0 ? "All passed\n" : "%d checks FAILED\n", s_failures);
     fflush(stdout);
     std::_Exit(s_failures == 0 ? 0 : 1);  // The service's task never ends

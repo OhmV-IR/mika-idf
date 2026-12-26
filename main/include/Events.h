@@ -29,7 +29,7 @@ enum EventType : uint8_t {
     EVENT_WIFI,       // Event::wifi, when joining a network makes progress or the connection changes. See WifiService.h
     EVENT_WIFI_LIST,  // Event::wifi_list, when Wifi_Networks changed, or a scan starts or ends
     EVENT_WIFI_WORK,  // Event::wifi_work. Only for the Wi-Fi service
-    EVENT_RADIO,      // Event::radio, when web radio starts, stops or changes station, and when Radio_Status has new names
+    EVENT_RADIO,      // Event::radio, when web radio starts, stops or changes station, and when its names or list change
     EVENT_COVER,       // A cover was loaded, or may have changed: ask again. See CoverService.h
     EVENT_COVER_WORK,  // Only for the cover service
     EVENT_UPLOAD,     // Event::upload, when uploads are turned on or off and while a file arrives. See UploadService.h
