@@ -153,6 +153,8 @@ Things to know:
   any range, which starts again after the last number. `AlarmHourScreen` is an example.
   `ui_AlarmTime_open` in `main/ui/screens/ui_AlarmMinuteScreen.h` asks for an hour and then a minute, on these two
   screens. They go on with a tap on the box or a swipe to the left outside the numbers.
+  `ui_Alarm_open` in `main/ui/screens/ui_AlarmRepeatScreen.h` asks for a whole alarm: the time, then AM / PM and days.
+- **Ticking lines:** `ui_CheckRow_create` in `main/ui/components/ui_CheckRow.h` is one line of a checklist.
 - After `ui_open` or `ui_back`, the screen that called it may no longer exist, so return without touching its widgets.
 - A touch that is going on when an overlay or a message opens or closes is ignored until the finger is lifted.
 - A read of the touch panel can fail. The finger then stays as it was for up to 100 ms of failing reads, and counts as

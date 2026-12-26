@@ -110,6 +110,13 @@
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "134:254"
       }
+    },
+    "AlarmRepeatScreen": {
+      "default": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "134:253"
+      }
     }
   }
 }

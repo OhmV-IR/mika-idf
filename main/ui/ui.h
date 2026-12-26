@@ -14,6 +14,7 @@ extern "C" {
 #include "ui_screen.h"
 #include "ui_theme.h"
 #include "components/ui_comp.h"
+#include "components/ui_CheckRow.h"
 #include "components/ui_CurvedTitle.h"
 #include "components/ui_NumberPicker.h"
 #include "components/ui_WifiSignal.h"
@@ -21,6 +22,7 @@ extern "C" {
 /* Screens. Also add each one to SCREENS in ui.c */
 #include "screens/ui_AlarmHourScreen.h"
 #include "screens/ui_AlarmMinuteScreen.h"
+#include "screens/ui_AlarmRepeatScreen.h"
 #include "screens/ui_ClockScreen.h"
 #include "screens/ui_KeyboardScreen.h"
 #include "screens/ui_KeyboardTestScreen.h"
@@ -47,6 +49,7 @@ LV_IMG_DECLARE(ui_img_delete);
 LV_IMG_DECLARE(ui_img_hide);
 LV_IMG_DECLARE(ui_img_quick_wifi);
 LV_IMG_DECLARE(ui_img_return);
+LV_IMG_DECLARE(ui_img_save);
 LV_IMG_DECLARE(ui_img_shift);
 LV_IMG_DECLARE(ui_img_show);
 LV_IMG_DECLARE(ui_img_volume_off);

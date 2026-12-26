@@ -2308,6 +2308,183 @@ static void The_minute_is_kept_until_the_caller_starts_again(void)
     ui_open_now(&ui_WelcomeScreen);
 }
 
+/* AM / PM and the days, after the hour and the minute */
+static ui_alarm_t s_alarm;
+static int s_alarms;
+
+static void on_alarm(const ui_alarm_t * alarm)
+{
+    s_alarm = *alarm;
+    s_alarms++;
+    ui_open(&ui_WelcomeScreen);  /* The screen that started it, which closes every step */
+}
+
+/* Stays, so that the result can be asked for again */
+static void on_alarm_stay(const ui_alarm_t * alarm)
+{
+    s_alarm = *alarm;
+    s_alarms++;
+}
+
+#define TAP_AM()      tap(91, 101)
+#define TAP_PM()      tap(269, 101)
+#define TAP_DAY(day)  tap(170, 135 + 32 * (day))
+#define TAP_DONE()    tap(288, 243)
+
+/* From WelcomeScreen, as a caller would, and on to the days */
+static void open_alarm_days(int hour, int minute, uint8_t days, void (*done)(const ui_alarm_t * alarm))
+{
+    ui_open_now(&ui_WelcomeScreen);
+    s_alarms = 0;
+    ui_Alarm_open(&(ui_alarm_t){ .hour = hour, .minute = minute, .days = days }, done);
+    wait(500);
+    CHECK(ui_is_open(&ui_AlarmHourScreen));
+    tap_the_box();
+    tap_the_box();
+    CHECK(ui_is_open(&ui_AlarmRepeatScreen));
+}
+
+/* The AM or PM that has the box around it, or "" */
+static const char * chosen_half(void)
+{
+    const bool am = lv_obj_has_state(lv_obj_get_child(lv_scr_act(), 3), LV_STATE_CHECKED);
+    const bool pm = lv_obj_has_state(lv_obj_get_child(lv_scr_act(), 5), LV_STATE_CHECKED);
+    return am == pm ? "" : am ? "AM" : "PM";
+}
+
+static int ticked_days(void)
+{
+    int days = 0;
+    for(int day = 0; day < 7; day++) {
+        if(ui_CheckRow_is_ticked(lv_obj_get_child(lv_scr_act(), 7 + day))) days |= (int)UI_ALARM_DAY(day);
+    }
+    return days;
+}
+
+static void The_alarm_days_come_after_the_minute_and_are_kept(void)
+{
+    open_alarm_days(15, 42, 0, on_alarm);
+    CHECK(strcmp(time_at_the_top(), "3:42") == 0 && strcmp(chosen_half(), "PM") == 0 && ticked_days() == 0);
+    TAP_AM();
+    TAP_AM();  /* It stays chosen */
+    TAP_DAY(0);
+    TAP_DAY(4);
+    TAP_DAY(4);
+    TAP_DAY(6);
+    CHECK(strcmp(chosen_half(), "AM") == 0 && ticked_days() == 0x41 && s_alarms == 0);
+
+    /* Back to the minute, also with a swipe that starts on a day or on the tick, which does nothing else */
+    for(int way = 0; way < 3; way++) {
+        const int y = way == 0 ? 60 : way == 1 ? 231 : 243;
+        swipe(way == 2 ? 290 : 130, y, way == 2 ? 350 : 300, y);
+        CHECK(ui_is_open(&ui_AlarmMinuteScreen) && strcmp(time_at_the_top(), "3:42") == 0 && s_alarms == 0);
+        tap_the_box();
+        CHECK(ui_is_open(&ui_AlarmRepeatScreen) && strcmp(chosen_half(), "AM") == 0 && ticked_days() == 0x41);
+    }
+
+    /* Back to the hour, and another time. AM and the days stay */
+    swipe(80, 60, 280, 60);
+    swipe(80, 80, 280, 80);
+    CHECK(ui_is_open(&ui_AlarmHourScreen));
+    tap(250, 180);
+    wait(1000);
+    tap_the_box();
+    tap(240, 185);
+    wait(1000);
+    tap_the_box();
+    CHECK(strcmp(time_at_the_top(), "4:43") == 0 && strcmp(chosen_half(), "AM") == 0 && ticked_days() == 0x41);
+    SWIPE_LEFT();  /* Only the tick finishes */
+    CHECK(ui_is_open(&ui_AlarmRepeatScreen) && s_alarms == 0);
+    TAP_DONE();
+    wait(500);
+    CHECK(s_alarms == 1 && s_alarm.hour == 4 && s_alarm.minute == 43 && s_alarm.days == 0x41);
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+    ui_back();  /* The steps are closed */
+    wait(500);
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+}
+
+static void Every_mix_of_days_can_be_chosen(void)
+{
+    open_alarm_days(7, 0, 0, on_alarm_stay);
+    TAP_DONE();
+    CHECK(s_alarms == 1 && s_alarm.days == 0);  /* Once only */
+    int days = 0;
+    for(int i = 1; i < 128; i++) {
+        int day = 0;  /* One day changes each time, and every mix comes once */
+        while(!(i & (1 << day))) day++;
+        days ^= 1 << day;
+        TAP_DAY(day);
+        TAP_DONE();
+        CHECK(s_alarm.days == days && ticked_days() == days && s_alarm.hour == 7 && s_alarm.minute == 0);
+    }
+    CHECK(s_alarms == 128);
+    open_alarm_days(7, 0, 0xFF, on_alarm);  /* A caller's days are shown, and there is no eighth */
+    CHECK(ticked_days() == 0x7F);
+    TAP_DONE();
+    wait(500);
+    CHECK(s_alarm.days == 0x7F);
+}
+
+static void The_alarm_hour_has_24_hours(void)
+{
+    for(int hour = 0; hour < 24; hour++) {
+        open_alarm_days(hour, 5, 0, on_alarm_stay);
+        char expected[16];
+        lv_snprintf(expected, sizeof(expected), "%d:05", hour % 12 ? hour % 12 : 12);
+        CHECK(strcmp(time_at_the_top(), expected) == 0 && strcmp(chosen_half(), hour < 12 ? "AM" : "PM") == 0);
+        TAP_DONE();
+        CHECK(s_alarm.hour == hour);
+        TAP_PM();
+        TAP_DONE();
+        CHECK(s_alarm.hour == hour % 12 + 12);
+        TAP_AM();
+        TAP_DONE();
+        CHECK(s_alarm.hour == hour % 12);
+    }
+    open_alarm_days(99, 99, 0, on_alarm_stay);
+    TAP_DONE();
+    CHECK(s_alarm.hour == 23 && s_alarm.minute == 59);
+
+    /* Not while one of the three is open */
+    const ui_screen_t * const steps[] = { &ui_AlarmRepeatScreen, &ui_AlarmMinuteScreen, &ui_AlarmHourScreen };
+    for(int step = 0; step < 3; step++) {
+        CHECK(ui_is_open(steps[step]));
+        ui_Alarm_open(&(ui_alarm_t){ .hour = 1 }, on_alarm);
+        wait(500);
+        CHECK(ui_is_open(steps[step]));
+        if(step == 0) {
+            TAP_DONE();
+            CHECK(s_alarm.hour == 23);  /* Still the first caller's function and time */
+        }
+        if(step < 2) swipe(80, 80, 280, 80);
+    }
+
+    /* Back from the hour cancels */
+    s_alarms = 0;
+    swipe(80, 80, 280, 80);
+    CHECK(ui_is_open(&ui_WelcomeScreen) && s_alarms == 0);
+}
+
+static void The_24_hour_display_has_no_AM_or_PM(void)
+{
+    ui_AlarmRepeatScreen_set_24_hour(true);
+    open_alarm_days(15, 30, 0, on_alarm_stay);
+    CHECK(strcmp(time_at_the_top(), "15:30") == 0);
+    for(int i = 3; i <= 6; i++) CHECK(lv_obj_has_flag(lv_obj_get_child(lv_scr_act(), i), LV_OBJ_FLAG_HIDDEN));
+    TAP_AM();
+    TAP_DONE();
+    CHECK(s_alarms == 1 && s_alarm.hour == 15 && s_alarm.minute == 30);
+
+    ui_AlarmRepeatScreen_set_24_hour(false);  /* Also while it is open */
+    CHECK(strcmp(time_at_the_top(), "3:30") == 0 && strcmp(chosen_half(), "PM") == 0);
+    for(int i = 3; i <= 6; i++) CHECK(!lv_obj_has_flag(lv_obj_get_child(lv_scr_act(), i), LV_OBJ_FLAG_HIDDEN));
+    ui_AlarmRepeatScreen_set_24_hour(true);
+    CHECK(strcmp(time_at_the_top(), "15:30") == 0);
+    ui_AlarmRepeatScreen_set_24_hour(false);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
 static bool open_and_close(int times, const ui_screen_t * extra)
 {
     int32_t blocks, bytes;
@@ -2569,6 +2746,10 @@ int main(void)
     RUN(Wifi_cancel_and_retry);
     RUN(Wifi_goes_back_by_itself);
     RUN(Wifi_changes_look_like_opening);
+    RUN(The_alarm_days_come_after_the_minute_and_are_kept);
+    RUN(Every_mix_of_days_can_be_chosen);
+    RUN(The_alarm_hour_has_24_hours);
+    RUN(The_24_hour_display_has_no_AM_or_PM);
     RUN(Setters_and_names);
     RUN(Fonts_have_accented_letters);
     RUN(Images_are_not_copied);

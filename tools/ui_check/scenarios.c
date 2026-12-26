@@ -273,6 +273,23 @@ static lv_obj_t * wifi_not_found(void) { return wifi(UI_WIFI_NOT_FOUND, "Home Wi
 static lv_obj_t * wifi_no_internet(void) { return wifi(UI_WIFI_NO_INTERNET, "Home Wi-Fi"); }
 static lv_obj_t * wifi_long_name(void) { return wifi(UI_WIFI_NO_INTERNET, "The Wonderful WiFi of the Wizard"); }
 
+/* Only 3:42 in the morning on no day is in Figma, which shows neither AM nor PM as chosen */
+static lv_obj_t * alarm_repeat(int hour, int minute, uint8_t days, bool hour_24)
+{
+    ui_init();
+    ui_AlarmRepeatScreen_set_24_hour(hour_24);
+    ui_Alarm_open(&(ui_alarm_t){ .hour = hour, .minute = minute, .days = days }, NULL);
+    ui_AlarmHourScreen.swipe(LV_DIR_LEFT);    /* On to the minute */
+    ui_AlarmMinuteScreen.swipe(LV_DIR_LEFT);  /* And on to the days */
+    for(int i = 0; i < 50; i++) { lv_tick_inc(10); lv_timer_handler(); }  /* Let it finish sliding in */
+    return lv_scr_act();
+}
+
+static lv_obj_t * alarm_repeat_default(void) { return alarm_repeat(3, 42, 0, false); }
+static lv_obj_t * alarm_repeat_afternoon(void) { return alarm_repeat(22, 5, UI_ALARM_DAY(0) | UI_ALARM_DAY(2) | UI_ALARM_DAY(6), false); }
+static lv_obj_t * alarm_repeat_every_day(void) { return alarm_repeat(12, 0, 0x7F, false); }
+static lv_obj_t * alarm_repeat_24_hour(void) { return alarm_repeat(15, 30, UI_ALARM_DAY(4), true); }
+
 const ui_scenario_t ui_scenarios[] = {
     { "WelcomeScreen", "default", welcome },
     { "CurvedTitle", "cover_flow", title_cover_flow },
@@ -319,5 +336,9 @@ const ui_scenario_t ui_scenarios[] = {
     { "WifiStatusScreen", "not_found", wifi_not_found },
     { "WifiStatusScreen", "no_internet", wifi_no_internet },
     { "WifiStatusScreen", "long_name", wifi_long_name },
+    { "AlarmRepeatScreen", "default", alarm_repeat_default },
+    { "AlarmRepeatScreen", "afternoon", alarm_repeat_afternoon },
+    { "AlarmRepeatScreen", "every_day", alarm_repeat_every_day },
+    { "AlarmRepeatScreen", "24_hour", alarm_repeat_24_hour },
     { 0 }
 };
