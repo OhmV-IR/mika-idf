@@ -24,6 +24,13 @@ lv_obj_t * ui_CheckRow_create(lv_obj_t * parent, const char * text, bool ticked)
 
 bool ui_CheckRow_is_ticked(const lv_obj_t * row);
 
+/* Changes the text and the tick, without LV_EVENT_VALUE_CHANGED. */
+void ui_CheckRow_set(lv_obj_t * row, const char * text, bool ticked);
+
+/* For texts of any length: one that does not fit the row, as wide as it is now, ends in dots. Call it before
+ * ui_CheckRow_set. */
+void ui_CheckRow_cut_long_text(lv_obj_t * row);
+
 #ifdef __cplusplus
 }
 #endif

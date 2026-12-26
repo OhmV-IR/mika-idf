@@ -6,7 +6,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>Add music</title>
+<title>Music and radio</title>
 <style>
   :root { --text: #1d1d1f; --soft: #435998; --back: #fff; --line: #d9dbe3; --bad: #b3261e; --button: #eef0f7; }
   @media (prefers-color-scheme: dark) {
@@ -23,6 +23,7 @@
   button:disabled { opacity: 0.45; cursor: default; }
   input[type=text] { font: inherit; color: var(--text); background: var(--back); border: 1px solid var(--line);
     border-radius: 10px; padding: 8px 12px; min-height: 44px; width: 100%; }
+  label input[type=text] { display: block; margin-top: 4px; }
   input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; }
   input[type=file]:focus-visible + .button, button:focus-visible { outline: 3px solid var(--soft); outline-offset: 2px; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -35,6 +36,11 @@
   li small { display: block; color: var(--soft); font-size: 13px; }
   li button { padding: 8px 10px; }
   #queue li { display: block; }
+  #stations li { flex-wrap: wrap; }
+  #stations .name { flex-basis: 100%; }
+  #tabs { margin-bottom: 12px; }
+  #tabs [aria-pressed=true] { border-color: var(--soft); border-width: 2px; font-weight: 600; }
+  #station label { display: block; margin-bottom: 12px; }
   #pin { width: 9em; font-size: 24px; letter-spacing: 4px; }
   progress { width: 100%; height: 8px; }
   #path button { min-height: 36px; padding: 4px 10px; }
@@ -49,7 +55,7 @@
 </head>
 <body>
 <main>
-  <h1>Add music</h1>
+  <h1>Music and radio</h1>
 
   <form id="login" hidden>
     <p>Enter the PIN that the speaker shows.</p>
@@ -59,6 +65,11 @@
     </div>
     <p id="login-error" class="bad" role="alert"></p>
   </form>
+
+  <nav id="tabs" class="row" aria-label="Section" hidden>
+    <button type="button" id="music-tab">Music</button>
+    <button type="button" id="radio-tab">Radio stations</button>
+  </nav>
 
   <section id="card" hidden>
     <nav id="path" class="row" aria-label="Folder"></nav>
@@ -79,6 +90,33 @@
     <h2>On the card <span id="free" class="note"></span></h2>
     <ul id="entries"></ul>
   </section>
+
+  <section id="radio" hidden>
+    <p id="radio-message" role="status"></p>
+    <ul id="stations"></ul>
+    <div class="row" style="margin-top: 12px">
+      <button type="button" id="add-station" class="station-change">Add station</button>
+      <input type="file" id="import" class="station-change" accept=".txt,text/plain">
+      <label for="import" class="button">Import</label>
+      <button type="button" id="export">Export</button>
+    </div>
+    <p class="note">The speaker tests a new address before saving it. This stops all its sound. The radio comes back
+      afterwards; anything else stays stopped.</p>
+  </section>
+
+  <dialog id="station">
+    <form id="station-form">
+      <p id="station-title"></p>
+      <label>Name<input type="text" id="station-name" autocomplete="off"></label>
+      <label>Address<input type="text" id="station-url" inputmode="url" autocomplete="off" autocapitalize="off"
+                           spellcheck="false" placeholder="https://"></label>
+      <p id="station-status" role="status"></p>
+      <div class="row">
+        <button type="button" id="station-cancel">Cancel</button>
+        <button id="station-save">Save</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="dialog">
     <form method="dialog">
@@ -129,8 +167,22 @@ function setPin(value) {
   try { sessionStorage.setItem('pin', value); } catch { /* It then only lasts until a reload */ }
 }
 
+let tab = 'music';
+
+function showPage() {
+  byId('login').hidden = true;
+  byId('tabs').hidden = false;
+  byId('card').hidden = tab !== 'music';
+  byId('radio').hidden = tab !== 'radio';
+  byId('music-tab').setAttribute('aria-pressed', tab === 'music');
+  byId('radio-tab').setAttribute('aria-pressed', tab === 'radio');
+}
+
 function askForPin(why) {
   setPin('');
+  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close('cancel');
+  byId('tabs').hidden = true;
+  byId('radio').hidden = true;
   byId('card').hidden = true;
   byId('login').hidden = false;
   byId('login-error').textContent = why || '';
@@ -210,8 +262,7 @@ async function open(path) {
   try {
     const data = await api('list', path);
     folder = path;
-    byId('login').hidden = true;
-    byId('card').hidden = false;
+    showPage();
     showPath();
     showEntries(data);
     return true;
@@ -222,8 +273,7 @@ async function open(path) {
       say(error.message, true);
       return open('/');
     } else {
-      byId('login').hidden = true;
-      byId('card').hidden = false;
+      showPage();
       showPath();
       byId('entries').textContent = '';
       say(error.message, true);
@@ -419,15 +469,250 @@ for (const type of ['dragenter', 'dragover', 'dragleave', 'drop']) {
   });
 }
 
+// ---- Radio stations ----
+
+let stations = [];
+let most = 32;
+let working = false;  // The list is being changed
+
+const stationLine = station => station.name + '\t' + station.url;
+const byteLength = text => new TextEncoder().encode(text).length;
+const isSaved = url => stations.some(station => station.url === url);
+const lowerScheme = url => url.replace(/^https?:/i, scheme => scheme.toLowerCase());
+
+// Why the speaker would not take this station, or ''. It checks again itself
+function stationProblem({name, url}) {
+  if (!name) return 'Give the station a name.';
+  if (/[\x00-\x1f\x7f]/.test(name)) return 'The name has characters that cannot be used.';
+  if (byteLength(name) > 64) return 'The name is too long.';
+  if (!/^https?:\/\/[^\/?#]/.test(url)) return 'The address must start with http:// or https://, and name a server.';
+  if (/[\x00-\x20\x7f]/.test(url)) return 'The address must not contain spaces.';
+  if (byteLength(url) > 512) return 'The address is too long.';
+  return '';
+}
+
+function radioSay(text, bad) {
+  byId('radio-message').textContent = text;
+  byId('radio-message').className = bad ? 'bad' : 'note';
+}
+
+function lockStations() {
+  for (const control of document.querySelectorAll('.station-change')) {
+    control.disabled = working || control.dataset.end === 'true';
+  }
+  byId('add-station').disabled = working || stations.length >= most;
+  byId('export').disabled = !stations.length;
+}
+
+function showStations() {
+  const list = byId('stations');
+  list.textContent = '';
+  stations.forEach((station, index) => {
+    const item = element('li', undefined, list);
+    const label = element('div', undefined, item);
+    label.className = 'name';
+    element('span', station.name, label);
+    element('small', station.url, label);  // As text, never as a link
+    const add = (text, clicked, what) => {
+      const made = button(text, item, clicked, what + ' ' + station.name);
+      made.className = 'station-change';
+      return made;
+    };
+    add('↑', () => move(index, -1), 'Move up').dataset.end = index === 0;
+    add('↓', () => move(index, 1), 'Move down').dataset.end = index === stations.length - 1;
+    add('Edit', () => editStation(index), 'Edit');
+    add('Delete', () => removeStation(index), 'Delete');
+  });
+  if (!stations.length) element('li', 'There are no stations.', list).className = 'note';
+  lockStations();
+}
+
+async function loadStations() {
+  try {
+    const data = await api('stations');
+    stations = data.stations;
+    most = data.most;
+    showStations();
+  } catch (error) {
+    if (isPinError(error)) return askForPin(error.message);
+    radioSay(error.message, true);
+  }
+}
+
+const saveStations = list => api('stations-save', ...list.map(stationLine));
+
+// Does one change after another, and then shows what the speaker has
+async function changeStations(work) {
+  working = true;
+  lockStations();
+  radioSay('');
+  try {
+    await work();
+  } catch (error) {
+    if (isPinError(error)) askForPin(error.message);
+    else radioSay(error.message, true);
+  }
+  working = false;
+  if (pin) await loadStations();
+}
+
+// Why the speaker cannot play this address, or '' if it can. Throws if it could not find out
+async function testAddress(url, cancelled = () => false) {
+  const {test} = await api('station-test', url);
+  for (let tries = 0; tries < 60 && !cancelled(); tries++) {
+    await new Promise(resolve => setTimeout(resolve, 700));
+    const answer = await api('station-tested', test);
+    if (answer.result === 'plays') return '';
+    if (answer.result === 'failed') return answer.error;
+    if (answer.result === 'stopped') throw {status: 0, message: answer.error};
+  }
+  throw {status: 0, message: 'The test did not finish. Try again.'};
+}
+
+function move(index, by) {
+  const list = stations.slice();
+  [list[index], list[index + by]] = [list[index + by], list[index]];
+  changeStations(() => saveStations(list));
+}
+
+async function removeStation(index) {
+  if (!await ask('Delete the station “' + stations[index].name + '”?', 'Delete')) return;
+  await changeStations(() => saveStations(stations.filter((station, i) => i !== index)));
+}
+
+let edited = null;  // The index of the station in the dialog, or null for a new one
+let dialogNumber = 0;  // Counts up when the dialog opens and closes, to give up what it was doing
+
+function stationStatus(text, bad) {
+  byId('station-status').textContent = text;
+  byId('station-status').className = bad ? 'bad' : 'note';
+}
+
+function editStation(index) {
+  edited = index;
+  dialogNumber++;
+  byId('station-title').textContent = index === null ? 'Add a station' : 'Change the station';
+  byId('station-name').value = index === null ? '' : stations[index].name;
+  byId('station-url').value = index === null ? '' : stations[index].url;
+  byId('station-save').disabled = false;
+  stationStatus('');
+  byId('station').showModal();
+}
+
+byId('station').addEventListener('close', () => dialogNumber++);
+byId('station-cancel').addEventListener('click', () => byId('station').close());
+byId('add-station').addEventListener('click', () => editStation(null));
+
+byId('station-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const mine = dialogNumber;
+  const cancelled = () => mine !== dialogNumber;
+  const station = {name: byId('station-name').value.trim(), url: lowerScheme(byId('station-url').value.trim())};
+  const problem = stationProblem(station);
+  if (problem) return stationStatus(problem, true);
+  byId('station-save').disabled = true;
+  try {
+    if (!isSaved(station.url)) {
+      stationStatus('Testing the address. This can take 20 seconds…');
+      const why = await testAddress(station.url, cancelled);
+      if (cancelled()) return;
+      if (why) return stationStatus(why, true);
+    }
+    const list = stations.slice();
+    if (edited === null) list.push(station);
+    else list[edited] = station;
+    stationStatus('Saving…');
+    await saveStations(list);
+    if (!cancelled()) byId('station').close();
+    radioSay('Saved.');
+    await loadStations();
+  } catch (error) {
+    if (isPinError(error)) askForPin(error.message);
+    else if (!cancelled()) stationStatus(error.message, true);
+  } finally {
+    if (!cancelled()) byId('station-save').disabled = false;
+  }
+});
+
+byId('export').addEventListener('click', () => {
+  const link = element('a');
+  link.href = URL.createObjectURL(new Blob(stations.map(station => stationLine(station) + '\n'), {type: 'text/plain'}));
+  link.download = 'radio-stations.txt';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+});
+
+// The stations in a file as Export writes it. Throws for a line that is not one
+function readStations(text) {
+  const list = [];
+  text.split(/\r?\n/).forEach((line, index) => {
+    if (!line.trim()) return;
+    const at = line.indexOf('\t');
+    const station = {name: line.slice(0, at).trim(), url: lowerScheme(line.slice(at + 1).trim())};
+    const problem = at < 0 ? 'It needs a name, a tab and an address.' : stationProblem(station);
+    if (problem) throw {message: 'Line ' + (index + 1) + ' of the file: ' + problem};
+    list.push(station);
+  });
+  if (!list.length) throw {message: 'The file has no stations.'};
+  if (list.length > most) throw {message: 'The file has more than ' + most + ' stations.'};
+  return list;
+}
+
+byId('import').addEventListener('change', async event => {
+  const file = event.target.files[0];
+  event.target.value = '';  // So that the same file can be chosen again
+  if (!file) return;
+  radioSay('');
+  let list;
+  try {
+    if (file.size > 65536) throw {message: 'This file is too big to be a list of stations.'};
+    list = readStations(await file.text());
+  } catch (error) {
+    return radioSay(error.message, true);
+  }
+  if (!await ask('Replace the stations on the speaker with the ' + list.length + ' in this file?', 'Replace')) return;
+  await changeStations(async () => {
+    const kept = [];
+    const left = [];
+    for (const [index, station] of list.entries()) {
+      if (!isSaved(station.url)) {
+        radioSay('Testing ' + (index + 1) + ' of ' + list.length + ': ' + station.name + '. Keep this page open.');
+        if (await testAddress(station.url)) {
+          left.push(station.name);
+          continue;
+        }
+      }
+      kept.push(station);
+    }
+    if (!kept.length) throw {message: 'The speaker cannot play any station in the file, so nothing changed.'};
+    await saveStations(kept);
+    radioSay('Imported ' + kept.length + (kept.length === 1 ? ' station.' : ' stations.') +
+             (left.length ? ' Left out, because the speaker cannot play them: ' + left.join(', ') : ''), !!left.length);
+  });
+});
+
+byId('music-tab').addEventListener('click', () => {
+  tab = 'music';
+  showPage();
+});
+byId('radio-tab').addEventListener('click', () => {
+  tab = 'radio';
+  showPage();
+  if (!working) loadStations();
+});
+
 window.addEventListener('beforeunload', event => {
-  if (busy) event.preventDefault();
+  if (busy || working) event.preventDefault();
 });
 
 byId('login').addEventListener('submit', event => {
   event.preventDefault();
   setPin(byId('pin').value.trim());
   say('');
-  open('/');
+  radioSay('');
+  open('/').then(() => {
+    if (pin && tab === 'radio') loadStations();
+  });
 });
 
 if (pin) open('/');

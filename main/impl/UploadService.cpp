@@ -29,6 +29,8 @@ static std::mutex s_mutex;
 static bool s_task = false;
 static uint32_t s_wanted = 0;    // The number of the session that should run, 0 for off
 static uint32_t s_sessions = 0;  // Numbers given out
+static bool s_leaving = false;   // Upload_LeaveCard was called
+static bool s_busy = false;      // The task may be using the card
 static UploadStatus s_status = {};
 static std::string s_pin;
 static std::string s_address;
@@ -168,6 +170,7 @@ static void Upload_Run() {
         {
             std::lock_guard<std::mutex> lock(s_mutex);
             wanted = s_wanted;
+            s_busy = s_busy || wanted != 0;
         }
         if (wanted != running) {
             if (running != 0) {
@@ -182,12 +185,17 @@ static void Upload_Run() {
         {
             std::lock_guard<std::mutex> lock(s_mutex);
             // Not while a file arrives, so that the scan does not slow it down
-            rescan = s_changed && !s_status.receiving &&
+            rescan = s_changed && !s_leaving && !s_status.receiving &&
                      (running == 0 || steady_clock::now() - s_changed_at >= RESCAN_AFTER);
             s_changed = s_changed && !rescan;
+            s_busy = s_busy || rescan;  // It asks the card whether it is there
         }
         if (rescan) {
             Library_Rescan();
+        }
+        {
+            std::lock_guard<std::mutex> lock(s_mutex);
+            s_busy = running != 0;
         }
     }
 }
@@ -210,7 +218,7 @@ bool Upload_Start() {
 
 void Upload_TurnOn() {
     std::lock_guard<std::mutex> lock(s_mutex);
-    if (s_wanted != 0) {
+    if (s_wanted != 0 || s_leaving) {
         return;
     }
     s_status = {};
@@ -236,6 +244,19 @@ void Upload_TurnOff() {
     s_address.clear();
     Wake_Task();
     Publish();
+}
+
+void Upload_LeaveCard() {
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        s_leaving = true;
+    }
+    Upload_TurnOff();
+}
+
+bool Upload_HasLeftCard() {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return s_leaving && !s_busy;
 }
 
 UploadInfo Upload_Info() {

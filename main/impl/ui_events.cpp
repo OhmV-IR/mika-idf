@@ -2,7 +2,11 @@
 #include "ui_events.h"
 
 #include "Events.h"
+#include "Messages.h"
+#include "LibraryService.h"
+#include "PlayerService.h"
 #include "Settings.h"
+#include "TodoService.h"
 #include "WifiService.h"
 
 static void Publish_Command(EventType type) {
@@ -16,6 +20,22 @@ void ui_event_wifi_cancel(void) {
 
 bool ui_event_wifi_retry(void) {
     return Wifi_Retry();
+}
+
+// Not while the screen is off: nobody looks, and a scan takes power
+void ui_event_wifi_scan(void) {
+    Event screen;
+    if (!Events_Latest(EVENT_SCREEN, &screen) || screen.screen != SCREEN_OFF) {
+        Wifi_Scan();
+    }
+}
+
+void ui_event_wifi_join(const char* name, const char* password) {
+    Wifi_Join(name, password);
+}
+
+bool ui_event_wifi_join_saved(const char* name) {
+    return Wifi_JoinSaved(name);
 }
 
 void ui_event_set_volume(int percent) {
@@ -38,10 +58,52 @@ void ui_event_set_off_after(int seconds) {
     SETTING_OFF_AFTER.Set(seconds);
 }
 
+void ui_event_set_volume_limit(int percent) {
+    SETTING_VOLUME_LIMIT.Set(percent);
+}
+
+void ui_event_set_bass(int decibels) {
+    SETTING_BASS.Set(decibels);
+}
+
+void ui_event_set_mid(int decibels) {
+    SETTING_MID.Set(decibels);
+}
+
+void ui_event_set_treble(int decibels) {
+    SETTING_TREBLE.Set(decibels);
+}
+
+void ui_event_reset_tone(void) {
+    SETTING_BASS.Set(BASS_DEFAULT);
+    SETTING_MID.Set(MID_DEFAULT);
+    SETTING_TREBLE.Set(TREBLE_DEFAULT);
+}
+
+void ui_event_play_playlist(uint32_t playlist) {
+    Player_Play(playlist, LIBRARY_NO_SONG);
+}
+
 void ui_event_measure_storage(void) {
     Publish_Command(EVENT_MEASURE_STORAGE);
 }
 
 void ui_event_factory_reset(void) {
     Publish_Command(EVENT_FACTORY_RESET);
+}
+
+void ui_event_todo_add(const char* text) {
+    Todo_Add(text);
+}
+
+void ui_event_todo_edit(uint32_t id, const char* text) {
+    Todo_Edit(id, text);
+}
+
+void ui_event_todo_tick(uint32_t id, bool ticked) {
+    Todo_SetTicked(id, ticked);
+}
+
+void ui_event_todo_full(void) {
+    Message_Show("List is full", "Hold an item and clear its text to delete it, then add another.");
 }

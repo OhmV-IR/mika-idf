@@ -1,13 +1,16 @@
 // Tests for the factory reset and the storage sizes, with the real settings, messages and events, and pretend flash.
 // See CMakeLists.txt for how to run them.
 #include "Events.h"
+#include "LibraryService.h"
 #include "Messages.h"
+#include "PlayerService.h"
 #include "SD_Card.h"
 #include "Services.h"
 #include "Settings.h"
 #include "SettingsStore.h"
 #include "Storage.h"
 #include "SystemService.h"
+#include "TodoService.h"
 #include "WifiDriver.h"
 #include "WifiService.h"
 #include "esp_system.h"
@@ -65,6 +68,12 @@ static bool Do(const std::string& what, bool works) {
     }
     Meanwhile("after " + what);
     return works;
+}
+
+static uint32_t s_played_playlist, s_played_song = 1;
+void Player_Play(uint32_t playlist, uint32_t song) {
+    s_played_playlist = playlist;
+    s_played_song = song;
 }
 
 bool SettingsStore_Open() { return true; }
@@ -133,7 +142,16 @@ bool Storage_Erase() {
 }
 
 static SD_Result s_card = SD_READY;
+static std::atomic<bool> s_card_slow = false;
+static std::atomic<int> s_card_reads = 0;
+static std::atomic<bool> s_card_reading = false;
 SD_Result SD_GetUsage(uint64_t* used, uint64_t* total) {
+    s_card_reads++;
+    s_card_reading = true;
+    while (s_card_slow) {
+        std::this_thread::sleep_for(1ms);
+    }
+    s_card_reading = false;
     if (s_card == SD_READY) {
         *used = 12ull << 30;
         *total = 1024ull << 30;
@@ -628,11 +646,83 @@ static void Storage_is_measured_when_asked() {
     s_storage_works = true;
 }
 
+// The to-do list is tested by todo_tests.cpp. Here, what the screen asks for reaches it
+static std::string s_todo_asked;
+bool Todo_Add(const std::string& text) {
+    s_todo_asked += "add " + text + ";";
+    return true;
+}
+void Todo_Edit(uint32_t id, const std::string& text) { s_todo_asked += "edit " + std::to_string(id) + " " + text + ";"; }
+void Todo_SetTicked(uint32_t id, bool ticked) {
+    s_todo_asked += "tick " + std::to_string(id) + (ticked ? " yes;" : " no;");
+}
+
+static void Screens_change_the_to_do_list() {
+    ui_event_todo_add("Walk Benji");
+    ui_event_todo_edit(3, "");
+    ui_event_todo_tick(4, true);
+    CHECK(s_todo_asked == "add Walk Benji;edit 3 ;tick 4 yes;");
+}
+
+// Last of all, because it is for good
+static void A_shutdown_leaves_the_card_alone() {
+    Event event;
+    while (s_ui.Receive(&event, 0)) {
+    }
+    s_card_slow = true;
+    ui_event_measure_storage();
+    for (int i = 0; i < 2000 && !s_card_reading; i++) {
+        std::this_thread::sleep_for(1ms);
+    }
+    CHECK(s_card_reading);
+    System_LeaveCard();
+    CHECK(!System_HasLeftCard());  // The card is still being read
+    s_card_slow = false;
+    for (int i = 0; i < 2000 && !System_HasLeftCard(); i++) {
+        std::this_thread::sleep_for(1ms);
+    }
+    CHECK(System_HasLeftCard());
+    const int reads = s_card_reads;
+    const StorageState storage = Measure();
+    CHECK(storage.card == STORAGE_CARD_UNKNOWN && storage.internal_ready);
+    CHECK(s_card_reads == reads && System_HasLeftCard());
+}
+
+static void A_playlist_is_played_from_its_start() {
+    ui_event_play_playlist(4);
+    CHECK(s_played_playlist == 4 && s_played_song == LIBRARY_NO_SONG);
+}
+
 static void Screens_change_settings() {
     ui_event_set_brightness(33);
     ui_event_set_dim_after(60);
     ui_event_set_off_after(600);
     CHECK(SETTING_BRIGHTNESS.Get() == 33 && SETTING_DIM_AFTER.Get() == 60 && SETTING_OFF_AFTER.Get() == 600);
+
+    ui_event_set_bass(4);
+    ui_event_set_mid(-3);
+    ui_event_set_treble(100);
+    ui_event_set_volume_limit(70);
+    CHECK(SETTING_BASS.Get() == 4 && SETTING_MID.Get() == -3 && SETTING_TREBLE.Get() == 6);
+    ui_event_reset_tone();  // The volume limit is not part of the tone
+    CHECK(SETTING_BASS.Get() == BASS_DEFAULT && SETTING_MID.Get() == MID_DEFAULT &&
+          SETTING_TREBLE.Get() == TREBLE_DEFAULT && SETTING_VOLUME_LIMIT.Get() == 70);
+    ui_event_set_volume_limit(0);
+    CHECK(SETTING_VOLUME_LIMIT.Get() == 20);
+}
+
+static void A_screen_that_is_off_looks_for_no_networks() {
+    static EventInbox inbox("Test", {EVENT_WIFI_LIST});
+    Event event = {EVENT_SCREEN, {}};
+    Event list;
+    for (const ScreenState state : {SCREEN_OFF, SCREEN_DIMMED, SCREEN_ACTIVE}) {
+        event.screen = state;
+        Events_Publish(event);
+        while (inbox.Receive(&list, 500)) {
+        }
+        ui_event_wifi_scan();  // A scan that starts is published at once
+        CHECK(inbox.Receive(&list, 0) == (state != SCREEN_OFF));
+    }
 }
 
 int main(int argc, char** argv) {
@@ -648,12 +738,16 @@ int main(int argc, char** argv) {
 #define RUN(test) (printf("%s\n", #test), test())
     RUN(Storage_is_measured_when_asked);
     RUN(Screens_change_settings);
+    RUN(Screens_change_the_to_do_list);
+    RUN(A_playlist_is_played_from_its_start);
+    RUN(A_screen_that_is_off_looks_for_no_networks);
     RUN(Only_a_yes_erases_anything);
     RUN(A_failure_is_told_and_nothing_restarts);
     RUN(No_network_survives_a_reset_that_fails);
     printf("No_network_survives_a_reset\n");
     fflush(stdout);
     No_network_survives_a_reset(argv[0]);
+    RUN(A_shutdown_leaves_the_card_alone);
     RUN(Everything_is_in_flash_before_the_restart);  // Last, because the service does not come back
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures);
     fflush(stdout);

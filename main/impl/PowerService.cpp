@@ -5,16 +5,27 @@
 #include <cstdio>
 #include <iterator>
 
+#include "AudioFile.h"
+#include "AudioService.h"
 #include "BatteryGauge.h"
 #include "BatteryGuard.h"
+#include "CoverService.h"
 #include "Events.h"
+#include "LibraryService.h"
+#include "PlayerService.h"
 #include "PowerBoard.h"
 #include "Services.h"
 #include "Settings.h"
+#include "SystemService.h"
 #include "UiTask.h"
+#include "UploadService.h"
 
 static constexpr uint32_t GOODBYE_MS = 5000;  // How long the screen says goodbye
 static constexpr uint32_t UI_PERIOD_MS = 5;
+
+// How much longer than that it waits for the SD card to be let go. An upload can take about 10 seconds to stop
+static constexpr uint32_t CARD_WAIT_MS = 10000;
+static constexpr uint32_t CARD_POLL_MS = 100;
 
 // For the voltage at the start, before the gauge has a reading
 static constexpr int START_SAMPLES = 9;
@@ -32,13 +43,52 @@ static void Publish_Low_Battery(int percent, bool shutting_down) {
 
 // The one place where a shutdown stops the sound
 static void Stop_Audio() {
-    // The audio service is not here yet (ticket 1202). Call its Audio_Stop() here. It only asks for a fade out, and the
-    // SD card is closed GOODBYE_MS later, by when a file that was playing is closed
+    Audio_Stop();          // Fades out. Web radio notices and stays stopped
+    AudioFile_LeaveCard();  // Closes the file, and opens no other, whatever is asked to play from here on
 }
+
+// Everything that reads or writes the SD card. Something new that does goes here
+struct CardUser {
+    const char* name;
+    void (*leave)();     // Returns at once, and is safe before the service has started
+    bool (*has_left)();  // True once it has nothing open on the card
+};
+
+static const CardUser CARD_USERS[] = {
+    {"music player", Player_LeaveCard, Player_HasLeftCard},  // First, so that it knows why the sound stops
+    {"audio player", Stop_Audio, AudioFile_HasLeftCard},
+    {"library", Library_LeaveCard, Library_HasLeftCard},
+    {"cover loader", Cover_LeaveCard, Cover_HasLeftCard},
+    {"upload page", Upload_LeaveCard, Upload_HasLeftCard},
+    {"storage check", System_LeaveCard, System_HasLeftCard},
+};
 
 static void Save_Settings() {
     if (!Settings_Save()) {
         printf("Power: the settings could not be saved\n");
+    }
+}
+
+static bool Card_Is_Free() {
+    return std::all_of(std::begin(CARD_USERS), std::end(CARD_USERS),
+                       [](const CardUser& user) { return user.has_left(); });
+}
+
+// Waits for the users of the card, and then closes it. If one does not answer, the card stays mounted: closing it under
+// a task that uses it could crash, and writes nothing that sleeping would lose
+static void Close_Sd_Card(void (*wait)(uint32_t ms)) {
+    for (uint32_t waited = 0; !Card_Is_Free() && waited < CARD_WAIT_MS; waited += CARD_POLL_MS) {
+        wait(CARD_POLL_MS);
+    }
+    bool free = true;
+    for (const CardUser& user : CARD_USERS) {
+        if (!user.has_left()) {
+            printf("Power: the %s still uses the SD card, so it is not closed\n", user.name);
+            free = false;
+        }
+    }
+    if (free) {
+        PowerBoard_CloseSdCard();
     }
 }
 
@@ -47,10 +97,12 @@ static void Shut_Down(int percent, void (*wait)(uint32_t ms)) {
     printf("Power: the battery is empty, shutting down\n");
     Publish_Low_Battery(percent, true);
     Save_Settings();  // First, in case the power does not last
-    Stop_Audio();
+    for (const CardUser& user : CARD_USERS) {
+        user.leave();  // All at once, so that they stop while the screen says goodbye
+    }
     wait(GOODBYE_MS);
     Save_Settings();  // In case something changed meanwhile
-    PowerBoard_CloseSdCard();
+    Close_Sd_Card(wait);
     PowerBoard_DeepSleep();
 }
 

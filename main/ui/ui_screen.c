@@ -337,6 +337,11 @@ void ui_back(void)
     else if(s_history_count > 0) open(s_history[s_history_count - 1], true);
 }
 
+void ui_screen_forget_history(void)
+{
+    s_history_count = 0;
+}
+
 bool ui_has_overlay(void)
 {
     return s_overlay.root != NULL;

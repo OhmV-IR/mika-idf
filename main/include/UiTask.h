@@ -5,8 +5,12 @@
  */
 #pragma once
 
-// Starts the display, touch and LVGL.
+// Starts the display, touch and LVGL, and draws WelcomeScreen, so that it is there when the backlight comes on.
 bool Ui_Start();
+
+// Call once, when the services have started: changes from WelcomeScreen to the home screen. Messages that are waiting,
+// such as about a problem during startup, show from the next Ui_Loop.
+void Ui_StartupDone();
 
 // Handles waiting events, then lets LVGL work. Call it from loop(), or from a service's start that keeps the UI task
 // waiting while something must show.

@@ -1,0 +1,288 @@
+#include "AlarmService.h"
+
+#include <chrono>
+#include <cstdio>
+#include <mutex>
+#include <optional>
+#include <string>
+
+#include "AlarmSound.h"
+#include "AudioService.h"
+#include "ClockService.h"
+#include "DisplayService.h"
+#include "Messages.h"
+#include "PlayerService.h"
+#include "RadioService.h"
+#include "Services.h"
+#include "Storage.h"
+
+using std::chrono::steady_clock;
+
+static constexpr char ALARMS_FILE[] = "alarms.txt";
+static constexpr uint32_t TICK_MS = 200;  // How late it can ring
+
+static EventInbox s_inbox("Alarms", {EVENT_ALARM_WORK, EVENT_LOW_BATTERY});
+
+// Held while using the two below
+static std::mutex s_mutex;
+static AlarmLogic s_logic(Clock_ToLocal);
+static bool s_loaded = false;
+
+// ---- Everything from here on is only used by the alarm task ----
+
+static AlarmSound s_sound;
+static std::string s_saved;        // What the storage has
+static bool s_cannot_save = false;  // It could not be read, so it is not written over
+
+// What to start again after the ringing: what it interrupted last
+static bool s_resume_music = false;
+static std::optional<size_t> s_resume_radio;
+
+static std::optional<time_t> Time_Of_Day() {
+    time_t utc = 0;
+    return Clock_Now(&utc) ? std::optional<time_t>(utc) : std::nullopt;
+}
+
+static void Load() {
+    std::string contents;
+    const StorageLoadResult result = Storage_Load(ALARMS_FILE, &contents);
+    std::lock_guard<std::mutex> lock(s_mutex);
+    if (result == STORAGE_LOADED) {
+        s_logic.Load(contents);
+    }
+    s_saved = s_logic.Format();
+    s_cannot_save = result == STORAGE_ERROR;
+    s_loaded = true;
+}
+
+static void Save(const std::string& alarms) {
+    if (alarms == s_saved) {
+        return;
+    }
+    s_saved = alarms;  // Also if it fails, so that the message only comes back with the next change
+    if (s_cannot_save || !Storage_Save(ALARMS_FILE, alarms)) {
+        Message_Show("Alarms not saved", "They may be lost when the device restarts.");
+    }
+}
+
+// Such as 7:05 AM
+static std::string Time_Text(const Alarm& alarm) {
+    char text[16];
+    snprintf(text, sizeof(text), "%d:%02d %s", alarm.hour % 12 == 0 ? 12 : alarm.hour % 12, alarm.minute,
+             alarm.hour < 12 ? "AM" : "PM");
+    return text;
+}
+
+static void Report_Missed(const std::vector<Alarm>& missed) {
+    if (missed.empty()) {
+        return;
+    }
+    std::string times;
+    for (const Alarm& alarm : missed) {
+        times += (times.empty() ? "" : ", ") + Time_Text(alarm);
+    }
+    printf("Alarms: missed %s\n", times.c_str());
+    if (missed.size() == 1) {
+        Message_Show("Missed alarm", ("The " + times + " alarm did not ring.").c_str());
+    } else {
+        Message_Show("Missed alarms", ("These did not ring: " + times + ".").c_str());
+    }
+}
+
+// Music and radio make way for the ringing, also if they are started while it rings
+static void Pause_Music() {
+    if (Player_Status().state == PLAYER_PLAYING) {
+        Player_Pause();
+        s_resume_music = true;
+        s_resume_radio.reset();
+    }
+    const RadioStatus radio = Radio_Status();
+    if (radio.state == RADIO_CONNECTING || radio.state == RADIO_PLAYING) {
+        Radio_Stop();
+        s_resume_radio = radio.station;
+        s_resume_music = false;
+    }
+}
+
+// Call it often, with what rings now
+static void Ring(bool ringing, uint32_t starts) {
+    static bool was_ringing = false;
+    static uint32_t last_starts = 0;
+    if (ringing) {
+        if (!was_ringing) {
+            s_resume_music = false;
+            s_resume_radio.reset();
+            s_sound.Begin();
+        }
+        Pause_Music();
+        // Also if something else took the speaker meanwhile
+        if (!was_ringing || !Audio_IsCurrent(s_sound)) {
+            Audio_Play(s_sound);
+        }
+        if (starts != last_starts) {
+            Display_Wake();
+            Display_KeepAwake(AWAKE_RINGING, ALARM_RINGS_FOR);
+        }
+    } else if (was_ringing) {
+        Audio_StopIf(s_sound);
+        Display_KeepAwake(AWAKE_RINGING, std::chrono::seconds(0));
+        if (s_resume_music) {
+            Player_Resume();
+        } else if (s_resume_radio) {
+            Radio_Play(*s_resume_radio);
+        }
+    }
+    was_ringing = ringing;
+    last_starts = starts;
+}
+
+static void Publish(const std::vector<Alarm>& list, AlarmEvent alarm, const TimerEvent& timer) {
+    static std::vector<Alarm> last_list;
+    static std::optional<AlarmEvent> last_alarm;
+    static std::optional<TimerEvent> last_timer;
+    alarm.list = last_alarm ? last_alarm->list : 0;
+    if (list != last_list) {
+        last_list = list;
+        alarm.list++;
+    }
+    if (last_alarm != alarm) {
+        last_alarm = alarm;
+        Event event = {EVENT_ALARM, {}};
+        event.alarm = alarm;
+        Events_Publish(event);
+    }
+    if (last_timer != timer) {
+        last_timer = timer;
+        Event event = {EVENT_TIMER, {}};
+        event.timer = timer;
+        Events_Publish(event);
+    }
+}
+
+static void Step() {
+    const std::optional<time_t> utc = Time_Of_Day();
+    std::vector<Alarm> missed;
+    std::vector<Alarm> list;
+    std::string alarms;
+    AlarmEvent alarm = {};
+    TimerEvent timer = {};
+    uint32_t starts = 0;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        const steady_clock::time_point now = steady_clock::now();
+        missed = s_logic.Update(utc, now);
+        list = s_logic.List();
+        alarms = s_logic.Format();
+        alarm = {s_logic.AlarmRinging(), s_logic.TimerRinging(), s_logic.RingingHour(), s_logic.RingingMinute(), 0};
+        timer = s_logic.Timer(now);
+        starts = s_logic.Starts();
+    }
+    Report_Missed(missed);
+    Ring(alarm.alarm || alarm.timer, starts);
+    Publish(list, alarm, timer);
+    Save(alarms);  // Last, because it takes a moment
+}
+
+static void Alarm_Run() {
+    Load();
+    while (true) {
+        Event event;
+        if (s_inbox.Receive(&event, TICK_MS) && event.type == EVENT_LOW_BATTERY && event.low_battery.shutting_down) {
+            // The shutdown stops the sound and closes down, so the ringing ends here for good
+            Audio_StopIf(s_sound);
+            return;
+        }
+        Step();
+    }
+}
+
+bool Alarm_Start() {
+    // 8192 bytes, to save
+    return Service_StartTask("Alarms", Alarm_Run, 8192);
+}
+
+// ---- For other tasks ----
+
+// Does something with the logic, and has the task look at the result at once
+template <typename Work>
+static auto With_Logic(Work work) {
+    std::unique_lock<std::mutex> lock(s_mutex);
+    const auto result = work(s_logic);
+    lock.unlock();
+    Events_Publish({EVENT_ALARM_WORK, {}});
+    return result;
+}
+
+// The same for the alarms, which must be loaded first
+template <typename Work>
+static AlarmResult With_Alarms(Work work) {
+    return With_Logic([&work](AlarmLogic& logic) { return s_loaded ? work(logic) : ALARM_UNAVAILABLE; });
+}
+
+std::vector<Alarm> Alarm_List() {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return s_logic.List();
+}
+
+AlarmResult Alarm_Add(int hour, int minute, uint8_t days) {
+    const std::optional<time_t> utc = Time_Of_Day();
+    return With_Alarms([=](AlarmLogic& logic) { return logic.Add(hour, minute, days, utc); });
+}
+
+AlarmResult Alarm_Change(uint32_t id, int hour, int minute, uint8_t days) {
+    const std::optional<time_t> utc = Time_Of_Day();
+    return With_Alarms([=](AlarmLogic& logic) { return logic.Change(id, hour, minute, days, utc); });
+}
+
+AlarmResult Alarm_Turn(uint32_t id, bool on) {
+    const std::optional<time_t> utc = Time_Of_Day();
+    return With_Alarms([=](AlarmLogic& logic) { return logic.Turn(id, on, utc); });
+}
+
+AlarmResult Alarm_Delete(uint32_t id) {
+    return With_Alarms([id](AlarmLogic& logic) { return logic.Remove(id); });
+}
+
+bool Timer_Start(uint32_t seconds) {
+    return With_Logic([seconds](AlarmLogic& logic) { return logic.StartTimer(seconds, steady_clock::now()); });
+}
+
+void Timer_Pause() {
+    With_Logic([](AlarmLogic& logic) {
+        logic.PauseTimer(steady_clock::now());
+        return true;
+    });
+}
+
+void Timer_Resume() {
+    With_Logic([](AlarmLogic& logic) {
+        logic.ResumeTimer(steady_clock::now());
+        return true;
+    });
+}
+
+void Timer_Cancel() {
+    With_Logic([](AlarmLogic& logic) {
+        logic.CancelTimer();
+        return true;
+    });
+}
+
+TimerEvent Timer_Status() {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return s_logic.Timer(steady_clock::now());
+}
+
+void Ringing_Stop() {
+    With_Logic([](AlarmLogic& logic) {
+        logic.Stop();
+        return true;
+    });
+}
+
+void Ringing_Snooze() {
+    With_Logic([](AlarmLogic& logic) {
+        logic.Snooze(steady_clock::now());
+        return true;
+    });
+}

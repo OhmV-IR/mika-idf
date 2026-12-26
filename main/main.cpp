@@ -1,6 +1,7 @@
 #include "SD_Card.h"
 #include "TCA9554PWR.h"
 
+#include "AlarmService.h"
 #include "AudioService.h"
 #include "AudioTest.h"
 #include "ClockService.h"
@@ -9,6 +10,7 @@
 #include "InputService.h"
 #include "Messages.h"
 #include "LibraryService.h"
+#include "PlayerService.h"
 #include "PowerService.h"
 #include "RadioService.h"
 #include "Services.h"
@@ -16,6 +18,7 @@
 #include "Storage.h"
 #include "SystemService.h"
 #include "TimeZoneService.h"
+#include "TodoService.h"
 #include "UiTask.h"
 #include "UploadService.h"
 #include "UsbCommands.h"
@@ -70,12 +73,13 @@ static const Service SERVICES[] = {
     {"Board", Board_Start},      // The I2C bus and IO expander, used by most of the others
     {"Storage", Storage_Start},  // Before the services that load their data from it
     {"Settings", Settings_Start},  // Before the services that use them
-    {"UI", Ui_Start},
+    {"UI", Ui_Start},  // Draws WelcomeScreen, so before the backlight and before anything slow
     {"Display", Display_Start},  // Turns the backlight on, so after the display is set up
     {"Input", Input_Start},      // Uses the display, and comes before the SD card so that it works soon
     {"Power", Power_Start},
     {"Time zone", TimeZone_Start},  // Before the clock, so that its first time is already local
     {"Clock", Clock_Start},
+    {"To-do", Todo_Start},  // Loads the list, and clears its ticks by the clock
     {"System", System_Start},
     {"SD card", SdCard_Start},   // Can take a few seconds
     {"Audio", Audio_Start},
@@ -84,6 +88,8 @@ static const Service SERVICES[] = {
 #endif
     {"Wi-Fi", Wifi_Start},       // Needs much internal memory, so the others go first
     {"Radio", Radio_Start},
+    {"Player", Player_Start},
+    {"Alarms", Alarm_Start},     // After the clock and the sound that it uses
 #if CONFIG_USB_COMMANDS
     {"USB commands", UsbCommands_Start},
 #endif
@@ -100,6 +106,7 @@ void setup()
     delay(500); // Give serial time to initialize
 
     Services_Start(SERVICES, sizeof(SERVICES) / sizeof(SERVICES[0]));
+    Ui_StartupDone();  // Wi-Fi may still be joining, and the library searching
     Service_LogMemory("after startup");
 }
 
