@@ -3054,6 +3054,7 @@ static void leak_callbacks(lv_obj_t * screen)
     lv_obj_add_event_cb(lv_layer_sys(), on_draw, LV_EVENT_PRESSED, NULL);
 }
 
+/* The leaks stay until the end of the run, so fewer rounds than above, or the heap does not last */
 static void Only_leaks_count_as_leaks(void)
 {
     static const ui_screen_t object = { .name = "One leaked object", .create = leak_one_object };
@@ -3062,9 +3063,9 @@ static void Only_leaks_count_as_leaks(void)
     static const ui_screen_t callbacks = { .name = "Leaked callbacks", .create = leak_callbacks };
     CHECK(open_and_close(200, &NEW_SCREEN));
     CHECK(!open_and_close(200, &object));
-    CHECK(!open_and_close(200, &timers));
-    CHECK(!open_and_close(200, &styles));
-    CHECK(!open_and_close(40, &callbacks));  /* LVGL allows 63 on one object */
+    CHECK(!open_and_close(100, &timers));
+    CHECK(!open_and_close(100, &styles));
+    CHECK(!open_and_close(20, &callbacks));  /* LVGL allows 63 on one object */
 }
 
 static void Only_one_screen_and_overlay_ever_existed(void)
