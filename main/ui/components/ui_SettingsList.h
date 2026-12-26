@@ -1,6 +1,7 @@
 /**
  * @file ui_SettingsList.h
- * The list that SettingsScreen and all its pages are made of: a title, rows of 272 x 56 px, and a mascot below them.
+ * The list that SettingsScreen, all its pages and TimezoneScreen are made of: a title, rows of 272 x 56 px, and a mascot
+ * below them.
  *
  *   lv_obj_t * list = ui_SettingsList_create(screen, "Sound");
  *   ui_SettingsList_add_slider(list, &VOLUME);
@@ -41,6 +42,10 @@ lv_obj_t * ui_SettingsList_add_open(lv_obj_t * list, const lv_img_dsc_t * icon, 
 /* A row to tap that chooses something. Mark the present choice with ui_SettingsRow_set_marked. */
 lv_obj_t * ui_SettingsList_add_choice(lv_obj_t * list, const char * label, lv_event_cb_t tapped, void * user_data);
 
+/* A row to tap with a switch on the right, off at first. tapped gets LV_EVENT_CLICKED, and the switch changes only
+ * with ui_SettingsRow_set_on. */
+lv_obj_t * ui_SettingsList_add_switch(lv_obj_t * list, const char * label, lv_event_cb_t tapped, void * user_data);
+
 /* A row that only shows something. */
 lv_obj_t * ui_SettingsList_add_value(lv_obj_t * list, const char * label, const char * value);
 
@@ -55,6 +60,22 @@ typedef struct {
 /* A slider from 0 to 100%. It keeps the pointer, so make slider a static constant. Set its value afterwards. */
 lv_obj_t * ui_SettingsList_add_slider(lv_obj_t * list, const ui_slider_t * slider);
 
+/* ---- Rows of a name over a line of text, as on TimezoneScreen ----
+ * Such a row is one object that draws itself and keeps no texts, so that a list can have hundreds of them. */
+typedef struct {
+    const char * name;   /* Only read while the row is drawn */
+    char text[48];       /* Below the name. Both are one line, and end in dots if they do not fit */
+    bool tick, chevron;  /* On the right */
+} ui_detail_t;
+
+typedef struct {
+    void (*describe)(int i, ui_detail_t * detail);  /* Fills in row i. Asked each time it is drawn, so keep it quick */
+    void (*tapped)(int i);                          /* May open another screen */
+} ui_details_t;
+
+/* Adds count rows, numbered from 0, and returns the first. The others follow it among the children of the list. It keeps
+ * the pointer, so make details a static constant. When what describe gives has changed, call lv_obj_invalidate(list). */
+lv_obj_t * ui_SettingsList_add_details(lv_obj_t * list, int count, const ui_details_t * details);
 /* A row without content, for one that looks like none of the above. Whatever goes into it needs
  * LV_OBJ_FLAG_IGNORE_LAYOUT. */
 lv_obj_t * ui_SettingsList_add_empty(lv_obj_t * list);
@@ -67,6 +88,7 @@ void ui_SettingsRow_set_label(lv_obj_t * row, const char * label);
 void ui_SettingsRow_set_value(lv_obj_t * row, const char * value);  /* Only for a row that was made with a value */
 void ui_SettingsRow_set_percent(lv_obj_t * row, int percent);       /* A slider. Does not call moved */
 void ui_SettingsRow_set_marked(lv_obj_t * row, bool marked);        /* The present choice */
+void ui_SettingsRow_set_on(lv_obj_t * row, bool on);                /* A switch */
 void ui_SettingsRow_set_visible(lv_obj_t * row, bool visible);      /* The rows below take its place */
 
 /* ---- Scrolling ----

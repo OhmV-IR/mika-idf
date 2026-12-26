@@ -170,7 +170,8 @@ Things to know:
 **Adding a settings page.** `SettingsScreen` lists the pages in `PAGES` in `main/ui/screens/ui_SettingsScreen.c`.
 
 1. Write the page like any other screen, such as `ui_StorageScreen.c`. If it is a list, make it with
-   `main/ui/components/ui_SettingsList.h`, which has the title, the rows, the slider and the scrolling of the design.
+   `main/ui/components/ui_SettingsList.h`, which has the title, the rows, the slider and the scrolling of the design. For
+   a list of hundreds of rows, use `ui_SettingsList_add_details`, whose rows take little of LVGL's heap.
 2. Include its header in `main/ui/ui.h`, and add one line to `PAGES`: its label, the row's name in Figma, its icon and the
    screen. The order is Wi-Fi, Display, Sound, Clock, Storage, About, and the icons of all six are there. Do not add it to
    `SCREENS` too. Screens that open from the page, such as a list of networks, do go there.
@@ -252,7 +253,11 @@ big belongs in PSRAM, with `heap_caps_malloc` and `MALLOC_CAP_SPIRAM`.
   be trusted. The system time is always UTC; only what people see is local time.
 - Finds the time zone from the internet connection's location, with a manual override. Handles daylight saving: see
   "Time zone" below.
-- Without Wi-Fi, the time can be set by hand using the alarm's hour and minute pickers.
+- The time and date can be set by hand on the Clock page of settings, with the alarm's hour and minute pickers, AM / PM,
+  and pickers for the year, month and day. It counts until the next sync. While the time is unknown, the page asks for
+  both before it sets the clock. `main/include/LocalTime.h` says what a time means that daylight saving skips or repeats.
+- A time set by hand while there is no time zone stays on the screen when one is chosen or found, also after a restart:
+  the RTC chip keeps that it was set so, and it is turned into UTC then. A sync replaces it, as any time set by hand.
 - **Limit:** without a rechargeable RTC battery, the time is lost when power is removed, until the next sync.
 
 ### Time zone
@@ -261,6 +266,9 @@ big belongs in PSRAM, with `heap_caps_malloc` and `MALLOC_CAP_SPIRAM`.
 - Automatic is the default: looked up after the first connection since the start, then once a day. After a failure the
   last zone is kept, and it is tried again after 1 minute, then twice as long each time, up to an hour. A zone chosen by
   hand always wins, and then nothing is looked up.
+- Chosen by hand on `TimezoneScreen`, which gets each city's time from `TimeZone_SecondsAhead`, through the functions in
+  `main/ui/ui_events.h` that `main/impl/ui_zones.cpp` has. The Clock page of settings leads to it.
+- Times are shown in 12 or 24 hours after `SETTING_HOUR_24`, which the switch on the Clock page changes.
 - **Daylight saving rules** are in the firmware (`main/impl/TimeZoneData.cpp`, from tzdata 2026f, released 2026-10-27), so
   clocks change on time without a network. Rules change a few times a year: to update, see
   `tools/timezones/make_zones.py`, and give the new firmware to the device.

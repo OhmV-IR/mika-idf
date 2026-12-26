@@ -26,8 +26,11 @@ extern "C" {
 #include "screens/ui_AlarmHourScreen.h"
 #include "screens/ui_AlarmMinuteScreen.h"
 #include "screens/ui_AlarmRepeatScreen.h"
+#include "screens/ui_AmPmScreen.h"
 #include "screens/ui_ClockScreen.h"
+#include "screens/ui_ClockSettingsScreen.h"
 #include "screens/ui_CoverFlowScreen.h"
+#include "screens/ui_DateScreens.h"
 #include "screens/ui_DisplaySettingsScreen.h"
 #include "screens/ui_KeyboardScreen.h"
 #include "screens/ui_KeyboardTestScreen.h"
@@ -40,6 +43,7 @@ extern "C" {
 #include "screens/ui_SettingsTestScreen.h"
 #include "screens/ui_SoundSettingsScreen.h"
 #include "screens/ui_StorageScreen.h"
+#include "screens/ui_TimezoneScreen.h"
 #include "screens/ui_ToDoScreen.h"
 #include "screens/ui_WelcomeScreen.h"
 #include "screens/ui_LowBatteryScreen.h"
@@ -91,6 +95,7 @@ LV_IMG_DECLARE(ui_img_skip_next);
 LV_IMG_DECLARE(ui_img_skip_previous);
 LV_IMG_DECLARE(ui_img_sound);
 LV_IMG_DECLARE(ui_img_storage);
+LV_IMG_DECLARE(ui_img_tick);
 LV_IMG_DECLARE(ui_img_todo_weee);
 LV_IMG_DECLARE(ui_img_volume_off);
 LV_IMG_DECLARE(ui_img_volume_up);

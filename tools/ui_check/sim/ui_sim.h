@@ -1,6 +1,7 @@
 /** Scenario table: which screens and states the PC renderer can show. */
 #pragma once
 #include "lvgl.h"
+#include "ui_events.h"
 
 typedef struct {
     const char * screen;
@@ -41,6 +42,10 @@ typedef struct {
     int muted;
     int dim_after, off_after;
     int measured, resets; /* How often */
+    int time_sets, date_sets;  /* How often the clock was set by hand */
+    ui_date_time_t time;       /* To what, the last time. set_date leaves hour and minute 0 */
+    int hour_24;               /* What the 24 hour display was last set to */
+    int zones, zone_region, zone_city;     /* How often a time zone was chosen, and the last one */
     int todo_adds, todo_edits, todo_ticks, todo_full; /* How often */
     uint32_t todo_id;     /* Of the last edit or tick */
     bool todo_ticked;     /* By the last tick */
@@ -54,3 +59,12 @@ typedef struct {
     uint32_t playlist;    /* The last one */
 } ui_sim_asked_t;
 extern ui_sim_asked_t ui_sim_asked;
+
+/* The clock that scenarios.c pretends there is */
+extern ui_date_time_t ui_sim_clock;
+extern bool ui_sim_clock_unknown;
+
+/* The time zones that scenarios.c pretends there are */
+extern int ui_sim_zone_cities;     /* 0: those of the Figma frames. Otherwise so many in each region, with long names */
+extern const char * ui_sim_zone_time;  /* NULL: the times of the frames */
+void ui_sim_zone_choose(int region, int city);  /* A region of -1 means automatic */

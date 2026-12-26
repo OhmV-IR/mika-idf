@@ -48,6 +48,7 @@ static const KnownSetting SETTINGS[] = {
     Known<SETTING_BRIGHTNESS>("brightness"),
     Known<SETTING_DIM_AFTER>("dim_after"),
     Known<SETTING_OFF_AFTER>("off_after"),
+    Known<SETTING_HOUR_24>("hour_24"),
 };
 
 static FakeTouch s_touch;

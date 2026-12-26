@@ -150,6 +150,9 @@ inline IntSetting SETTING_BATTERY_WARNED("batt_warned", 0, 0, 20);
 inline TextSetting SETTING_TIME_ZONE("time_zone", "", 64);
 inline TextSetting SETTING_ZONE_FOUND("zone_found", "", 64);
 
+// The time of day as 19:41 instead of 7:41 PM. It changes only how times are shown and picked
+inline BoolSetting SETTING_HOUR_24("hour_24", false);
+
 // ---------------------------------------
 
 // Loads the settings. Start it before the services that use them. If it fails, settings still work until the restart.

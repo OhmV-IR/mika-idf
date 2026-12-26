@@ -3,7 +3,7 @@
 Status: work packages created in OpenProject (project `mika-idf`). Figma is the source of truth for layout; this list
 only names and describes. Epics are explained in [feature-design.md](feature-design.md).
 
-- **Drawn in Figma** (38): one LVGL ticket each.
+- **Drawn in Figma** (43): one LVGL ticket each.
 - **Not drawn yet** (1): one Figma ticket and one LVGL ticket each.
 
 ## Drawn in Figma
@@ -33,7 +33,12 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | `ToDoScreen` | 2 | 134:252 | Daily checklist. Six lines show, and more scroll. Figma shows nothing ticked and no way to edit: a ticked line has a filled circle, holding a line edits it, and an empty list says "Nothing to do yet" |
 | `AlarmHourScreen` | 1 | 129:268 | Alarm step 1: pick the hour. Also used to set the clock by hand. Figma shows no next or cancel: tap the box or swipe left for next, swipe right to cancel |
 | `AlarmMinuteScreen` | 1 | 129:269 | Alarm step 2: pick the minute, 00 to 59, with leading zeros. Also used to set the clock by hand. Goes on and back like `AlarmHourScreen` |
-| `TimezoneScreen` | 1 | 58735:483, 58735:595, 58735:707, 58735:794, 58736:619 | Choose a time zone by hand: automatic, or a region and then a city, each with its current time. States: `regions`, `regions-by-hand`, `cities`, `cities-chosen`, `cities-long-title`. Rows are `TimezoneRow` (58735:482), whose description says how it behaves |
+| `TimezoneScreen` | 1 | 58735:483, 58735:595, 58735:707, 58735:794, 58736:619 | Choose a time zone by hand: automatic, or a region and then a city, each with its current time. States: `regions`, `regions-by-hand`, `cities`, `cities-chosen`, `cities-long-title`. Rows are `TimezoneRow` (58735:482), whose description says how it behaves. In LVGL also `TimezoneCitiesScreen`, the cities of a region |
+| `ClockSettingsScreen` | 1 | 58768:836 | The Clock page of settings: the time zone (two lines, leads to `TimezoneScreen`), the time, the date and the 24-hour switch. The time and date show `--:--` and `--` while the clock is unknown |
+| `AmPmScreen` | 1 | 58768:889 | Setting the clock by hand: AM or PM, after `AlarmHourScreen` and `AlarmMinuteScreen`. A tick on the present one. Left out with the 24-hour display |
+| `DateYearScreen` | 1 | 58768:963 | Setting the date by hand, step 1: the year, 2026 to 2099. Goes on and back like `AlarmHourScreen`. In LVGL the three date screens are `ui_DateScreens.h`. The frame shows 2025 left of 2026; the device shows 2099 there, because the numbers wrap |
+| `DateMonthScreen` | 1 | 58768:931 | Step 2: the month, 01 to 12 |
+| `DateDayScreen` | 1 | 58768:947 | Step 3: the day, only those that the month has |
 | `AlarmRepeatScreen` | 2 | 134:253 | Alarm step 3: AM/PM and repeat days. The ticked box on the right finishes. Figma shows nothing chosen: the chosen one of AM and PM has a box around it, like the number on the pickers, and a ticked day has a filled circle |
 | `AlarmListScreen` | 2 | 58760:777, 58760:799, 58760:806, 58764:842 | All alarms: time, repeat days and an on / off switch, how long until the next one, and an add button, which is the last item of the list. The title and countdown scroll with the rows. The switch takes touches over the full row height in the row's last 96 px. States: `list`, `scrolled`, `empty`, `clock-not-set` (no alarms can be added; the button opens the clock settings). Rows are `AlarmRow` (58760:776), whose description says how it behaves |
 | `RingingScreen` | 2 | 58760:814, 58760:823 | An alarm or timer going off. States: `alarm` (large Snooze above Stop) and `timer` (Stop). The device button snoozes an alarm, so that a sleepy press cannot switch it off for good, and stops a finished timer. Swipes do nothing: no back and no quick settings. Only Stop, Snooze or the device button ends it, or else it stops by itself after 10 minutes |
@@ -74,8 +79,7 @@ they get their own screens.
   `VerticalSlider` (58698:526).
 - While a timer runs, other screens show `TimerMark` (58753:680): a small ring and the time left.
 - Settings pages are lists of `SettingsRow` (58716:282), which has the styles `open`, `switch`, `slider` and `value`. Its
-  description in Figma gives the sizes and says how rows move at the round edge. In LVGL: `ui_SettingsList.h`, which does not
-  have `switch` yet.
+  description in Figma gives the sizes and says how rows move at the round edge. In LVGL: `ui_SettingsList.h`.
 - The radio, playing and stop icons are the components `Icon/radio` (58756:646), `Icon/playing` (58756:649) and `Icon/stop`
   (58756:652), from Google's Material icons.
 - The app menu icons are `Icon/radio` and, in the same style, `Icon/playlists`, `songs`, `cover-flow`, `upload`, `to-do`,

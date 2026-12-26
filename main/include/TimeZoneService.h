@@ -5,7 +5,7 @@
  * Automatic is the default. The zone is looked up after the first connection since the start, then once a day. If that
  * fails, the last one is kept, and it is tried again after a minute, and then less and less often. A zone that was
  * chosen by hand always wins, and then nothing is looked up. Both the choice and the last zone that was found survive a
- * restart. Until there is a zone, local time is UTC.
+ * restart. Until there is a zone, local time is UTC. A time set by hand then stays on screen when a zone comes.
  *
  * The daylight saving rules of all zones are part of the firmware, so changes happen on time without a network.
  * tools/timezones/make_zones.py says how to update them.
@@ -17,6 +17,7 @@
  */
 #pragma once
 #include <cstdint>
+#include <ctime>
 #include <span>
 #include <string>
 
@@ -50,6 +51,9 @@ const TimeZoneCity* TimeZone_City(const std::string& zone);
 struct TimeZoneChoice {
     bool automatic;    // Otherwise chosen by hand
     std::string zone;  // The one in use, by the name in TimeZone_Cities if it has one. Empty if none is known yet
+    // The one that was found last, also while another is chosen by hand, which is when nothing is looked up. Named like
+    // zone. Empty if none has been found
+    std::string found;
 };
 
 TimeZoneChoice TimeZone_Get();
@@ -59,3 +63,7 @@ bool TimeZone_Set(const std::string& zone);
 
 // Goes back to the zone that is found from the internet, and looks it up again soon.
 void TimeZone_SetAutomatic();
+
+// How many seconds local time in a zone is ahead of UTC at a moment, to show the time there. TZ stays as it is. 0 for a
+// zone that the firmware does not know.
+int32_t TimeZone_SecondsAhead(const std::string& zone, time_t utc);

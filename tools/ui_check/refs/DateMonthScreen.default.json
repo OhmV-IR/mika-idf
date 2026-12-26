@@ -1,0 +1,94 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "MonthOption1",
+      "type": "text",
+      "box": [
+        40.38,
+        165.38,
+        37.0,
+        46.0
+      ]
+    },
+    {
+      "name": "MonthOption2",
+      "type": "text",
+      "box": [
+        98.5,
+        166.5,
+        31.0,
+        46.0
+      ]
+    },
+    {
+      "name": "MonthOption5",
+      "type": "text",
+      "box": [
+        292.12,
+        165.38,
+        42.0,
+        46.0
+      ]
+    },
+    {
+      "name": "MonthOption4",
+      "type": "text",
+      "box": [
+        221.5,
+        165.38,
+        37.0,
+        46.0
+      ]
+    },
+    {
+      "name": "MonthOption3",
+      "type": "text",
+      "box": [
+        155.12,
+        165.38,
+        37.0,
+        46.0
+      ]
+    },
+    {
+      "name": "StepTitle",
+      "type": "text",
+      "box": [
+        128.62,
+        118.12,
+        91.0,
+        36.0
+      ]
+    },
+    {
+      "name": "SelectionBox",
+      "type": "frame",
+      "box": [
+        144.12,
+        163.12,
+        60.0,
+        58.5
+      ]
+    },
+    {
+      "name": "DateValue",
+      "type": "text",
+      "box": [
+        101.5,
+        29.62,
+        157.0,
+        46.0
+      ]
+    }
+  ]
+}

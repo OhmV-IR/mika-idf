@@ -66,6 +66,14 @@ void ui_startup_done() { s_startups_done++; }
 void lv_refr_now(lv_disp_t*) { s_pictures += s_ui_made; }  // Only counts once there is something to draw
 void ui_ClockScreen_set_time(int, int) {}
 
+static bool s_clock_24_hour, s_alarm_24_hour, s_repeat_24_hour, s_clock_page_24_hour;
+static int s_zone_refreshes, s_clock_page_refreshes;
+void ui_ClockScreen_set_24_hour(bool on) { s_clock_24_hour = on; }
+void ui_AlarmHourScreen_set_24_hour(bool on) { s_alarm_24_hour = on; }
+void ui_AlarmRepeatScreen_set_24_hour(bool on) { s_repeat_24_hour = on; }
+void ui_ClockSettingsScreen_set_24_hour(bool on) { s_clock_page_24_hour = on; }
+void ui_TimezoneScreen_refresh() { s_zone_refreshes++; }
+void ui_ClockSettingsScreen_refresh() { s_clock_page_refreshes++; }
 static int s_album_updates, s_cover_updates, s_song_updates;
 static bool s_scanning;
 void ui_CoverFlowScreen_update_albums(bool scanning) {
@@ -681,6 +689,37 @@ static void A_network_is_forgotten_only_after_a_yes() {
     CHECK(s_forgotten.empty());
 }
 
+static void Times_follow_the_12_or_24_hour_setting_and_the_minute() {
+    ui_event_opened();
+    Ui_Loop();
+    CHECK(!s_clock_24_hour && !s_alarm_24_hour && !s_repeat_24_hour && !s_clock_page_24_hour);
+
+    s_zone_refreshes = 0;
+    SETTING_HOUR_24.Set(true);
+    Ui_Loop();
+    CHECK(s_clock_24_hour && s_alarm_24_hour && s_repeat_24_hour && s_clock_page_24_hour && s_zone_refreshes == 1);
+
+    // A screen that opens gets it too
+    s_clock_24_hour = s_alarm_24_hour = s_repeat_24_hour = s_clock_page_24_hour = false;
+    ui_event_opened();
+    CHECK(s_clock_24_hour && s_alarm_24_hour && s_repeat_24_hour && s_clock_page_24_hour);
+
+    // Once a minute, and not every second
+    s_zone_refreshes = s_clock_page_refreshes = 0;
+    Event clock = {EVENT_CLOCK, {}};
+    Events_Publish(clock);
+    Ui_Loop();
+    CHECK(s_zone_refreshes == 0 && s_clock_page_refreshes == 0);
+    Event change = {EVENT_CLOCK_CHANGE, {}};
+    change.clock_change = {false, true, false};
+    Events_Publish(change);
+    Ui_Loop();
+    CHECK(s_zone_refreshes == 1 && s_clock_page_refreshes == 1);
+    SETTING_HOUR_24.Set(false);
+    Ui_Loop();
+    CHECK(!s_clock_24_hour && !s_alarm_24_hour && !s_repeat_24_hour && !s_clock_page_24_hour);
+}
+
 // With the shortest times: dimmed after 5 seconds and off after 10
 static void A_question_does_not_keep_the_screen_on() {
     SETTING_DIM_AFTER.Set(5);
@@ -767,6 +806,7 @@ int main() {
     RUN(The_status_screen_follows_what_the_user_chose);
     RUN(The_playlists_screen_shows_the_library_and_the_one_in_use);
     RUN(A_screen_that_opens_shows_the_present_values);
+    RUN(Times_follow_the_12_or_24_hour_setting_and_the_minute);
     RUN(The_to_do_screen_shows_the_list_and_its_changes);
     RUN(The_home_screen_follows_the_music_the_battery_and_the_connection);
     RUN(The_cover_flow_hears_of_the_library_covers_and_player);

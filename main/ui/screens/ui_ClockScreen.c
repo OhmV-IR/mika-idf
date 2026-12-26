@@ -4,6 +4,7 @@
 
 static lv_obj_t * s_time;              /* On ClockScreen. Valid only while it is open */
 static lv_obj_t * s_screensaver_time;  /* The same on the screensaver, which can cover ClockScreen itself */
+static bool s_24_hour;
 
 static lv_obj_t * add_mascot(lv_obj_t * screen, const lv_img_dsc_t * image, int x, int y)
 {
@@ -59,10 +60,16 @@ static void show_time(lv_obj_t * label, const char * text)
     if(strcmp(text, lv_label_get_text(label)) != 0) lv_label_set_text(label, text);
 }
 
+void ui_ClockScreen_set_24_hour(bool on)
+{
+    s_24_hour = on;
+}
+
 void ui_ClockScreen_set_time(int hour, int minute)
 {
     char text[16];
-    lv_snprintf(text, sizeof(text), "%d:%02d", hour % 12 ? hour % 12 : 12, minute);
+    if(!s_24_hour) hour = hour % 12 ? hour % 12 : 12;
+    lv_snprintf(text, sizeof(text), "%d:%02d", hour, minute);
     if(ui_is_open(&ui_ClockScreen)) show_time(s_time, text);
     if(ui_is_open(&ui_Screensaver)) show_time(s_screensaver_time, text);
 }

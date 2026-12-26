@@ -8,13 +8,14 @@ static int bcdToDec(uint8_t val);
 // In the chip's spare byte, which loses its contents together with the time. It tells that the time is UTC, and not what
 // other firmware left there
 static const uint8_t SET_BY_US = 0xA5;
+static const uint8_t SET_WITH_NO_ZONE = 0x5A;  // As SET_BY_US, but the time is what the user's clock showed, not UTC
 
 static bool isBcd(uint8_t val)
 {
 	return (val & 0x0F) <= 9 && (val >> 4) <= 9;
 }
 
-RtcResult PCF85063_Read_Time(time_t *utc)
+RtcResult PCF85063_Read_Time(time_t *utc, bool *no_zone)
 {
 	using namespace std::chrono;
 	uint8_t buf[RTC_YEAR_ADDR + 1] = {0};  // All at once, so that they belong to the same second
@@ -23,7 +24,8 @@ RtcResult PCF85063_Read_Time(time_t *utc)
 
 	// The highest bit of the seconds says that the clock has stood still
 	if ((buf[RTC_CTRL_1_ADDR] & (RTC_CTRL_1_EXT_TEST | RTC_CTRL_1_STOP | RTC_CTRL_1_12_24))
-			|| buf[RTC_RAM_by_ADDR] != SET_BY_US || (buf[RTC_SECOND_ADDR] & 0x80))
+			|| (buf[RTC_RAM_by_ADDR] != SET_BY_US && buf[RTC_RAM_by_ADDR] != SET_WITH_NO_ZONE)
+			|| (buf[RTC_SECOND_ADDR] & 0x80))
 		return RTC_NO_TIME;
 
 	const uint8_t second = buf[RTC_SECOND_ADDR], minute = buf[RTC_MINUTE_ADDR] & 0x7F, hour = buf[RTC_HOUR_ADDR] & 0x3F;
@@ -35,17 +37,19 @@ RtcResult PCF85063_Read_Time(time_t *utc)
 
 	const sys_seconds time = sys_days(ymd) + hours(bcdToDec(hour)) + minutes(bcdToDec(minute)) + seconds(bcdToDec(second));
 	*utc = (time_t)time.time_since_epoch().count();
+	if (no_zone)
+		*no_zone = buf[RTC_RAM_by_ADDR] == SET_WITH_NO_ZONE;
 	return RTC_OK;
 }
 
-bool PCF85063_Write_Time(time_t utc)
+bool PCF85063_Write_Time(time_t utc, bool no_zone)
 {
 	using namespace std::chrono;
 	const sys_seconds time{seconds(utc)};
 	const sys_days today = floor<days>(time);
 	const year_month_day ymd(today);
 	const hh_mm_ss<seconds> clock(time - today);
-	const uint8_t buf[] = {SET_BY_US,
+	const uint8_t buf[] = {no_zone ? SET_WITH_NO_ZONE : SET_BY_US,
 						   decToBcd((int)clock.seconds().count()),
 						   decToBcd((int)clock.minutes().count()),
 						   decToBcd((int)clock.hours().count()),

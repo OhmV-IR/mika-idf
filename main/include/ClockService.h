@@ -20,6 +20,7 @@
  */
 #pragma once
 #include <ctime>
+#include <functional>
 
 bool Clock_Start();
 
@@ -29,5 +30,13 @@ bool Clock_Now(time_t* utc);
 struct tm Clock_ToLocal(time_t utc);
 
 // Sets the time by hand. It counts until the next answer of the time server, and is kept in the clock chip.
-// False, and nothing changes, if it is not from 2026 to 2099.
-bool Clock_Set(time_t utc);
+// False, and nothing changes, if it is not from 2026 to 2099. 31 December 2025 counts too, as 2026 has begun by then
+// east of Greenwich.
+// `no_zone`: there was no time zone to turn what the user typed into UTC, so `utc` is what their clock shows.
+bool Clock_Set(time_t utc, bool no_zone = false);
+
+// For the time zone service, once there is a zone. If the time was set by hand with none, `utc_of` gets what the clock
+// shows, in seconds since 1970 as if it were UTC, and returns the UTC of that, which the clock then has: the user sees
+// the time that they typed. Otherwise, also if the time server answered since, `utc_of` is not called.
+// It is called with a lock held, so it must not call the clock service.
+void Clock_GiveZone(const std::function<time_t(time_t wall)>& utc_of);

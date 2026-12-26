@@ -4,11 +4,13 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
 
 #include "ClockService.h"
 #include "Events.h"
+#include "LocalTime.h"
 #include "Services.h"
 #include "Settings.h"
 #include "TimeZoneData.h"
@@ -70,6 +72,16 @@ static const TimeZoneName* In_Use() {
     return chosen != nullptr ? chosen : Find(SETTING_ZONE_FOUND.Get());
 }
 
+// What TZ must be for a zone at a moment
+static const char* Rule_At(const TimeZoneName& zone, time_t utc) {
+    for (uint16_t i = 0; i < zone.rules->change_count; i++) {
+        if ((int64_t)utc < (int64_t)zone.rules->changes[i].until) {
+            return zone.rules->changes[i].rule;
+        }
+    }
+    return zone.rules->rule;
+}
+
 // Also true if the chosen one is unknown, for example after going back to older firmware
 static bool Is_Automatic() {
     return Find(SETTING_TIME_ZONE.Get()) == nullptr;
@@ -83,27 +95,31 @@ static void Apply() {
     if (zone != nullptr) {
         time_t now = 0;
         Clock_Now(&now);  // Without the time, the first entry. It is set again once the time is known
-        rule = zone->rules->rule;
-        for (uint16_t i = 0; i < zone->rules->change_count; i++) {
-            if ((int64_t)now < (int64_t)zone->rules->changes[i].until) {
-                rule = zone->rules->changes[i].rule;
-                break;
-            }
-        }
+        rule = Rule_At(*zone, now);
     }
     if (strcmp(rule, s_rule) != 0) {
         s_rule = rule;
         TimeZoneDriver_SetRule(rule);
     }
+    if (zone != nullptr) {
+        // A time set by hand while there was no zone is what the user's clock showed. Now it can be told in UTC
+        Clock_GiveZone([name = std::string(zone->name)](time_t wall) {
+            return LocalTime_ToUtc(
+                wall, [&name](time_t at) { return TimeZone_SecondsAhead(name, at); }, std::nullopt);
+        });
+    }
+}
+
+// By the name in TimeZone_Cities if it has one. Empty for nullptr
+static std::string Name_Of(const TimeZoneName* zone) {
+    if (zone == nullptr) {
+        return "";
+    }
+    return zone->listed != nullptr ? zone->listed : zone->name;
 }
 
 TimeZoneChoice TimeZone_Get() {
-    const TimeZoneName* const zone = In_Use();
-    TimeZoneChoice choice = {Is_Automatic(), ""};
-    if (zone != nullptr) {
-        choice.zone = zone->listed != nullptr ? zone->listed : zone->name;
-    }
-    return choice;
+    return {Is_Automatic(), Name_Of(In_Use()), Name_Of(Find(SETTING_ZONE_FOUND.Get()))};
 }
 
 bool TimeZone_Set(const std::string& zone) {
@@ -117,6 +133,80 @@ bool TimeZone_Set(const std::string& zone) {
 void TimeZone_SetAutomatic() {
     SETTING_TIME_ZONE.Set("");
     Apply();
+}
+
+// ---- The time in any zone ----
+// The C library only knows the zone of TZ, so this reads the rules as that does, such as EST5EDT,M3.2.0,M11.1.0. The
+// zones in the firmware change their clocks in no other form than M<month>.<week>.<weekday>.
+
+static void Skip_Name(const char*& at) {
+    if (*at == '<') {
+        at = strchr(at, '>') + 1;
+    } else {
+        while (isalpha((unsigned char)*at)) {
+            at++;
+        }
+    }
+}
+
+// [+|-]hours[:minutes[:seconds]], in seconds
+static int32_t Read_Time(const char*& at) {
+    const bool minus = *at == '-';
+    if (*at == '-' || *at == '+') {
+        at++;
+    }
+    int32_t seconds = 0;
+    for (int32_t unit = 3600; unit > 0; unit /= 60) {
+        char* end = nullptr;
+        seconds += (int32_t)strtol(at, &end, 10) * unit;
+        at = end;
+        if (*at != ':') {
+            break;
+        }
+        at++;
+    }
+    return minus ? -seconds : seconds;
+}
+
+// The moment of a change in a year, in seconds since 1970 of the local time before it
+static int64_t Read_Change(const char*& at, int year) {
+    char* end = nullptr;
+    const unsigned month = strtoul(at + 2, &end, 10);  // After ",M"
+    const unsigned week = strtoul(end + 1, &end, 10);  // 5 is the last
+    const unsigned weekday = strtoul(end + 1, &end, 10);
+    at = end;
+    int32_t time = 2 * 3600;
+    if (*at == '/') {
+        at++;
+        time = Read_Time(at);
+    }
+    const auto in_month = std::chrono::year(year) / std::chrono::month(month);
+    const std::chrono::weekday day(weekday);
+    const std::chrono::sys_days date = week == 5 ? std::chrono::sys_days(in_month / day[std::chrono::last])
+                                                 : std::chrono::sys_days(in_month / day[week]);
+    return std::chrono::duration_cast<std::chrono::seconds>(date.time_since_epoch()).count() + time;
+}
+
+int32_t TimeZone_SecondsAhead(const std::string& name, time_t utc) {
+    const TimeZoneName* const zone = Find(name);
+    if (zone == nullptr) {
+        return 0;
+    }
+    const char* at = Rule_At(*zone, utc);
+    Skip_Name(at);
+    const int32_t standard = -Read_Time(at);  // The rule has the opposite sign
+    if (*at == '\0') {
+        return standard;
+    }
+    Skip_Name(at);
+    const int32_t saving = *at == ',' ? standard + 3600 : -Read_Time(at);
+    const std::chrono::sys_seconds now{std::chrono::seconds(utc)};
+    const int year = (int)std::chrono::year_month_day(std::chrono::floor<std::chrono::days>(now)).year();
+    const int64_t begins = Read_Change(at, year) - standard;
+    const int64_t ends = Read_Change(at, year) - saving;
+    // South of the equator, summer is over the new year
+    const bool saves = begins < ends ? utc >= begins && utc < ends : utc >= begins || utc < ends;
+    return saves ? saving : standard;
 }
 
 // ---- The lookup ----

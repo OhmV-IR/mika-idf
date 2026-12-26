@@ -2161,6 +2161,7 @@ static void Every_settings_row_opens_its_page_wherever_it_is_tapped(void)
     }
     CHECK(pages >= 3);
     ui_SettingsList_scroll_to(settings_list(), LV_COORD_MAX);
+    wait(500);
     tap_at(180, 330);  /* The mascot */
     CHECK(ui_is_open(&ui_SettingsScreen));
     SWIPE_RIGHT();
@@ -2477,6 +2478,104 @@ static void Choosing_the_times_to_dim_and_turn_off(void)
     CHECK(marked_row() == -1);
 }
 
+/* ---- Time zone. The fake zones are in scenarios.c; its Asia has 12 cities, with Kolkata the eighth ---- */
+static lv_coord_t list_scroll(void) { return lv_obj_get_scroll_y(settings_list()); }
+
+static void scroll_list(lv_coord_t y)
+{
+    ui_SettingsList_scroll_to(settings_list(), y);
+    wait(100);
+}
+
+static void Choosing_a_time_zone(void)
+{
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    ui_sim_zone_choose(-1, -1);
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_TimezoneScreen);
+    CHECK(list_scroll() == 0);
+
+    /* Into a region and back without choosing: the regions are where they were */
+    scroll_list(3 * 64);
+    tap_at(180, ROW_Y(2));  /* Asia */
+    CHECK(ui_is_open(&ui_TimezoneCitiesScreen) && list_scroll() == 0);
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_TimezoneScreen) && list_scroll() == 3 * 64 && ui_sim_asked.zones == 0);
+
+    /* A city is chosen at once, and the regions show it */
+    tap_at(180, ROW_Y(2));
+    scroll_list(6 * 64);
+    tap_at(180, ROW_Y(1));  /* Kolkata */
+    CHECK(ui_sim_asked.zones == 1 && ui_sim_asked.zone_region == 4 && ui_sim_asked.zone_city == 7);
+    CHECK(ui_is_open(&ui_TimezoneScreen) && list_scroll() == 4 * 64);  /* Asia second from the top */
+
+    /* Both open with the choice in view */
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_TimezoneScreen);
+    wait(100);
+    CHECK(list_scroll() == 4 * 64);
+    tap_at(180, ROW_Y(1));  /* Asia */
+    CHECK(ui_is_open(&ui_TimezoneCitiesScreen) && list_scroll() == 6 * 64);  /* Kolkata second from the top */
+    SWIPE_RIGHT();
+    tap_at(180, ROW_Y(0));  /* Another region starts at its top */
+    CHECK(ui_is_open(&ui_TimezoneCitiesScreen) && list_scroll() == 0);
+    SWIPE_RIGHT();
+
+    /* Automatic is chosen at once too, and the screen stays */
+    scroll_list(0);
+    tap_at(180, ROW_Y(0));
+    CHECK(ui_sim_asked.zones == 2 && ui_sim_asked.zone_region == -1);
+    CHECK(ui_is_open(&ui_TimezoneScreen) && list_scroll() == 0);
+}
+
+static void Time_zone_times_change_when_told(void)
+{
+    static lv_color_t before[H][W];
+    const ui_screen_t * const screens[] = { &ui_TimezoneScreen, &ui_TimezoneCitiesScreen };
+    ui_sim_zone_choose(-1, -1);
+    for(int i = 0; i < 2; i++) {
+        ui_open_now(screens[i]);
+        wait(100);
+        memcpy(before, s_shown, sizeof(before));
+        ui_sim_zone_time = "3:00 AM";
+        ui_TimezoneScreen_refresh();
+        wait(100);
+        CHECK(memcmp(before, s_shown, sizeof(before)) != 0);
+        ui_sim_zone_time = NULL;
+        ui_TimezoneScreen_refresh();
+        wait(100);
+        CHECK(memcmp(before, s_shown, sizeof(before)) == 0);
+    }
+    ui_open_now(&ui_WelcomeScreen);
+    ui_TimezoneScreen_refresh();  /* Closed: nothing to do */
+}
+
+static bool open_and_close(int times, const ui_screen_t * extra);
+
+/* North America has 104 cities, some with long names */
+static void Hundreds_of_time_zones_fit(void)
+{
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    ui_sim_zone_cities = 120;
+    ui_sim_zone_choose(0, 119);
+    ui_open_now(&ui_WelcomeScreen);
+    ui_TimezoneCitiesScreen_open(0);
+    wait(500);
+    lv_mem_monitor_t heap;
+    lv_mem_monitor(&heap);
+    printf("  120 cities: %.1f KB of LVGL heap free\n", heap.free_size / 1024.0);
+    CHECK(heap.free_size > 6 * 1024);  /* Room for an overlay or a message above it */
+    lv_obj_t * last = lv_obj_get_child(settings_list(), (int32_t)lv_obj_get_child_cnt(settings_list()) - 1);
+    lv_area_t place;
+    lv_obj_get_coords(last, &place);
+    CHECK(place.y1 == 248 && place.y2 == 303);  /* It opened at the chosen one, which is the last: whole, at the bottom */
+    tap_at(180, ROW_Y(3));
+    CHECK(ui_sim_asked.zones == 1 && ui_sim_asked.zone_city == 119);
+    CHECK(open_and_close(5, NULL));
+    ui_sim_zone_cities = 0;
+    ui_sim_zone_choose(-1, -1);
+}
+
 static bool storage_shows(const char * label1, const char * value1, const char * label2, const char * value2)
 {
     const char * expected[2][2] = { { label1, value1 }, { label2, value2 } };
@@ -2674,6 +2773,44 @@ static int number_in_box(int picker, int within)
 }
 
 #define HOUR_IN_BOX() number_in_box(3, 3)
+
+static const char * clock_shows(int hour, int minute)
+{
+    ui_open_now(&ui_ClockScreen);
+    ui_ClockScreen_set_time(hour, minute);
+    return lv_label_get_text(lv_obj_get_child(lv_scr_act(), 0));
+}
+
+static void The_clock_and_the_alarm_hour_can_have_24_hours(void)
+{
+    ui_ClockScreen_set_24_hour(true);
+    ui_AlarmHourScreen_set_24_hour(true);
+    CHECK(strcmp(clock_shows(19, 41), "19:41") == 0);
+    CHECK(strcmp(clock_shows(0, 5), "0:05") == 0);
+
+    /* The screensaver too */
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open(&ui_Screensaver);
+    ui_ClockScreen_set_time(19, 41);
+    lv_obj_t * cover = lv_obj_get_child(lv_layer_top(), 0);
+    CHECK(strcmp(lv_label_get_text(lv_obj_get_child(cover, 0)), "19:41") == 0);
+    ui_close_screensaver();
+
+    open_hour(23);
+    CHECK(HOUR_IN_BOX() == 23);
+    tap(250, 180);  /* The next one */
+    wait(1000);
+    CHECK(HOUR_IN_BOX() == 0);
+    tap(101, 180);  /* And back */
+    wait(1000);
+    CHECK(HOUR_IN_BOX() == 23);
+
+    ui_ClockScreen_set_24_hour(false);
+    ui_AlarmHourScreen_set_24_hour(false);
+    CHECK(strcmp(clock_shows(19, 41), "7:41") == 0);
+    open_hour(23);
+    CHECK(HOUR_IN_BOX() == 12);
+}
 
 /* Nothing that moved may leave pixels behind */
 static void check_display_is_clean(void)
@@ -3316,7 +3453,22 @@ static void The_24_hour_display_has_no_AM_or_PM(void)
     for(int i = 3; i <= 6; i++) CHECK(!lv_obj_has_flag(lv_obj_get_child(lv_scr_act(), i), LV_OBJ_FLAG_HIDDEN));
     ui_AlarmRepeatScreen_set_24_hour(true);
     CHECK(strcmp(time_at_the_top(), "15:30") == 0);
+
+    /* The hour picker then offers 0 to 23, so that both halves of the day can be chosen */
+    open_alarm_days(15, 30, 0, on_alarm_stay);
+    swipe(80, 60, 280, 60);
+    swipe(80, 80, 280, 80);
+    CHECK(ui_is_open(&ui_AlarmHourScreen) && hour_at_the_top() == 15);
+    tap(250, 180);  /* One hour on */
+    wait(1000);
+    tap_the_box();
+    tap_the_box();
+    CHECK(strcmp(time_at_the_top(), "16:30") == 0);
+    TAP_DONE();
+    CHECK(s_alarm.hour == 16 && s_alarm.minute == 30);
+
     ui_AlarmRepeatScreen_set_24_hour(false);
+    ui_AlarmHourScreen_set_24_hour(false);
     ui_open_now(&ui_WelcomeScreen);
 }
 
@@ -3324,6 +3476,7 @@ static bool open_and_close(int times, const ui_screen_t * extra)
 {
     int32_t blocks, bytes;
     const bool passed = ui_test_open_close(times, extra, wait, &blocks, &bytes);
+    ui_screen_forget_history();  /* Or a later test that opens a screen would go back to where this one had it */
     printf("  %s: %d blocks never freed, %d bytes less free. %s\n", extra ? extra->name : "All screens",
            (int)blocks, (int)bytes, passed ? "No leak" : "Leaks");
     return passed;
@@ -4605,6 +4758,206 @@ static void Wifi_list_opens_from_quick_settings_and_settings(void)
     CHECK(ui_is_open(&ui_WifiListScreen) && !ui_has_overlay() && network_row("Cafe"));
 }
 
+/* ---- Setting the clock by hand ---- */
+static void open_clock_settings(bool hour_24, bool unknown)
+{
+    ui_sim_clock = (ui_date_time_t){ 2026, 12, 26, 14, 41 };
+    ui_sim_clock_unknown = unknown;
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    ui_open_now(&ui_WelcomeScreen);
+    ui_ClockSettingsScreen_set_24_hour(hour_24);
+    ui_open(&ui_ClockSettingsScreen);
+    wait(500);
+    CHECK(ui_is_open(&ui_ClockSettingsScreen));
+}
+
+static bool time_is(int year, int month, int day, int hour, int minute)
+{
+    const ui_date_time_t * t = &ui_sim_asked.time;
+    return t->year == year && t->month == month && t->day == day && t->hour == hour && t->minute == minute;
+}
+
+/* The date at the top of the three date screens */
+static const char * date_at_the_top(void)
+{
+    return lv_label_get_text(lv_obj_get_child(lv_obj_get_child(lv_scr_act(), 0), 0));
+}
+
+/* Swiping right from here leads to the screen before the Clock page, so the steps are closed */
+static void check_steps_are_closed(void)
+{
+    CHECK(ui_is_open(&ui_ClockSettingsScreen));
+    ui_back();
+    wait(500);
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+}
+
+static void The_time_is_set_with_pickers_and_AM_or_PM(void)
+{
+    open_clock_settings(false, false);
+    tap_at(180, ROW_Y(1));
+    CHECK(ui_is_open(&ui_AlarmHourScreen) && hour_at_the_top() == 2);
+    tap_the_box();
+    CHECK(ui_is_open(&ui_AlarmMinuteScreen) && strcmp(time_at_the_top(), "2:41") == 0);
+    tap_the_box();
+    CHECK(ui_is_open(&ui_AmPmScreen) && ui_sim_asked.time_sets == 0);
+    swipe(80, 60, 280, 60);  /* Back to the minute, and on again */
+    CHECK(ui_is_open(&ui_AlarmMinuteScreen));
+    tap_the_box();
+    tap_at(180, ROW_Y(1));  /* AM */
+    CHECK(ui_sim_asked.time_sets == 1 && ui_sim_asked.date_sets == 0 && time_is(2026, 12, 26, 2, 41));
+    check_steps_are_closed();
+
+    /* 12 at night is 0 o'clock, and 12 at noon is 12 */
+    for(int pm = 0; pm < 2; pm++) {
+        open_clock_settings(false, false);
+        ui_sim_clock.hour = 0;
+        ui_sim_clock.minute = 5;
+        tap_at(180, ROW_Y(1));
+        CHECK(hour_at_the_top() == 12);
+        tap_the_box();
+        tap_the_box();
+        tap_at(180, ROW_Y(1 + pm));
+        CHECK(ui_sim_asked.time_sets == 1 && ui_sim_asked.time.hour == 12 * pm && ui_sim_asked.time.minute == 5);
+    }
+
+    /* With the 24 hour display, the hour is from 0 to 23 and AM / PM are not asked for */
+    open_clock_settings(true, false);
+    tap_at(180, ROW_Y(1));
+    CHECK(ui_is_open(&ui_AlarmHourScreen) && hour_at_the_top() == 14);
+    tap_the_box();
+    tap_the_box();
+    CHECK(ui_sim_asked.time_sets == 1 && time_is(2026, 12, 26, 14, 41));
+    check_steps_are_closed();
+
+    /* The day is the one when the time is chosen, which may be the next one by then */
+    open_clock_settings(true, false);
+    tap_at(180, ROW_Y(1));
+    ui_sim_clock.day = 27;
+    tap_the_box();
+    tap_the_box();
+    CHECK(time_is(2026, 12, 27, 14, 41));
+
+    /* Going back sets nothing */
+    open_clock_settings(false, false);
+    tap_at(180, ROW_Y(1));
+    tap_the_box();
+    tap_the_box();
+    swipe(80, 60, 280, 60);
+    swipe(80, 60, 280, 60);
+    swipe(80, 60, 280, 60);
+    CHECK(ui_is_open(&ui_ClockSettingsScreen) && ui_sim_asked.time_sets == 0);
+    ui_ClockSettingsScreen_set_24_hour(false);
+    ui_AlarmHourScreen_set_24_hour(false);
+}
+
+static void The_date_is_set_with_pickers_and_has_only_days_that_exist(void)
+{
+    open_clock_settings(false, false);
+    tap_at(180, ROW_Y(2));
+    CHECK(ui_is_open(&ui_DateYearScreen) && strcmp(date_at_the_top(), "2026") == 0);
+    tap(280, 185);  /* The year after */
+    wait(1000);
+    tap_the_box();
+    CHECK(ui_is_open(&ui_DateMonthScreen) && strcmp(date_at_the_top(), "Dec 2027") == 0);
+    tap_the_box();
+    CHECK(ui_is_open(&ui_DateDayScreen) && strcmp(date_at_the_top(), "26 Dec 2027") == 0);
+    swipe(80, 60, 280, 60);
+    CHECK(ui_is_open(&ui_DateMonthScreen) && strcmp(date_at_the_top(), "Dec 2027") == 0 && ui_sim_asked.date_sets == 0);
+    swipe(280, 80, 80, 80);  /* Above the numbers */
+    CHECK(ui_is_open(&ui_DateDayScreen));
+    tap_the_box();
+    CHECK(ui_sim_asked.date_sets == 1 && ui_sim_asked.time_sets == 0 && time_is(2027, 12, 26, 0, 0));
+    check_steps_are_closed();
+
+    /* The day before the first is the last one of the month */
+    static const struct { int year, month; const char * last; } MONTHS[] = {
+        { 2027, 1, "31 Jan 2027" }, { 2027, 2, "28 Feb 2027" }, { 2028, 2, "29 Feb 2028" }, { 2027, 4, "30 Apr 2027" },
+    };
+    for(size_t i = 0; i < sizeof(MONTHS) / sizeof(MONTHS[0]); i++) {
+        ui_open_now(&ui_WelcomeScreen);
+        ui_Date_open(MONTHS[i].year, MONTHS[i].month, 1, NULL);
+        wait(500);
+        tap_the_box();
+        tap_the_box();
+        CHECK(ui_is_open(&ui_DateDayScreen));
+        tap(115, 185);
+        wait(1000);
+        CHECK(strcmp(date_at_the_top(), MONTHS[i].last) == 0);
+    }
+
+    /* A shorter month takes the day with it */
+    ui_open_now(&ui_WelcomeScreen);
+    ui_Date_open(2027, 1, 31, NULL);
+    wait(500);
+    tap_the_box();
+    tap(245, 185);  /* February */
+    wait(1000);
+    tap_the_box();
+    CHECK(strcmp(date_at_the_top(), "28 Feb 2027") == 0);
+
+    /* The years start and end where the clock does */
+    ui_open_now(&ui_WelcomeScreen);
+    ui_Date_open(1970, 6, 1, NULL);
+    wait(500);
+    CHECK(strcmp(date_at_the_top(), "2026") == 0);
+    tap(80, 185);
+    wait(1000);
+    CHECK(strcmp(date_at_the_top(), "2099") == 0);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void An_unknown_clock_is_asked_for_the_date_and_the_time(void)
+{
+    /* The time first */
+    open_clock_settings(false, true);
+    tap_at(180, ROW_Y(1));
+    CHECK(ui_is_open(&ui_AlarmHourScreen) && hour_at_the_top() == 12);
+    tap_the_box();
+    tap_the_box();
+    tap_at(180, ROW_Y(2));  /* PM */
+    CHECK(ui_is_open(&ui_DateYearScreen) && ui_sim_asked.time_sets == 0);
+    tap_the_box();
+    tap_the_box();
+    tap_the_box();
+    CHECK(ui_sim_asked.time_sets == 1 && ui_sim_asked.date_sets == 0 && time_is(2026, 1, 1, 12, 0));
+    check_steps_are_closed();
+
+    /* The date first */
+    open_clock_settings(true, true);
+    tap_at(180, ROW_Y(2));
+    tap_the_box();
+    tap_the_box();
+    tap_the_box();
+    CHECK(ui_is_open(&ui_AlarmHourScreen) && ui_sim_asked.date_sets == 0 && ui_sim_asked.time_sets == 0);
+    swipe(80, 60, 280, 60);  /* Back to the day, and on again */
+    CHECK(ui_is_open(&ui_DateDayScreen));
+    tap_the_box();
+    tap_the_box();
+    tap_the_box();
+    CHECK(ui_sim_asked.time_sets == 1 && ui_sim_asked.date_sets == 0 && time_is(2026, 1, 1, 12, 0));
+    check_steps_are_closed();
+
+    ui_sim_clock_unknown = false;
+    ui_ClockSettingsScreen_set_24_hour(false);
+    ui_AlarmHourScreen_set_24_hour(false);
+}
+
+static void The_clock_page_leads_to_the_time_zone_and_switches_to_24_hours(void)
+{
+    open_clock_settings(false, false);
+    tap_at(180, ROW_Y(0));
+    CHECK(ui_is_open(&ui_TimezoneScreen));
+    swipe(80, 60, 280, 60);
+    CHECK(ui_is_open(&ui_ClockSettingsScreen));
+    ui_sim_asked.hour_24 = -1;
+    tap_at(180, ROW_Y(3));
+    CHECK(ui_sim_asked.hour_24 == 1);
+    tap_at(180, ROW_Y(3));
+    CHECK(ui_sim_asked.hour_24 == 0 && ui_is_open(&ui_ClockSettingsScreen));
+    ui_open_now(&ui_WelcomeScreen);
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -4687,6 +5040,9 @@ int main(void)
     RUN(Lists_come_back_to_the_same_place);
     RUN(The_brightness_follows_the_finger);
     RUN(Choosing_the_times_to_dim_and_turn_off);
+    RUN(Choosing_a_time_zone);
+    RUN(Time_zone_times_change_when_told);
+    RUN(Hundreds_of_time_zones_fit);
     RUN(Storage_is_measured_again_while_the_page_is_open);
     RUN(About_asks_for_a_factory_reset);
     RUN(The_sound_page_asks_for_what_is_dragged);
@@ -4695,6 +5051,7 @@ int main(void)
     RUN(Scrolling_through_a_licence_is_smooth);
     RUN(Dragging_picks_an_hour_and_snaps);
     RUN(Hours_wrap_around);
+    RUN(The_clock_and_the_alarm_hour_can_have_24_hours);
     RUN(A_fast_swipe_goes_on_and_slows_down);
     RUN(Leaving_while_the_numbers_move_gives_the_one_they_stop_at);
     RUN(Next_and_cancel);
@@ -4720,6 +5077,10 @@ int main(void)
     RUN(Every_mix_of_days_can_be_chosen);
     RUN(The_alarm_hour_has_24_hours);
     RUN(The_24_hour_display_has_no_AM_or_PM);
+    RUN(The_time_is_set_with_pickers_and_AM_or_PM);
+    RUN(The_date_is_set_with_pickers_and_has_only_days_that_exist);
+    RUN(An_unknown_clock_is_asked_for_the_date_and_the_time);
+    RUN(The_clock_page_leads_to_the_time_zone_and_switches_to_24_hours);
     RUN(A_tap_ticks_and_unticks_a_line);
     RUN(Holding_a_line_changes_its_text_or_deletes_it);
     RUN(The_keyboard_button_adds_a_line);

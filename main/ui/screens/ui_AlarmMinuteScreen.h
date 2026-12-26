@@ -1,7 +1,7 @@
 /**
  * @file ui_AlarmMinuteScreen.h
- * Asks for a time: the hour from 1 to 12 on AlarmHourScreen, and then the minute from 00 to 59 on this screen, which shows
- * the hour above it. For an alarm, and for setting the clock by hand:
+ * Asks for a time: the hour on AlarmHourScreen, from 1 to 12 or with 24 hours from 0 to 23, and then the minute from
+ * 00 to 59 on this screen, which shows the hour above it. For an alarm, and for setting the clock by hand:
  *
  *   static void on_time(int hour, int minute)
  *   {
