@@ -145,7 +145,7 @@ static bool s_playlists_open;
 static std::vector<Playlist> s_library = {{LIBRARY_ALL_SONGS, "All songs", "/", 0}};
 static int s_listings, s_playlist_sets;
 static std::string s_playlists_shown;  // "number name," for each
-static bool s_scanning;
+static bool s_playlists_scanning;
 static uint32_t s_playing = UI_NO_PLAYLIST;
 
 std::vector<Playlist> Library_Playlists() {
@@ -158,7 +158,7 @@ void ui_PlaylistsScreen_set(const ui_playlist_t* playlists, uint32_t count, bool
     for (uint32_t i = 0; i < count; i++) {
         s_playlists_shown += std::to_string(playlists[i].id) + " " + playlists[i].name + ",";
     }
-    s_scanning = scanning;
+    s_playlists_scanning = scanning;
 }
 void ui_PlaylistsScreen_set_playing(uint32_t playlist) { s_playing = playlist; }
 
@@ -333,7 +333,7 @@ static void Publish_Library(bool scanning, uint32_t songs) {
 static void The_playlists_screen_shows_the_library_and_the_one_in_use() {
     s_playlists_open = true;
     ui_event_opened();  // Before the library said anything
-    CHECK(s_playlist_sets == 1 && s_playlists_shown.empty() && !s_scanning);
+    CHECK(s_playlist_sets == 1 && s_playlists_shown.empty() && !s_playlists_scanning);
 
     s_playlists_open = false;
     s_listings = 0;
@@ -342,10 +342,10 @@ static void The_playlists_screen_shows_the_library_and_the_one_in_use() {
 
     s_playlists_open = true;
     ui_event_opened();
-    CHECK(s_playlists_shown.empty() && s_scanning);
+    CHECK(s_playlists_shown.empty() && s_playlists_scanning);
     s_library.push_back({3, "Jazz", "/Jazz", 2});
     Publish_Library(false, 2);
-    CHECK(s_playlists_shown == "0 All songs,3 Jazz," && !s_scanning);
+    CHECK(s_playlists_shown == "0 All songs,3 Jazz," && !s_playlists_scanning);
 
     Publish_Playing(3, 8);
     CHECK(s_playing == 3);
