@@ -3,8 +3,8 @@
 Status: work packages created in OpenProject (project `mika-idf`). Figma is the source of truth for layout; this list
 only names and describes. Epics are explained in [feature-design.md](feature-design.md).
 
-- **Drawn in Figma** (34): one LVGL ticket each.
-- **Not drawn yet** (5): one Figma ticket and one LVGL ticket each.
+- **Drawn in Figma** (35): one LVGL ticket each.
+- **Not drawn yet** (4): one Figma ticket and one LVGL ticket each.
 
 ## Drawn in Figma
 
@@ -23,6 +23,7 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | `WifiStatusScreen` | 1 | 58730:538, 58730:550, 58730:559 | Joining a network. States: `connecting`, `connected`, `failed`. `failed` says why: "Wrong password" / "Check it and try again.", "Not found" / "Is it on and nearby?", or "No internet" / "Is the router online?". Limits: title 240 px, message one line of 280 px |
 | `WelcomeScreen` | 2 | 129:273 | Handwritten "hello" shown at startup |
 | `NowPlayingScreen` | 2 | 129:266, 58756:774, 58756:847 | Home. Title, album art, controls with shuffle and repeat, and progress. Drawn playing; the hidden `PlayButton` layer is for paused. Radio states: `live` (58756:774: station name, current song, or no line if the station sends none, and "Live" instead of the progress bar; no shuffle or repeat; the centre button stops, and the hidden `PlayButton` starts it again) and `connecting` (58756:847) |
+| `AppMenuScreen` | 2 | 58757:719, 58757:720 | All features, opened by the button, as pages of 3 x 3 that swipe sideways. States: `page-1` (playlists, songs, cover flow, radio, upload, to-do, alarm, timer, settings), `page-2` (the Epic 3 entries: mood, messages, relax, colours). Entries are `AppMenuEntry` (58757:714), whose description gives the sizes |
 | `UploadScreen` | 2 | 58752:643, 58752:650, 58752:661, 58752:670 | Add music from a phone or computer: QR code, address and PIN. States: `ready`, `uploading` (file name, progress, files added), `hotspot` (the QR code joins the device's Wi-Fi; name, password, address and PIN), `no-card`. `QrCode` is a placeholder for a real code |
 | `CoverFlowScreen` | 2 | 129:259 | Swipeable album covers |
 | `PlaylistsScreen` | 2 | 129:271 | List of playlists, which are SD card folders *(purpose assumed)* |
@@ -53,7 +54,6 @@ names below. The two Messages frames are one screen with two states, named `Mess
 
 | Name | Epic | Description |
 |---|---|---|
-| `AppMenuScreen` | 2 | All features, opened by the button |
 | `LibraryScreen` | 2 | Scrolling list of songs |
 | `AlarmListScreen` | 2 | All alarms with on / off switches |
 | `RingingScreen` | 2 | Stop and snooze. States: `alarm`, `timer` |
@@ -77,6 +77,8 @@ they get their own screens.
   description in Figma gives the sizes and says how rows move at the round edge.
 - The radio, playing and stop icons are the components `Icon/radio` (58756:646), `Icon/playing` (58756:649) and `Icon/stop`
   (58756:652), from Google's Material icons.
+- The app menu icons are `Icon/radio` and, in the same style, `Icon/playlists`, `songs`, `cover-flow`, `upload`, `to-do`,
+  `alarm`, `timer`, `settings`, `mood`, `messages`, `relax` and `colours` (58757:680 to 58757:713).
 - Lists of networks use `WifiRow` (58730:457) and `WifiSignal` (58730:405). Their descriptions say how they behave.
 
 Not named, and not prepared for import: `Screen 16` (129:265), which looks blank; `Screen 26 - Mmmm` (129:272), which seems
