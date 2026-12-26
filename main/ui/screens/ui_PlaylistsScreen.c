@@ -39,6 +39,7 @@ static uint32_t s_made;
 static ui_playlist_t * s_playlists;         /* One block, with the names behind them */
 static uint32_t s_count, s_base;            /* s_base: the first of the window */
 static uint32_t s_playing;
+static uint32_t s_pressed;                  /* The playlist under the finger when it went down */
 static bool s_name_beside;                  /* The last name is short enough to be next to the speech bubble */
 static bool s_scanning, s_moving;
 
@@ -136,11 +137,18 @@ static void open_now_playing(void)
     ui_back();
 }
 
+/* The list can change under a finger: a release plays what was there when the finger went down, or nothing */
 static void on_row(lv_event_t * e)
 {
     const row_t * row = lv_event_get_user_data(e);
-    ui_event_play_playlist(s_playlists[row->index].id);
-    open_now_playing();  /* The screen may be gone now */
+    const uint32_t shown = row->index == NONE ? UI_NO_PLAYLIST : s_playlists[row->index].id;
+    if(lv_event_get_code(e) == LV_EVENT_PRESSED) {
+        s_pressed = shown;
+    }
+    else if(shown != UI_NO_PLAYLIST && shown == s_pressed) {
+        ui_event_play_playlist(shown);
+        open_now_playing();  /* The screen may be gone now */
+    }
 }
 
 static lv_obj_t * add_plain(lv_obj_t * parent)
@@ -166,6 +174,7 @@ static void add_row(void)
     lv_obj_set_style_radius(row->row, 28, 0);
     lv_obj_set_style_bg_color(row->row, ui_colors.accent_soft, 0);
     lv_obj_set_style_bg_opa(row->row, LV_OPA_COVER, LV_STATE_PRESSED);
+    lv_obj_add_event_cb(row->row, on_row, LV_EVENT_PRESSED, row);
     lv_obj_add_event_cb(row->row, on_row, LV_EVENT_CLICKED, row);
 
     /* Figma 41:3717, 41:3721, 41:3723 */

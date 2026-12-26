@@ -3166,6 +3166,49 @@ static void An_empty_card_says_why_there_is_nothing(void)
     CHECK(ui_sim_asked.playlist == 7);
 }
 
+/* Holds the row at y while the list changes from 'before' to 'after', then lifts the finger */
+static void change_under_a_finger(const ui_playlist_t * before, uint32_t count, int y, const ui_playlist_t * after,
+                                  uint32_t new_count)
+{
+    open_playlists(before, count);
+    press(120, y);
+    ui_PlaylistsScreen_set(after, new_count, false);
+    wait(100);
+    lift();
+    wait(500);
+}
+
+static const ui_playlist_t SIX_PLAYLISTS[] = {
+    { 0, "All songs" }, { 1, "Ambient" }, { 2, "Film music" }, { 3, "French" }, { 4, "Jazz" }, { 5, "Road trip" },
+};
+
+static void A_row_that_goes_away_under_a_finger_plays_nothing(void)
+{
+    change_under_a_finger(SIX_PLAYLISTS, 6, 245, SIX_PLAYLISTS, 2);
+    CHECK(ui_sim_asked.plays == 0 && ui_is_open(&ui_PlaylistsScreen));
+}
+
+static void An_emptied_list_under_a_finger_plays_nothing(void)
+{
+    change_under_a_finger(SIX_PLAYLISTS, 6, 117, NULL, 0);
+    CHECK(ui_sim_asked.plays == 0 && ui_is_open(&ui_PlaylistsScreen));
+}
+
+static void A_playlist_that_moves_under_a_finger_is_not_swapped_for_another(void)
+{
+    static const ui_playlist_t before[] = { { 0, "All songs" }, { 2, "Jazz" }, { 3, "Pop" } };
+    static const ui_playlist_t added_above[] = { { 0, "All songs" }, { 1, "Ambient" }, { 2, "Jazz" }, { 3, "Pop" } };
+    static const ui_playlist_t added_below[] = { { 0, "All songs" }, { 2, "Jazz" }, { 3, "Pop" }, { 4, "Rock" } };
+    change_under_a_finger(before, 3, 181, added_above, 4);
+    CHECK(ui_sim_asked.plays == 0 && ui_is_open(&ui_PlaylistsScreen));
+    tap(120, 181);  /* A new touch plays what is there now */
+    wait(500);
+    CHECK(ui_sim_asked.plays == 1 && ui_sim_asked.playlist == 1);
+    /* A change that leaves the row alone does not lose the tap */
+    change_under_a_finger(before, 3, 181, added_below, 4);
+    CHECK(ui_sim_asked.plays == 1 && ui_sim_asked.playlist == 2);
+}
+
 static void Many_playlists_scroll_all_the_way_and_back(void)
 {
     static char names[FOLDERS][16];
@@ -3441,6 +3484,9 @@ int main(void)
     RUN(Tapping_a_playlist_plays_it_and_goes_back);
     RUN(The_playlist_in_use_is_marked);
     RUN(An_empty_card_says_why_there_is_nothing);
+    RUN(A_row_that_goes_away_under_a_finger_plays_nothing);
+    RUN(An_emptied_list_under_a_finger_plays_nothing);
+    RUN(A_playlist_that_moves_under_a_finger_is_not_swapped_for_another);
     RUN(Many_playlists_scroll_all_the_way_and_back);
     RUN(Opening_and_closing_200_times_loses_no_memory);
     RUN(Only_one_screen_and_overlay_ever_existed);
