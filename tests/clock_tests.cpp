@@ -88,7 +88,7 @@ struct Chip {
 };
 static Chip s_chip;
 
-bool I2C_Read(uint8_t address, uint8_t reg, uint8_t* data, uint32_t length) {
+bool I2C_Read(uint8_t address, uint8_t reg, uint8_t* data, uint32_t length, bool) {
     std::lock_guard<std::mutex> lock(s_chip.mutex);
     CHECK(address == PCF85063_ADDRESS && reg + length <= sizeof(s_chip.registers));
     s_chip.reads++;
