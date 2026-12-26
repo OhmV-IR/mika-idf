@@ -3,8 +3,8 @@
 Status: work packages created in OpenProject (project `mika-idf`). Figma is the source of truth for layout; this list
 only names and describes. Epics are explained in [feature-design.md](feature-design.md).
 
-- **Drawn in Figma** (30): one LVGL ticket each.
-- **Not drawn yet** (9): one Figma ticket and one LVGL ticket each.
+- **Drawn in Figma** (31): one LVGL ticket each.
+- **Not drawn yet** (8): one Figma ticket and one LVGL ticket each.
 
 ## Drawn in Figma
 
@@ -23,6 +23,7 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | `WifiStatusScreen` | 1 | 58730:538, 58730:550, 58730:559 | Joining a network. States: `connecting`, `connected`, `failed`. `failed` says why: "Wrong password" / "Check it and try again.", "Not found" / "Is it on and nearby?", or "No internet" / "Is the router online?". Limits: title 240 px, message one line of 280 px |
 | `WelcomeScreen` | 2 | 129:273 | Handwritten "hello" shown at startup |
 | `NowPlayingScreen` | 2 | 129:266 | Home. Title, album art, controls with shuffle and repeat, and progress. Drawn playing; the hidden `PlayButton` layer is for paused |
+| `UploadScreen` | 2 | 58752:643, 58752:650, 58752:661, 58752:670 | Add music from a phone or computer: QR code, address and PIN. States: `ready`, `uploading` (file name, progress, files added), `hotspot` (the QR code joins the device's Wi-Fi; name, password, address and PIN), `no-card`. `QrCode` is a placeholder for a real code |
 | `CoverFlowScreen` | 2 | 129:259 | Swipeable album covers |
 | `PlaylistsScreen` | 2 | 129:271 | List of playlists, which are SD card folders *(purpose assumed)* |
 | `ClockScreen` | 2 | 129:270 | Time with the star-catching mascots; the screensaver |
@@ -52,7 +53,6 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | `AppMenuScreen` | 2 | All features, opened by the button |
 | `LibraryScreen` | 2 | Scrolling list of songs |
 | `RadioStationsScreen` | 2 | Saved stations |
-| `UploadScreen` | 2 | Upload address, QR code and PIN |
 | `AlarmListScreen` | 2 | All alarms with on / off switches |
 | `RingingScreen` | 2 | Stop and snooze. States: `alarm`, `timer` |
 | `TimerSetScreen` | 2 | Presets and custom time |
