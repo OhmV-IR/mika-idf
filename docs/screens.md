@@ -3,8 +3,8 @@
 Status: work packages created in OpenProject (project `mika-idf`). Figma is the source of truth for layout; this list
 only names and describes. Epics are explained in [feature-design.md](feature-design.md).
 
-- **Drawn in Figma** (35): one LVGL ticket each.
-- **Not drawn yet** (4): one Figma ticket and one LVGL ticket each.
+- **Drawn in Figma** (36): one LVGL ticket each.
+- **Not drawn yet** (3): one Figma ticket and one LVGL ticket each.
 
 ## Drawn in Figma
 
@@ -27,6 +27,7 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | `UploadScreen` | 2 | 58752:643, 58752:650, 58752:661, 58752:670 | Add music from a phone or computer: QR code, address and PIN. States: `ready`, `uploading` (file name, progress, files added), `hotspot` (the QR code joins the device's Wi-Fi; name, password, address and PIN), `no-card`. `QrCode` is a placeholder for a real code |
 | `CoverFlowScreen` | 2 | 129:259 | Swipeable album covers |
 | `PlaylistsScreen` | 2 | 129:271 | List of playlists, which are SD card folders *(purpose assumed)* |
+| `LibraryScreen` | 2 | 58759:744, 58759:773, 58759:800, 58759:805, 58759:812, 58759:872 | All songs with title and artist, the playing one marked. States: `list`, `scanning-list` (songs can be played while the scan goes on; no jumping until it ends), `scanning` (none found yet), `empty`, `letters` (jump by letter, from the `A-Z` button; letters without songs are faded and `#` is for digits and symbols), `actions` (long press on a song: "Play next"). A folder's songs are in track order, so for them the title is the folder's name and there is no `A-Z`. Rows are `SongRow` (58759:743), whose description says how it behaves |
 | `RadioStationsScreen` | 2 | 58756:665, 58756:754, 58756:761 | Saved stations, the one that the radio is on marked. States: `list`, `empty`, `no-wifi`. Rows are `StationRow` (58756:664), whose description says how it behaves |
 | `ClockScreen` | 2 | 129:270 | Time with the star-catching mascots; the screensaver |
 | `ToDoScreen` | 2 | 134:252 | Daily checklist |
@@ -54,7 +55,6 @@ names below. The two Messages frames are one screen with two states, named `Mess
 
 | Name | Epic | Description |
 |---|---|---|
-| `LibraryScreen` | 2 | Scrolling list of songs |
 | `AlarmListScreen` | 2 | All alarms with on / off switches |
 | `RingingScreen` | 2 | Stop and snooze. States: `alarm`, `timer` |
 | `BluetoothDevicesScreen` | 4 | Scan, pair and connect, with headphone battery |
@@ -79,6 +79,7 @@ they get their own screens.
   (58756:652), from Google's Material icons.
 - The app menu icons are `Icon/radio` and, in the same style, `Icon/playlists`, `songs`, `cover-flow`, `upload`, `to-do`,
   `alarm`, `timer`, `settings`, `mood`, `messages`, `relax` and `colours` (58757:680 to 58757:713).
+- Lists of songs use `SongRow` (58759:743), with the states `idle` and `playing`.
 - Lists of networks use `WifiRow` (58730:457) and `WifiSignal` (58730:405). Their descriptions say how they behave.
 
 Not named, and not prepared for import: `Screen 16` (129:265), which looks blank; `Screen 26 - Mmmm` (129:272), which seems
