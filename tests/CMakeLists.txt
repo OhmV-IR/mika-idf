@@ -141,7 +141,7 @@ target_compile_options(ui_task_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-W
 add_test(NAME ui_task_tests COMMAND ui_task_tests)
 
 add_executable(audio_tests audio_tests.cpp "${MAIN}/impl/AudioService.cpp" "${MAIN}/impl/AudioEngine.cpp"
-    "${MAIN}/impl/TestSound.cpp" "${MAIN}/impl/Messages.cpp" "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
+    "${MAIN}/impl/TestSound.cpp" "${MAIN}/impl/AlarmSound.cpp" "${MAIN}/impl/Messages.cpp" "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
 target_include_directories(audio_tests PRIVATE "${MAIN}/include" fakes)
 target_link_libraries(audio_tests PRIVATE Threads::Threads)
 target_compile_options(audio_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
@@ -205,6 +205,19 @@ add_test(NAME player_shutdown_mounting_tests COMMAND player_tests shutdown_mount
 add_test(NAME player_early_shutdown_tests COMMAND player_tests early_shutdown)
 set_tests_properties(player_tests player_restart_tests player_restart_paused_tests player_restart_gone_tests
     player_shutdown_mounting_tests player_early_shutdown_tests PROPERTIES TIMEOUT 300)
+
+# Alarms and the timer: when they ring, with pretend time and time zone, and the service, with a pretend speaker, player,
+# radio, screen and storage
+add_executable(alarm_tests alarm_tests.cpp "${MAIN}/impl/AlarmService.cpp" "${MAIN}/impl/AlarmLogic.cpp"
+    "${MAIN}/impl/AlarmSound.cpp" "${MAIN}/impl/Messages.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(alarm_tests PRIVATE "${MAIN}/include")
+target_link_libraries(alarm_tests PRIVATE Threads::Threads)
+target_compile_options(alarm_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME alarm_tests COMMAND alarm_tests)
+add_test(NAME alarm_restart_tests COMMAND alarm_tests restart)
+add_test(NAME alarm_unreadable_tests COMMAND alarm_tests unreadable)
+set_tests_properties(alarm_tests alarm_restart_tests alarm_unreadable_tests PROPERTIES TIMEOUT 120)
 
 # The calculations behind jumping in a file, which Audio.cpp uses
 add_executable(audio_seek_tests audio_seek_tests.cpp)

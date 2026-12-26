@@ -105,8 +105,8 @@ starts again when the screen wakes. A finger that was there when the screen dimm
 **Playing sound.** `main/include/AudioService.h` plays a file, the built-in test sound or any other `AudioSource`, one at a
 time. Sources go through `AudioEngine`, which mixes them to mono, applies the volume and fades, to an `AudioOutput`.
 
-- **A new source**, such as an alarm sound, is an `AudioSource` that you pass to `Audio_Play`. Alarms can calculate
-  their sound, as `TestSound.cpp` does.
+- **A new source** is an `AudioSource` that you pass to `Audio_Play`. It can calculate its sound, as `TestSound.cpp` and
+  the alarm's `AlarmSound.cpp` do. One that must be heard also while muted says how loud with `MinimumVolume`.
 - **Web radio** is `main/include/RadioService.h`. Its stream and the files share one decoder, in `AudioFile.cpp`.
   Playing anything else stops the radio, and starting the radio stops what else plays.
 - **A new output**, such as Bluetooth, is an `AudioOutput`. If its `IsMono` returns false, it gets both channels. The one
@@ -431,6 +431,18 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 - **Timer:** countdown with quick presets (1, 5, 10, 25 minutes) and custom time, pause and cancel. It keeps running
   while other screens are open and shares the alarm's ringing screen.
 - **Limits:** alarms and timers cannot ring when the slide switch is off or the battery is flat.
+
+`main/include/AlarmService.h` describes how screens set alarms and the timer, and stop or snooze what rings.
+
+- Up to 10 alarms, kept in `alarms.txt` in the storage partition. They ring at local time: one in the hour that daylight
+  saving skips rings when the clock jumps, and one in the repeated hour rings once.
+- An alarm that was due while the device was off, or the time unknown, is told in a message and not rung. While it runs,
+  one that a correction of the clock skips by up to 10 minutes still rings.
+- After a change of time zone, an alarm rings the next time the clock there shows its time, and a move west never
+  reports one as missed that was not due. A move east can skip past one, which then counts as above.
+- The timer and a snooze are lost at a restart.
+- Ringing beeps quietly at first and louder over 30 seconds, at least at volume 50 also while muted. Music and radio
+  wait, and go on afterwards.
 
 ### Screensaver
 
