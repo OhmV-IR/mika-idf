@@ -118,6 +118,7 @@ bool SettingsStore_Erase() {
     s_flash.clear();
     return true;
 }
+bool SettingsStore_EraseFlash() { return true; }
 
 // The settings task is not run: the tests save when it would have
 bool Service_StartTask(const char* name, void (*run)(), uint32_t, unsigned) {

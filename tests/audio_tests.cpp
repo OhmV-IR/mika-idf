@@ -58,6 +58,7 @@ bool SettingsStore_Write(const char* key, int32_t value) {
 }
 bool SettingsStore_Write(const char*, const std::string&) { return true; }
 bool SettingsStore_Erase() { return true; }
+bool SettingsStore_EraseFlash() { return true; }
 
 static bool s_speaker_works = true;
 static bool s_tasks_start = true;
