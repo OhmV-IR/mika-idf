@@ -2145,10 +2145,12 @@ static void Every_settings_row_opens_its_page_wherever_it_is_tapped(void)
     ui_open(&ui_SettingsScreen);
     wait(500);
     int pages = 0;
-    for(int i = 0; ui_SettingsScreen_page(i) && i < 4; i++) {
+    for(int i = 0; ui_SettingsScreen_page(i); i++) {
+        /* Four rows fit, so the later ones are scrolled into the last place */
+        ui_SettingsList_scroll_to(settings_list(), (lv_coord_t)(64 * LV_MAX(0, i - 3)));
         for(int x = 0; x < 3; x++) {
             for(int y = -24; y <= 24; y += 24) {
-                tap_at(X[x], ROW_Y(i) + y);
+                tap_at(X[x], ROW_Y(LV_MIN(i, 3)) + y);
                 CHECK(ui_is_open(ui_SettingsScreen_page(i)));
                 SWIPE_RIGHT();
                 CHECK(ui_is_open(&ui_SettingsScreen));
@@ -2157,6 +2159,7 @@ static void Every_settings_row_opens_its_page_wherever_it_is_tapped(void)
         pages++;
     }
     CHECK(pages >= 3);
+    ui_SettingsList_scroll_to(settings_list(), LV_COORD_MAX);
     tap_at(180, 330);  /* The mascot */
     CHECK(ui_is_open(&ui_SettingsScreen));
     SWIPE_RIGHT();
