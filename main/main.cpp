@@ -71,7 +71,7 @@ static const Service SERVICES[] = {
     {"Board", Board_Start},      // The I2C bus and IO expander, used by most of the others
     {"Storage", Storage_Start},  // Before the services that load their data from it
     {"Settings", Settings_Start},  // Before the services that use them
-    {"UI", Ui_Start},
+    {"UI", Ui_Start},  // Draws WelcomeScreen, so before the backlight and before anything slow
     {"Display", Display_Start},  // Turns the backlight on, so after the display is set up
     {"Input", Input_Start},      // Uses the display, and comes before the SD card so that it works soon
     {"Power", Power_Start},
@@ -102,6 +102,7 @@ void setup()
     delay(500); // Give serial time to initialize
 
     Services_Start(SERVICES, sizeof(SERVICES) / sizeof(SERVICES[0]));
+    Ui_StartupDone();  // Wi-Fi may still be joining, and the library searching
     Service_LogMemory("after startup");
 }
 

@@ -35,7 +35,13 @@ void ui_init(void)
 {
     ui_theme_init();
     ui_screen_init(&ui_QuickSettingsScreen);
+    ui_open_now(&ui_WelcomeScreen);  /* Until ui_startup_done() */
+}
+
+void ui_startup_done(void)
+{
     ui_open_now(&ui_NowPlayingScreen);  /* Home */
+    ui_screen_forget_history();         /* Nothing goes back to WelcomeScreen */
 #if CONFIG_UI_KEYBOARD_TEST
     ui_open_now(&ui_KeyboardTestScreen);
 #endif

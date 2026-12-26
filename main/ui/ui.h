@@ -83,8 +83,11 @@ LV_IMG_DECLARE(ui_img_wifi_dot);
 LV_IMG_DECLARE(ui_img_wifi_inner_arc);
 LV_IMG_DECLARE(ui_img_wifi_outer_arc);
 
-/* Sets up the theme and screen manager, and opens the first screen. */
+/* Sets up the theme and screen manager, and opens WelcomeScreen. */
 void ui_init(void);
+
+/* Call once, when the device has got ready: leaves WelcomeScreen for the home screen, NowPlayingScreen. */
+void ui_startup_done(void);
 
 /* Opens a screen by name, for example "ClockScreen", without sliding. Returns false if there is
  * no such screen. Used for device screenshots. */

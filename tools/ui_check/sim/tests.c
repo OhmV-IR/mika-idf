@@ -217,6 +217,27 @@ static void create_dialog(lv_obj_t * screen)
 static const ui_screen_t DIALOG = { .name = "Dialog", .create = create_dialog, .overlay = true };
 
 /* ---- tests ---- */
+/* Right after ui_init(), with the display still holding what it did at power on */
+static void The_welcome_screen_is_drawn_at_once_and_left_for_home(void)
+{
+    memset(s_shown, 0x5A, sizeof(s_shown));
+    lv_refr_now(NULL);  /* As Ui_Start in main/impl/UiTask.cpp does */
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+    int left = 0;
+    for(int y = 0; y < H; y++) {
+        for(int x = 0; x < W; x++) left += s_shown[y][x].full == 0x5A5A;
+    }
+    CHECK(left == 0);
+
+    ui_startup_done();
+    CHECK(ui_is_open(&ui_NowPlayingScreen) && !ui_is_open(&ui_WelcomeScreen));
+    wait(100);
+    SWIPE_RIGHT();
+    ui_back();
+    wait(600);
+    CHECK(ui_is_open(&ui_NowPlayingScreen));  /* Nothing to go back to */
+}
+
 static void Swiping_between_screens(void)
 {
     CHECK(ui_is_open(&ui_WelcomeScreen));
@@ -3410,9 +3431,9 @@ int main(void)
     lv_indev_drv_register(&indev);
 
     ui_init();
-    wait(100);
 
 #define RUN(test) (printf("%s\n", #test), test())
+    RUN(The_welcome_screen_is_drawn_at_once_and_left_for_home);
     RUN(Now_playing_is_the_home_screen);
     RUN(The_controls_of_the_home_screen_ask_the_player);
     RUN(Dragging_the_progress_bar_seeks);
