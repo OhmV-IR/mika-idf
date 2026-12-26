@@ -13,7 +13,8 @@
  * keeps its place, and playing again stops the other. A double press of the button plays and pauses, or stops and starts
  * the radio while that is what plays.
  *
- * When the card is removed it stops, with a message, and when a card is put in it mounts it and scans it again. A song
+ * When the card is removed it stops, with a message, and when a card is put in it mounts it and scans it again, once
+ * nothing has a file open any more (CardUse.h). A song
  * that cannot be played is skipped with a message, and after 5 in a row it stops. After a restart it is paused at the
  * song and position where it was.
  *
@@ -42,6 +43,11 @@ void Player_Toggle();  // Plays or pauses
 void Player_Next();
 void Player_Previous();  // After 3 seconds of a song, to its start. Before that, to the song before it
 void Player_Seek(uint32_t seconds);
+
+// For a shutdown, before the SD card is closed: the player keeps its place, and until the restart it takes no more
+// commands and mounts no card. Returns at once. Call it before AudioFile_LeaveCard.
+void Player_LeaveCard();
+bool Player_HasLeftCard();  // True once no card is being mounted. Also if Player_Start was not called
 
 // These are SETTING_SHUFFLE and SETTING_REPEAT, which can be set too
 void Player_SetShuffle(bool shuffle);

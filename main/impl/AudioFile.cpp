@@ -7,10 +7,12 @@
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <utility>
 
 #include "Audio.h"
+#include "CardUse.h"
 #include "SD_Card.h"
 #include "Services.h"
 #include "esp_heap_caps.h"
@@ -73,7 +75,7 @@ static std::atomic<uint32_t> s_file_seconds = 0;
 static std::atomic<bool> s_file_sound = false;
 static std::atomic<uint32_t> s_file_ended = 0;   // The attempt that came to its end last
 static std::atomic<uint32_t> s_file_paused = 0;  // The attempt that is held, or 0
-static std::atomic<bool> s_file_open = false;
+static std::optional<CardUse> s_card_use;          // While a file is open. Used by the file task only
 static std::atomic<bool> s_skipping = false;  // The decoder's sound is thrown away until it has jumped to the start
 
 // The jump to where a file is to begin. Used by the file task only
@@ -176,7 +178,7 @@ static void Close() {
     s_ended = false;
     s_skipping = false;
     s_jumping = false;
-    s_file_open = false;
+    s_card_use.reset();
     s_discard = false;
 }
 
@@ -186,7 +188,7 @@ static void Leave() {
     s_skipping = false;
     s_jumping = false;
     s_audio->stopSong();
-    s_file_open = false;
+    s_card_use.reset();
     s_left = true;
 }
 
@@ -196,12 +198,12 @@ static void Open_File(const std::string& path, uint32_t start_ms, uint32_t secon
     s_jump_seconds = seconds;
     s_jump_until = std::chrono::steady_clock::now() + JUMP_WITHIN;
     s_skipping = start_ms > 0;
-    s_file_open = true;
+    s_card_use.emplace();  // Waits if a card is being mounted
     if (s_audio->connecttoFS(SD_FS, path.c_str())) {
         Set_Phase(PHASE_DECODING);
     } else {
         printf("Audio: cannot open %s\n", path.c_str());
-        s_file_open = false;
+        s_card_use.reset();
         s_skipping = false;
         Set_Phase(PHASE_DECODED);
     }
@@ -325,7 +327,7 @@ static void File_Run() {
                 if (s_streaming) {
                     Set_Stream_State(STREAM_ENDED);
                 }
-                s_file_open = false;
+                s_card_use.reset();
                 Set_Phase(PHASE_DECODED);
             }
         }
@@ -478,10 +480,6 @@ void AudioFile_LeaveCard() {
 
 bool AudioFile_HasLeftCard() {
     return s_audio == nullptr || s_left;
-}
-
-bool AudioFile_IsFileOpen() {
-    return s_file_open;
 }
 
 bool AudioFile_Init() {

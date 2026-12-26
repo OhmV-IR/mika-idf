@@ -1,6 +1,7 @@
 // Tests for album covers: the picture decoders, reading pictures from music files, and the cover service. See
 // CMakeLists.txt for how to run them. The card is a list of paths, each with a file on the PC behind it, and the files
 // come from cover_samples/, which make_samples.py there made, and from library_samples/.
+#include "CardUse.h"
 #include "CoverService.h"
 #include "Events.h"
 #include "LibraryFiles.h"
@@ -138,7 +139,16 @@ bool LibraryFiles_CardThere() {
     return true;
 }
 
+// Files and folders opened without a CardUse, which a card that is mounted meanwhile would pull away
+static std::atomic<int> s_unheld = 0;
+static void Check_Held() {
+    if (card_use::users == 0) {
+        s_unheld++;
+    }
+}
+
 bool LibraryFiles_List(const char* folder, PsramVector<LibraryEntry>* entries) {
+    Check_Held();
     for (const auto& [path, node] : s_card) {
         if (Parent(path) == folder) {
             const uint32_t size = node.folder ? 0 : static_cast<uint32_t>(fs::file_size(node.file));
@@ -149,6 +159,7 @@ bool LibraryFiles_List(const char* folder, PsramVector<LibraryEntry>* entries) {
 }
 
 FILE* LibraryFiles_Open(const char* path, const char* mode) {
+    Check_Held();
     if (s_covers_working && strcmp(mode, "rb") != 0) {
         s_written_by_covers++;
     }
@@ -1187,6 +1198,7 @@ int main(int argc, char**) {
     }
 
     CHECK(s_written_by_covers == 0);  // Covers only ever read the card
+    CHECK(s_unheld == 0);  // Every user of the card holds it while something is open
     fs::remove_all(s_temporary);
     printf("%d failures\n", s_failures);
     return s_failures == 0 ? 0 : 1;

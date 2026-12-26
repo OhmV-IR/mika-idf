@@ -1,6 +1,7 @@
 // Tests for the music library and the tag reader. See CMakeLists.txt for how to run them.
 // The card is a list of paths, each with a file on the PC behind it, so that long names, hidden files and a card that is
 // pulled out can be tried on any PC. The music in it comes from library_samples/.
+#include "CardUse.h"
 #include "Events.h"
 #include "LibraryFiles.h"
 #include "LibraryIndex.h"
@@ -137,7 +138,16 @@ bool LibraryFiles_CardThere() {
     return s_card_there;
 }
 
+// Files and folders opened without a CardUse, which a card that is mounted meanwhile would pull away
+static std::atomic<int> s_unheld = 0;
+static void Check_Held() {
+    if (card_use::users == 0) {
+        s_unheld++;
+    }
+}
+
 bool LibraryFiles_List(const char* folder, PsramVector<LibraryEntry>* entries) {
+    Check_Held();
     if (!s_card_there || s_broken.count(folder) != 0) {
         return false;
     }
@@ -152,6 +162,7 @@ bool LibraryFiles_List(const char* folder, PsramVector<LibraryEntry>* entries) {
 }
 
 FILE* LibraryFiles_Open(const char* path, const char* mode) {
+    Check_Held();
     const bool music = std::string(path).rfind("/.mika/", 0) != 0;
     if (s_on_open && music) {
         s_on_open(path);
@@ -1014,6 +1025,7 @@ int main(int argc, char**) {
         fflush(stdout);
     }
 
+    CHECK(s_unheld == 0);  // Every user of the card holds it while something is open
     fs::remove_all(s_temporary);
     printf("%d failures\n", s_failures);
     return s_failures == 0 ? 0 : 1;

@@ -10,6 +10,7 @@
 
 #include "AudioFile.h"
 #include "AudioService.h"
+#include "CardUse.h"
 #include "LibraryService.h"
 #include "Messages.h"
 #include "PlayQueue.h"
@@ -46,6 +47,8 @@ static EventInbox s_inbox("Player", {EVENT_PLAYER_WORK, EVENT_BUTTON, EVENT_LIBR
 static std::mutex s_mutex;
 static std::deque<Command> s_commands;
 static PlayerEvent s_status = {};
+static bool s_leaving = false;   // Player_LeaveCard was called
+static bool s_mounting = false;  // The task may be mounting a card
 
 // ---- Everything from here on is only used by the player's task, and by Player_Start before that ----
 
@@ -79,6 +82,11 @@ static Clock::time_point s_saved_at;
 
 static RepeatMode Repeat() {
     return static_cast<RepeatMode>(SETTING_REPEAT.Get());
+}
+
+static bool Leaving() {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return s_leaving;
 }
 
 static bool Scanning() {
@@ -155,6 +163,9 @@ static void Song_Failed();
 
 // Plays the current song from this position. False if there is no card to play it from
 static bool Start_Song(uint32_t position_ms) {
+    if (Leaving()) {
+        return false;
+    }
     if (!s_card || !SD_IsAvailable()) {
         Message_Show("No SD card", "Put in a card to play music.");
         return false;
@@ -267,6 +278,11 @@ static void Watch_Song() {
         return;
     }
     const FileStatus status = AudioFile_FileStatus();
+    // For a shutdown the file is closed, which is not a song that ends or fails. Asked after the status, so that nothing
+    // in it can come from that
+    if (Leaving()) {
+        return;
+    }
     const bool started = status.attempt == s_attempt;
     if (started && status.position_ms != s_position_ms) {
         s_position_ms = status.position_ms;
@@ -514,15 +530,36 @@ static void Watch_Card() {
         }
         return;
     }
-    // Mounting closes the old card, so nothing may have a file open on it. No event from the library yet means that it is
-    // still to be started, which must come before it is told to scan again
+    // Mounting closes the old card. No event from the library yet means that it is still to be started, which must come
+    // before it is told to scan again
     Event library;
-    if (now - s_card_at < CARD_RETRY_EVERY || AudioFile_IsFileOpen() || !Events_Latest(EVENT_LIBRARY, &library) ||
-        library.library.scanning) {
+    if (now - s_card_at < CARD_RETRY_EVERY || !Events_Latest(EVENT_LIBRARY, &library) || library.library.scanning) {
         return;
     }
     s_card_at = now;
-    const SD_Result result = SD_Retry();
+    SD_Result result = SD_NO_CARD;
+    bool tried = false;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        if (s_leaving) {
+            return;
+        }
+        s_mounting = true;  // Player_HasLeftCard waits for this
+    }
+    {
+        const CardMount mount;  // Nothing has a file of the old card open, and nothing opens one meanwhile
+        if (mount.Allowed()) {
+            result = SD_Retry();
+            tried = true;
+        }
+    }
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        s_mounting = false;
+    }
+    if (!tried || Leaving()) {
+        return;  // Someone still has a file open, such as an upload that waits for data, or a shutdown came meanwhile
+    }
     if (result == SD_READY) {
         printf("Player: an SD card was put in\n");
         s_card = true;
@@ -531,6 +568,22 @@ static void Watch_Card() {
         Message_Show("Cannot read card", "Use a FAT32 card.");
     }
     s_card_result = result;
+}
+
+// For a shutdown: keeps the place, and does nothing with the card from here on
+static void Let_Go() {
+    if (s_open) {
+        const FileStatus status = AudioFile_FileStatus();
+        if (status.attempt == s_attempt) {
+            s_position_ms = status.position_ms;
+        }
+        s_open = false;  // Audio_Stop and AudioFile_LeaveCard are the shutdown's to call
+    }
+    if (s_state == PLAYER_PLAYING) {
+        s_state = PLAYER_PAUSED;
+        Save();
+        Publish();
+    }
 }
 
 // Puts what was saved into the queue, once the library has it
@@ -577,7 +630,12 @@ static void Restore() {
 static void Player_Run() {
     while (true) {
         Event event;
-        if (s_inbox.Receive(&event, TICK_MS)) {
+        const bool received = s_inbox.Receive(&event, TICK_MS);
+        if (Leaving()) {
+            Let_Go();
+            continue;
+        }
+        if (received) {
             if (event.type == EVENT_BUTTON && event.button.kind == PRESS_DOUBLE) {
                 Double_Press();
             } else if (event.type == EVENT_LIBRARY) {
@@ -629,8 +687,8 @@ bool Player_Start() {
 static void Send(const Command& command) {
     {
         std::lock_guard<std::mutex> lock(s_mutex);
-        if (s_commands.size() >= MOST_COMMANDS) {
-            return;  // The task has stopped, or did not start
+        if (s_leaving || s_commands.size() >= MOST_COMMANDS) {
+            return;  // A shutdown, or the task has stopped or did not start
         }
         s_commands.push_back(command);
     }
@@ -677,6 +735,20 @@ void Player_SetShuffle(bool shuffle) {
 void Player_SetRepeat(RepeatMode repeat) {
     SETTING_REPEAT.Set(repeat);
     Events_Publish({EVENT_PLAYER_WORK, {}});
+}
+
+void Player_LeaveCard() {
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        s_leaving = true;
+        s_commands.clear();
+    }
+    Events_Publish({EVENT_PLAYER_WORK, {}});
+}
+
+bool Player_HasLeftCard() {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return s_leaving && !s_mounting;
 }
 
 PlayerEvent Player_Status() {

@@ -4,6 +4,7 @@
 // The pretend card finds names as FAT does: in any capitals, by their short form such as "MIKA~1", without the dots and
 // spaces at the end, and with a backslash between folders. So a name that is passed on unchecked would get through here
 // as it would on the card.
+#include "CardUse.h"
 #include "Events.h"
 #include "LibraryFiles.h"
 #include "LibraryService.h"
@@ -175,7 +176,16 @@ bool LibraryFiles_CardThere() {
     return s_there;
 }
 
+// Files and folders opened without a CardUse, which a card that is mounted meanwhile would pull away
+static std::atomic<int> s_unheld = 0;
+static void Check_Held() {
+    if (card_use::users == 0) {
+        s_unheld++;
+    }
+}
+
 bool LibraryFiles_List(const char* folder, PsramVector<LibraryEntry>* entries) {
+    Check_Held();
     const std::string at = Fat_Path(folder);
     if (!s_there || at.empty() || !Is_Folder(at)) {
         return false;
@@ -192,6 +202,7 @@ bool LibraryFiles_List(const char* folder, PsramVector<LibraryEntry>* entries) {
 static fs::path s_temporary;
 
 FILE* LibraryFiles_Open(const char* path, const char*) {
+    Check_Held();
     const std::string at = Fat_Path(path);
     if (!s_there || s_card.count(at) == 0 || s_card[at].folder) {
         return nullptr;
@@ -267,6 +278,7 @@ static int s_next_file = 3;
 static int s_syncs = 0;
 
 int UploadCard_Create(const char* path) {
+    Check_Held();
     const std::string at = Fat_Path(path);
     if (!s_there || at.empty() || s_card.count(at) != 0 || !Is_Folder(Parent_Of(at))) {
         return -1;
@@ -356,6 +368,8 @@ uint32_t UploadServer_Random() { return s_random += 7654321; }
 
 // ---- Requests ----
 
+static bool s_holds_card = false;  // The request's body is only read while the card is held
+
 // The body of a request, which arrives in pieces
 struct Wire : UploadSource {
     std::string data;
@@ -366,6 +380,9 @@ struct Wire : UploadSource {
     bool trusted = false;
     void Trusted() override { trusted = true; }
     int Read(uint8_t* buffer, size_t length) override {
+        if (s_holds_card) {
+            CHECK(!CardMount().Allowed());  // Also while it waits for data, so that no card is mounted
+        }
         if (at >= stopped_after) {
             return -1;
         }
@@ -401,7 +418,10 @@ static Watcher s_watcher;
 
 static UploadReply Send(const char* request, Wire& body, const char* pin = "123456") {
     const std::string path = std::string("/api/") + request;
-    return UploadApi_Handle({path, pin, body.data.size(), &body});
+    s_holds_card = true;
+    const UploadReply reply = UploadApi_Handle({path, pin, body.data.size(), &body});
+    s_holds_card = false;
+    return reply;
 }
 
 static UploadReply Post(const char* request, const std::string& text, const char* pin = "123456") {
@@ -1137,6 +1157,7 @@ int main(int argc, char**) {
 
     Upload_TurnOff();
     Wait_For([] { return !s_serving; });
+    CHECK(s_unheld == 0);  // Every user of the card holds it while something is open
     fs::remove_all(s_temporary);
     printf("%d failures\n", s_failures.load());
     fflush(stdout);

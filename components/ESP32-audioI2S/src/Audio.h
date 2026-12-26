@@ -1,4 +1,14 @@
 /*
+ * MODIFIED FOR MIKA-IDF. This is not the original ESP32-audioI2S by schreibfaul1 (GPL-3.0).
+ *
+ * Changes made by the mika-idf project, last on 26 December 2026:
+ *   May 2026          Two functions of Decoder given bodies, so that it links
+ *   24 December 2026  inputEnded, to end files that stop early
+ *   25 December 2026  AAC decoder restored, and changes for lost streams and long playlists
+ *   26 December 2026  seekToPart, to jump in a file
+ */
+
+/*
  * Audio.h
  *
  */

@@ -317,7 +317,8 @@ BOOT is the only button firmware can read.
   using it. BOOT wakes it. Below 3.60 V it says good night and sleeps again. `main/include/BatteryGuard.h` has the numbers.
 - If BOOT still reads as held 10 seconds into the sleep, the device sleeps without it. RESET starts it again, or the slide switch when USB is unplugged.
 - Something new that must be saved or closed before a shutdown goes in `Shut_Down` in `main/impl/PowerService.cpp`, and
-  something new that uses the SD card goes in `CARD_USERS` there.
+  something new that uses the SD card goes in `CARD_USERS` there. It also holds a `CardUse` of `main/include/CardUse.h`
+  while it has a file or folder open, so that no card is mounted under it.
 - The slide switch is the only true off.
 
 ### Bluetooth
@@ -372,7 +373,8 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 - The player is `main/include/PlayerService.h`: it publishes `EVENT_PLAYER` and takes commands from any task. The sound
   settings and the sleep timer are not part of it.
 - A song that cannot be played is skipped with a message, and after 5 in a row the music stops. When the card is removed
-  it stops with a message, and a card that is put in is mounted and scanned again.
+  it stops with a message, and a card that is put in is mounted and scanned again, once nothing has a file open any
+  more.
 - When the radio or another sound starts, the music pauses and keeps its place. A double press plays and pauses, and
   stops and starts the radio while that is what plays.
 - Where it was is kept in NVS, in the namespace `player`, not in a setting: the position is saved every 10 seconds while

@@ -12,6 +12,7 @@
 #include "CoverService.h"
 #include "Events.h"
 #include "LibraryService.h"
+#include "PlayerService.h"
 #include "PowerBoard.h"
 #include "Services.h"
 #include "Settings.h"
@@ -54,6 +55,7 @@ struct CardUser {
 };
 
 static const CardUser CARD_USERS[] = {
+    {"music player", Player_LeaveCard, Player_HasLeftCard},  // First, so that it knows why the sound stops
     {"audio player", Stop_Audio, AudioFile_HasLeftCard},
     {"library", Library_LeaveCard, Library_HasLeftCard},
     {"cover loader", Cover_LeaveCard, Cover_HasLeftCard},

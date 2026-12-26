@@ -11,6 +11,7 @@
 #include <thread>
 #include <utility>
 
+#include "CardUse.h"
 #include "Events.h"
 #include "LibraryFiles.h"
 #include "LibraryIndex.h"
@@ -340,6 +341,7 @@ static void Scan_Card(bool load) {
 static void Scan_Run(bool load) {
     for (bool again = true; again; load = false) {
         try {
+            const CardUse use;  // It reads the songs, and writes the index
             Scan_Card(load);
         } catch (const std::bad_alloc&) {
             printf("Library: too little memory, so not every song is listed\n");

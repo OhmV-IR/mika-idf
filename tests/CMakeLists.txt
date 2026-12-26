@@ -201,8 +201,16 @@ add_test(NAME player_tests COMMAND player_tests)
 add_test(NAME player_restart_tests COMMAND player_tests restart)
 add_test(NAME player_restart_paused_tests COMMAND player_tests restart_paused)
 add_test(NAME player_restart_gone_tests COMMAND player_tests restart_gone)
+add_test(NAME player_shutdown_mounting_tests COMMAND player_tests shutdown_mounting)
+add_test(NAME player_early_shutdown_tests COMMAND player_tests early_shutdown)
 set_tests_properties(player_tests player_restart_tests player_restart_paused_tests player_restart_gone_tests
-    PROPERTIES TIMEOUT 300)
+    player_shutdown_mounting_tests player_early_shutdown_tests PROPERTIES TIMEOUT 300)
+
+# The calculations behind jumping in a file, which Audio.cpp uses
+add_executable(audio_seek_tests audio_seek_tests.cpp)
+target_include_directories(audio_seek_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../components/ESP32-audioI2S/src")
+target_compile_options(audio_seek_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>)
+add_test(NAME audio_seek_tests COMMAND audio_seek_tests)
 
 set(COMPONENTS "${CMAKE_CURRENT_LIST_DIR}/../components")
 add_executable(touch_tests touch_tests.cpp "${COMPONENTS}/Touch_CST816/Touch_CST816.cpp")

@@ -39,9 +39,6 @@ struct FileStatus {
 // Safe from any task
 FileStatus AudioFile_FileStatus();
 
-// False once a stopped file has really been closed, so that the card can be mounted again
-bool AudioFile_IsFileOpen();
-
 // ---- Web streams ----
 
 enum StreamState : uint8_t {

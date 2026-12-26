@@ -2,6 +2,7 @@
 // See CMakeLists.txt for how to run them.
 #include "Audio.h"
 #include "AudioFile.h"
+#include "CardUse.h"
 #include "Services.h"
 
 #include <chrono>
@@ -150,7 +151,7 @@ static void Test_Position_And_Pause() {
     static int32_t samples[360 * 2];
     Sleep(50);
     CHECK(source.SampleRate() == 48000 && source.Read(samples, 360) == 0 && !source.Finished());
-    CHECK(AudioFile_IsFileOpen());
+    CHECK(!CardMount().Allowed());  // A card that is put in waits until the file is closed
     AudioFile_Pause(attempt, false);
     const Heard after = Read_Up_To(48000);  // Goes on where it was
     CHECK(after.first == FAKE_FILES[0].first + 96000);
@@ -158,10 +159,10 @@ static void Test_Position_And_Pause() {
     CHECK(source.Finished() && AudioFile_FileStatus().ended);
     source.Stop();
     CHECK(AudioFile_FileStatus().ended);  // Also once the audio task has stopped it
-    for (int i = 0; i < 1000 && AudioFile_IsFileOpen(); i++) {
+    for (int i = 0; i < 1000 && !CardMount().Allowed(); i++) {
         Sleep(1);
     }
-    CHECK(!AudioFile_IsFileOpen());
+    CHECK(CardMount().Allowed());
 
     printf("A pause of an earlier attempt does not hold the next one\n");
     AudioFile_Pause(attempt, true);
@@ -276,6 +277,7 @@ static void Test_Leaving_The_Card() {
     CHECK(Play(FAKE_FILES[0], 3600) >= 3600);
     AudioFile_LeaveCard();
     CHECK(Has_Left());
+    CHECK(CardMount().Allowed());
     // What was decoded can still be played, for the fade out, and then it ends
     const size_t rest = [] {
         static int32_t samples[360 * 2];
@@ -303,7 +305,7 @@ static void Test_Leaving_The_Card() {
     Start_Stream("http://radio/long");
     Sleep(100);
     CHECK(g_connects == connects);
-    CHECK(AudioFile_HasLeftCard());
+    CHECK(AudioFile_HasLeftCard() && CardMount().Allowed());
 }
 
 int main(int argc, char**) {

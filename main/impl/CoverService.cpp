@@ -8,6 +8,7 @@
 #include <string_view>
 #include <thread>
 
+#include "CardUse.h"
 #include "Events.h"
 #include "LibraryFiles.h"
 #include "LibraryService.h"
@@ -289,6 +290,7 @@ static CoverPtr Picture_In_Folder(const PsramString& folder, int size) {
 }
 
 static CoverPtr Load(const Key& key) {
+    const CardUse use;  // It opens files and folders on the card
     Song song;
     if (key.kind == SONG) {
         if (!Library_Song(key.id, &song)) {

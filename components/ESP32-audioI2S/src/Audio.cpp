@@ -1,3 +1,15 @@
+/*****************************************************************************************************************************************************
+    MODIFIED FOR MIKA-IDF. This is not the original ESP32-audioI2S by schreibfaul1 (GPL-3.0).
+
+    Changes made by the mika-idf project, last on 26 December 2026. Each is marked "mika-idf" where it was made since
+    December 2026.
+      April 2026        AAC decoder removed, and the I2S and filter calls fitted to this ESP-IDF
+      24 December 2026  Ends files that stop early or change sample rate
+      25 December 2026  AAC decoder restored. Lost streams, connection timeouts and long playlists fixed. The decoder's
+                        task no longer connects again by itself
+      26 December 2026  Jumping in a file: seekToPart, and fixes for jumps in AAC, M4A and WAV files. Stopping always
+                        closes the file
+*****************************************************************************************************************************************************/
 
 /*****************************************************************************************************************************************************
     audio.cpp
@@ -18,6 +30,7 @@ char audioI2SVers[] = "\
 #include "Audio.h"
 #include "aac_decoder/aac_decoder.h"
 #include "flac_decoder/flac_decoder.h"
+#include "mika_seek.h" // mika-idf
 #include "mp3_decoder/mp3_decoder.h"
 #include "opus_decoder/opus_decoder.h"
 #include "psram_unique_ptr.hpp"
@@ -1604,7 +1617,8 @@ int Audio::read_WAV_Header(uint8_t* data, size_t len) {
         size_t cs = *(data + 0) + (*(data + 1) << 8) + (*(data + 2) << 16) + (*(data + 3) << 24); // read chunkSize
         m_rwh.headerSize += 4;
         if (cs) {
-            m_audioDataSize = cs - 44;
+            // mika-idf: no more than there is, or a jump goes past the end
+            m_audioDataSize = mika::soundBytes(cs - 44, m_rwh.headerSize, m_audioFileSize);
         } else { // sometimes there is nothing here
             m_audioDataSize = m_audioFileSize - m_rwh.headerSize;
         }
@@ -3235,10 +3249,11 @@ uint32_t Audio::stopSong() {
                 if (m_streamType == ST_WEBFILE) { info(*this, evt_info, "Closing web file \"%s\"", m_lastHost.c_get()); }
                 m_client->stop();
             }
-            if (m_audiofile) {
-                info(*this, evt_info, "Closing audio file \"%s\"", m_audiofile.name());
-                m_audiofile.close();
-            }
+        }
+        // mika-idf: also when it had stopped running before, as after a header that took too long, so that no file stays open
+        if (m_audiofile) {
+            info(*this, evt_info, "Closing audio file \"%s\"", m_audiofile.name());
+            m_audiofile.close();
         }
         destroy_decoder();
         m_validSamples = 0;
@@ -5968,9 +5983,10 @@ int Audio::seekToPart(float part) { // mika-idf
     if (!m_f_stream || m_f_firstPlayCall || !m_decoder || !m_audioDataSize || m_resumeFilePos >= 0) return 0;
     if (m_codec == CODEC_M4A && !m_stsz_position) return -1;
     const uint32_t margin = 2 * InBuff.getMaxBlockSize(); // finding the next frame needs a whole block
-    if (m_audioDataSize <= margin) return -1;
-    const uint32_t offset = std::min<uint32_t>(std::max(part, 0.0f) * m_audioDataSize, m_audioDataSize - margin);
-    return setAudioFilePosition(m_audioDataStart + offset) ? 1 : -1;
+    const uint32_t sound = mika::soundBytes(m_audioDataSize, m_audioDataStart, m_audioFileSize);
+    const int64_t offset = mika::jumpOffset(part, sound, margin);
+    if (offset < 0) return -1;
+    return setAudioFilePosition(m_audioDataStart + static_cast<uint32_t>(offset)) ? 1 : -1;
 }
 // —————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
 bool Audio::setAudioPlayTime(uint16_t sec) {
@@ -7242,50 +7258,29 @@ uint32_t Audio::m4a_correctResumeFilePos() {
 
     if (!m_stsz_position) return m_audioDataStart; // guard
 
-    typedef union {
-        uint8_t  u8[4];
-        uint32_t u32;
-    } tu;
-    tu uu = {};
-
-    uint32_t i = 0, pos = m_audioDataStart;
     uint32_t filePtr = m_audioFilePosition;
-    bool     found = false;
     audioFileSeek(m_stsz_position, m_stsz_numEntries * 4);
 
+    // mika-idf: A byte of a file on the card is there or it is not, so only a web file is waited for. Waiting for each
+    // byte of the table after the card was pulled took hours
     auto read_next = [&]() -> int {
-        int r = 0;
-        int cnt = 0;
-        while (true) {
-            r = audioFileRead();
-            if (r >= 0) break;
+        int r = audioFileRead();
+        for (int cnt = 0; r < 0 && m_dataMode != AUDIO_LOCALFILE && cnt < 300; cnt++) {
             vTaskDelay(10);
-            cnt++;
-            if (cnt > 300) {
-                AUDIO_LOG_ERROR("timeout");
-                break;
-            }
+            r = audioFileRead();
         }
         return r;
     };
 
-    while (i < m_stsz_numEntries * 4) { // is uint32_t
-        i++;
-        uu.u8[3] = read_next();
-        uu.u8[2] = read_next();
-        uu.u8[1] = read_next();
-        uu.u8[0] = read_next();
-
-        pos += uu.u32;
-        if (pos >= m_resumeFilePos) {
-            found = true;
-            break;
-        }
+    // The number of entries was stored divided by 4
+    const int64_t pos = mika::m4aPositionAfter(read_next, m_stsz_numEntries * 4, m_audioDataStart, m_resumeFilePos);
+    if (pos < 0) {
+        AUDIO_LOG_ERROR("can't find the position in the size table");
+        return -1; // not found
     }
-    if (!found) return -1; // not found
 
     audioFileSeek(filePtr);       // restore file pointer
-    return pos - m_resumeFilePos; // return the number of bytes to jump
+    return static_cast<uint32_t>(pos - m_resumeFilePos); // return the number of bytes to jump
 }
 // —————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————-
 uint32_t Audio::ogg_correctResumeFilePos() {

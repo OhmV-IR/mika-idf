@@ -2,6 +2,7 @@
 // how to run them. With "restart", it starts as after a restart, with something saved.
 #include "AudioFile.h"
 #include "AudioService.h"
+#include "CardUse.h"
 #include "Events.h"
 #include "LibraryService.h"
 #include "Messages.h"
@@ -16,6 +17,7 @@
 #include "SettingsStore.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -138,8 +140,11 @@ static int s_stops = 0;          // Times it was stopped
 static FileStatus s_file = {};
 static bool s_paused = false;
 
+static int s_chosen_times = 0;
+
 uint32_t AudioFile_Choose(const char* path, uint32_t start_ms, uint32_t) {
     std::lock_guard<std::mutex> lock(s_mutex);
+    s_chosen_times++;
     s_path = path;
     s_start_ms = start_ms;
     return ++s_file.chosen;
@@ -157,7 +162,6 @@ FileStatus AudioFile_FileStatus() {
     return s_file;
 }
 
-bool AudioFile_IsFileOpen() { return false; }
 AudioSource& AudioFile_Source() { return s_file_source; }
 
 // The pretend file starts at once. A broken one ends without sound
@@ -212,7 +216,14 @@ bool SD_IsAvailable() {
     return s_card;
 }
 
+static std::atomic<int> s_retries = 0;
+static std::atomic<bool> s_mount_takes_long = false;  // Until it is false again
+
 SD_Result SD_Retry() {
+    s_retries++;
+    while (s_mount_takes_long) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
     std::lock_guard<std::mutex> lock(s_mutex);
     s_card = s_retry == SD_READY;
     return s_retry;
@@ -751,6 +762,118 @@ static void Test_Card() {
     CHECK(Wait_For([rescans] { return s_rescans == rescans + 2; }, 5000));
 }
 
+static void Take_Card_Out() {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    s_card = false;
+    s_retry = SD_NO_CARD;
+}
+
+static void Put_Card_In() {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    s_retry = SD_READY;
+}
+
+static void Test_Card_In_Use() {
+    printf("No card is mounted while something still has a file of the old one open\n");
+    Sleep(2100);
+    Messages();
+    Player_Play(1, 1);
+    CHECK(Is(PLAYER_PLAYING, 1));
+    const int rescans = s_rescans;
+    {
+        const CardUse upload;  // Such as one that waits 30 seconds for the rest of a file
+        Take_Card_Out();
+        CHECK(Is(PLAYER_STOPPED, 1));
+        Put_Card_In();
+        const int retries = s_retries;
+        Sleep(7000);
+        CHECK(s_retries == retries && s_rescans == rescans);
+    }
+    CHECK(Wait_For([rescans] { return s_rescans == rescans + 1; }, 5000));
+
+    printf("While one is mounted, nothing opens a file\n");
+    Take_Card_Out();
+    Sleep(1200);
+    s_mount_takes_long = true;
+    const int retries = s_retries;
+    CHECK(Wait_For([retries] { return s_retries > retries; }, 5000));
+    std::atomic<bool> opened = false;
+    std::thread other([&opened] {
+        const CardUse use;
+        opened = true;
+    });
+    Sleep(200);
+    CHECK(!opened);
+    s_mount_takes_long = false;
+    other.join();
+    CHECK(opened);
+    Put_Card_In();
+    CHECK(Wait_For([rescans] { return s_rescans == rescans + 2; }, 5000));
+    Sleep(2100);
+    Messages();
+}
+
+// The end of a run, because it is for good. As PowerService.cpp does it: the player first, then the sound
+static void Test_Shutdown() {
+    printf("A shutdown keeps the place, and after it the player leaves the card alone\n");
+    Player_Play(1, 2);
+    CHECK(Is(PLAYER_PLAYING, 2));
+    Sound(50000);
+    CHECK(At(50));
+    Player_LeaveCard();
+    Audio_StopIf(s_file_source);
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        s_file.ended = true;  // As the file source does once it was told to leave
+        s_file.sound = false;
+    }
+    CHECK(Wait_For([] { return Player_HasLeftCard(); }));
+    CHECK(Is(PLAYER_PAUSED, 2));
+    CHECK(Saved().position == 50 && Saved().song == "/Jazz/2.mp3");
+    Take_Card_Out();  // Also what closing it looks like
+    Put_Card_In();
+    const int retries = s_retries;
+    const int rescans = s_rescans;
+    const int chosen = s_chosen_times;
+    const int plays = Plays();
+    Messages();
+    Player_Resume();
+    Player_Toggle();
+    Player_Next();
+    Player_Previous();
+    Player_Seek(10);
+    Player_Play(2, 6);
+    Player_PlayNext(7);
+    Double_Press();
+    Publish_Library(false, 8);
+    Sleep(7000);
+    CHECK(s_retries == retries && s_rescans == rescans);
+    CHECK(s_chosen_times == chosen && Plays() == plays);
+    CHECK(Messages().empty());
+    CHECK(Player_Status().state == PLAYER_PAUSED && Player_Status().song == 2);
+    CHECK(Saved().position == 50);
+}
+
+// A shutdown that comes while a card is being mounted
+static void Test_Shutdown_While_Mounting() {
+    printf("A shutdown waits for a card that is being mounted, and the card is not scanned then\n");
+    CHECK(Settings_Start());
+    s_card = false;
+    CHECK(Player_Start());
+    Publish_Library(false, 0);
+    s_mount_takes_long = true;
+    Put_Card_In();
+    CHECK(Wait_For([] { return s_retries == 1; }, 5000));
+    Player_LeaveCard();
+    Sleep(300);
+    CHECK(!Player_HasLeftCard());
+    s_mount_takes_long = false;
+    CHECK(Wait_For([] { return Player_HasLeftCard(); }));
+    Sleep(4000);
+    CHECK(s_retries == 1 && s_rescans == 0);
+    CHECK(Plays() == 0);
+}
+
 static void Test_Commands() {
     printf("The developer commands\n");
     CHECK(!PlayerCommands_Handle("radio play 1"));
@@ -872,6 +995,11 @@ int main(int argc, char** argv) {
         Test_Restart_Paused();
     } else if (mode == "restart_gone") {
         Test_Restart_Song_Gone();
+    } else if (mode == "shutdown_mounting") {
+        Test_Shutdown_While_Mounting();
+    } else if (mode == "early_shutdown") {  // Before the player service
+        Player_LeaveCard();
+        CHECK(Player_HasLeftCard());
     } else {
         Test_Queue_In_Order();
         Test_Queue_Shuffle();
@@ -890,7 +1018,9 @@ int main(int argc, char** argv) {
         Test_Other_Sound();
         Test_Button();
         Test_Card();
+        Test_Card_In_Use();
         Test_Commands();
+        Test_Shutdown();
     }
     printf(s_failures == 0 ? "All passed\n" : "%d checks FAILED\n", s_failures);
     fflush(stdout);
