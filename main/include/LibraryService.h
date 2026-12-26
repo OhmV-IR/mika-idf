@@ -60,6 +60,11 @@ bool Library_Start();
 // new number. While a scan runs, one more follows it. Does nothing without a card. Call it after Library_Start.
 void Library_Rescan();
 
+// For a shutdown, before the SD card is closed: a scan that is going on stops at the next file, without saving, and no
+// other starts until the restart. An index that is being saved is finished first. Returns at once.
+void Library_LeaveCard();
+bool Library_HasLeftCard();  // True once no scan runs. Also if Library_Start was not called
+
 // "All songs" first, then the folders that have songs of their own, in the order of their paths.
 std::vector<Playlist> Library_Playlists();
 

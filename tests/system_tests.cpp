@@ -133,7 +133,16 @@ bool Storage_Erase() {
 }
 
 static SD_Result s_card = SD_READY;
+static std::atomic<bool> s_card_slow = false;
+static std::atomic<int> s_card_reads = 0;
+static std::atomic<bool> s_card_reading = false;
 SD_Result SD_GetUsage(uint64_t* used, uint64_t* total) {
+    s_card_reads++;
+    s_card_reading = true;
+    while (s_card_slow) {
+        std::this_thread::sleep_for(1ms);
+    }
+    s_card_reading = false;
     if (s_card == SD_READY) {
         *used = 12ull << 30;
         *total = 1024ull << 30;
@@ -628,6 +637,30 @@ static void Storage_is_measured_when_asked() {
     s_storage_works = true;
 }
 
+// Last of all, because it is for good
+static void A_shutdown_leaves_the_card_alone() {
+    Event event;
+    while (s_ui.Receive(&event, 0)) {
+    }
+    s_card_slow = true;
+    ui_event_measure_storage();
+    for (int i = 0; i < 2000 && !s_card_reading; i++) {
+        std::this_thread::sleep_for(1ms);
+    }
+    CHECK(s_card_reading);
+    System_LeaveCard();
+    CHECK(!System_HasLeftCard());  // The card is still being read
+    s_card_slow = false;
+    for (int i = 0; i < 2000 && !System_HasLeftCard(); i++) {
+        std::this_thread::sleep_for(1ms);
+    }
+    CHECK(System_HasLeftCard());
+    const int reads = s_card_reads;
+    const StorageState storage = Measure();
+    CHECK(storage.card == STORAGE_CARD_UNKNOWN && storage.internal_ready);
+    CHECK(s_card_reads == reads && System_HasLeftCard());
+}
+
 static void Screens_change_settings() {
     ui_event_set_brightness(33);
     ui_event_set_dim_after(60);
@@ -654,6 +687,7 @@ int main(int argc, char** argv) {
     printf("No_network_survives_a_reset\n");
     fflush(stdout);
     No_network_survives_a_reset(argv[0]);
+    RUN(A_shutdown_leaves_the_card_alone);
     RUN(Everything_is_in_flash_before_the_restart);  // Last, because the service does not come back
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures);
     fflush(stdout);

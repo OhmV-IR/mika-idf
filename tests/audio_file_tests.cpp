@@ -261,8 +261,59 @@ static void Test_Streams() {
     AudioFile_Source().Stop();
 }
 
-int main() {
+// Waits until no file is open
+static bool Has_Left() {
+    for (int i = 0; i < 3000 && !AudioFile_HasLeftCard(); i++) {
+        Sleep(1);
+    }
+    return AudioFile_HasLeftCard();
+}
+
+// Last, because it is for good
+static void Test_Leaving_The_Card() {
+    printf("A shutdown closes the file in the middle, and opens no other\n");
+    Choose_And_Start("/long.mp3");
+    CHECK(Play(FAKE_FILES[0], 3600) >= 3600);
+    AudioFile_LeaveCard();
+    CHECK(Has_Left());
+    // What was decoded can still be played, for the fade out, and then it ends
+    const size_t rest = [] {
+        static int32_t samples[360 * 2];
+        size_t played = 0;
+        for (int waited = 0; waited < 3000 && !AudioFile_Source().Finished();) {
+            const size_t frames = AudioFile_Source().SampleRate() == 0 ? 0 : AudioFile_Source().Read(samples, 360);
+            played += frames;
+            if (frames == 0) {
+                Sleep(1);
+                waited++;
+            }
+        }
+        return played;
+    }();
+    CHECK(rest >= 1440);  // More than the 30 ms of a fade out
+    CHECK(rest < FAKE_FILES[0].frames - 3600);
+    CHECK(AudioFile_Source().Finished());
+    AudioFile_Source().Stop();
+
+    Choose_And_Start("/short.wav");
+    CHECK(Play(FAKE_FILES[2], SIZE_MAX) == 0);
+    CHECK(AudioFile_Source().Finished());
+    AudioFile_Source().Stop();
+    const int connects = g_connects;
+    Start_Stream("http://radio/long");
+    Sleep(100);
+    CHECK(g_connects == connects);
+    CHECK(AudioFile_HasLeftCard());
+}
+
+int main(int argc, char**) {
     g_started = true;
+    if (argc > 1) {  // A shutdown at the start of the device, before the audio service
+        AudioFile_LeaveCard();
+        CHECK(AudioFile_HasLeftCard());
+        printf(s_failures == 0 ? "All passed\n" : "%d checks FAILED\n", s_failures);
+        return s_failures == 0 ? 0 : 1;
+    }
     CHECK(!AudioFile_Source().Start());  // Before it is ready
     CHECK(AudioFile_Init());
 
@@ -313,6 +364,7 @@ int main() {
 
     Test_Position_And_Pause();
     Test_Streams();
+    Test_Leaving_The_Card();
 
     printf(s_failures == 0 ? "All passed\n" : "%d checks FAILED\n", s_failures);
     fflush(stdout);
