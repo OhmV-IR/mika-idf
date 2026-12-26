@@ -96,7 +96,7 @@ set_tests_properties(input_tests PROPERTIES TIMEOUT 120)
 
 add_executable(power_tests power_tests.cpp "${MAIN}/impl/PowerService.cpp" "${MAIN}/impl/BatteryGauge.cpp"
     "${MAIN}/impl/BatteryGuard.cpp" "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
-target_include_directories(power_tests PRIVATE "${MAIN}/include")
+target_include_directories(power_tests PRIVATE "${MAIN}/include" fakes/library)
 target_link_libraries(power_tests PRIVATE Threads::Threads)
 target_compile_options(power_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
     $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
@@ -210,3 +210,10 @@ add_test(NAME timezone_tests COMMAND timezone_tests)
 add_test(NAME timezone_restart_tests COMMAND timezone_tests restart)
 add_test(NAME timezone_restart_automatic_tests COMMAND timezone_tests restart_automatic)
 set_tests_properties(timezone_tests timezone_restart_tests timezone_restart_automatic_tests PROPERTIES TIMEOUT 120)
+
+# A shutdown can come at the start of the device, before the services that use the SD card. Each in a process of its own,
+# because leaving the card is for good
+foreach(users audio_file upload library cover)
+    add_test(NAME ${users}_early_shutdown_tests COMMAND ${users}_tests early_shutdown)
+    set_tests_properties(${users}_early_shutdown_tests PROPERTIES TIMEOUT 60)
+endforeach()

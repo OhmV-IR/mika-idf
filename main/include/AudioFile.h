@@ -11,6 +11,11 @@
 // Prepares the decoder and its task. False if there is too little memory, and then no file plays.
 bool AudioFile_Init();
 
+// For a shutdown, before the SD card is closed: closes the file that is open, and opens nothing more until the restart.
+// Returns at once. Sound that is decoded already can still be played, so a fade out stays clean.
+void AudioFile_LeaveCard();
+bool AudioFile_HasLeftCard();  // True once no file is open. Also if AudioFile_Init was not called
+
 // The source for files. Its Start plays the file that was chosen last.
 AudioSource& AudioFile_Source();
 void AudioFile_Choose(const char* path);
