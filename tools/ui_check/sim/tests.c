@@ -3473,7 +3473,7 @@ static void Wifi_list_keeps_the_saved_networks_when_there_are_too_many(void)
     wait(500);
 }
 
-static void Wifi_list_opens_from_quick_settings(void)
+static void Wifi_list_opens_from_quick_settings_and_settings(void)
 {
     ui_open_now(&ui_WelcomeScreen);
     SWIPE_DOWN();
@@ -3482,6 +3482,13 @@ static void Wifi_list_opens_from_quick_settings(void)
     CHECK(ui_is_open(&ui_WifiListScreen) && !ui_has_overlay());
     SWIPE_RIGHT();
     CHECK(ui_is_open(&ui_WelcomeScreen));
+
+    ui_open_now(&ui_SettingsScreen);
+    wait(100);
+    TAP(180, 84);  /* The first row */
+    CHECK(ui_is_open(&ui_WifiListScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_SettingsScreen));
 
     /* Over the list itself it only closes quick settings */
     open_wifi_list(NETWORKS, NETWORK_COUNT);
@@ -3590,7 +3597,7 @@ int main(void)
     RUN(Wifi_list_refreshes_without_jumping);
     RUN(Wifi_list_comes_back_to_the_same_place);
     RUN(Wifi_list_keeps_the_saved_networks_when_there_are_too_many);
-    RUN(Wifi_list_opens_from_quick_settings);
+    RUN(Wifi_list_opens_from_quick_settings_and_settings);
     RUN(The_alarm_days_come_after_the_minute_and_are_kept);
     RUN(Every_mix_of_days_can_be_chosen);
     RUN(The_alarm_hour_has_24_hours);
