@@ -634,19 +634,40 @@ static void Test_Service_Changes_The_List() {
     printf("With a new address it connects again, and when removed it stops\n");
     Tested("http://new/5", true);
     CHECK(Wait_For([] { return Wanted() == &s_stream_source; }, 6000));
-    CHECK(Radio_SaveStations({{c.name, "http://new/5"}, a}) == RADIO_SAVED);
+    CHECK(Radio_SaveStations({{c.name, "http://new/5"}, a, {"Renamed", b.url}}) == RADIO_SAVED);
     CHECK(Radio_Status().station == 0 && Url() == "http://new/5");
     CHECK(Wanted() == &s_stream_source);
-    CHECK(Radio_SaveStations({a}) == RADIO_SAVED);
+    CHECK(Radio_SaveStations({a, {"Renamed", b.url}}) == RADIO_SAVED);
     CHECK(Radio_Status().state == RADIO_STOPPED && Radio_Status().station == 0 && Radio_Status().name == a.name);
     CHECK(Wanted() == nullptr);
 
     printf("A station whose address is changed while it waits to go on does so with the new one\n");
     Radio_Play(0);
     Tested("http://new/6", true);
-    CHECK(Radio_SaveStations({{a.name, "http://new/6"}}) == RADIO_SAVED);
+    CHECK(Radio_SaveStations({{a.name, "http://new/6"}, {"Renamed", b.url}}) == RADIO_SAVED);
     CHECK(Wait_For([] { return Wanted() == &s_stream_source; }, 6000));
     CHECK(Url() == "http://new/6");
+
+    printf("Changing both the name and the address of the station that plays is not removing it\n");
+    Tested("http://new/7", true);
+    CHECK(Wait_For([] { return Wanted() == &s_stream_source; }, 6000));  // The radio plays the old one again
+    CHECK(Radio_SaveStations({{"Other", "http://new/7"}, {"Renamed", b.url}}) == RADIO_SAVED);
+    CHECK(Radio_Status().station == 0 && Radio_Status().name == "Other" && Url() == "http://new/7");
+    CHECK(Radio_Status().state == RADIO_CONNECTING && Wanted() == &s_stream_source);
+    // The same as the upload page does it: the test stops the radio, and it goes on after the list was saved
+    Tested("http://new/8", true);
+    CHECK(Radio_SaveStations({{"Another", "http://new/8"}, {"Renamed", b.url}}) == RADIO_SAVED);
+    CHECK(Wait_For([] { return Wanted() == &s_stream_source; }, 6000));
+    CHECK(Radio_Status().name == "Another" && Url() == "http://new/8");
+
+    printf("Removing the station that plays stops it, also if another has the same name\n");
+    Tested(a.url, true);
+    CHECK(Radio_SaveStations({{"Same", a.url}, {"Same", b.url}}) == RADIO_SAVED);
+    Radio_Play(0);
+    CHECK(Url() == a.url);
+    attempts = Attempts();
+    CHECK(Radio_SaveStations({{"Same", b.url}}) == RADIO_SAVED);
+    CHECK(Radio_Status().state == RADIO_STOPPED && Wanted() == nullptr && Attempts() == attempts);
 
     printf("All can be removed\n");
     CHECK(Radio_SaveStations({}) == RADIO_SAVED);

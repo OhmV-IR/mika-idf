@@ -74,7 +74,7 @@ enum RadioSave : uint8_t {
     RADIO_SAVE_FAILED,    // The list is not loaded, or could not be written. The old one stays
 };
 
-// Replaces the list: to add, change, reorder and remove stations. A station that plays goes on, at its new place in the
-// list or with its new address, and stops if it was removed. Returns once the list is stored, which takes a moment, so
-// do not call it from the UI task.
+// Replaces the list: to add, change, reorder and remove stations. A station that plays goes on if it is still in the
+// list, under its name or a new one, or if it is the only one that changed, and otherwise stops. With a new address it
+// connects again. Returns once the list is stored, which takes a moment, so do not call it from the UI task.
 RadioSave Radio_SaveStations(const std::vector<RadioStation>& stations);

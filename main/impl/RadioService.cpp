@@ -129,23 +129,32 @@ static void Play(size_t station) {
     Publish("", "");
 }
 
+// Where the station that was chosen is in the new list, or its end if it was removed. A station has nothing but its name
+// and address, so one that had both changed is only known by all the others being where they were.
+static std::vector<RadioStation>::const_iterator Find_Chosen(const std::vector<RadioStation>& stations) {
+    const size_t at = s_status.station;
+    if (at >= s_stations.size()) {
+        return stations.end();
+    }
+    const RadioStation& chosen = s_stations[at];
+    if (stations.size() == s_stations.size() &&
+        std::equal(s_stations.begin(), s_stations.begin() + at, stations.begin()) &&
+        std::equal(s_stations.begin() + at + 1, s_stations.end(), stations.begin() + at + 1)) {
+        return stations.begin() + at;  // Unchanged, or changed in place
+    }
+    const auto found = std::find(stations.begin(), stations.end(), chosen);
+    if (found != stations.end()) {
+        return found;
+    }
+    // Renamed while the list changed in other ways too
+    return std::find_if(stations.begin(), stations.end(),
+                        [&](const RadioStation& station) { return station.url == chosen.url; });
+}
+
 // Takes the new list, and keeps the station that was chosen if it is still in it
 static void Replace(const std::vector<RadioStation>& stations) {
-    auto found = stations.end();
-    std::string url;
-    if (s_status.station < s_stations.size()) {
-        const RadioStation& chosen = s_stations[s_status.station];
-        url = chosen.url;
-        found = std::find(stations.begin(), stations.end(), chosen);
-        if (found == stations.end()) {  // Renamed
-            found = std::find_if(stations.begin(), stations.end(),
-                                 [&](const RadioStation& station) { return station.url == chosen.url; });
-        }
-        if (found == stations.end()) {  // Or its address was corrected
-            found = std::find_if(stations.begin(), stations.end(),
-                                 [&](const RadioStation& station) { return station.name == chosen.name; });
-        }
-    }
+    const auto found = Find_Chosen(stations);
+    const std::string url = s_status.station < s_stations.size() ? s_stations[s_status.station].url : "";
     const bool kept = found != stations.end();
     const size_t station = kept ? static_cast<size_t>(found - stations.begin())
                                 : std::min(s_status.station, stations.empty() ? 0 : stations.size() - 1);
