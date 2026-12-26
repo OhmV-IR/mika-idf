@@ -310,6 +310,8 @@ BOOT is the only button firmware can read.
   A screen that reacts to the single press handles the event itself in `OnEvent`, not in `Show`, which also gets old
   events.
 - Any press wakes a dimmed or dark screen and does nothing else. So a double press then counts as a single one.
+- While something rings, a single press is to snooze an alarm, so that a sleepy press cannot switch it off for good, and
+  to stop a finished timer, in place of opening the app menu. `Ringing_Snooze` does both.
 - To add a button, add it to `Button` in `Events.h` and to `BUTTONS` in `main/impl/InputService.cpp`.
 
 **Limit:** holding BOOT while powering on enters download mode, so the device looks dead until restarted.

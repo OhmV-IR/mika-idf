@@ -3,8 +3,8 @@
 Status: work packages created in OpenProject (project `mika-idf`). Figma is the source of truth for layout; this list
 only names and describes. Epics are explained in [feature-design.md](feature-design.md).
 
-- **Drawn in Figma** (30): one LVGL ticket each.
-- **Not drawn yet** (9): one Figma ticket and one LVGL ticket each.
+- **Drawn in Figma** (38): one LVGL ticket each.
+- **Not drawn yet** (1): one Figma ticket and one LVGL ticket each.
 
 ## Drawn in Figma
 
@@ -22,15 +22,23 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | `WifiListScreen` | 1 | 58730:458, 58730:468, 58730:531 | Networks with signal strength, lock and saved status. States: `scanning`, `list`, `empty`. The bin on a saved network asks before it forgets: `MessageDialog:forget-network` (58730:575) |
 | `WifiStatusScreen` | 1 | 58730:538, 58730:550, 58730:559 | Joining a network. States: `connecting`, `connected`, `failed`. `failed` says why: "Wrong password" / "Check it and try again.", "Not found" / "Is it on and nearby?", or "No internet" / "Is the router online?". Limits: title 240 px, message one line of 280 px. After a wrong password, "Retry" asks for it again on `KeyboardScreen` |
 | `WelcomeScreen` | 2 | 129:273 | Handwritten "hello" shown at startup |
-| `NowPlayingScreen` | 2 | 129:266 | Home. Title, album art, controls with shuffle and repeat, and progress. Drawn playing; the hidden `PlayButton` layer is for paused. The waveform and speech bubble are decoration. Built without a frame: `paused`, `nothing-playing`, `no-card`, `unreadable-card`, `searching`, `no-songs` and the small battery and Wi-Fi icons |
+| `NowPlayingScreen` | 2 | 129:266, 58756:774, 58756:847, 58762:778 | Home. Title, album art, controls with shuffle and repeat, and progress. Drawn playing; the hidden `PlayButton` layer is for paused. Radio states: `live` (58756:774: station name, current song, or no line if the station sends none, and "Live" instead of the progress bar; no shuffle or repeat; the centre button stops), `connecting` (58756:847) and `stopped` (58762:778: the centre button plays again; no song line, waveform or "Live". Also after a failure, behind its message). The waveform and speech bubble are decoration. Built without a frame: `paused`, `nothing-playing`, `no-card`, `unreadable-card`, `searching`, `no-songs` and the small battery and Wi-Fi icons |
+| `AppMenuScreen` | 2 | 58757:719, 58757:720 | All features, opened by the button, as pages of 3 x 3. Swipe left for `page-2`; swipe right is back, from `page-2` to `page-1` and from `page-1` out of the menu. States: `page-1` (playlists, songs, cover flow, radio, upload, to-do, alarm, timer, settings), `page-2` (the Epic 3 entries: mood, messages, relax, colours). Entries are `AppMenuEntry` (58757:714), whose description gives the sizes |
+| `UploadScreen` | 2 | 58752:643, 58752:650, 58752:661, 58752:670 | Add music from a phone or computer: QR code, address and PIN. States: `ready`, `uploading` (file name, progress, files added), `hotspot` (the QR code joins the device's Wi-Fi; name, password, address and PIN), `no-card`. `QrCode` is a placeholder for a real code |
 | `CoverFlowScreen` | 2 | 129:259 | Swipeable album covers. An album is a folder of the card with songs. The bar shows which album is in the middle and can be dragged, and a tap on the middle cover plays it. To stay smooth, covers are not scaled as they move: the one nearest the middle is large and the others small |
 | `PlaylistsScreen` | 2 | 129:271 | List of playlists, which are SD card folders |
+| `LibraryScreen` | 2 | 58759:744, 58759:773, 58759:800, 58759:805, 58759:812, 58759:872, 58764:786, 58764:814 | All songs with title and artist, the playing one marked. States: `list`, `scrolled`, `folder`, `scanning-list` (songs can be played while the scan goes on; no jumping until it ends), `scanning` (none found yet), `empty`, `letters` (jump by letter, from the `A-Z` button; letters without songs are faded), `actions` (long press on a song: "Play next"). The title scrolls with the rows. In `list` the rows end at y 304 and the `A-Z` button below them stays put. A folder's songs are in track order, so for them the title is the folder's name (one line of 140 px, which keeps it inside the round edge, ending in dots) and there is no `A-Z`. Jumps follow the library order: `#` is the top (digits and symbols), and `É` is for every title sorted after Z, such as accented ones. Rows are `SongRow` (58759:743), whose description says how it behaves |
+| `RadioStationsScreen` | 2 | 58756:665, 58756:754, 58756:761 | Saved stations, the one that the radio is on marked. States: `list`, `empty`, `no-wifi`. Rows are `StationRow` (58756:664), whose description says how it behaves |
 | `ClockScreen` | 2 | 129:270 | Time with the star-catching mascots; the screensaver |
 | `ToDoScreen` | 2 | 134:252 | Daily checklist. Six lines show, and more scroll. Figma shows nothing ticked and no way to edit: a ticked line has a filled circle, holding a line edits it, and an empty list says "Nothing to do yet" |
 | `AlarmHourScreen` | 1 | 129:268 | Alarm step 1: pick the hour. Also used to set the clock by hand. Figma shows no next or cancel: tap the box or swipe left for next, swipe right to cancel |
 | `AlarmMinuteScreen` | 1 | 129:269 | Alarm step 2: pick the minute, 00 to 59, with leading zeros. Also used to set the clock by hand. Goes on and back like `AlarmHourScreen` |
 | `TimezoneScreen` | 1 | 58735:483, 58735:595, 58735:707, 58735:794, 58736:619 | Choose a time zone by hand: automatic, or a region and then a city, each with its current time. States: `regions`, `regions-by-hand`, `cities`, `cities-chosen`, `cities-long-title`. Rows are `TimezoneRow` (58735:482), whose description says how it behaves |
 | `AlarmRepeatScreen` | 2 | 134:253 | Alarm step 3: AM/PM and repeat days. The ticked box on the right finishes. Figma shows nothing chosen: the chosen one of AM and PM has a box around it, like the number on the pickers, and a ticked day has a filled circle |
+| `AlarmListScreen` | 2 | 58760:777, 58760:799, 58760:806, 58764:842 | All alarms: time, repeat days and an on / off switch, how long until the next one, and an add button, which is the last item of the list. The title and countdown scroll with the rows. The switch takes touches over the full row height in the row's last 96 px. States: `list`, `scrolled`, `empty`, `clock-not-set` (no alarms can be added; the button opens the clock settings). Rows are `AlarmRow` (58760:776), whose description says how it behaves |
+| `RingingScreen` | 2 | 58760:814, 58760:823 | An alarm or timer going off. States: `alarm` (large Snooze above Stop) and `timer` (Stop). The device button snoozes an alarm, so that a sleepy press cannot switch it off for good, and stops a finished timer. Swipes do nothing: no back and no quick settings. Only Stop, Snooze or the device button ends it, or else it stops by itself after 10 minutes |
+| `TimerSetScreen` | 2 | 58753:644 | Start a timer of 1, 5, 10 or 25 minutes. `Custom` asks for a time from 5 seconds to 24 hours with the shared number picker, so for hours, minutes and seconds; those steps are not drawn |
+| `TimerRunningScreen` | 2 | 58753:658, 58753:669 | Time left, with a ring around the edge that drains, pause and cancel. States: `running`, `paused` |
 | `ColorPickerScreen` | 3 | 129:261 | Colour gradient for choosing a colour *(purpose assumed)* |
 | `MessagesScreen` | 3 | 129:257, 129:258 | Encouragement and reminders. States: `messages`, `empty` |
 | `MoodIntroScreen` | 3 | 129:263 | "It will only take 1 minute" prompt |
@@ -49,14 +57,6 @@ names below. The two Messages frames are one screen with two states, named `Mess
 
 | Name | Epic | Description |
 |---|---|---|
-| `AppMenuScreen` | 2 | All features, opened by the button |
-| `LibraryScreen` | 2 | Scrolling list of songs |
-| `RadioStationsScreen` | 2 | Saved stations |
-| `UploadScreen` | 2 | Upload address, QR code and PIN |
-| `AlarmListScreen` | 2 | All alarms with on / off switches |
-| `RingingScreen` | 2 | Stop and snooze. States: `alarm`, `timer` |
-| `TimerSetScreen` | 2 | Presets and custom time |
-| `TimerRunningScreen` | 2 | Time left, pause and cancel |
 | `BluetoothDevicesScreen` | 4 | Scan, pair and connect, with headphone battery |
 
 Weather and calendar (Epic 3) appear on the original quick settings design, kept as the frame
@@ -72,9 +72,16 @@ they get their own screens.
 - Put a rotated or flipped layer in an upright frame that has the real name, or its position is imported wrongly.
 - Shared components, below the screens on the page: `CheckRow` (58698:324) for lists with ticks, `Keyboard` (58698:452) and
   `VerticalSlider` (58698:526).
+- While a timer runs, other screens show `TimerMark` (58753:680): a small ring and the time left.
 - Settings pages are lists of `SettingsRow` (58716:282), which has the styles `open`, `switch`, `slider` and `value`. Its
   description in Figma gives the sizes and says how rows move at the round edge. In LVGL: `ui_SettingsList.h`, which does not
   have `switch` yet.
+- The radio, playing and stop icons are the components `Icon/radio` (58756:646), `Icon/playing` (58756:649) and `Icon/stop`
+  (58756:652), from Google's Material icons.
+- The app menu icons are `Icon/radio` and, in the same style, `Icon/playlists`, `songs`, `cover-flow`, `upload`, `to-do`,
+  `alarm`, `timer`, `settings`, `mood`, `messages`, `relax` and `colours` (58757:680 to 58757:713).
+- Lists of alarms use `AlarmRow` (58760:776), with the states `on` and `off`.
+- Lists of songs use `SongRow` (58759:743), with the states `idle` and `playing`.
 - Lists of networks use `WifiRow` (58730:457) and `WifiSignal` (58730:405). Their descriptions say how they behave.
 
 Not named, and not prepared for import: `Screen 16` (129:265), which looks blank; `Screen 26 - Mmmm` (129:272), which seems
