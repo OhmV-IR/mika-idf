@@ -100,5 +100,13 @@ add_test(NAME clock_tests COMMAND clock_tests)
 add_test(NAME clock_restart_tests COMMAND clock_tests restart)
 set_tests_properties(clock_tests clock_restart_tests PROPERTIES TIMEOUT 120)
 
+add_executable(radio_tests radio_tests.cpp "${MAIN}/impl/RadioService.cpp" "${MAIN}/impl/RadioLogic.cpp"
+    "${MAIN}/impl/RadioStations.cpp" "${MAIN}/impl/RadioCommands.cpp" "${MAIN}/impl/Messages.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(radio_tests PRIVATE "${MAIN}/include")
+target_link_libraries(radio_tests PRIVATE Threads::Threads)
+target_compile_options(radio_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME radio_tests COMMAND radio_tests)
+
 set_tests_properties(audio_tests audio_file_tests app_tests startup_tests battery_tests message_tests settings_tests display_tests
-    ui_task_tests wifi_tests PROPERTIES TIMEOUT 60)
+    ui_task_tests wifi_tests radio_tests PROPERTIES TIMEOUT 60)

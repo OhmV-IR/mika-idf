@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <string>
 #include <thread>
 
 static int s_failures = 0;
@@ -29,6 +30,23 @@ const FakeFile FAKE_FILES[7] = {
     {"/slow_removed.mp3", 44100, 60000, 1000000, SIZE_MAX, 100, 55000},
 };
 
+// A name of 150 letters that take 2 bytes each, after 1 letter of 1 byte
+static const std::string LONG_NAME = [] {
+    std::string name = "a";
+    for (int i = 0; i < 150; i++) {
+        name += "\xC3\xA9";
+    }
+    return name;
+}();
+
+const FakeStream FAKE_STREAMS[4] = {
+    {"http://radio/long", 0, "The Station", "Artist - Song"},
+    {"https://radio/short", 2, LONG_NAME.c_str(), "HTTP/1.1 404 Not Found"},
+    {"http://radio/refused", -1, "", ""},
+    {"http://radio/other", 1, "Other Station", ""},
+};
+std::atomic<int> g_connects = 0;
+
 bool Service_StartTask(const char*, void (*run)(), uint32_t, unsigned) {
     std::thread(run).detach();
     return true;
@@ -39,8 +57,7 @@ static void Sleep(int ms) {
 }
 
 // Reads as the audio task does. Checks that every frame belongs to the file and that none is missing
-static size_t Play(const FakeFile& file, size_t most_frames) {
-    AudioSource& source = AudioFile_Source();
+static size_t Play(const FakeFile& file, size_t most_frames, AudioSource& source = AudioFile_Source()) {
     static int32_t samples[360 * 2];
     size_t played = 0;
     int waited = 0;
@@ -70,6 +87,80 @@ static size_t Play(const FakeFile& file, size_t most_frames) {
 static void Choose_And_Start(const char* path) {
     AudioFile_Choose(path);
     CHECK(AudioFile_Source().Start());
+}
+
+// Waits until the file task has opened this attempt
+static StreamStatus Opened(uint32_t attempt) {
+    StreamStatus status = AudioFile_StreamStatus();
+    for (int i = 0; i < 3000 && (status.attempt != attempt || status.state == STREAM_OPENING); i++) {
+        Sleep(1);
+        status = AudioFile_StreamStatus();
+    }
+    CHECK(status.attempt == attempt);
+    return status;
+}
+
+static uint32_t Start_Stream(const char* url) {
+    const uint32_t attempt = AudioFile_ChooseStream(url);
+    CHECK(AudioFile_Stream().Start());
+    return attempt;
+}
+
+static void Test_Streams() {
+    AudioSource& source = AudioFile_Stream();
+
+    printf("A stream, with the names that it sends\n");
+    uint32_t attempt = Start_Stream("http://radio/long");
+    StreamStatus status = Opened(attempt);
+    CHECK(status.state == STREAM_OPEN);
+    CHECK(status.station == "The Station");
+    CHECK(status.title == "Artist - Song");
+    CHECK(Play(FAKE_FILES[0], 100000, source) >= 100000);
+    CHECK(AudioFile_StreamStatus().received >= 100000);
+    CHECK(AudioFile_StreamStatus().state == STREAM_OPEN);
+    source.Stop();
+
+    printf("A stream that ends, with a long name and an error for a song\n");
+    attempt = Start_Stream("https://radio/short");
+    status = Opened(attempt);
+    CHECK(status.station.size() == 199);  // Not cut in the middle of a letter
+    CHECK(status.station == LONG_NAME.substr(0, 199));
+    CHECK(status.title.empty());
+    CHECK(Play(FAKE_FILES[2], SIZE_MAX, source) == FAKE_FILES[2].frames);
+    CHECK(source.Finished());
+    CHECK(AudioFile_StreamStatus().state == STREAM_ENDED);
+    CHECK(AudioFile_StreamStatus().received == FAKE_FILES[2].frames);
+    source.Stop();
+
+    printf("A server that does not answer\n");
+    attempt = Start_Stream("http://radio/refused");
+    CHECK(Opened(attempt).state == STREAM_ENDED);
+    CHECK(AudioFile_StreamStatus().station.empty());
+    CHECK(AudioFile_StreamStatus().received == 0);
+    CHECK(Play(FAKE_FILES[0], SIZE_MAX, source) == 0);
+    CHECK(source.Finished());
+    source.Stop();
+
+    printf("No address, so nothing to connect to\n");
+    const int connects = g_connects;
+    attempt = Start_Stream("");
+    CHECK(Opened(attempt).state == STREAM_ENDED);
+    CHECK(g_connects == connects);
+    source.Stop();
+
+    printf("Changing between a file and streams\n");
+    for (int i = 0; i < 20; i++) {
+        Start_Stream(i % 2 == 0 ? "http://radio/long" : "http://radio/other");
+        Play(FAKE_FILES[i % 2], 3600, source);
+        source.Stop();
+        Choose_And_Start("/other.mp3");
+        CHECK(Play(FAKE_FILES[1], 3600) >= 3600);
+        AudioFile_Source().Stop();
+        Sleep(i % 3 * 3);
+    }
+    Choose_And_Start("/short.wav");
+    CHECK(Play(FAKE_FILES[2], SIZE_MAX) == FAKE_FILES[2].frames);
+    AudioFile_Source().Stop();
 }
 
 int main() {
@@ -120,6 +211,9 @@ int main() {
     Choose_And_Start("/none.mp3");
     CHECK(Play(FAKE_FILES[0], SIZE_MAX) == 0);
     CHECK(AudioFile_Source().Finished());
+    AudioFile_Source().Stop();
+
+    Test_Streams();
 
     printf(s_failures == 0 ? "All passed\n" : "%d checks FAILED\n", s_failures);
     fflush(stdout);

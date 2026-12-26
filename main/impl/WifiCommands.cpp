@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <string>
 
+#include "RadioCommands.h"
 #include "UsbCommands.h"
 #include "WifiService.h"
 
@@ -71,13 +72,14 @@ void WifiCommands_Run(const std::string& line) {
         }
     } else if (line == "wifi cancel") {
         Wifi_Cancel();
-    } else {
+    } else if (!RadioCommands_Handle(line)) {
         printf("wifi scan             List the networks\n"
                "wifi join <name>      Join a network. Asks for the password if it is not saved\n"
                "wifi password <name>  Join a saved network with a new password\n"
                "wifi retry            Join the last one again\n"
                "wifi cancel           Stop joining\n"
-               "wifi forget <name>    Forget a saved network\n");
+               "wifi forget <name>    Forget a saved network\n"
+               "radio                 The web radio's commands\n");
     }
 }
 #endif

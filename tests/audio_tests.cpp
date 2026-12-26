@@ -439,6 +439,53 @@ static void Test_Service() {
     CHECK(s_stored["muted"] == 1);
 }
 
+// Never makes a sound, and counts how often it is started
+class Silent final : public AudioSource {
+    public:
+        bool Start() override {
+            starts++;
+            running = true;
+            return true;
+        }
+        void Stop() override { running = false; }
+        uint32_t SampleRate() override { return 0; }
+        size_t Read(int32_t*, size_t) override { return 0; }
+        bool Finished() override { return false; }
+
+        std::atomic<int> starts = 0;
+        std::atomic<bool> running = false;
+};
+
+static void Test_Who_Has_The_Speaker() {
+    printf("A source can tell whether it was asked for last, and only then play again or stop\n");
+    static Silent radio;
+    static Silent music;
+    Audio_Play(radio);
+    CHECK(Audio_IsCurrent(radio));
+    CHECK(!Audio_IsCurrent(music));
+    CHECK(Wait_For([] { return radio.starts == 1; }));
+    CHECK(Audio_PlayAgain(radio));
+    CHECK(Wait_For([] { return radio.starts == 2; }));
+
+    Audio_Play(music);
+    CHECK(!Audio_IsCurrent(radio));
+    CHECK(Wait_For([] { return music.running && !radio.running; }));
+    CHECK(!Audio_PlayAgain(radio));
+    Audio_StopIf(radio);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    CHECK(music.running);
+    CHECK(radio.starts == 2);
+
+    Audio_StopIf(music);
+    CHECK(Wait_For([] { return !music.running; }));
+    CHECK(!Audio_IsCurrent(music));
+    CHECK(!Audio_PlayAgain(music));
+
+    Audio_Play(radio);
+    Audio_Stop();
+    CHECK(!Audio_IsCurrent(radio));
+}
+
 int main() {
     g_started = true;
     Test_Mono();
@@ -449,6 +496,7 @@ int main() {
     Test_Test_Sound();
     Test_Start_Failures();
     Test_Service();
+    Test_Who_Has_The_Speaker();
     printf(s_failures == 0 ? "All passed\n" : "%d checks FAILED\n", s_failures);
     fflush(stdout);
     std::_Exit(s_failures == 0 ? 0 : 1);  // The service's tasks never end

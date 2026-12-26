@@ -104,8 +104,10 @@ starts again when the screen wakes. A finger that was there when the screen dimm
 **Playing sound.** `main/include/AudioService.h` plays a file, the built-in test sound or any other `AudioSource`, one at a
 time. Sources go through `AudioEngine`, which mixes them to mono, applies the volume and fades, to an `AudioOutput`.
 
-- **A new source**, such as web radio or an alarm sound, is an `AudioSource` that you pass to `Audio_Play`. Alarms can
-  calculate their sound, as `TestSound.cpp` does.
+- **A new source**, such as an alarm sound, is an `AudioSource` that you pass to `Audio_Play`. Alarms can calculate
+  their sound, as `TestSound.cpp` does.
+- **Web radio** is `main/include/RadioService.h`. Its stream and the files share one decoder, in `AudioFile.cpp`.
+  Playing anything else stops the radio, and starting the radio stops what else plays.
 - **A new output**, such as Bluetooth, is an `AudioOutput`. If its `IsMono` returns false, it gets both channels. The one
   for the speaker is in `AudioService.cpp`, which must then also choose between them.
 - The volume is `SETTING_VOLUME`, with `SETTING_MUTED` to mute. Its upper limit is `LIMIT_DB` in `AudioEngine.cpp`.
@@ -300,6 +302,10 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 - Saved station list, played through the normal player. Shows the station and, if sent, the current song.
 - Shows "Live" instead of a progress bar. Previous and next change station. No seek, shuffle or repeat.
 - Stations are added from the upload page.
+- The list is the file `radio.txt` in user data, one station on a line: the name, a tab and the address.
+- Plays MP3 and AAC over HTTP and HTTPS, and playlist links. It does not check the certificate of an HTTPS station.
+- After a dropout it connects again, up to 4 times, and waits 3 minutes for lost Wi-Fi to come back.
+- Until it has a screen, the `radio` commands of the development build control it, typed where the `wifi` ones are.
 - **Limits:** needs internet, about 58 MB per hour at 128 kbps. Some stations block other regions or change address.
 
 ### Upload page

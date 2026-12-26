@@ -346,6 +346,7 @@ class Audio {
     NetworkClientSecure clientsecure;
     NetworkClient*      m_client = nullptr;
 
+    static constexpr size_t MOST_PLAYLIST_LINES = 1000; // mika-idf: see readPlayListData. Each takes 1 KB of PSRAM
     pcm_output_t      m_pcm_output = nullptr; // mika-idf: see beginWithoutI2S
     bool              m_f_inputEnded = false; // mika-idf: see inputEnded
     SemaphoreHandle_t mutex_playAudioData;
@@ -449,6 +450,7 @@ class Audio {
     bool           m_f_ts = true;                   // transport stream
     bool           m_f_m4aID3dataAreRead = false;   // has the m4a-ID3data already been read?
     bool           m_f_psramFound = false;          // set in constructor, result of psramInit()
+    bool           m_f_restartWanted = false;       // mika-idf: the decoder asks loop() to stop, see decodeError
     bool           m_f_timeout = false;             //
     bool           m_f_audioTaskIsRunning = false;  //
     bool           m_f_allDataReceived = false;     //

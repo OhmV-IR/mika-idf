@@ -24,6 +24,7 @@ enum EventType : uint8_t {
     EVENT_WIFI,       // Event::wifi, when joining a network makes progress or the connection changes. See WifiService.h
     EVENT_WIFI_LIST,  // Event::wifi_list, when Wifi_Networks changed, or a scan starts or ends
     EVENT_WIFI_WORK,  // Event::wifi_work. Only for the Wi-Fi service
+    EVENT_RADIO,      // Event::radio, when web radio starts, stops or changes station, and when Radio_Status has new names
     EVENT_TYPE_COUNT
 };
 
@@ -42,6 +43,15 @@ struct ClockChange {
     bool jumped;  // The time was set. Also true the first time
     bool minute;  // Of local time, as is the day. If the day changed, so did the minute
     bool day;
+};
+
+enum RadioState : uint8_t { RADIO_STOPPED, RADIO_CONNECTING, RADIO_PLAYING, RADIO_FAILED };
+enum RadioFailure : uint8_t { RADIO_UNAVAILABLE, RADIO_NO_WIFI };
+
+struct RadioEvent {
+    RadioState state;
+    RadioFailure failure;  // Only if the state is RADIO_FAILED
+    uint8_t station;       // In Radio_Stations. See RadioService.h
 };
 
 struct MessageAnswer {
@@ -84,6 +94,7 @@ struct Event {
         WifiStatus wifi;
         WifiList wifi_list;
         WifiWork wifi_work;
+        RadioEvent radio;
     };
 };
 

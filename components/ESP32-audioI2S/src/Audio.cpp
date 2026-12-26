@@ -16,6 +16,7 @@ char audioI2SVers[] = "\
 *****************************************************************************************************************************************************/
 
 #include "Audio.h"
+#include "aac_decoder/aac_decoder.h"
 #include "flac_decoder/flac_decoder.h"
 #include "mp3_decoder/mp3_decoder.h"
 #include "opus_decoder/opus_decoder.h"
@@ -371,6 +372,7 @@ std::unique_ptr<Decoder> Audio::createDecoder(const std::string& type) {
     if (type == "MP3") return std::make_unique<MP3Decoder>(*this);
     if (type == "FLAC") return std::make_unique<FlacDecoder>(*this);
     if (type == "OPUS") return std::make_unique<OpusDecoder>(*this);
+    if (type == "AAC") return std::make_unique<AACDecoder>(*this);
     if (type == "VORBIS") return std::make_unique<VorbisDecoder>(*this);
     if (type == "WAV") return std::make_unique<WavDecoder>(*this);
     return nullptr;
@@ -430,6 +432,7 @@ void Audio::setDefaults() {
     AUDIO_LOG_DEBUG("buffers freed, free Heap: %lu bytes", (long unsigned int)ESP.getFreeHeap());
 
     m_f_timeout = false;
+    m_f_restartWanted = false;
     m_f_chunked = false; // Assume not chunked
     m_f_firstmetabyte = false;
     m_f_playing = false;
@@ -496,6 +499,10 @@ void Audio::setDefaults() {
 void Audio::setConnectionTimeout(uint16_t timeout_ms, uint16_t timeout_ms_ssl) {
     if (timeout_ms) m_timeout_ms = timeout_ms;
     if (timeout_ms_ssl) m_timeout_ms_ssl = timeout_ms_ssl;
+    // mika-idf: the clients connect with limits of their own, which the setTimeout in connecttohost does not change
+    client.setConnectionTimeout(m_timeout_ms);
+    clientsecure.setConnectionTimeout(m_timeout_ms_ssl);
+    clientsecure.setHandshakeTimeout((m_timeout_ms_ssl + 999) / 1000); // Seconds
 }
 
 /*
@@ -3462,6 +3469,11 @@ exit:
 // —————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
 void Audio::loop() {
     if (!m_f_running) return;
+    if (m_f_restartWanted) { // mika-idf: see decodeError
+        m_f_restartWanted = false;
+        stopSong();
+        return;
+    }
 
     if (m_f_firstLoop) {
         m_f_firstLoop = false;
@@ -3606,6 +3618,7 @@ bool Audio::readPlayListData() {
         uint32_t ctime = millis();
         uint32_t timeout = 2000; // ms
         pl.alloc(1024);
+        if (!pl.valid()) goto exit; // mika-idf: no memory, and writing to it would crash
         pl.clear(); // playlistLine
 
         while (true) { // inner while
@@ -3653,7 +3666,9 @@ bool Audio::readPlayListData() {
             goto exit;
         }
         // AUDIO_LOG_INFO("current playlist line: %s", pl.get());
-        if (pl.size() > 0) m_playlistContent.emplace_back(std::move(pl));
+        // mika-idf: size() is what was allocated, so this kept empty lines too, at 1 KB each, and a long list used up PSRAM.
+        // The lines after the limit are still read, so that none are left in the connection.
+        if (pl.strlen() > 0 && m_playlistContent.size() < MOST_PLAYLIST_LINES) m_playlistContent.emplace_back(std::move(pl));
 
         // termination conditions
         // 1. The http response header returns a value for contentLength -> read chars until contentLength is reached
@@ -5521,6 +5536,9 @@ uint32_t Audio::decodeError(int8_t res, uint8_t* data, int32_t bytesDecoded) {
     if (m_codec == CODEC_MP3) {
         if (res == MP3Decoder::MP3_NEED_RESTART) {
             info(*this, evt_info, "" ANSI_ESC_RED "Network error" ANSI_ESC_RESET "");
+            // mika-idf: this is the decoder's task, whose stack is too small to connect, above all with TLS. So loop()
+            // only stops, and the app connects again.
+            if (m_pcm_output) { m_f_restartWanted = true; return 0; }
             connecttohost(m_lastHost.get());
             return 0;
         }
@@ -5532,6 +5550,13 @@ uint32_t Audio::decodeError(int8_t res, uint8_t* data, int32_t bytesDecoded) {
 // —————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
 uint32_t Audio::decodeContinue(int8_t res, uint8_t* data, int32_t bytesDecoded, int32_t* bytesLeft) {
     // if(m_codec == CODEC_MP3){   if(res == MAD_ERROR_CONTINUE)    return bytesDecoded;} // nothing to play, mybe eof
+    if (m_codec == CODEC_AAC) {
+        if (res == AACDecoder::AAC_ID3_HDR) {
+            uint32_t size = ((data[6 + bytesDecoded] & 0x7F) << 21) | ((data[7 + bytesDecoded] & 0x7F) << 14) | ((data[8 + bytesDecoded] & 0x7F) << 7) | (data[9 + bytesDecoded] & 0x7F);
+            size += 10; // skip payload
+            return bytesDecoded + size;
+        }
+    }
 
     if (m_codec == CODEC_FLAC) {
         if (res == FlacDecoder::FLAC_PARSE_OGG_DONE) return bytesDecoded;
@@ -7181,6 +7206,13 @@ boolean Audio::streamDetection(uint32_t bytesAvail) {
         m_sdet.tmr_lost = millis() + 1000;
         if (m_sdet.cnt_lost == 5) { // 5s no data?
             m_sdet.cnt_lost = 0;
+            // mika-idf: httpPrint asks again without starting over, so the old connection's counts towards the next song title
+            // and chunk would garble the new one. So stop, and the app connects again from the start.
+            if (m_pcm_output) {
+                AUDIO_LOG_WARN("Stream lost");
+                stopSong();
+                return true;
+            }
             info(*this, evt_info, "Stream lost -> try new connection");
             m_f_reset_m3u8Codec = false;
             InBuff.reset();
