@@ -461,7 +461,7 @@ static void Test_Play() {
     Player_Play(1, 3);
     CHECK(Is(PLAYER_PLAYING, 3));
     CHECK(Path() == LONG_PATH && Start_Ms() == 0);
-    CHECK(Player_Status().seconds == 200);
+    CHECK(Player_Status().seconds == 200 && Player_Status().playlist == 1);
     CHECK(Saved().song == LONG_PATH && Saved().list == "/Jazz" && Saved().position == 0);
     Event event;
     CHECK(inbox.Receive(&event, 1000));
@@ -535,7 +535,7 @@ static void Test_Pause_Seek() {
 static void Test_End_And_Repeat() {
     printf("The next song follows, the list stops at its end, and repeat one and all\n");
     Player_Play(2, 6);
-    CHECK(Is(PLAYER_PLAYING, 6));
+    CHECK(Is(PLAYER_PLAYING, 6) && Player_Status().playlist == 2);
     End_Song();
     CHECK(Is(PLAYER_PLAYING, 7));
     Player_SetRepeat(REPEAT_ONE);
@@ -564,7 +564,7 @@ static void Test_Shuffle_And_Queue() {
     printf("Shuffle plays every song once, and play next comes first\n");
     Player_SetShuffle(true);
     Player_Play(LIBRARY_ALL_SONGS, 4);
-    CHECK(Is(PLAYER_PLAYING, 4));
+    CHECK(Is(PLAYER_PLAYING, 4) && Player_Status().playlist == LIBRARY_ALL_SONGS);
     std::set<uint32_t> played = {4};
     for (int i = 0; i < 7; i++) {
         End_Song();
@@ -933,7 +933,7 @@ static void Test_Restart() {
     CHECK(Is(PLAYER_PLAYING, 3));  // Because play was asked for meanwhile
     CHECK(Path() == LONG_PATH && Start_Ms() == 77000);
     const PlayerEvent status = Player_Status();
-    CHECK(status.shuffle && status.repeat == REPEAT_ALL && status.seconds == 200);
+    CHECK(status.shuffle && status.repeat == REPEAT_ALL && status.seconds == 200 && status.playlist == 1);
     Publish_Library(false, 8);
     Sleep(300);
     CHECK(Player_Status().song == 3);

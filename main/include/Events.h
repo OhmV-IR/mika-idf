@@ -76,6 +76,7 @@ struct PlayerEvent {
     uint32_t song;      // In the library, or 0 if there is none
     uint32_t position;  // Seconds into the song
     uint32_t seconds;   // The song's length, 0 if unknown
+    uint32_t playlist;  // The one of Library_Playlists that was chosen to play. It means something only with a song
     bool operator==(const PlayerEvent&) const = default;
 };
 
