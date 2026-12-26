@@ -42,6 +42,11 @@ void AudioEngine::Play(AudioSource* source) {
     switching = true;
 }
 
+// The factor to fade to: that of the volume, unless what plays must be louder than that
+float AudioEngine::Target() const {
+    return playing != nullptr ? std::max(gain_target, Audio_Gain(playing->MinimumVolume(), false)) : gain_target;
+}
+
 void AudioEngine::Switch() {
     if (playing != nullptr) {
         End();
@@ -49,10 +54,10 @@ void AudioEngine::Switch() {
     switching = false;
     playing = std::exchange(next, nullptr);
     fade = 0;
-    gain = gain_target;
     if (playing != nullptr && !playing->Start()) {
         playing = nullptr;
     }
+    gain = Target();
 }
 
 void AudioEngine::End() {
@@ -89,14 +94,15 @@ void AudioEngine::Mix(size_t frames) {
     const float gain_step = 1 / (GAIN_SECONDS * frames_per_second);
     const float residue_step = 1 - 1 / (RESIDUE_SECONDS * frames_per_second);
     const bool mono = output.IsMono();
+    const float target = Target();
 
     for (size_t i = 0; i < BLOCK_FRAMES; i++) {
         int32_t* const frame = &block[i * 2];
         if (i < frames) {
             fade = std::clamp(fade + fade_step, 0.0f, 1.0f);
-            gain += (gain_target - gain) * gain_step;
-            if (std::fabs(gain_target - gain) < INAUDIBLE) {
-                gain = gain_target;
+            gain += (target - gain) * gain_step;
+            if (std::fabs(target - gain) < INAUDIBLE) {
+                gain = target;
             }
             const float factor = fade * gain;
             const float left = static_cast<float>(frame[0]);

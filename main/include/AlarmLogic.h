@@ -1,0 +1,118 @@
+/**
+ * When to ring: the alarms, the countdown timer, snoozing and stopping by itself. Only AlarmService.cpp and the tests use
+ * the class. Everything else uses AlarmService.h, which takes the types from here.
+ *
+ * Nothing here reads a clock: the caller passes the time in. Alarms follow the time of day, which is UTC and turned into
+ * local time by the function given. The timer, snoozing and the 10 minutes of ringing follow steady_clock, which setting
+ * the clock leaves alone.
+ *
+ * Uses only standard C++, so tests/ can run it on a PC. Not safe from several tasks.
+ */
+#pragma once
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <ctime>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "Events.h"
+
+constexpr size_t ALARM_MOST = 10;
+constexpr uint32_t TIMER_LONGEST_SECONDS = 24 * 60 * 60;
+constexpr std::chrono::minutes ALARM_SNOOZE_FOR(9);
+constexpr std::chrono::minutes ALARM_RINGS_FOR(10);  // Then it stops by itself
+
+struct Alarm {
+    uint32_t id;     // Never 0. A new one for each alarm after each restart
+    uint8_t hour;    // 0 to 23, local time
+    uint8_t minute;
+    uint8_t days;    // Bit 0 for Monday to bit 6 for Sunday, as UI_ALARM_DAY. 0: once only
+    bool on;         // Also while it rings or is snoozed. A once-only alarm turns off after that
+    bool ringing;
+    bool snoozed;
+    bool operator==(const Alarm&) const = default;
+};
+
+enum AlarmResult : uint8_t {
+    ALARM_OK,
+    ALARM_NO_TIME,      // Refused, because the time of day is unknown
+    ALARM_FULL,         // There are ALARM_MOST already
+    ALARM_INVALID,      // No such alarm, time or day
+    ALARM_UNAVAILABLE,  // The service did not start, or is still loading the alarms
+};
+
+class AlarmLogic {
+    public:
+        using Time = std::chrono::steady_clock::time_point;
+        using ToLocal = struct tm (*)(time_t utc);
+
+        explicit AlarmLogic(ToLocal to_local) : to_local(to_local) {}
+
+        // `utc` is the time of day, or nothing while it is unknown. Then alarms can only be turned off and removed
+        AlarmResult Add(int hour, int minute, int days, std::optional<time_t> utc);
+        AlarmResult Change(uint32_t id, int hour, int minute, int days, std::optional<time_t> utc);  // Also turns it on
+        AlarmResult Turn(uint32_t id, bool on, std::optional<time_t> utc);
+        AlarmResult Remove(uint32_t id);
+        std::vector<Alarm> List() const;
+
+        // False for 0 seconds or more than TIMER_LONGEST_SECONDS. Replaces the timer there was
+        bool StartTimer(uint32_t seconds, Time now);
+        void PauseTimer(Time now);
+        void ResumeTimer(Time now);
+        void CancelTimer();
+        TimerEvent Timer(Time now) const;
+
+        // What is ringing, alarms and timer. Stop ends it. Snooze brings the alarms back later, and ends the timer
+        void Stop();
+        void Snooze(Time now);
+
+        // Call it often. It starts and ends the ringing, and returns the alarms that were missed: those whose time passed
+        // while nothing could ring them. They are not rung.
+        std::vector<Alarm> Update(std::optional<time_t> utc, Time now);
+
+        bool AlarmRinging() const;
+        bool TimerRinging() const { return timer_state == TIMER_RINGING; }
+        uint32_t Starts() const { return starts; }  // Grows each time something starts to ring
+        uint8_t RingingHour() const { return ringing_hour; }  // Of the alarm that started last
+        uint8_t RingingMinute() const { return ringing_minute; }
+
+        // The alarms as text, to keep over a restart, and back. Load is for an empty list
+        std::string Format() const;
+        void Load(const std::string& text);
+
+    private:
+        struct Entry {
+            uint32_t id;
+            uint8_t hour;
+            uint8_t minute;
+            uint8_t days;
+            bool enabled;   // For its next time. A once-only one is off already while it rings
+            time_t since;   // It has been seen to up to here, so its next time is the first one after this
+            bool ringing;
+            bool snoozed;
+            Time until;     // When the ringing or the snooze ends
+        };
+
+        Entry* Find(uint32_t id);
+        void Ring(Entry& entry, Time now);
+        // The first time after `after` that the local clock shows this time, on one of the days
+        time_t Next(const Entry& entry, time_t after) const;
+        time_t Instant(int64_t wall) const;
+        int64_t Wall(time_t utc) const;
+
+        const ToLocal to_local;
+        std::vector<Entry> alarms;
+        uint32_t last_id = 0;
+        bool time_was_known = false;
+
+        TimerState timer_state = TIMER_IDLE;
+        uint32_t timer_seconds = 0;
+        std::chrono::steady_clock::duration timer_left = {};  // While paused
+        Time timer_until = {};  // When it ends, or stops ringing
+
+        uint32_t starts = 0;
+        uint8_t ringing_hour = 0;
+        uint8_t ringing_minute = 0;
+};

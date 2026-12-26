@@ -1,0 +1,748 @@
+// Tests for the alarms and the timer: when they ring, with time that the test passes in and a pretend time zone with
+// daylight saving, and the service, with a pretend speaker, player, radio, screen and storage.
+// See CMakeLists.txt for how to run them.
+#include "AlarmService.h"
+#include "AlarmSound.h"
+#include "AudioService.h"
+#include "ClockService.h"
+#include "DisplayService.h"
+#include "Events.h"
+#include "Messages.h"
+#include "PlayerService.h"
+#include "RadioService.h"
+#include "Services.h"
+#include "Storage.h"
+
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <functional>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+using namespace std::chrono;
+using namespace std::chrono_literals;
+
+static std::atomic<int> s_failures = 0;
+
+#define CHECK(condition)                                                    \
+    do {                                                                    \
+        if (!(condition)) {                                                 \
+            printf("  line %d: CHECK(%s) failed\n", __LINE__, #condition);  \
+            s_failures++;                                                   \
+        }                                                                   \
+    } while (0)
+
+// UTC
+static time_t At(int year_number, unsigned month_number, unsigned day_number, int hour = 0, int minute = 0, int second = 0) {
+    const sys_days date = year(year_number) / month(month_number) / day(day_number);
+    return (time_t)(seconds(date.time_since_epoch()) + hours(hour) + minutes(minute) + seconds(second)).count();
+}
+
+// ---- A pretend time zone, as in most of Europe: an hour ahead of UTC, and two from the last Sunday of March to the last
+// Sunday of October, changing at 1:00 UTC ----
+
+static std::atomic<int> s_moved = 0;  // Hours, as if the device was taken to another zone
+
+static struct tm Europe(time_t utc) {
+    const year in = year_month_day(floor<days>(sys_seconds(seconds(utc)))).year();
+    const auto change = [in](month of) { return sys_seconds(sys_days(in / of / Sunday[last])) + 1h; };
+    const bool summer = sys_seconds(seconds(utc)) >= change(March) && sys_seconds(seconds(utc)) < change(October);
+    const sys_seconds local = sys_seconds(seconds(utc)) + hours((summer ? 2 : 1) + s_moved);
+    const sys_days date = floor<days>(local);
+    const year_month_day calendar(date);
+    const hh_mm_ss clock(local - date);
+    struct tm result = {};
+    result.tm_year = int(calendar.year()) - 1900;
+    result.tm_mon = static_cast<int>(unsigned(calendar.month())) - 1;
+    result.tm_mday = static_cast<int>(unsigned(calendar.day()));
+    result.tm_hour = static_cast<int>(clock.hours().count());
+    result.tm_min = static_cast<int>(clock.minutes().count());
+    result.tm_sec = static_cast<int>(clock.seconds().count());
+    result.tm_wday = static_cast<int>(weekday(date).c_encoding());
+    return result;
+}
+
+static constexpr uint8_t MONDAY = 1, FRIDAY = 1 << 4, SUNDAY = 1 << 6, EVERY_DAY = 127;
+
+// The logic with a clock that the test turns. 5 January 2027 is a Tuesday
+struct Rig {
+    AlarmLogic logic{Europe};
+    AlarmLogic::Time steady = AlarmLogic::Time(1000h);
+    std::optional<time_t> utc;
+    std::vector<Alarm> missed;
+
+    explicit Rig(std::optional<time_t> start = At(2027, 1, 5, 4, 0)) : utc(start) { Look(); }
+
+    void Look() {
+        for (const Alarm& alarm : logic.Update(utc, steady)) {
+            missed.push_back(alarm);
+        }
+    }
+
+    // Time passes, and the logic is asked every second
+    void Pass(seconds time) {
+        for (seconds passed = 0s; passed < time; passed += 1s) {
+            steady += 1s;
+            if (utc) {
+                ++*utc;
+            }
+            Look();
+        }
+    }
+
+    // The clock is set, which takes no time
+    void Set_Clock(time_t to) {
+        utc = to;
+        Look();
+    }
+
+    // Passes time until this moment, a minute at a step, and returns when something started to ring in between
+    std::vector<time_t> Rings_Until(time_t end) {
+        std::vector<time_t> rings;
+        uint32_t starts = logic.Starts();
+        while (*utc < end) {
+            const seconds step(60 - *utc % 60);  // To the start of the next one, when alarms are due
+            steady += step;
+            *utc += step.count();
+            Look();
+            if (logic.Starts() != starts) {
+                starts = logic.Starts();
+                rings.push_back(*utc);
+                logic.Stop();
+            }
+        }
+        return rings;
+    }
+
+    AlarmResult Add(int hour, int minute, int days = 0) { return logic.Add(hour, minute, days, utc); }
+    Alarm First() const { return logic.List().at(0); }
+    bool Ringing() const { return logic.AlarmRinging(); }
+};
+
+// ---- Alarms ----
+
+static void Alarms_are_refused_without_the_time() {
+    printf("Alarms are refused while the time is unknown, and there are at most 10\n");
+    Rig rig(std::nullopt);
+    CHECK(rig.Add(7, 0) == ALARM_NO_TIME);
+    CHECK(rig.logic.List().empty());
+
+    rig.utc = At(2027, 1, 5, 4, 0);
+    CHECK(rig.Add(24, 0) == ALARM_INVALID && rig.Add(-1, 0) == ALARM_INVALID && rig.Add(0, 60) == ALARM_INVALID &&
+          rig.Add(0, 0, 128) == ALARM_INVALID);
+    for (int i = 0; i < 10; i++) {
+        CHECK(rig.Add(7, i) == ALARM_OK);
+    }
+    CHECK(rig.Add(8, 0) == ALARM_FULL);
+    CHECK(rig.logic.List().size() == 10);
+
+    const uint32_t id = rig.First().id;
+    CHECK(rig.logic.Change(id, 8, 0, 0, std::nullopt) == ALARM_NO_TIME);
+    CHECK(rig.logic.Turn(id, true, std::nullopt) == ALARM_NO_TIME);
+    CHECK(rig.logic.Turn(id, false, std::nullopt) == ALARM_OK && !rig.First().on);  // Turning off and removing are fine
+    CHECK(rig.logic.Remove(id) == ALARM_OK && rig.logic.List().size() == 9);
+    CHECK(rig.logic.Remove(id) == ALARM_INVALID && rig.logic.Turn(id, false, rig.utc) == ALARM_INVALID &&
+          rig.logic.Change(id, 8, 0, 0, rig.utc) == ALARM_INVALID);
+    CHECK(rig.Add(8, 0) == ALARM_OK);
+    CHECK(rig.logic.List().back().id != id);
+}
+
+static void A_once_only_alarm_rings_once() {
+    printf("A once-only alarm rings at its time and turns off\n");
+    Rig rig;  // 5:00 local
+    CHECK(rig.Add(7, 0) == ALARM_OK);
+    CHECK(rig.First().on && !rig.First().ringing);
+    rig.Pass(2h - 1s);
+    CHECK(!rig.Ringing());
+    rig.Pass(1s);
+    CHECK(rig.Ringing() && rig.First().ringing && rig.First().on);
+    CHECK(rig.logic.RingingHour() == 7 && rig.logic.RingingMinute() == 0);
+    rig.logic.Stop();
+    CHECK(!rig.Ringing() && !rig.First().on);
+    CHECK(rig.Rings_Until(At(2027, 1, 7)).empty());
+    CHECK(rig.missed.empty());
+
+    // A time that has passed today is tomorrow's
+    CHECK(rig.Add(0, 30) == ALARM_OK);  // It is 1:00 local
+    const std::vector<time_t> rings = rig.Rings_Until(At(2027, 1, 8));
+    CHECK(rings == std::vector<time_t>{At(2027, 1, 7, 23, 30)});
+}
+
+static void It_repeats_on_the_chosen_days() {
+    printf("It repeats on the chosen days, while it is on\n");
+    Rig rig;
+    CHECK(rig.Add(7, 0, MONDAY | FRIDAY) == ALARM_OK);
+    const std::vector<time_t> rings = rig.Rings_Until(At(2027, 1, 13));
+    CHECK((rings == std::vector<time_t>{At(2027, 1, 8, 6, 0), At(2027, 1, 11, 6, 0)}));
+    CHECK(rig.First().on);
+
+    const uint32_t id = rig.First().id;
+    CHECK(rig.logic.Turn(id, false, rig.utc) == ALARM_OK);
+    CHECK(rig.Rings_Until(At(2027, 1, 16)).empty());
+    CHECK(rig.logic.Turn(id, true, rig.utc) == ALARM_OK);  // After Friday's time, which is not missed
+    CHECK(rig.Rings_Until(At(2027, 1, 19)) == std::vector<time_t>{At(2027, 1, 18, 6, 0)});
+    CHECK(rig.missed.empty());
+
+    CHECK(rig.logic.Change(id, 9, 15, SUNDAY, rig.utc) == ALARM_OK);
+    CHECK(rig.Rings_Until(At(2027, 1, 26)) == std::vector<time_t>{At(2027, 1, 24, 8, 15)});
+}
+
+static void It_snoozes_and_stops_by_itself() {
+    printf("Snooze is 9 minutes, and it stops by itself after 10\n");
+    Rig rig;
+    CHECK(rig.Add(5, 1) == ALARM_OK);
+    rig.Pass(60s);
+    CHECK(rig.Ringing());
+    for (int time = 0; time < 2; time++) {  // Also again
+        rig.logic.Snooze(rig.steady);
+        CHECK(!rig.Ringing() && rig.First().snoozed && rig.First().on);
+        rig.Pass(9min - 1s);
+        CHECK(!rig.Ringing());
+        rig.Pass(1s);
+        CHECK(rig.Ringing() && !rig.First().snoozed);
+    }
+    rig.Pass(10min - 1s);
+    CHECK(rig.Ringing());
+    rig.Pass(1s);
+    CHECK(!rig.Ringing() && !rig.First().on && !rig.First().snoozed);
+    CHECK(rig.missed.empty());
+
+    // Turning it off, or removing it, ends a snooze
+    CHECK(rig.logic.Turn(rig.First().id, true, rig.utc) == ALARM_OK);
+    rig.Set_Clock(At(2027, 1, 6, 4, 0, 59));
+    rig.Pass(1s);
+    CHECK(rig.Ringing());
+    rig.logic.Snooze(rig.steady);
+    CHECK(rig.logic.Turn(rig.First().id, true, rig.utc) == ALARM_OK && rig.First().snoozed);  // It is on already
+    CHECK(rig.logic.Turn(rig.First().id, false, rig.utc) == ALARM_OK && !rig.First().on && !rig.First().snoozed);
+    const uint32_t starts = rig.logic.Starts();
+    rig.Pass(10min);
+    CHECK(rig.logic.Starts() == starts);
+}
+
+static void Two_alarms_at_once() {
+    printf("Two alarms at once\n");
+    Rig rig;
+    CHECK(rig.Add(5, 1) == ALARM_OK && rig.Add(5, 1, EVERY_DAY) == ALARM_OK);
+    rig.Pass(60s);
+    CHECK(rig.logic.List()[0].ringing && rig.logic.List()[1].ringing);
+    rig.logic.Stop();  // Both
+    CHECK(!rig.Ringing() && !rig.logic.List()[0].on && rig.logic.List()[1].on);
+
+    // One starts while the other rings. Each stops 10 minutes after it started
+    Rig later;
+    CHECK(later.Add(5, 1) == ALARM_OK && later.Add(5, 6) == ALARM_OK);
+    later.Pass(6min);
+    CHECK(later.logic.List()[0].ringing && later.logic.List()[1].ringing);
+    CHECK(later.logic.RingingMinute() == 6);
+    later.Pass(5min);
+    CHECK(!later.logic.List()[0].ringing && later.logic.List()[1].ringing);
+    later.Pass(5min);
+    CHECK(!later.Ringing());
+
+    // One rings while the other is snoozed, which stays snoozed
+    Rig snoozed;
+    CHECK(snoozed.Add(5, 1) == ALARM_OK && snoozed.Add(5, 3) == ALARM_OK);
+    snoozed.Pass(60s);
+    snoozed.logic.Snooze(snoozed.steady);
+    snoozed.Pass(2min);
+    CHECK(!snoozed.logic.List()[0].ringing && snoozed.logic.List()[0].snoozed && snoozed.logic.List()[1].ringing);
+    snoozed.logic.Stop();
+    CHECK(!snoozed.Ringing() && snoozed.logic.List()[0].snoozed);
+    snoozed.Pass(7min);
+    CHECK(snoozed.logic.List()[0].ringing && !snoozed.logic.List()[1].ringing);
+}
+
+static void Missed_alarms_are_reported_not_rung() {
+    printf("An alarm that was missed while off is reported, not rung late\n");
+    Rig before;
+    CHECK(before.Add(7, 0) == ALARM_OK && before.Add(8, 0, EVERY_DAY) == ALARM_OK && before.Add(23, 0) == ALARM_OK);
+    const std::string kept = before.logic.Format();
+
+    // Off until 9:00 local
+    Rig after(std::nullopt);
+    after.logic.Load(kept);
+    after.Set_Clock(At(2027, 1, 5, 8, 0));
+    CHECK(!after.Ringing());
+    CHECK(after.missed.size() == 2 && after.missed[0].hour == 7 && after.missed[1].hour == 8);
+    CHECK(!after.logic.List()[0].on && after.logic.List()[1].on && after.logic.List()[2].on);
+    CHECK((after.Rings_Until(At(2027, 1, 6, 8, 0)) ==
+           std::vector<time_t>{At(2027, 1, 5, 22, 0), At(2027, 1, 6, 7, 0)}));
+    CHECK(after.missed.size() == 2);  // Told once
+
+    // The time becomes known within a minute of it, so it is not late
+    Rig soon(std::nullopt);
+    soon.logic.Load(kept);
+    soon.Set_Clock(At(2027, 1, 5, 6, 0, 59));
+    CHECK(soon.Ringing() && soon.missed.empty());
+    Rig late(std::nullopt);
+    late.logic.Load(kept);
+    late.Set_Clock(At(2027, 1, 5, 6, 1, 1));
+    CHECK(!late.Ringing() && late.missed.size() == 1);
+
+    // Missed for days, and due just now
+    Rig days_later(std::nullopt);
+    days_later.logic.Load(kept);
+    days_later.Set_Clock(At(2027, 1, 9, 7, 0, 30));
+    CHECK(days_later.logic.List()[1].ringing);
+    CHECK(days_later.missed.size() == 3);
+}
+
+static void The_clock_is_corrected() {
+    printf("The clock is corrected while it is on\n");
+    Rig rig;
+    CHECK(rig.Add(7, 0, EVERY_DAY) == ALARM_OK);
+    rig.Set_Clock(At(2027, 1, 5, 6, 5));  // Past it, by a little
+    CHECK(rig.Ringing() && rig.missed.empty());
+    rig.logic.Stop();
+    rig.Set_Clock(At(2027, 1, 5, 5, 59, 30));  // And back again: not twice
+    CHECK(rig.Rings_Until(At(2027, 1, 5, 7, 0)).empty());
+
+    rig.Set_Clock(At(2027, 1, 5, 4, 0));  // Back by hours: it is still to come
+    CHECK(rig.Rings_Until(At(2027, 1, 5, 7, 0)) == std::vector<time_t>{At(2027, 1, 5, 6, 0)});
+
+    rig.Set_Clock(At(2027, 1, 6, 9, 0));  // Far past it
+    CHECK(!rig.Ringing() && rig.missed.size() == 1);
+
+    s_moved = 3;  // Another zone: 7:00 is three hours earlier
+    CHECK(rig.Rings_Until(At(2027, 1, 7, 12, 0)) == std::vector<time_t>{At(2027, 1, 7, 3, 0)});
+    s_moved = 0;
+}
+
+static void Daylight_saving_starts() {
+    printf("Daylight saving starts: an alarm in the skipped hour rings when the clock jumps over it\n");
+    // On 28 March 2027, 2:00 becomes 3:00 at 1:00 UTC
+    Rig rig(At(2027, 3, 27, 11, 0));
+    CHECK(rig.Add(2, 30, EVERY_DAY) == ALARM_OK && rig.Add(7, 0, EVERY_DAY) == ALARM_OK);
+    CHECK((rig.Rings_Until(At(2027, 3, 29, 6, 0)) ==
+           std::vector<time_t>{At(2027, 3, 28, 1, 0), At(2027, 3, 28, 5, 0), At(2027, 3, 29, 0, 30), At(2027, 3, 29, 5, 0)}));
+    CHECK(rig.missed.empty());
+
+    Rig earlier(At(2027, 3, 26, 5, 30));  // The day before, 7:00 is an hour later in UTC
+    CHECK(earlier.Add(7, 0) == ALARM_OK);
+    CHECK(earlier.Rings_Until(At(2027, 3, 27, 12, 0)) == std::vector<time_t>{At(2027, 3, 26, 6, 0)});
+}
+
+static void Daylight_saving_ends() {
+    printf("Daylight saving ends: an alarm in the repeated hour rings once\n");
+    // On 31 October 2027, 3:00 becomes 2:00 at 1:00 UTC
+    Rig rig(At(2027, 10, 30, 11, 0));
+    CHECK(rig.Add(2, 30, EVERY_DAY) == ALARM_OK && rig.Add(7, 0, EVERY_DAY) == ALARM_OK);
+    CHECK((rig.Rings_Until(At(2027, 11, 1, 7, 0)) ==
+           std::vector<time_t>{At(2027, 10, 31, 0, 30), At(2027, 10, 31, 6, 0), At(2027, 11, 1, 1, 30),
+                               At(2027, 11, 1, 6, 0)}));
+    CHECK(rig.missed.empty());
+
+    // Snoozing and the 10 minutes do not mind the change
+    Rig snooze(At(2027, 10, 31, 0, 55));
+    CHECK(snooze.Add(2, 56) == ALARM_OK);
+    snooze.Pass(1min);
+    CHECK(snooze.Ringing());
+    snooze.logic.Snooze(snooze.steady);
+    snooze.Pass(9min);
+    CHECK(snooze.Ringing());
+}
+
+static void Alarms_are_kept_as_text() {
+    printf("Alarms are kept as text, and damaged lines are left out\n");
+    Rig rig;
+    CHECK(rig.Add(0, 0) == ALARM_OK && rig.Add(23, 59, MONDAY | SUNDAY) == ALARM_OK);
+    CHECK(rig.logic.Turn(rig.First().id, false, rig.utc) == ALARM_OK);
+    AlarmLogic loaded(Europe);
+    loaded.Load(rig.logic.Format());
+    CHECK(loaded.Format() == rig.logic.Format());
+    const std::vector<Alarm> list = loaded.List();
+    CHECK(list.size() == 2 && !list[0].on && list[1].on && list[1].hour == 23 && list[1].minute == 59 &&
+          list[1].days == (MONDAY | SUNDAY) && list[0].id != list[1].id);
+
+    AlarmLogic damaged(Europe);
+    damaged.Load("nonsense\n\n25 0 0 1 0\n7 0\n7 0 200 1 0\n7 30 0 1 5\r\n");
+    CHECK(damaged.List().size() == 1 && damaged.List()[0].minute == 30);
+
+    std::string many;
+    for (int i = 0; i < 15; i++) {
+        many += "7 " + std::to_string(i) + " 0 1 0\n";
+    }
+    AlarmLogic full(Europe);
+    full.Load(many);
+    CHECK(full.List().size() == ALARM_MOST);
+}
+
+// ---- The timer ----
+
+static void The_timer_counts_down() {
+    printf("The timer starts, pauses, resumes and cancels, whatever the clock does\n");
+    Rig rig(std::nullopt);  // It needs no time of day
+    CHECK(rig.logic.Timer(rig.steady).state == TIMER_IDLE);
+    CHECK(!rig.logic.StartTimer(0, rig.steady) && !rig.logic.StartTimer(TIMER_LONGEST_SECONDS + 1, rig.steady));
+    CHECK(rig.logic.StartTimer(TIMER_LONGEST_SECONDS, rig.steady));
+    CHECK(rig.logic.StartTimer(300, rig.steady));
+    CHECK((rig.logic.Timer(rig.steady) == TimerEvent{TIMER_RUNNING, 300, 300}));
+    CHECK(rig.logic.Timer(rig.steady + 1ms).left == 300);  // Rounded up
+    rig.Pass(100s);
+    rig.utc = At(2027, 1, 5);
+    rig.Set_Clock(At(2030, 1, 1));
+    rig.Set_Clock(At(2026, 1, 1));
+    CHECK(rig.logic.Timer(rig.steady).left == 200);
+
+    rig.logic.PauseTimer(rig.steady);
+    rig.Pass(1000s);
+    CHECK((rig.logic.Timer(rig.steady) == TimerEvent{TIMER_PAUSED, 300, 200}));
+    rig.logic.PauseTimer(rig.steady);  // Twice changes nothing
+    rig.logic.ResumeTimer(rig.steady);
+    rig.logic.ResumeTimer(rig.steady + 50s);
+    rig.Pass(199s);
+    CHECK(!rig.logic.TimerRinging());
+    rig.Pass(1s);
+    CHECK(rig.logic.TimerRinging());
+    CHECK((rig.logic.Timer(rig.steady) == TimerEvent{TIMER_RINGING, 300, 0}));
+    rig.Pass(10min - 1s);
+    CHECK(rig.logic.TimerRinging());
+    rig.Pass(1s);  // Stops by itself
+    CHECK((rig.logic.Timer(rig.steady) == TimerEvent{TIMER_IDLE, 300, 0}));
+
+    CHECK(rig.logic.StartTimer(10, rig.steady));
+    rig.logic.CancelTimer();
+    rig.Pass(20s);
+    CHECK(rig.logic.Timer(rig.steady).state == TIMER_IDLE && !rig.logic.TimerRinging());
+    rig.logic.ResumeTimer(rig.steady);  // There is nothing to resume
+    CHECK(rig.logic.Timer(rig.steady).state == TIMER_IDLE);
+
+    CHECK(rig.logic.StartTimer(5, rig.steady));
+    rig.Pass(5s);
+    rig.logic.Snooze(rig.steady);  // As the button does: a timer just stops
+    CHECK(rig.logic.Timer(rig.steady).state == TIMER_IDLE);
+}
+
+static void The_timer_and_an_alarm_at_once() {
+    printf("The timer and an alarm at once\n");
+    Rig rig;
+    CHECK(rig.Add(5, 1) == ALARM_OK && rig.logic.StartTimer(60, rig.steady));
+    rig.Pass(60s);
+    CHECK(rig.Ringing() && rig.logic.TimerRinging());
+    rig.logic.Snooze(rig.steady);
+    CHECK(!rig.Ringing() && !rig.logic.TimerRinging() && rig.First().snoozed);
+    CHECK(rig.logic.StartTimer(60, rig.steady));
+    rig.Pass(9min);
+    CHECK(rig.Ringing() && rig.logic.TimerRinging());
+    rig.logic.Stop();
+    CHECK(!rig.Ringing() && !rig.logic.TimerRinging());
+}
+
+// ---- What the service needs ----
+
+static std::mutex s_fake_mutex;
+static std::optional<time_t> s_utc;
+static std::string s_file;
+static bool s_has_file = false;
+static bool s_unreadable = false;
+static bool s_saves_work = true;
+static int s_saves = 0;
+static const AudioSource* s_playing = nullptr;
+static int s_plays = 0;
+static PlayerState s_player = PLAYER_STOPPED;
+static int s_pauses = 0;
+static int s_resumes = 0;
+static RadioState s_radio = RADIO_STOPPED;
+static std::vector<size_t> s_radio_plays;
+static int s_wakes = 0;
+static seconds s_kept_awake = 0s;
+
+template <typename Work>
+static auto Fake(Work work) {
+    std::lock_guard<std::mutex> lock(s_fake_mutex);
+    return work();
+}
+
+bool Clock_Now(time_t* utc) {
+    return Fake([utc] {
+        if (s_utc) {
+            *utc = *s_utc;
+        }
+        return s_utc.has_value();
+    });
+}
+struct tm Clock_ToLocal(time_t utc) { return Europe(utc); }
+
+StorageLoadResult Storage_Load(const char* name, std::string* contents) {
+    CHECK(std::string(name) == "alarms.txt");
+    return Fake([contents] {
+        if (s_unreadable) {
+            return STORAGE_ERROR;
+        }
+        if (!s_has_file) {
+            return STORAGE_NO_FILE;
+        }
+        *contents = s_file;
+        return STORAGE_LOADED;
+    });
+}
+bool Storage_Save(const char*, const std::string& contents) {
+    return Fake([&contents] {
+        s_saves++;
+        if (s_saves_work) {
+            s_file = contents;
+            s_has_file = true;
+        }
+        return s_saves_work;
+    });
+}
+
+void Audio_Play(AudioSource& source) {
+    Fake([&source] {
+        s_playing = &source;
+        return ++s_plays;
+    });
+}
+bool Audio_IsCurrent(const AudioSource& source) {
+    return Fake([&source] { return s_playing == &source; });
+}
+void Audio_StopIf(const AudioSource& source) {
+    Fake([&source] {
+        if (s_playing == &source) {
+            s_playing = nullptr;
+        }
+        return 0;
+    });
+}
+
+PlayerEvent Player_Status() {
+    return Fake([] { return PlayerEvent{s_player, REPEAT_OFF, false, 1, 0, 0}; });
+}
+void Player_Pause() {
+    Fake([] {
+        s_player = PLAYER_PAUSED;
+        return ++s_pauses;
+    });
+}
+void Player_Resume() {
+    Fake([] {
+        s_player = PLAYER_PLAYING;
+        return ++s_resumes;
+    });
+}
+
+RadioStatus Radio_Status() {
+    return Fake([] { return RadioStatus{s_radio, RadioFailure(), 2, "", "", ""}; });
+}
+void Radio_Stop() {
+    Fake([] { return s_radio = RADIO_STOPPED; });
+}
+void Radio_Play(size_t station) {
+    Fake([station] {
+        s_radio_plays.push_back(station);
+        return s_radio = RADIO_PLAYING;
+    });
+}
+
+bool Display_Wake() {
+    Fake([] { return ++s_wakes; });
+    return false;
+}
+void Display_KeepAwake(AwakeReason reason, seconds time) {
+    CHECK(reason == AWAKE_RINGING);
+    Fake([time] { return s_kept_awake = time; });
+}
+
+bool Service_StartTask(const char*, void (*run)(), uint32_t stack_bytes, unsigned) {
+    CHECK(stack_bytes >= 8192);  // It saves
+    std::thread(run).detach();
+    return true;
+}
+
+// ---- The service. In this order: it cannot be started again, as the device can ----
+
+static bool Wait_For(const std::function<bool()>& done, milliseconds longest = 5s) {
+    const auto end = steady_clock::now() + longest;
+    while (!done()) {
+        if (steady_clock::now() > end) {
+            return false;
+        }
+        std::this_thread::sleep_for(10ms);
+    }
+    return true;
+}
+
+static void Settle() {
+    std::this_thread::sleep_for(500ms);
+}
+
+static void Set_Clock(std::optional<time_t> utc) {
+    Fake([utc] { return s_utc = utc; });
+}
+
+static bool Plays_The_Alarm() {
+    return Fake([] { return s_playing != nullptr; });
+}
+
+// The title and text of the next message, which is then closed. Empty if there is none
+static std::string Shown() {
+    Message message;
+    if (!Messages_Next(&message)) {
+        return "";
+    }
+    Messages_Closed(message.number, false);
+    return std::string(message.title) + ": " + message.text;
+}
+
+static AlarmEvent Latest_Alarm() {
+    Event event = {};
+    CHECK(Events_Latest(EVENT_ALARM, &event));
+    return event.alarm;
+}
+
+static void Start_Service() {
+    CHECK(Alarm_Add(7, 0, 0) == ALARM_UNAVAILABLE);  // Not started yet
+    CHECK(Alarm_Start());
+    Event event;
+    CHECK(Wait_For([&event] { return Events_Latest(EVENT_TIMER, &event); }));
+}
+
+static void The_service_rings_and_gives_the_sound_back() {
+    printf("The service rings, makes the music wait and saves the alarms\n");
+    Start_Service();
+    CHECK(!Latest_Alarm().alarm && !Latest_Alarm().timer);
+    CHECK(Alarm_Add(7, 0, 0) == ALARM_NO_TIME);
+
+    // The timer, without the time of day, over music
+    Fake([] { return s_player = PLAYER_PLAYING; });
+    static EventInbox events("Test", {EVENT_TIMER});
+    CHECK(Timer_Start(1));
+    CHECK(Wait_For(Plays_The_Alarm));
+    CHECK(Wait_For([] { return Latest_Alarm().timer; }));
+    CHECK(Timer_Status().state == TIMER_RINGING);
+    CHECK(Fake([] { return s_player == PLAYER_PAUSED && s_wakes == 1 && s_kept_awake == 10min; }));
+    Event event;
+    std::vector<TimerState> states;
+    while (events.Receive(&event, 0)) {
+        states.push_back(event.timer.state);
+    }
+    CHECK(!states.empty() && states.front() == TIMER_RUNNING && states.back() == TIMER_RINGING);
+
+    // Something else takes the speaker, and music is started: the ringing wins
+    static AlarmSound other;
+    Audio_Play(other);
+    Fake([] { return s_player = PLAYER_PLAYING; });
+    CHECK(Wait_For([] { return Fake([] { return s_playing != &other && s_player == PLAYER_PAUSED; }); }));
+    CHECK(Fake([] { return s_resumes == 0; }));
+
+    Ringing_Stop();
+    CHECK(Wait_For([] { return Fake([] { return s_resumes == 1; }); }));
+    CHECK(!Plays_The_Alarm());
+    CHECK(Fake([] { return s_kept_awake == 0s; }));
+    CHECK(Wait_For([] { return !Latest_Alarm().timer; }));
+    CHECK(Timer_Status().state == TIMER_IDLE);
+
+    // An alarm, over the radio
+    Fake([] { return s_player = PLAYER_STOPPED; });
+    Fake([] { return s_radio = RADIO_PLAYING; });
+    Set_Clock(At(2027, 1, 5, 5, 59, 59));
+    const uint32_t list = Latest_Alarm().list;
+    CHECK(Alarm_Add(7, 0, 0) == ALARM_OK);
+    CHECK(Wait_For([list] { return Latest_Alarm().list != list; }));
+    CHECK(Wait_For([] { return Fake([] { return s_has_file && s_file.rfind("7 0 0 1 ", 0) == 0; }); }));
+    Settle();
+    CHECK(!Plays_The_Alarm());
+    Set_Clock(At(2027, 1, 5, 6, 0));
+    CHECK(Wait_For(Plays_The_Alarm));
+    CHECK(Wait_For([] { return Latest_Alarm().alarm && Latest_Alarm().hour == 7; }));
+    CHECK(Fake([] { return s_radio == RADIO_STOPPED && s_wakes == 2; }));
+    CHECK(Alarm_List().size() == 1 && Alarm_List()[0].ringing);
+    CHECK(Wait_For([] { return Fake([] { return s_file.rfind("7 0 0 0 ", 0) == 0; }); }));  // Once only: off now
+
+    Ringing_Snooze();
+    CHECK(Wait_For([] { return Fake([] { return s_radio_plays == std::vector<size_t>{2}; }); }));
+    CHECK(!Plays_The_Alarm());
+    CHECK(Alarm_List()[0].snoozed && Alarm_List()[0].on);
+    CHECK(Fake([] { return s_resumes == 1; }));  // The music was not playing
+
+    CHECK(Alarm_Turn(Alarm_List()[0].id, false) == ALARM_OK);
+    CHECK(Alarm_Change(Alarm_List()[0].id, 8, 30, 127) == ALARM_OK);
+    CHECK(Wait_For([] { return Fake([] { return s_file.rfind("8 30 127 1 ", 0) == 0; }); }));
+    CHECK(Shown().empty());
+
+    // A save that fails is told
+    Fake([] { return s_saves_work = false; });
+    CHECK(Alarm_Delete(Alarm_List()[0].id) == ALARM_OK);
+    std::string message;
+    CHECK(Wait_For([&message] { return !(message = Shown()).empty(); }));
+    CHECK(message.rfind("Alarms not saved", 0) == 0);
+    CHECK(Alarm_List().empty());
+    Fake([] { return s_saves_work = true; });
+
+    // A shutdown ends the ringing for good, and starts no music
+    Fake([] { return s_radio = RADIO_STOPPED; });
+    Fake([] { return s_player = PLAYER_PLAYING; });
+    CHECK(Timer_Start(1));
+    CHECK(Wait_For(Plays_The_Alarm));
+    Event shutdown = {EVENT_LOW_BATTERY, {}};
+    shutdown.low_battery = {1, 0, true};
+    Events_Publish(shutdown);
+    CHECK(Wait_For([] { return !Plays_The_Alarm(); }));
+    Settle();
+    CHECK(!Plays_The_Alarm());
+    CHECK(Fake([] { return s_resumes == 1; }));
+}
+
+static void A_missed_alarm_is_told_after_a_restart() {
+    printf("After a restart, a missed alarm is told and not rung\n");
+    const std::string kept = std::to_string(static_cast<long long>(At(2027, 1, 4, 12, 0)));
+    s_file = "7 0 0 1 " + kept + "\n8 30 127 1 " + kept + "\n";
+    s_has_file = true;
+    Start_Service();
+    CHECK(Alarm_List().size() == 2 && Alarm_List()[0].on);
+    Settle();
+    CHECK(Shown().empty() && !Plays_The_Alarm());  // Not before the time is known
+    Set_Clock(At(2027, 1, 5, 6, 30));
+    std::string message;
+    CHECK(Wait_For([&message] { return !(message = Shown()).empty(); }));
+    CHECK(message == "Missed alarm: The 7:00 AM alarm did not ring.");
+    Settle();
+    CHECK(!Plays_The_Alarm() && Fake([] { return s_wakes == 0; }));
+    CHECK(!Alarm_List()[0].on && Alarm_List()[1].on);
+    CHECK(Fake([] { return s_file.rfind("7 0 0 0 ", 0) == 0; }));
+}
+
+static void Unreadable_alarms_are_not_written_over() {
+    printf("Alarms that could not be read are not written over\n");
+    s_unreadable = true;
+    Set_Clock(At(2027, 1, 5, 6, 30));
+    Start_Service();
+    CHECK(Alarm_Add(9, 0, 0) == ALARM_OK);  // Works until the restart
+    std::string message;
+    CHECK(Wait_For([&message] { return !(message = Shown()).empty(); }));
+    CHECK(message.rfind("Alarms not saved", 0) == 0);
+    Settle();
+    CHECK(Fake([] { return s_saves == 0; }) && Alarm_List().size() == 1);
+}
+
+int main(int argc, char** argv) {
+    g_started = true;
+    const std::string mode = argc > 1 ? argv[1] : "";
+    if (mode == "restart") {
+        A_missed_alarm_is_told_after_a_restart();
+    } else if (mode == "unreadable") {
+        Unreadable_alarms_are_not_written_over();
+    } else {
+        Alarms_are_refused_without_the_time();
+        A_once_only_alarm_rings_once();
+        It_repeats_on_the_chosen_days();
+        It_snoozes_and_stops_by_itself();
+        Two_alarms_at_once();
+        Missed_alarms_are_reported_not_rung();
+        The_clock_is_corrected();
+        Daylight_saving_starts();
+        Daylight_saving_ends();
+        Alarms_are_kept_as_text();
+        The_timer_counts_down();
+        The_timer_and_an_alarm_at_once();
+        The_service_rings_and_gives_the_sound_back();
+    }
+    printf(s_failures == 0 ? "All passed\n" : "%d checks FAILED\n", s_failures.load());
+    fflush(stdout);
+    std::_Exit(s_failures == 0 ? 0 : 1);  // The service's task never ends
+}
