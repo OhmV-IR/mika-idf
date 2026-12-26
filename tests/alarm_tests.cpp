@@ -313,6 +313,130 @@ static void The_clock_is_corrected() {
     s_moved = 0;
 }
 
+static void The_zone_moves_west() {
+    printf("A move to a zone further west reports nothing as missed, and it rings when the clock there shows the time\n");
+    // A once-only alarm for tomorrow
+    Rig once(At(2027, 1, 5, 9, 0));  // 10:00 local
+    CHECK(once.Add(9, 0) == ALARM_OK);
+    CHECK(once.Rings_Until(At(2027, 1, 5, 19, 0)).empty());
+    s_moved = -5;
+    once.Look();
+    CHECK(once.missed.empty() && once.First().on && !once.Ringing());
+    CHECK(once.Rings_Until(At(2027, 1, 7)) == std::vector<time_t>{At(2027, 1, 6, 13, 0)});
+    s_moved = 0;
+
+    // A daily one that rang already
+    for (const int west : {1, 5, 9}) {
+        Rig daily;  // 5:00 local
+        CHECK(daily.Add(7, 0, EVERY_DAY) == ALARM_OK);
+        CHECK(daily.Rings_Until(At(2027, 1, 5, 19, 0)) == std::vector<time_t>{At(2027, 1, 5, 6, 0)});
+        s_moved = -west;
+        daily.Look();
+        CHECK(daily.missed.empty() && !daily.Ringing());
+        CHECK(daily.Rings_Until(At(2027, 1, 6, 20, 0)) == std::vector<time_t>{At(2027, 1, 6, 6 + west, 0)});
+        CHECK(daily.missed.empty());
+        s_moved = 0;
+    }
+
+    // One that is still to come today comes later
+    Rig later(At(2027, 1, 5, 9, 0));
+    CHECK(later.Add(12, 0) == ALARM_OK);
+    s_moved = -5;
+    CHECK(later.Rings_Until(At(2027, 1, 6)) == std::vector<time_t>{At(2027, 1, 5, 16, 0)});
+    CHECK(later.missed.empty());
+    s_moved = 0;
+
+    // The night that daylight saving starts: 2:30 rang at the jump, and a zone further west still has a 2:30 that night
+    Rig spring(At(2027, 3, 27, 11, 0));
+    CHECK(spring.Add(2, 30, EVERY_DAY) == ALARM_OK);
+    CHECK(spring.Rings_Until(At(2027, 3, 28, 10, 0)) == std::vector<time_t>{At(2027, 3, 28, 1, 0)});
+    s_moved = -1;
+    spring.Look();
+    CHECK(spring.missed.empty() && !spring.Ringing());  // The clock there shows 11:00
+    CHECK(spring.Rings_Until(At(2027, 3, 29, 10, 0)) == std::vector<time_t>{At(2027, 3, 29, 1, 30)});
+    s_moved = 0;
+
+    // The night that it ends: moved between the two times that the clock shows 2:30
+    Rig autumn(At(2027, 10, 30, 11, 0));
+    CHECK(autumn.Add(2, 30, EVERY_DAY) == ALARM_OK);
+    CHECK(autumn.Rings_Until(At(2027, 10, 31, 0, 45)) == std::vector<time_t>{At(2027, 10, 31, 0, 30)});
+    s_moved = -1;  // The clock there shows 1:45, so it has 2:30 to come, once
+    CHECK((autumn.Rings_Until(At(2027, 11, 1, 10, 0)) ==
+           std::vector<time_t>{At(2027, 10, 31, 2, 30), At(2027, 11, 1, 2, 30)}));
+    CHECK(autumn.missed.empty());
+    s_moved = 0;
+}
+
+static void A_time_that_the_clock_shows_again() {
+    printf("After a move west it rings the next time the clock there shows its time, even one it rang at before\n");
+    Rig once(At(2027, 1, 5, 9, 0));  // 10:00 local, so 9:00 is for tomorrow
+    CHECK(once.Add(9, 0) == ALARM_OK);
+    once.Look();
+    s_moved = -5;  // 5:00 there
+    CHECK(once.Rings_Until(At(2027, 1, 7)) == std::vector<time_t>{At(2027, 1, 5, 13, 0)});
+    s_moved = 0;
+
+    Rig daily;
+    CHECK(daily.Add(7, 0, EVERY_DAY) == ALARM_OK);
+    CHECK(daily.Rings_Until(At(2027, 1, 5, 6, 30)) == std::vector<time_t>{At(2027, 1, 5, 6, 0)});
+    s_moved = -5;  // 2:30 there
+    CHECK(daily.Rings_Until(At(2027, 1, 5, 13, 0)) == std::vector<time_t>{At(2027, 1, 5, 11, 0)});
+    CHECK(daily.missed.empty());
+    s_moved = 0;
+
+    // Also when the zone moved while it was off
+    Rig before;
+    CHECK(before.Add(7, 0, EVERY_DAY) == ALARM_OK);
+    CHECK(before.Rings_Until(At(2027, 1, 5, 6, 30)).size() == 1);
+    s_moved = -5;
+    Rig after(std::nullopt);
+    after.logic.Load(before.logic.Format());
+    after.Set_Clock(At(2027, 1, 5, 7, 0));
+    CHECK(after.missed.empty() && !after.Ringing());
+    CHECK(after.Rings_Until(At(2027, 1, 5, 13, 0)) == std::vector<time_t>{At(2027, 1, 5, 11, 0)});
+    s_moved = 0;
+}
+
+static void The_zone_moves_while_it_is_off() {
+    printf("The zone moved while it was off: only what the clock passed since the alarm was set is missed\n");
+    Rig before;
+    CHECK(before.Add(7, 0, EVERY_DAY) == ALARM_OK);
+    CHECK(before.Rings_Until(At(2027, 1, 5, 9, 0)).size() == 1);
+    CHECK(before.Add(9, 0) == ALARM_OK);  // For tomorrow
+    const std::string kept = before.logic.Format();
+    for (const int west : {1, 5, 9}) {
+        s_moved = -west;
+        Rig after(std::nullopt);
+        after.logic.Load(kept);
+        after.Set_Clock(At(2027, 1, 5, 19, 0));
+        CHECK(after.missed.empty() && !after.Ringing() && after.logic.List()[0].on && after.logic.List()[1].on);
+        CHECK((after.Rings_Until(At(2027, 1, 6, 20, 0)) ==
+               std::vector<time_t>{At(2027, 1, 6, 6 + west, 0), At(2027, 1, 6, 8 + west, 0)}));
+        s_moved = 0;
+    }
+
+    // East, past a time that the clock there showed before the alarm was set
+    Rig morning;  // 5:00 local
+    CHECK(morning.Add(7, 0) == ALARM_OK);
+    s_moved = 5;
+    Rig east(std::nullopt);
+    east.logic.Load(morning.logic.Format());
+    east.Set_Clock(At(2027, 1, 5, 4, 30));  // 10:30 there
+    CHECK(east.missed.empty() && east.First().on && !east.Ringing());
+    CHECK(east.Rings_Until(At(2027, 1, 7)) == std::vector<time_t>{At(2027, 1, 6, 1, 0)});
+    s_moved = 0;
+
+    // East, past a time that it showed afterwards
+    Rig evening(At(2027, 1, 4, 21, 0));
+    CHECK(evening.Add(7, 0) == ALARM_OK);
+    s_moved = 5;
+    Rig passed(std::nullopt);
+    passed.logic.Load(evening.logic.Format());
+    passed.Set_Clock(At(2027, 1, 5, 4, 30));
+    CHECK(passed.missed.size() == 1 && !passed.First().on && !passed.Ringing());
+    s_moved = 0;
+}
+
 static void Daylight_saving_starts() {
     printf("Daylight saving starts: an alarm in the skipped hour rings when the clock jumps over it\n");
     // On 28 March 2027, 2:00 becomes 3:00 at 1:00 UTC
@@ -360,12 +484,12 @@ static void Alarms_are_kept_as_text() {
           list[1].days == (MONDAY | SUNDAY) && list[0].id != list[1].id);
 
     AlarmLogic damaged(Europe);
-    damaged.Load("nonsense\n\n25 0 0 1 0\n7 0\n7 0 200 1 0\n7 30 0 1 5\r\n");
+    damaged.Load("nonsense\n\n25 0 0 1 0 0\n7 0\n7 0 0 1 0\n7 0 200 1 0 0\n7 30 0 1 5 5\r\n");
     CHECK(damaged.List().size() == 1 && damaged.List()[0].minute == 30);
 
     std::string many;
     for (int i = 0; i < 15; i++) {
-        many += "7 " + std::to_string(i) + " 0 1 0\n";
+        many += "7 " + std::to_string(i) + " 0 1 0 0\n";
     }
     AlarmLogic full(Europe);
     full.Load(many);
@@ -690,7 +814,9 @@ static void The_service_rings_and_gives_the_sound_back() {
 
 static void A_missed_alarm_is_told_after_a_restart() {
     printf("After a restart, a missed alarm is told and not rung\n");
-    const std::string kept = std::to_string(static_cast<long long>(At(2027, 1, 4, 12, 0)));
+    // Set yesterday at noon UTC, when the clock showed an hour more
+    const std::string kept = std::to_string(static_cast<long long>(At(2027, 1, 4, 12, 0))) + " " +
+                             std::to_string(static_cast<long long>(At(2027, 1, 4, 13, 0)));
     s_file = "7 0 0 1 " + kept + "\n8 30 127 1 " + kept + "\n";
     s_has_file = true;
     Start_Service();
@@ -735,6 +861,9 @@ int main(int argc, char** argv) {
         Two_alarms_at_once();
         Missed_alarms_are_reported_not_rung();
         The_clock_is_corrected();
+        The_zone_moves_west();
+        The_zone_moves_while_it_is_off();
+        A_time_that_the_clock_shows_again();
         Daylight_saving_starts();
         Daylight_saving_ends();
         Alarms_are_kept_as_text();

@@ -50,13 +50,17 @@ time_t AlarmLogic::Instant(int64_t wall) const {
 }
 
 time_t AlarmLogic::Next(const Entry& entry, time_t after) const {
-    const int64_t today = Wall(after) / DAY;
+    const int64_t today = std::max(Wall(after), entry.since_wall) / DAY;
     for (int64_t day = today; day < today + 8; day++) {
         const std::chrono::weekday weekday{sys_days(std::chrono::days(static_cast<int>(day)))};
         if (entry.days != 0 && (entry.days >> (weekday.iso_encoding() - 1) & 1) == 0) {
             continue;
         }
-        const time_t at = Instant(day * DAY + entry.hour * 3600 + entry.minute * 60);
+        const int64_t wall = day * DAY + entry.hour * 3600 + entry.minute * 60;
+        if (wall <= entry.since_wall) {
+            continue;
+        }
+        const time_t at = Instant(wall);
         if (at > after) {
             return at;
         }
@@ -67,6 +71,11 @@ time_t AlarmLogic::Next(const Entry& entry, time_t after) const {
 AlarmLogic::Entry* AlarmLogic::Find(uint32_t id) {
     const auto found = std::find_if(alarms.begin(), alarms.end(), [id](const Entry& entry) { return entry.id == id; });
     return found != alarms.end() ? &*found : nullptr;
+}
+
+void AlarmLogic::See_To(Entry& entry, time_t utc) const {
+    entry.since = utc;
+    entry.since_wall = Wall(utc);
 }
 
 AlarmResult AlarmLogic::Add(int hour, int minute, int days, std::optional<time_t> utc) {
@@ -80,7 +89,7 @@ AlarmResult AlarmLogic::Add(int hour, int minute, int days, std::optional<time_t
         return ALARM_FULL;
     }
     alarms.push_back({++last_id, static_cast<uint8_t>(hour), static_cast<uint8_t>(minute), static_cast<uint8_t>(days),
-                      true, *utc, false, false, {}});
+                      true, *utc, Wall(*utc), false, false, {}});
     return ALARM_OK;
 }
 
@@ -93,7 +102,7 @@ AlarmResult AlarmLogic::Change(uint32_t id, int hour, int minute, int days, std:
         return ALARM_INVALID;
     }
     *entry = {id, static_cast<uint8_t>(hour), static_cast<uint8_t>(minute), static_cast<uint8_t>(days), true, *utc,
-              false, false, {}};
+              Wall(*utc), false, false, {}};
     return ALARM_OK;
 }
 
@@ -109,7 +118,7 @@ AlarmResult AlarmLogic::Turn(uint32_t id, bool on, std::optional<time_t> utc) {
         entry->enabled = entry->ringing = entry->snoozed = false;
     } else if (!entry->enabled && !entry->ringing && !entry->snoozed) {
         entry->enabled = true;
-        entry->since = *utc;
+        See_To(*entry, *utc);
     }
     return ALARM_OK;
 }
@@ -221,10 +230,16 @@ std::vector<Alarm> AlarmLogic::Update(std::optional<time_t> utc, Time now) {
             continue;
         }
         if (entry.since > *utc + SET_BACK) {
-            entry.since = *utc;
+            See_To(entry, *utc);
         }
+        // In another zone than the one last seen to, the local clock showed something else then
+        const bool moved = Wall(entry.since) != entry.since_wall;
         const time_t due = Next(entry, entry.since);
         if (due > *utc) {
+            // Go by this zone from here on: its clock may have yet to show a time that has rung
+            if (moved) {
+                See_To(entry, *utc);
+            }
             continue;
         }
         const time_t late = time_was_known ? LATE_WHILE_ON : LATE_AT_START;
@@ -235,7 +250,7 @@ std::vector<Alarm> AlarmLogic::Update(std::optional<time_t> utc, Time now) {
         if (due < *utc - late) {
             missed.push_back({entry.id, entry.hour, entry.minute, entry.days, false, false, false});
         }
-        entry.since = *utc;
+        See_To(entry, *utc);
         entry.enabled = entry.days != 0;
     }
     if (utc) {
@@ -252,12 +267,12 @@ std::vector<Alarm> AlarmLogic::Update(std::optional<time_t> utc, Time now) {
     return missed;
 }
 
-// One line for each alarm: hour, minute, days, whether it is on and `since`
+// One line for each alarm: hour, minute, days, whether it is on, `since` and `since_wall`
 std::string AlarmLogic::Format() const {
     std::ostringstream text;
     for (const Entry& entry : alarms) {
         text << int{entry.hour} << ' ' << int{entry.minute} << ' ' << int{entry.days} << ' ' << int{entry.enabled} << ' '
-             << static_cast<long long>(entry.since) << '\n';
+             << static_cast<long long>(entry.since) << ' ' << static_cast<long long>(entry.since_wall) << '\n';
     }
     return text.str();
 }
@@ -272,9 +287,12 @@ void AlarmLogic::Load(const std::string& text) {
         int days = 0;
         int enabled = 0;
         long long since = 0;
-        if (words >> hour >> minute >> days >> enabled >> since && Is_Valid(hour, minute, days) && since >= 0) {
+        long long since_wall = 0;
+        if (words >> hour >> minute >> days >> enabled >> since >> since_wall && Is_Valid(hour, minute, days) &&
+            since >= 0 && since_wall >= 0) {
             alarms.push_back({++last_id, static_cast<uint8_t>(hour), static_cast<uint8_t>(minute),
-                              static_cast<uint8_t>(days), enabled != 0, static_cast<time_t>(since), false, false, {}});
+                              static_cast<uint8_t>(days), enabled != 0, static_cast<time_t>(since), since_wall, false,
+                              false, {}});
         }
     }
 }

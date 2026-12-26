@@ -89,15 +89,20 @@ class AlarmLogic {
             uint8_t minute;
             uint8_t days;
             bool enabled;   // For its next time. A once-only one is off already while it rings
-            time_t since;   // It has been seen to up to here, so its next time is the first one after this
+            // It has been seen to up to here: the time, and what the local clock showed then. Its next time is after both,
+            // so that a move to a zone further west does not put a time between `since` and now that was never due
+            time_t since;
+            int64_t since_wall;  // As Wall gives it
             bool ringing;
             bool snoozed;
             Time until;     // When the ringing or the snooze ends
         };
 
         Entry* Find(uint32_t id);
+        void See_To(Entry& entry, time_t utc) const;  // Sets `since` and `since_wall`
         void Ring(Entry& entry, Time now);
-        // The first time after `after` that the local clock shows this time, on one of the days
+        // The first time after `after` that the local clock shows this time, on one of the days, and later than it showed
+        // at `since_wall`
         time_t Next(const Entry& entry, time_t after) const;
         time_t Instant(int64_t wall) const;
         int64_t Wall(time_t utc) const;

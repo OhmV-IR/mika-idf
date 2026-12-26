@@ -434,6 +434,8 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
   saving skips rings when the clock jumps, and one in the repeated hour rings once.
 - An alarm that was due while the device was off, or the time unknown, is told in a message and not rung. While it runs,
   one that a correction of the clock skips by up to 10 minutes still rings.
+- After a change of time zone, an alarm rings the next time the clock there shows its time, and a move west never
+  reports one as missed that was not due. A move east can skip past one, which then counts as above.
 - The timer and a snooze are lost at a restart.
 - Ringing beeps quietly at first and louder over 30 seconds, at least at volume 50 also while muted. Music and radio
   wait, and go on afterwards.
