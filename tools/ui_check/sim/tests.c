@@ -3459,6 +3459,7 @@ static void Wifi_list_scans_and_shows_what_it_found(void)
     ui_WifiListScreen_set(NULL, 0, true);  /* Looking again by itself */
     CHECK(wifi_view() == WIFI_EMPTY);
 
+    wait(50);  /* Or the button that was just made has no layout yet */
     TAP(180, 276);  /* Scan again */
     CHECK(ui_sim_wifi.scans == 2 && wifi_view() == WIFI_SCANNING);
     ui_WifiListScreen_set(NULL, 0, false);
