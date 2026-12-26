@@ -358,7 +358,7 @@ static void draw_waveform(lv_event_t * e)
     dsc.bg_color = ui_colors.accent;
     for(size_t i = 0; i < sizeof(BARS) / sizeof(BARS[0]); i++) {
         const lv_coord_t x = a.x1 + BARS[i][0], height = BARS[i][1];
-        const lv_coord_t y = a.y1 + (17 - height + 1) / 2;
+        const lv_coord_t y = a.y1 + 17 - height;  /* They stand on one line */
         const lv_area_t bar = {x, y, x + 2, y + height - 1};
         lv_draw_rect(ctx, &dsc, &bar);
     }
