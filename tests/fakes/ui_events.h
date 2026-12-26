@@ -17,3 +17,8 @@ int ui_event_album_playing(void);
 const uint16_t* ui_event_album_cover(int album, int slot, int size);
 void ui_event_album_play(int album);
 void ui_event_albums_closed(void);
+void ui_event_wifi_cancel(void);
+bool ui_event_wifi_retry(void);
+void ui_event_wifi_scan(void);
+void ui_event_wifi_join(const char* name, const char* password);
+bool ui_event_wifi_join_saved(const char* name);

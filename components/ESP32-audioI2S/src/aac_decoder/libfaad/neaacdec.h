@@ -19,6 +19,8 @@
 ** For more info contact Nero AG through Mpeg4AAClicense@nero.com.
 **/
 
+// Modified for mika-idf on 2026-12-25: NeaacDecoder is allocated in PSRAM (operator new and delete).
+
 // ESP32 Version 29.07.2024
 // updated:      05.10.2025
 

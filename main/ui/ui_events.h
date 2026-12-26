@@ -22,6 +22,17 @@ void ui_event_opened(void);
 void ui_event_wifi_cancel(void);
 bool ui_event_wifi_retry(void);
 
+/* What WifiListScreen and WifiStatusScreen ask for. In ui_events.cpp.
+ * Scan looks for networks again, and the list comes back through ui_WifiListScreen_set. It does nothing while the screen
+ * is off. The password is empty for an open network. join_saved returns false if the network was forgotten since. */
+void ui_event_wifi_scan(void);
+void ui_event_wifi_join(const char * name, const char * password);
+bool ui_event_wifi_join_saved(const char * name);
+
+/* Ask the user if this saved network should be forgotten, and do so after a yes. password says if one is saved with it.
+ * In UiTask.cpp. */
+void ui_event_wifi_forget(const char * name, bool password);
+
 /* The user changed a setting. In ui_events.cpp, as are the others below. */
 void ui_event_set_volume(int percent);
 void ui_event_set_muted(bool muted);
