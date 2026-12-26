@@ -3427,6 +3427,40 @@ static void Wifi_list_refreshes_without_jumping(void)
     CHECK(network_rows() == 12 && lv_obj_get_scroll_y(list) == 0);
 }
 
+/* What appears under a finger that is down would take its tap */
+static void Wifi_list_views_do_not_change_under_a_finger(void)
+{
+    ui_wifi_network_t open[6];
+    many_networks(open, 6, "Open");
+    for(int i = 0; i < 6; i++) open[i].secured = false;
+
+    open_wifi_list(open, 0);
+    CHECK(wifi_view() == WIFI_EMPTY);
+    memset(&ui_sim_wifi, 0, sizeof(ui_sim_wifi));
+    press(180, 276);  /* "Scan again", and where the fourth row of a list is */
+    ui_WifiListScreen_set(open, 6, false);
+    wait(2000);
+    CHECK(wifi_view() == WIFI_EMPTY);
+    lift();
+    CHECK(wifi_view() == WIFI_LIST && ui_sim_wifi.scans == 1);  /* The button got its tap, then the list came */
+    CHECK(ui_sim_wifi.joins == 0 && ui_is_open(&ui_WifiListScreen) && !ui_has_overlay());
+
+    /* While scanning there is nothing to press, but the finger may rest until after the change */
+    for(int count = 0; count <= 6; count += 6) {
+        ui_open_now(&ui_WelcomeScreen);
+        ui_open_now(&ui_WifiListScreen);
+        wait(100);
+        memset(&ui_sim_wifi, 0, sizeof(ui_sim_wifi));
+        press(180, 276);
+        ui_WifiListScreen_set(open, count, false);
+        wait(2000);
+        CHECK(wifi_view() == WIFI_SCANNING);
+        lift();
+        CHECK(wifi_view() == (count ? WIFI_LIST : WIFI_EMPTY));
+        CHECK(ui_sim_wifi.joins == 0 && ui_is_open(&ui_WifiListScreen) && !ui_has_overlay());
+    }
+}
+
 static void Wifi_list_comes_back_to_the_same_place(void)
 {
     ui_wifi_network_t networks[12];
@@ -3595,6 +3629,7 @@ int main(void)
     RUN(Wifi_list_joins_what_is_tapped);
     RUN(Wifi_bin_forgets_a_saved_network);
     RUN(Wifi_list_refreshes_without_jumping);
+    RUN(Wifi_list_views_do_not_change_under_a_finger);
     RUN(Wifi_list_comes_back_to_the_same_place);
     RUN(Wifi_list_keeps_the_saved_networks_when_there_are_too_many);
     RUN(Wifi_list_opens_from_quick_settings_and_settings);

@@ -15,7 +15,7 @@ static const char * const ROW_NAMES[MOST_ROWS] = {
     "NetworkRow #16", "NetworkRow #17", "NetworkRow #18", "NetworkRow #19", "NetworkRow #20",
 };
 
-/* The newest that ui_WifiListScreen_set got, and what the rows show, which lags behind while the list is touched */
+/* The newest that ui_WifiListScreen_set got, and what the rows show, which lags behind while the screen is touched */
 static ui_wifi_network_t s_found[MOST_ROWS], s_shown[MOST_ROWS];
 static int s_found_count, s_shown_count;
 static bool s_scanning;
@@ -182,12 +182,18 @@ static view_t view_for_found(void)
     return VIEW_SCANNING;  /* Only saved networks that the first scan may still find */
 }
 
-/* Nobody is using the list, so it may change */
-static bool calm(void)
+/* A finger is on the screen. Whatever appeared under it now, such as a row in place of a button, would take its tap */
+static bool touched(void)
 {
     for(lv_indev_t * indev = lv_indev_get_next(NULL); indev; indev = lv_indev_get_next(indev)) {
-        if(indev->proc.state == LV_INDEV_STATE_PRESSED) return false;
+        if(indev->proc.state == LV_INDEV_STATE_PRESSED) return true;
     }
+    return false;
+}
+
+/* Nobody is using the list, so its rows may change */
+static bool calm(void)
+{
     /* A scroll goes on after the finger left: thrown, or snapping to a row */
     if(lv_obj_is_scrolling(s_list) || lv_anim_get(s_list, NULL)) return false;
     return lv_disp_get_inactive_time(NULL) >= QUIET_MS;
@@ -195,7 +201,7 @@ static bool calm(void)
 
 static void catch_up(void)
 {
-    if(!s_waiting || (s_view == VIEW_LIST && !calm())) return;
+    if(!s_waiting || touched() || (s_view == VIEW_LIST && !calm())) return;
     s_waiting = false;
     const view_t view = view_for_found();
     if(view != s_view) show_view(view);
