@@ -9,11 +9,15 @@
  * The radio is a sound like any other, see AudioService.h: starting it stops what else plays, and playing something else,
  * or Audio_Stop, stops the radio. It then stays stopped.
  *
- * All functions are quick and safe from any task, but not from an interrupt or the constructor of a global variable.
- * They do nothing until the station list is loaded, which is a moment after Radio_Start.
+ * The upload page changes the list, with Radio_Test and Radio_SaveStations. After a change, EVENT_RADIO comes and
+ * Radio_Stations has the new list. The list can be empty.
+ *
+ * All functions are safe from any task, but not from an interrupt or the constructor of a global variable. All are quick
+ * except Radio_SaveStations. They do nothing until the station list is loaded, which is a moment after Radio_Start.
  */
 #pragma once
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -43,3 +47,34 @@ struct RadioStatus {
 };
 
 RadioStatus Radio_Status();
+
+// ---- Changing the list ----
+
+enum RadioTest : uint8_t {
+    RADIO_TEST_RUNNING,
+    RADIO_TEST_PLAYS,        // Sound came from the address, which can now be saved
+    RADIO_TEST_NO_SOUND,     // It cannot be played, or not now
+    RADIO_TEST_NO_WIFI,
+    RADIO_TEST_INTERRUPTED,  // Something else was played or tested meanwhile
+    RADIO_TEST_NOT_READY,    // The list is not loaded
+};
+
+// Finds out whether the radio can play this address, by playing it without letting it be heard. Takes up to 20 seconds.
+// It stops what the speaker plays, and a station that played goes on a few seconds afterwards. Returns the number of the
+// test, for Radio_TestResult.
+uint32_t Radio_Test(const std::string& url);
+
+// RADIO_TEST_INTERRUPTED if another test was started since
+RadioTest Radio_TestResult(uint32_t test);
+
+enum RadioSave : uint8_t {
+    RADIO_SAVED,
+    RADIO_SAVE_INVALID,   // See RadioStations_Problem, or more than MOST_RADIO_STATIONS
+    RADIO_SAVE_UNTESTED,  // An address that is not in the list has not passed Radio_Test since the start
+    RADIO_SAVE_FAILED,    // The list is not loaded, or could not be written. The old one stays
+};
+
+// Replaces the list: to add, change, reorder and remove stations. A station that plays goes on, at its new place in the
+// list or with its new address, and stops if it was removed. Returns once the list is stored, which takes a moment, so
+// do not call it from the UI task.
+RadioSave Radio_SaveStations(const std::vector<RadioStation>& stations);
