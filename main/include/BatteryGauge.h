@@ -27,6 +27,9 @@
 // How full a lithium cell is while it powers the device, 0 to 100
 float Battery_Percent(float volts);
 
+// False if a battery cannot have this voltage, so the reading says nothing about it
+bool Battery_IsReal(float volts);
+
 class BatteryGauge {
     public:
         static constexpr uint32_t SAMPLE_PERIOD_MS = 100;

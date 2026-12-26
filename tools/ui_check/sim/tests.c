@@ -135,7 +135,8 @@ static void wait(uint32_t ms)
         lv_timer_handler();
         /* LVGL also counts the stage, which only holds pictures, and its two layers */
         const uint32_t screens = lv_disp_get_default()->screen_cnt - 3;
-        const uint32_t overlays = lv_obj_get_child_cnt(lv_layer_top()) - ui_is_open(&ui_MessageDialog);
+        const uint32_t overlays = lv_obj_get_child_cnt(lv_layer_top()) -
+                                  (ui_is_open(&ui_MessageDialog) || ui_is_open(&ui_LowBatteryScreen));  /* Messages */
         s_most_screens = LV_MAX(s_most_screens, screens);
         s_most_overlays = LV_MAX(s_most_overlays, overlays);
     }
@@ -795,6 +796,70 @@ static void A_message_leaves_what_is_below_as_it_was(void)
     SWIPE_UP();  /* Swipes go to the overlay again */
     CHECK(s_typing_lost == 1 && ui_is_open(&ui_ClockScreen));
     ui_open_now(&ui_WelcomeScreen);
+}
+
+static int s_warnings_closed;
+static void on_warning_closed(void) { s_warnings_closed++; }
+
+static void open_warning(int percent)
+{
+    CHECK(ui_LowBatteryScreen_open(percent, false, on_warning_closed));
+    wait(600);
+}
+
+static void A_low_battery_warning_closes_on_a_tap_or_a_swipe(void)
+{
+    ui_open_now(&BUTTON);
+    ui_open_now(&TYPING);
+    s_typing_lost = s_clicks = s_warnings_closed = 0;
+
+    open_warning(20);
+    TAP(180, 130);  /* On the battery picture */
+    CHECK(!ui_is_open(&ui_LowBatteryScreen) && s_warnings_closed == 1);
+    open_warning(10);
+    SWIPE_DOWN();  /* Neither closes it nor opens quick settings */
+    SWIPE_LEFT();
+    CHECK(ui_is_open(&ui_LowBatteryScreen) && !ui_is_open(&ui_QuickSettingsScreen));
+    SWIPE_UP();
+    CHECK(!ui_is_open(&ui_LowBatteryScreen) && s_warnings_closed == 2);
+    open_warning(10);
+    SWIPE_RIGHT();
+    CHECK(!ui_is_open(&ui_LowBatteryScreen) && s_warnings_closed == 3);
+    CHECK(ui_is_open(&TYPING) && ui_is_open(&BUTTON) && s_typing_lost == 0 && s_clicks == 0);
+
+    /* A tap meant for what was there before */
+    ui_LowBatteryScreen_open(10, false, NULL);
+    wait(100);
+    TAP(180, 180);
+    CHECK(ui_is_open(&ui_LowBatteryScreen));
+    wait(600);
+    TAP(180, 180);
+    CHECK(!ui_is_open(&ui_LowBatteryScreen));
+
+    /* It waits for a message, which may be a question */
+    open_message(&QUESTION);
+    CHECK(!ui_LowBatteryScreen_open(10, false, NULL));
+    CHECK(ui_is_open(&ui_MessageDialog) && !ui_is_open(&ui_LowBatteryScreen));
+    TAP_NO();
+    SWIPE_UP();
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void The_good_night_screen_cannot_be_closed(void)
+{
+    open_message(&QUESTION);
+    CHECK(ui_LowBatteryScreen_open(3, true, on_warning_closed));
+    CHECK(ui_is_open(&ui_LowBatteryScreen) && !ui_is_open(&ui_MessageDialog));
+    s_warnings_closed = 0;
+    wait(600);
+    TAP(180, 180);
+    TAP_ERASE();
+    SWIPE_UP();
+    SWIPE_RIGHT();
+    SWIPE_DOWN();
+    wait(10000);
+    CHECK(ui_is_open(&ui_LowBatteryScreen) && s_yes + s_no == 0 && s_warnings_closed == 0);
+    ui_close_message();  /* The device would be asleep by now */
 }
 
 static void A_message_during_a_slide(void)
@@ -2705,6 +2770,8 @@ int main(void)
     RUN(Only_errors_close_by_themselves);
     RUN(An_error_that_closes_under_a_finger_presses_nothing);
     RUN(A_message_leaves_what_is_below_as_it_was);
+    RUN(A_low_battery_warning_closes_on_a_tap_or_a_swipe);
+    RUN(The_good_night_screen_cannot_be_closed);
     RUN(A_message_during_a_slide);
     RUN(An_alarm_opens_above_a_message);
     RUN(Sliding_off_a_button_answers_nothing);

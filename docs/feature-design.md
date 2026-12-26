@@ -62,7 +62,7 @@ Services do the work and publish events; screens show state and send commands. O
 | Clock | Time, time zone, alarms, timer |
 | Settings | Saved preferences, written a few seconds after the last change |
 
-**Adding a service.** Power (`main/impl/PowerService.cpp`) is the shortest example.
+**Adding a service.** Clock (`main/impl/ClockService.cpp`) is the shortest example.
 
 1. Write `main/include/<Name>Service.h` and `main/impl/<Name>Service.cpp` with a `bool <Name>_Start()`. It sets up its
    hardware, starts a task with `Service_StartTask` if it needs one, and returns false if the service cannot work.
@@ -260,7 +260,12 @@ BOOT is the only button firmware can read.
 
 - `EVENT_BATTERY` has the voltage and a rough battery %, which reads high while charging. It is unknown when the
   reading makes no sense, such as with the slide switch off.
-- Low battery: warn, then save state, stop playback and enter deep sleep at a safe voltage.
+- Low battery: `LowBatteryScreen` warns at 20% and at 10%, once each per discharge. The warning stays until a tap or a
+  swipe up or right. It takes the place of a message, so the two wait for each other.
+- At 3.40 V for half a minute, the device saves the settings, stops playback, closes the SD card and enters deep sleep.
+  BOOT wakes it. Below 3.60 V it says good night and sleeps again. `main/include/BatteryGuard.h` has the numbers.
+- If BOOT still reads as held 10 seconds into the sleep, the device sleeps without it. RESET starts it again, or the slide switch when USB is unplugged.
+- Something new that must be saved or closed before a shutdown goes in `Shut_Down` in `main/impl/PowerService.cpp`.
 - The slide switch is the only true off.
 
 ### Bluetooth

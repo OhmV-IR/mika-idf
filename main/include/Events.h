@@ -31,6 +31,7 @@ enum EventType : uint8_t {
     EVENT_COVER_WORK,  // Only for the cover service
     EVENT_UPLOAD,     // Event::upload, when uploads are turned on or off and while a file arrives. See UploadService.h
     EVENT_UPLOAD_WORK,  // No payload. Only for the upload service
+    EVENT_LOW_BATTERY,  // Event::low_battery, when the user must be told that the battery is low. See PowerService.h
     EVENT_TYPE_COUNT
 };
 
@@ -109,6 +110,12 @@ struct UploadStatus {
     uint32_t files;     // Added since uploads were turned on
 };
 
+struct LowBattery {
+    uint32_t number;     // A new one each time, so that the screen shows each warning once
+    uint8_t percent;
+    bool shutting_down;  // The device is saving and about to sleep. Otherwise it is a warning
+};
+
 // Events are copied into every inbox, so keep payloads small and free of pointers to data that can go away. For anything
 // big, such as a song title, publish that it changed and let the service hand out a copy.
 struct Event {
@@ -127,6 +134,7 @@ struct Event {
         WifiWork wifi_work;
         RadioEvent radio;
         UploadStatus upload;
+        LowBattery low_battery;
     };
 };
 

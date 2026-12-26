@@ -144,7 +144,7 @@ adjustable, so from 0.08 to 1.47. The DAC gives up to 2.1 V RMS. The amplifier r
 
 | Function | Pin |
 |---|---|
-| BOOT button | GPIO0, usable as an app button after boot |
+| BOOT button | GPIO0, usable as an app button after boot. Wakes the device from deep sleep |
 | USB D- / D+ | GPIO19 / GPIO20 |
 | UART0 TX / RX | GPIO43 / GPIO44 |
 | Used internally by PSRAM | GPIO33 to GPIO37 |

@@ -127,6 +127,9 @@ inline IntSetting SETTING_OFF_AFTER("off_after", 300, 10, 3600);
 // The saved Wi-Fi networks and their passwords. Only for WifiNetworks.cpp, everything else uses WifiService.h
 inline TextSetting SETTING_WIFI_NETWORKS("wifi_networks", "", 8 * (1 + 32 + 1 + 64));
 
+// The lowest battery warning given in this discharge, so that a restart does not repeat it. Only for PowerService.cpp
+inline IntSetting SETTING_BATTERY_WARNED("batt_warned", 0, 0, 20);
+
 // ---------------------------------------
 
 // Loads the settings. Start it before the services that use them. If it fails, settings still work until the restart.

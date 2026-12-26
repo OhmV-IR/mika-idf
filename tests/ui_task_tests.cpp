@@ -90,7 +90,27 @@ static ui_light_t s_light = UI_LIGHT_ON;
 static ui_light_t s_light_in_lvgl = UI_LIGHT_ON;  // What it was when LVGL last ran
 static int s_ignored;
 
-bool ui_is_open(const ui_screen_t* screen) { return screen == &ui_MessageDialog && s_open; }
+// The low battery screen, which takes the message's place
+const ui_screen_t ui_LowBatteryScreen = {"LowBatteryScreen"};
+static bool s_low_battery;
+static int s_low_percent;
+static bool s_shutting_down;
+static void (*s_low_closed)();
+
+bool ui_is_open(const ui_screen_t* screen) {
+    return (screen == &ui_MessageDialog && s_open) || (screen == &ui_LowBatteryScreen && s_low_battery);
+}
+bool ui_LowBatteryScreen_open(int percent, bool shutting_down, void (*closed)()) {
+    if (s_open && !shutting_down) {
+        return false;
+    }
+    s_open = false;
+    s_low_battery = true;
+    s_low_percent = percent;
+    s_shutting_down = shutting_down;
+    s_low_closed = closed;
+    return true;
+}
 void ui_MessageDialog_open(const ui_message_t* message) {
     s_open = true;
     s_title = message->title;
@@ -264,6 +284,62 @@ static void A_question_does_not_keep_the_screen_on() {
     CHECK(dimmed && s_light_in_lvgl == UI_LIGHT_OFF && s_open && s_title == "Forgotten");
 }
 
+static void Publish_Low_Battery(uint32_t number, int percent, bool shutting_down) {
+    Event event = {EVENT_LOW_BATTERY, {}};
+    event.low_battery = {number, (uint8_t)percent, shutting_down};
+    Events_Publish(event);
+}
+
+static void Dismiss_Warning() {
+    s_low_battery = false;
+    s_low_closed();
+}
+
+static void A_low_battery_warning_wakes_the_screen_and_shows_once() {
+    if (s_open) {
+        Close(false);  // Left by the test before
+    }
+    Display_TurnOff();
+    Ui_Loop();
+    Publish_Low_Battery(1, 20, false);
+    Ui_Loop();
+    CHECK(s_low_battery && s_low_percent == 20 && !s_shutting_down);
+    CHECK(Screen() == SCREEN_ACTIVE);
+    // A message waits while it shows, and follows when it closes
+    Message_Show("Later", "");
+    Ui_Loop();
+    CHECK(!s_open);
+    Dismiss_Warning();
+    CHECK(s_open && s_title == "Later");
+    Close(false);
+    Ui_Loop();
+    CHECK(!s_low_battery);  // Only once
+
+    // It waits for a message, also when the inbox overflows with other events in the meantime
+    Message_Show("First", "");
+    Ui_Loop();
+    Publish_Low_Battery(2, 10, false);
+    Event clock = {EVENT_CLOCK, {}};
+    for (size_t i = 0; i < 2 * EventInbox::CAPACITY; i++) {
+        Events_Publish(clock);
+    }
+    Ui_Loop();
+    CHECK(s_open && !s_low_battery);
+    Close(false);
+    Ui_Loop();
+    CHECK(s_low_battery && s_low_percent == 10);
+    Dismiss_Warning();
+
+    // Saying good night does not wait
+    Message_Ask("Question", "", "Yes");
+    Ui_Loop();
+    CHECK(s_open);
+    Display_TurnOff();
+    Publish_Low_Battery(3, 3, true);
+    Ui_Loop();
+    CHECK(s_low_battery && s_shutting_down && !s_open && Screen() == SCREEN_ACTIVE);
+}
+
 int main() {
     g_started = true;  // See refusing_mutex.h
     CHECK(Ui_Start());
@@ -275,6 +351,7 @@ int main() {
     RUN(Quick_settings_shows_the_settings_and_the_connection);
     RUN(The_status_screen_follows_what_the_user_chose);
     RUN(A_question_does_not_keep_the_screen_on);
+    RUN(A_low_battery_warning_wakes_the_screen_and_shows_once);
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures);
     fflush(stdout);
     std::_Exit(s_failures ? 1 : 0);  // The display's task is still running

@@ -29,6 +29,7 @@ extern "C" {
 #include "screens/ui_MessageDialog.h"
 #include "screens/ui_QuickSettingsScreen.h"
 #include "screens/ui_WelcomeScreen.h"
+#include "screens/ui_LowBatteryScreen.h"
 #include "screens/ui_WifiStatusScreen.h"
 
 /* Images, drawn straight from flash */

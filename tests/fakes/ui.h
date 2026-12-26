@@ -52,3 +52,6 @@ void ui_event_opened();
 void ui_MessageDialog_open(const ui_message_t* message);
 void ui_MessageDialog_set_light(ui_light_t light);
 void ui_MessageDialog_ignore_finger();
+
+extern const ui_screen_t ui_LowBatteryScreen;
+bool ui_LowBatteryScreen_open(int percent, bool shutting_down, void (*closed)());

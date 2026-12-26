@@ -117,6 +117,18 @@
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "134:253"
       }
+    },
+    "LowBatteryScreen": {
+      "warning": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58713:255"
+      },
+      "shutting-down": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58713:264"
+      }
     }
   }
 }

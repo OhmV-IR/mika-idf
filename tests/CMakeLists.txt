@@ -94,6 +94,21 @@ target_compile_options(input_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wal
 add_test(NAME input_tests COMMAND input_tests)
 set_tests_properties(input_tests PROPERTIES TIMEOUT 120)
 
+add_executable(power_tests power_tests.cpp "${MAIN}/impl/PowerService.cpp" "${MAIN}/impl/BatteryGauge.cpp"
+    "${MAIN}/impl/BatteryGuard.cpp" "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(power_tests PRIVATE "${MAIN}/include")
+target_link_libraries(power_tests PRIVATE Threads::Threads)
+target_compile_options(power_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME power_tests COMMAND power_tests)
+set_tests_properties(power_tests PROPERTIES TIMEOUT 120)
+
+add_executable(power_board_tests power_board_tests.cpp "${MAIN}/impl/PowerBoard.cpp")
+target_include_directories(power_board_tests PRIVATE fakes/power_board "${MAIN}/include")
+target_compile_options(power_board_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>)
+add_test(NAME power_board_tests COMMAND power_board_tests)
+set_tests_properties(power_board_tests PROPERTIES TIMEOUT 30)
+
 add_executable(message_tests message_tests.cpp "${MAIN}/impl/Messages.cpp" "${MAIN}/impl/Events.cpp")
 target_include_directories(message_tests PRIVATE "${MAIN}/include")
 target_link_libraries(message_tests PRIVATE Threads::Threads)

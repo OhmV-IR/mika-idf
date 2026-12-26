@@ -103,11 +103,12 @@ static void OnEvent(const Event& event) {
     }
 }
 
-// Shows the message that has waited longest, unless one is open. That wakes the screen, or the message would be missed.
+// Shows the message that has waited longest, unless one is open, or the low battery screen, which is in the same place.
+// That wakes the screen, or the message would be missed.
 // While one is open, others do not wake the screen: if it is off, nobody has read the open one either.
 static void Show_Message() {
     static Message message;
-    if (ui_is_open(&ui_MessageDialog) || !Messages_Next(&message)) {
+    if (ui_is_open(&ui_MessageDialog) || ui_is_open(&ui_LowBatteryScreen) || !Messages_Next(&message)) {
         return;
     }
     ui_message_t dialog = {};
@@ -121,6 +122,24 @@ static void Show_Message() {
     };
     Display_Wake();
     ui_MessageDialog_open(&dialog);
+}
+
+// Shows the newest news of a low battery, once. Not taken from the inbox, because a full one may drop it. A warning
+// waits while a message is open
+static void Show_Low_Battery() {
+    static uint32_t woken = 0;
+    static uint32_t shown = 0;
+    Event event;
+    if (!Events_Latest(EVENT_LOW_BATTERY, &event) || event.low_battery.number == shown) {
+        return;
+    }
+    if (woken != event.low_battery.number) {
+        woken = event.low_battery.number;
+        Display_Wake();
+    }
+    if (ui_LowBatteryScreen_open(event.low_battery.percent, event.low_battery.shutting_down, Show_Message)) {
+        shown = event.low_battery.number;
+    }
 }
 
 // Tells the message how bright the screen is. Not done when EVENT_SCREEN arrives, because a full inbox may have dropped it
@@ -168,6 +187,7 @@ void Ui_Loop() {
         OnEvent(event);
         Show_Message();  // After every event, because a full inbox may have dropped EVENT_MESSAGE
     }
+    Show_Low_Battery();
     Update_Light();
     Lvgl_Loop();
 
