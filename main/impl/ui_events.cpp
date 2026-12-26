@@ -3,6 +3,8 @@
 
 #include "Events.h"
 #include "Messages.h"
+#include "LibraryService.h"
+#include "PlayerService.h"
 #include "Settings.h"
 #include "TodoService.h"
 #include "WifiService.h"
@@ -18,6 +20,22 @@ void ui_event_wifi_cancel(void) {
 
 bool ui_event_wifi_retry(void) {
     return Wifi_Retry();
+}
+
+// Not while the screen is off: nobody looks, and a scan takes power
+void ui_event_wifi_scan(void) {
+    Event screen;
+    if (!Events_Latest(EVENT_SCREEN, &screen) || screen.screen != SCREEN_OFF) {
+        Wifi_Scan();
+    }
+}
+
+void ui_event_wifi_join(const char* name, const char* password) {
+    Wifi_Join(name, password);
+}
+
+bool ui_event_wifi_join_saved(const char* name) {
+    return Wifi_JoinSaved(name);
 }
 
 void ui_event_set_volume(int percent) {
@@ -38,6 +56,32 @@ void ui_event_set_dim_after(int seconds) {
 
 void ui_event_set_off_after(int seconds) {
     SETTING_OFF_AFTER.Set(seconds);
+}
+
+void ui_event_set_volume_limit(int percent) {
+    SETTING_VOLUME_LIMIT.Set(percent);
+}
+
+void ui_event_set_bass(int decibels) {
+    SETTING_BASS.Set(decibels);
+}
+
+void ui_event_set_mid(int decibels) {
+    SETTING_MID.Set(decibels);
+}
+
+void ui_event_set_treble(int decibels) {
+    SETTING_TREBLE.Set(decibels);
+}
+
+void ui_event_reset_tone(void) {
+    SETTING_BASS.Set(BASS_DEFAULT);
+    SETTING_MID.Set(MID_DEFAULT);
+    SETTING_TREBLE.Set(TREBLE_DEFAULT);
+}
+
+void ui_event_play_playlist(uint32_t playlist) {
+    Player_Play(playlist, LIBRARY_NO_SONG);
 }
 
 void ui_event_measure_storage(void) {

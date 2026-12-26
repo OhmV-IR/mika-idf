@@ -1,6 +1,7 @@
 #include "SD_Card.h"
 #include "TCA9554PWR.h"
 
+#include "AlarmService.h"
 #include "AudioService.h"
 #include "AudioTest.h"
 #include "ClockService.h"
@@ -9,6 +10,7 @@
 #include "InputService.h"
 #include "Messages.h"
 #include "LibraryService.h"
+#include "PlayerService.h"
 #include "PowerService.h"
 #include "RadioService.h"
 #include "Services.h"
@@ -71,7 +73,7 @@ static const Service SERVICES[] = {
     {"Board", Board_Start},      // The I2C bus and IO expander, used by most of the others
     {"Storage", Storage_Start},  // Before the services that load their data from it
     {"Settings", Settings_Start},  // Before the services that use them
-    {"UI", Ui_Start},
+    {"UI", Ui_Start},  // Draws WelcomeScreen, so before the backlight and before anything slow
     {"Display", Display_Start},  // Turns the backlight on, so after the display is set up
     {"Input", Input_Start},      // Uses the display, and comes before the SD card so that it works soon
     {"Power", Power_Start},
@@ -86,6 +88,8 @@ static const Service SERVICES[] = {
 #endif
     {"Wi-Fi", Wifi_Start},       // Needs much internal memory, so the others go first
     {"Radio", Radio_Start},
+    {"Player", Player_Start},
+    {"Alarms", Alarm_Start},     // After the clock and the sound that it uses
 #if CONFIG_USB_COMMANDS
     {"USB commands", UsbCommands_Start},
 #endif
@@ -102,6 +106,7 @@ void setup()
     delay(500); // Give serial time to initialize
 
     Services_Start(SERVICES, sizeof(SERVICES) / sizeof(SERVICES[0]));
+    Ui_StartupDone();  // Wi-Fi may still be joining, and the library searching
     Service_LogMemory("after startup");
 }
 

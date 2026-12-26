@@ -11,6 +11,15 @@
  *   /api/check   folder, name, size          {}, if such a file could be uploaded
  *   /api/upload  folder, name, then the file {}
  *
+ * And for the radio stations, see RadioService.h. They need no SD card.
+ *
+ *   /api/stations       (nothing)     {"stations": [{"name", "url"}], "most": how many there can be}
+ *   /api/station-test   address       {"test": its number}, after which the page asks for the result until there is one
+ *   /api/station-tested test          {"result": "testing" or "plays"}, or {"result": "failed", the address cannot be
+ *                                     played, or "stopped", the test did not finish; with "error": "a text to show"}
+ *   /api/stations-save  the new list  {}, one line per station: name, a tab, address. New addresses must have passed
+ *                                     the test
+ *
  * Call everything from one task at a time. Uses only standard C++, so tests/ can run it on a PC.
  */
 #pragma once

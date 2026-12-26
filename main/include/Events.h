@@ -29,12 +29,17 @@ enum EventType : uint8_t {
     EVENT_WIFI,       // Event::wifi, when joining a network makes progress or the connection changes. See WifiService.h
     EVENT_WIFI_LIST,  // Event::wifi_list, when Wifi_Networks changed, or a scan starts or ends
     EVENT_WIFI_WORK,  // Event::wifi_work. Only for the Wi-Fi service
-    EVENT_RADIO,      // Event::radio, when web radio starts, stops or changes station, and when Radio_Status has new names
+    EVENT_RADIO,      // Event::radio, when web radio starts, stops or changes station, and when its names or list change
     EVENT_COVER,       // A cover was loaded, or may have changed: ask again. See CoverService.h
     EVENT_COVER_WORK,  // Only for the cover service
     EVENT_UPLOAD,     // Event::upload, when uploads are turned on or off and while a file arrives. See UploadService.h
     EVENT_UPLOAD_WORK,  // No payload. Only for the upload service
     EVENT_LOW_BATTERY,  // Event::low_battery, when the user must be told that the battery is low. See PowerService.h
+    EVENT_PLAYER,       // Event::player, when the music player changes, and every second while it plays. See PlayerService.h
+    EVENT_PLAYER_WORK,  // No payload. Only for the player service
+    EVENT_ALARM,        // Event::alarm, when an alarm or the timer starts or stops ringing, and when Alarm_List changes
+    EVENT_TIMER,        // Event::timer, when the timer changes, and every second while it runs. See AlarmService.h
+    EVENT_ALARM_WORK,   // No payload. Only for the alarm service
     EVENT_TODO,       // The to-do list changed: Todo_Get has the new one. See TodoService.h
     EVENT_TYPE_COUNT
 };
@@ -65,6 +70,46 @@ struct RadioEvent {
     uint8_t station;       // In Radio_Stations. See RadioService.h
 };
 
+enum CardState : uint8_t {
+    STORAGE_CARD_READY,
+    STORAGE_CARD_NONE,
+    STORAGE_CARD_UNREADABLE,  // Not FAT32, or damaged
+    STORAGE_CARD_UNKNOWN,     // A fault on our side
+};
+
+enum PlayerState : uint8_t { PLAYER_STOPPED, PLAYER_PAUSED, PLAYER_PLAYING };
+enum RepeatMode : uint8_t { REPEAT_OFF, REPEAT_ALL, REPEAT_ONE };
+
+struct PlayerEvent {
+    PlayerState state;
+    RepeatMode repeat;
+    bool shuffle;
+    uint32_t song;      // In the library, or 0 if there is none
+    uint32_t position;  // Seconds into the song
+    uint32_t seconds;   // The song's length, 0 if unknown
+    CardState card;     // The music's SD card, as the player last saw it
+    uint32_t playlist;  // The one of Library_Playlists that was chosen to play. It means something only with a song
+    bool operator==(const PlayerEvent&) const = default;
+};
+
+struct AlarmEvent {
+    bool alarm;      // An alarm is ringing
+    bool timer;      // The timer is ringing
+    uint8_t hour;    // Of the alarm that started ringing last, local time
+    uint8_t minute;
+    uint32_t list;   // A new number each time Alarm_List changes
+    bool operator==(const AlarmEvent&) const = default;
+};
+
+enum TimerState : uint8_t { TIMER_IDLE, TIMER_RUNNING, TIMER_PAUSED, TIMER_RINGING };
+
+struct TimerEvent {
+    TimerState state;
+    uint32_t seconds;  // How long it was set to. Stays after it ends, to start it again
+    uint32_t left;     // Seconds, rounded up
+    bool operator==(const TimerEvent&) const = default;
+};
+
 struct LibraryState {
     bool scanning;
     uint32_t songs;  // How many there are now
@@ -81,13 +126,6 @@ enum PressKind : uint8_t { PRESS_SINGLE, PRESS_DOUBLE, PRESS_LONG, PRESS_KIND_CO
 struct ButtonPress {
     Button button;
     PressKind kind;
-};
-
-enum CardState : uint8_t {
-    STORAGE_CARD_READY,
-    STORAGE_CARD_NONE,
-    STORAGE_CARD_UNREADABLE,  // Not FAT32, or damaged
-    STORAGE_CARD_UNKNOWN,     // A fault on our side
 };
 
 struct StorageState {
@@ -154,6 +192,9 @@ struct Event {
         RadioEvent radio;
         UploadStatus upload;
         LowBattery low_battery;
+        PlayerEvent player;
+        AlarmEvent alarm;
+        TimerEvent timer;
     };
 };
 

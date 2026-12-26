@@ -10,6 +10,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#include "PlayerCommands.h"
 #include "RadioCommands.h"
 #include "UploadService.h"
 #include "UsbCommands.h"
@@ -104,7 +105,7 @@ void WifiCommands_Run(const std::string& line) {
         Print_Upload();
     } else if (line == "wifi upload") {
         Print_Upload();
-    } else if (!RadioCommands_Handle(line)) {
+    } else if (!PlayerCommands_Handle(line) && !RadioCommands_Handle(line)) {
         printf("wifi scan             List the networks\n"
                "wifi join <name>      Join a network. Asks for the password if it is not saved\n"
                "wifi password <name>  Join a saved network with a new password\n"
@@ -112,7 +113,8 @@ void WifiCommands_Run(const std::string& line) {
                "wifi cancel           Stop joining\n"
                "wifi forget <name>    Forget a saved network\n"
                "wifi upload [on|off]  The web page that adds music. Shows its address and PIN\n"
-               "radio                 The web radio's commands\n");
+               "radio                 The web radio's commands\n"
+               "music                 The music player's commands\n");
     }
 }
 #endif

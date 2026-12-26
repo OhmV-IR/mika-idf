@@ -28,6 +28,7 @@ static lv_obj_t * s_brightness;
 static lv_obj_t * s_mute;
 static lv_obj_t * s_wifi_icon;
 static ui_wifi_t s_wifi;
+static int s_volume_limit;  /* The volume slider stops here */
 
 static void draw_bar(lv_draw_ctx_t * ctx, lv_color_t color, lv_coord_t radius,
                      lv_coord_t x1, lv_coord_t y1, lv_coord_t x2, lv_coord_t y2)
@@ -106,12 +107,14 @@ static void show_muted(bool muted)
 
 static void on_volume(lv_event_t * e)
 {
+    lv_obj_t * slider = lv_event_get_target(e);
+    if(lv_slider_get_value(slider) > s_volume_limit) lv_slider_set_value(slider, s_volume_limit, LV_ANIM_OFF);
     /* Or the change would not be heard */
     if(lv_obj_has_state(s_mute, LV_STATE_CHECKED)) {
         show_muted(false);
         ui_event_set_muted(false);
     }
-    ui_event_set_volume(lv_slider_get_value(lv_event_get_target(e)));
+    ui_event_set_volume(lv_slider_get_value(slider));
 }
 
 static void on_brightness(lv_event_t * e)
@@ -135,6 +138,12 @@ static void on_tap(lv_event_t * e)
     lv_point_t p;
     lv_indev_get_point(indev, &p);
     if(p.x < CONTROLS_LEFT || p.x >= CONTROLS_RIGHT || p.y < CONTROLS_TOP || p.y >= CONTROLS_BOTTOM) ui_back();
+}
+
+static void on_wifi(lv_event_t * e)
+{
+    LV_UNUSED(e);
+    ui_open(&ui_WifiListScreen);
 }
 
 /* The red cross on the Wi-Fi symbol, as WifiStatusScreen marks a failure */
@@ -190,6 +199,7 @@ static void create(lv_obj_t * screen)
 
     /* Figma 58698:530 and 58698:534. Halfway until the real values are filled in. Brightness starts at 5, because
      * below that the screen cannot be read */
+    s_volume_limit = 100;
     s_volume = add_slider(screen, 95, 0, 100, 50, on_volume);
     UI_NAME(s_volume, "VolumeSlider");
     s_brightness = add_slider(screen, 215, 5, 100, 53, on_brightness);
@@ -218,9 +228,9 @@ static void create(lv_obj_t * screen)
     UI_NAME(dim_icon, "DimIcon");
     LV_UNUSED(dim_icon);
 
-    /* Figma 41:3173 and 36:949.
-     * TODO: open the Wi-Fi settings when this is tapped, once that screen exists. */
+    /* Figma 41:3173 and 36:949. A tap opens the list of networks */
     lv_obj_t * wifi_button = add_round_button(screen, 157, 288, 46);
+    lv_obj_add_event_cb(wifi_button, on_wifi, LV_EVENT_CLICKED, NULL);
     lv_obj_set_style_bg_opa(wifi_button, LV_OPA_COVER, 0);
     UI_NAME(wifi_button, "WifiButton");
     s_wifi_icon = add_icon(screen, &ui_img_quick_wifi, 166, 297);
@@ -232,8 +242,15 @@ static void create(lv_obj_t * screen)
 void ui_QuickSettingsScreen_set_volume(int percent, bool muted)
 {
     if(!ui_is_open(&ui_QuickSettingsScreen)) return;
-    lv_slider_set_value(s_volume, percent, LV_ANIM_OFF);
+    lv_slider_set_value(s_volume, LV_MIN(percent, s_volume_limit), LV_ANIM_OFF);
     show_muted(muted);
+}
+
+void ui_QuickSettingsScreen_set_volume_limit(int percent)
+{
+    if(!ui_is_open(&ui_QuickSettingsScreen)) return;
+    s_volume_limit = percent;
+    if(lv_slider_get_value(s_volume) > percent) lv_slider_set_value(s_volume, percent, LV_ANIM_OFF);
 }
 
 void ui_QuickSettingsScreen_set_brightness(int percent)

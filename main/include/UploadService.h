@@ -1,6 +1,6 @@
 /**
- * The upload page: a web page that the device serves, to add, rename and delete music from a phone or computer on the
- * same network. It is off until Upload_TurnOn, also after a restart.
+ * The upload page: a web page that the device serves, to add, rename and delete music, and to manage the radio stations,
+ * from a phone or computer on the same network. It is off until Upload_TurnOn, also after a restart.
  *
  * For a screen:
  *
@@ -35,6 +35,11 @@ bool Upload_Start();
 
 void Upload_TurnOn();  // Does nothing if already on
 void Upload_TurnOff();
+
+// For a shutdown, before the SD card is closed: turns uploads off until the restart. Returns at once.
+void Upload_LeaveCard();
+// True once the upload that was going on has ended, and its part file is deleted. Also if Upload_Start was not called
+bool Upload_HasLeftCard();
 
 struct UploadInfo {
     UploadStatus status = {};  // As in EVENT_UPLOAD

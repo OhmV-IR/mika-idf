@@ -3,19 +3,26 @@
 //
 // A trace is a list of voltages at certain minutes, such as the ones the device prints each minute:
 // "UI: 14:05, battery 3.92 V, 72%". The traces here are made up, not recorded from the board.
+#include "AudioFile.h"
+#include "AudioService.h"
 #include "BatteryGauge.h"
 #include "BatteryGuard.h"
+#include "CoverService.h"
 #include "Events.h"
+#include "LibraryService.h"
 #include "PowerBoard.h"
 #include "PowerService.h"
 #include "Services.h"
 #include "Settings.h"
 #include "SettingsStore.h"
+#include "SystemService.h"
 #include "UiTask.h"
+#include "UploadService.h"
 
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <map>
 #include <string>
 #include <vector>
@@ -88,9 +95,47 @@ float PowerBoard_BatteryVolts() {
     return volts;
 }
 
+// ---- What uses the SD card. Each lets go of it some time after it was asked to ----
+
+enum User { PLAYER, AUDIO, LIBRARY, COVERS, UPLOAD, STORAGE_CHECK, USERS };
+static constexpr uint64_t NEVER = UINT64_MAX;
+
+static uint64_t s_takes[USERS];    // In ms
+static uint64_t s_left_at[USERS];  // NEVER until asked to
+static uint64_t s_asked_at;        // When the first was asked
+static uint64_t s_slept_at;
+static int s_sound_stops;
+
+static void Leave(User user, const char* name) {
+    s_asked_at = std::min(s_asked_at, s_ms);
+    s_left_at[user] = s_takes[user] == NEVER ? NEVER : s_ms + s_takes[user];
+    s_log.push_back(std::string("leave ") + name);
+}
+static bool Has_Left(User user) { return s_left_at[user] != NEVER && s_ms >= s_left_at[user]; }
+
+void Audio_Stop() { s_sound_stops++; }
+void Player_LeaveCard() { Leave(PLAYER, "player"); }
+bool Player_HasLeftCard() { return Has_Left(PLAYER); }
+void AudioFile_LeaveCard() { Leave(AUDIO, "audio"); }
+bool AudioFile_HasLeftCard() { return Has_Left(AUDIO); }
+void Library_LeaveCard() { Leave(LIBRARY, "library"); }
+bool Library_HasLeftCard() { return Has_Left(LIBRARY); }
+void Cover_LeaveCard() { Leave(COVERS, "covers"); }
+bool Cover_HasLeftCard() { return Has_Left(COVERS); }
+void Upload_LeaveCard() { Leave(UPLOAD, "upload"); }
+bool Upload_HasLeftCard() { return Has_Left(UPLOAD); }
+void System_LeaveCard() { Leave(STORAGE_CHECK, "storage check"); }
+bool System_HasLeftCard() { return Has_Left(STORAGE_CHECK); }
+
 bool PowerBoard_WokeByButton() { return s_woke; }
-void PowerBoard_CloseSdCard() { s_log.push_back("close SD card"); }
+void PowerBoard_CloseSdCard() {
+    for (int user = 0; user < USERS; user++) {
+        CHECK(Has_Left(static_cast<User>(user)));  // Nothing uses it any more
+    }
+    s_log.push_back("close SD card");
+}
 void PowerBoard_DeepSleep() {
+    s_slept_at = s_ms;
     s_log.push_back("deep sleep");
     throw Asleep();
 }
@@ -169,6 +214,10 @@ static Run Boot(std::vector<Point> trace, Noise noise = BASS, bool woke = false)
     s_sample = 0;
     s_ui_loops = 0;
     s_log.clear();
+    std::fill(std::begin(s_left_at), std::end(s_left_at), NEVER);
+    s_asked_at = NEVER;
+    s_slept_at = 0;
+    s_sound_stops = 0;
     s_power_task = nullptr;
     CHECK(Settings_Start());  // Loads what the last run saved
 
@@ -228,6 +277,52 @@ static void Shutting_down_saves_closes_the_card_and_sleeps() {
     CHECK(saved >= 0 && saved < closed && closed < slept && slept == (int)s_log.size() - 1);
     CHECK(s_flash["volume"] == SETTING_VOLUME.Get());
     CHECK(s_ui_loops == 0);  // The UI task runs by itself then
+}
+
+static void Everything_that_uses_the_card_is_stopped_first() {
+    New_Battery();
+    Run run = Boot(DISCHARGE);
+    CHECK(run.slept && s_sound_stops == 1);
+    const int closed = Position("close SD card");
+    for (const char* user : {"leave player", "leave audio", "leave library", "leave covers", "leave upload",
+                             "leave storage check"}) {
+        CHECK(Position(user) >= 0 && Position(user) < closed);
+    }
+    CHECK(Position("leave player") < Position("leave audio"));  // It must know why the sound stops
+    CHECK(s_slept_at - s_asked_at == 5000);  // All had let go before the screen had said goodbye
+}
+
+// At the start it runs before the services that use the card, which is how it also runs here: with a battery too low
+static void Waits_for_a_slow_card_user() {
+    for (int user = 0; user < USERS; user++) {
+        for (bool at_start : {false, true}) {
+            New_Battery();
+            s_takes[user] = 12000;
+            Run run = at_start ? Boot({{0, 3.30f}, {1, 3.30f}}, QUIET) : Boot(DISCHARGE);
+            s_takes[user] = 0;
+            CHECK(run.slept && run.started == !at_start);
+            CHECK(Position("close SD card") >= 0);
+            CHECK(s_slept_at - s_asked_at >= 12000 && s_slept_at - s_asked_at <= 12100);
+        }
+    }
+}
+
+static void One_that_never_answers_does_not_keep_it_awake() {
+    for (int user = 0; user < USERS; user++) {
+        for (bool at_start : {false, true}) {
+            New_Battery();
+            s_takes[user] = NEVER;
+            Run run = at_start ? Boot({{0, 3.30f}, {1, 3.30f}}, QUIET) : Boot(DISCHARGE);
+            s_takes[user] = 0;
+            CHECK(run.slept);
+            CHECK(Position("close SD card") < 0);  // It stays mounted
+            CHECK(Position("save volume") >= 0 || at_start);
+            CHECK(s_slept_at - s_asked_at == 15000);
+            if (at_start) {
+                CHECK(s_ui_loops >= 3000);  // The screen is kept going all that time
+            }
+        }
+    }
 }
 
 static void Loud_sound_does_not_shut_down() {
@@ -330,6 +425,9 @@ int main() {
 #define RUN(test) (printf("%s\n", #test), test())
     RUN(A_discharge_warns_at_20_and_10_once_and_then_shuts_down);
     RUN(Shutting_down_saves_closes_the_card_and_sleeps);
+    RUN(Everything_that_uses_the_card_is_stopped_first);
+    RUN(Waits_for_a_slow_card_user);
+    RUN(One_that_never_answers_does_not_keep_it_awake);
     RUN(Loud_sound_does_not_shut_down);
     RUN(The_switch_off_on_USB_does_nothing);
     RUN(The_button_wakes_it_and_it_sleeps_again_if_still_too_low);

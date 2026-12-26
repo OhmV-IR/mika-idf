@@ -4,9 +4,11 @@
 // The pretend card finds names as FAT does: in any capitals, by their short form such as "MIKA~1", without the dots and
 // spaces at the end, and with a backslash between folders. So a name that is passed on unchecked would get through here
 // as it would on the card.
+#include "CardUse.h"
 #include "Events.h"
 #include "LibraryFiles.h"
 #include "LibraryService.h"
+#include "RadioService.h"
 #include "Services.h"
 #include "UploadApi.h"
 #include "UploadCard.h"
@@ -175,7 +177,16 @@ bool LibraryFiles_CardThere() {
     return s_there;
 }
 
+// Files and folders opened without a CardUse, which a card that is mounted meanwhile would pull away
+static std::atomic<int> s_unheld = 0;
+static void Check_Held() {
+    if (card_use::users == 0) {
+        s_unheld++;
+    }
+}
+
 bool LibraryFiles_List(const char* folder, PsramVector<LibraryEntry>* entries) {
+    Check_Held();
     const std::string at = Fat_Path(folder);
     if (!s_there || at.empty() || !Is_Folder(at)) {
         return false;
@@ -192,6 +203,7 @@ bool LibraryFiles_List(const char* folder, PsramVector<LibraryEntry>* entries) {
 static fs::path s_temporary;
 
 FILE* LibraryFiles_Open(const char* path, const char*) {
+    Check_Held();
     const std::string at = Fat_Path(path);
     if (!s_there || s_card.count(at) == 0 || s_card[at].folder) {
         return nullptr;
@@ -267,6 +279,7 @@ static int s_next_file = 3;
 static int s_syncs = 0;
 
 int UploadCard_Create(const char* path) {
+    Check_Held();
     const std::string at = Fat_Path(path);
     if (!s_there || at.empty() || s_card.count(at) != 0 || !Is_Folder(Parent_Of(at))) {
         return -1;
@@ -336,8 +349,16 @@ bool UploadServer_Start() {
     s_starts += s_serving ? 1 : 0;
     return s_serving;
 }
+// Like the real one, it returns once no request is being handled
+static std::atomic<bool> s_request_running = false;
+static std::atomic<bool> s_stopping = false;
 void UploadServer_Stop() {
     CHECK(s_serving);
+    s_stopping = true;
+    while (s_request_running) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    s_stopping = false;
     s_serving = false;
 }
 std::string UploadServer_Address() {
@@ -347,6 +368,8 @@ std::string UploadServer_Address() {
 uint32_t UploadServer_Random() { return s_random += 7654321; }
 
 // ---- Requests ----
+
+static bool s_holds_card = false;  // The request's body is only read while the card is held
 
 // The body of a request, which arrives in pieces
 struct Wire : UploadSource {
@@ -358,6 +381,9 @@ struct Wire : UploadSource {
     bool trusted = false;
     void Trusted() override { trusted = true; }
     int Read(uint8_t* buffer, size_t length) override {
+        if (s_holds_card) {
+            CHECK(!CardMount().Allowed());  // Also while it waits for data, so that no card is mounted
+        }
         if (at >= stopped_after) {
             return -1;
         }
@@ -393,7 +419,10 @@ static Watcher s_watcher;
 
 static UploadReply Send(const char* request, Wire& body, const char* pin = "123456") {
     const std::string path = std::string("/api/") + request;
-    return UploadApi_Handle({path, pin, body.data.size(), &body});
+    s_holds_card = true;
+    const UploadReply reply = UploadApi_Handle({path, pin, body.data.size(), &body});
+    s_holds_card = false;
+    return reply;
 }
 
 static UploadReply Post(const char* request, const std::string& text, const char* pin = "123456") {
@@ -894,6 +923,81 @@ static void Needs_the_pin() {
     CHECK(Post("list", "/\n").status == 401);
 }
 
+// ---- Radio stations ----
+
+static void Manages_radio_stations() {
+    Fresh();
+    const std::vector<RadioStation> before = Radio_Stations();
+    // All of them need the PIN
+    for (const char* request : {"stations", "station-test", "station-tested", "stations-save"}) {
+        const UploadReply reply = Post(request, "", "000000");
+        CHECK(reply.status == 401 && !Has(reply, "http"));
+    }
+    CHECK(Radio_Stations() == before);
+    Fresh();
+
+    // They need no SD card
+    s_there = false;
+    UploadReply reply = Post("stations", "");
+    CHECK(reply.status == 200 && Has(reply, "{\"name\":\"One\",\"url\":\"http://one/\"}") && Has(reply, "\"most\":32"));
+
+    // A test is started and then asked about
+    reply = Post("station-test", "https://new/stream\n");
+    CHECK(reply.status == 200 && Has(reply, "{\"test\":1}"));
+    CHECK(Has(Post("station-tested", "1\n"), "{\"result\":\"testing\"}"));
+    CHECK(Has(Post("station-tested", "1\n"), "{\"result\":\"plays\"}"));
+    CHECK(Has(Post("station-test", "http://bad/\n"), "{\"test\":2}"));
+    CHECK(Has(Post("station-tested", "2\n"), "testing"));
+    CHECK(Has(Post("station-tested", "2\n"), "{\"result\":\"failed\",\"error\":\"The speaker cannot play"));
+    CHECK(Has(Post("station-tested", "1\n"), "\"stopped\""));
+    CHECK(Post("station-tested", "x\n").status == 400);
+    for (const char* address : {"ftp://a\n", "javascript:alert(1)\n", "http://\n", "http:///path\n", "http://a b\n",
+                                "\n"}) {
+        CHECK(Post("station-test", address).status == 400);
+    }
+
+    // The new list is saved, with characters that mean something in JSON and HTML kept as they are
+    const std::string name = "<img src=x onerror=alert(1)> \"q\" \\ &";
+    reply = Post("stations-save", name + "\thttp://one/\nNew\thttps://new/stream\n");
+    CHECK(reply.status == 200);
+    CHECK((Radio_Stations() == std::vector<RadioStation>{{name, "http://one/"}, {"New", "https://new/stream"}}));
+    CHECK(Has(Post("stations", ""), "<img src=x onerror=alert(1)> \\\"q\\\" \\\\ &"));
+    CHECK(Post("stations-save", "Untested\thttp://other/\n").status == 409);
+
+    // What is not a station is refused, and nothing changes
+    const std::vector<RadioStation> saved = Radio_Stations();
+    for (const std::string& list :
+         {std::string("no tab\n"), std::string("No end\thttp://one/"), std::string("\thttp://one/\n"),
+          std::string("x\tjavascript:alert(1)\n"), std::string("x\thttp://one/\ty\n"), std::string("x\thttp://one/\r\n"),
+          std::string("a\x01\thttp://one/\n"), std::string("\xC0\xAF\thttp://one/\n"),
+          std::string(65, 'x') + "\thttp://one/\n", "x\thttp://" + std::string(506, 'a') + "\n"}) {
+        reply = Post("stations-save", list);
+        CHECK(reply.status == 400);
+    }
+    CHECK(Has(Post("stations-save", "a\thttp://one/\nb\tftp://x\n"), "Station 2: "));
+    std::string many;
+    for (size_t i = 0; i <= MOST_RADIO_STATIONS; i++) {
+        many += "x\thttp://one/\n";
+    }
+    CHECK(Post("stations-save", many).status == 400);
+    CHECK(Radio_Stations() == saved);
+
+    // The longest list that there can be is accepted, although it is longer than other requests may be
+    std::string longest;
+    for (size_t i = 0; i < MOST_RADIO_STATIONS; i++) {
+        const std::string url = "http://" + std::string(LONGEST_STATION_URL - 7, 'a');
+        longest += std::string(LONGEST_STATION_NAME, 'n') + "\t" + url + "\n";
+    }
+    CHECK(longest.size() > 4096);
+    CHECK(Post("station-test", "http://" + std::string(LONGEST_STATION_URL - 7, 'a') + "\n").status == 200);
+    Post("station-tested", "3\n");
+    Post("station-tested", "3\n");
+    CHECK(Post("stations-save", longest).status == 200);
+    CHECK(Radio_Stations().size() == MOST_RADIO_STATIONS);
+    CHECK(Post("stations-save", "").status == 200);  // All removed
+    CHECK(Radio_Stations().empty());
+}
+
 // ---- Turning uploads on and off ----
 
 static bool Wait_For(const std::function<bool()>& done, int milliseconds_at_most = 5000) {
@@ -1033,8 +1137,68 @@ static void Tells_progress_and_the_library() {
     CHECK(Wait_For([] { return s_rescans == 2; }, 1500));
 }
 
-int main() {
+// Last, because it is for good
+static void A_shutdown_ends_an_upload_and_keeps_none_of_it() {
+    Usual_Card();
+    Upload_TurnOff();
+    CHECK(Wait_For([] { return !s_serving; }));
+    Upload_TurnOn();
+    CHECK(Wait_For([] { return Upload_Info().status.state == UPLOAD_ON; }));
+    const std::string pin = Upload_Info().pin;
+    CHECK(!Upload_HasLeftCard());
+
+    // An upload that goes on until the server stops, and then takes a while to notice it
+    struct Endless : Wire {
+        std::atomic<bool> noticed = false;
+        std::atomic<bool> may_end = false;
+        int Read(uint8_t* buffer, size_t length) override {
+            if (at < data.size() / 2) {
+                return Wire::Read(buffer, std::min(length, data.size() / 2 - at));
+            }
+            while (!s_stopping) {
+                std::this_thread::sleep_for(1ms);
+            }
+            noticed = true;
+            while (!may_end) {
+                std::this_thread::sleep_for(1ms);
+            }
+            return -1;
+        }
+    } wire;
+    const std::map<std::string, Node> before = Music();
+    wire.data = File("/Jazz", "half.mp3", Sample("cbr.mp3")).data;
+    s_request_running = true;
+    std::thread request([&] {
+        CHECK(Send("upload", wire, pin.c_str()).status != 200);
+        s_request_running = false;
+    });
+    CHECK(Wait_For([] { return Upload_Info().status.receiving; }));
+    s_rescans = 0;
+    Upload_LeaveCard();
+    CHECK(Wait_For([&] { return wire.noticed.load(); }));
+    CHECK(!Upload_HasLeftCard());  // The part file is still open
+    wire.may_end = true;
+    CHECK(Wait_For([] { return Upload_HasLeftCard(); }));
+    CHECK(!s_serving && !s_request_running);
+    request.join();
+    CHECK(Temporaries().empty() && Music() == before);
+
+    Upload_TurnOn();
+    std::this_thread::sleep_for(2500ms);  // Longer than it waits before it tells the library
+    CHECK(!s_serving && Upload_Info().status.state == UPLOAD_OFF && Upload_HasLeftCard());
+    CHECK(s_rescans == 0);
+}
+
+int main(int argc, char**) {
     g_started = true;  // See refusing_mutex.h
+    if (argc > 1) {  // A shutdown at the start of the device, before the upload service
+        Upload_LeaveCard();
+        CHECK(Upload_HasLeftCard());
+        Upload_TurnOn();
+        CHECK(Upload_Info().status.state == UPLOAD_OFF && Upload_HasLeftCard() && s_starts == 0);
+        printf("%d failures\n", s_failures.load());
+        return s_failures == 0 ? 0 : 1;
+    }
     s_temporary = fs::temp_directory_path() /
                   ("mika_upload_tests_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directories(s_temporary);
@@ -1056,8 +1220,10 @@ int main() {
         {"Refused_files_are_read_to_the_end", Refused_files_are_read_to_the_end},
         {"Survives_requests_that_make_no_sense", Survives_requests_that_make_no_sense},
         {"Needs_the_pin", Needs_the_pin},
+        {"Manages_radio_stations", Manages_radio_stations},
         {"Turns_on_and_off", Turns_on_and_off},  // Before the next one, which needs the service started
         {"Tells_progress_and_the_library", Tells_progress_and_the_library},
+        {"A_shutdown_ends_an_upload_and_keeps_none_of_it", A_shutdown_ends_an_upload_and_keeps_none_of_it},
     };
     for (const auto& [name, test] : tests) {
         const int before = s_failures;
@@ -1068,6 +1234,7 @@ int main() {
 
     Upload_TurnOff();
     Wait_For([] { return !s_serving; });
+    CHECK(s_unheld == 0);  // Every user of the card holds it while something is open
     fs::remove_all(s_temporary);
     printf("%d failures\n", s_failures.load());
     fflush(stdout);

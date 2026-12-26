@@ -1,6 +1,7 @@
 // Tests for the music library and the tag reader. See CMakeLists.txt for how to run them.
 // The card is a list of paths, each with a file on the PC behind it, so that long names, hidden files and a card that is
 // pulled out can be tried on any PC. The music in it comes from library_samples/.
+#include "CardUse.h"
 #include "Events.h"
 #include "LibraryFiles.h"
 #include "LibraryIndex.h"
@@ -137,7 +138,16 @@ bool LibraryFiles_CardThere() {
     return s_card_there;
 }
 
+// Files and folders opened without a CardUse, which a card that is mounted meanwhile would pull away
+static std::atomic<int> s_unheld = 0;
+static void Check_Held() {
+    if (card_use::users == 0) {
+        s_unheld++;
+    }
+}
+
 bool LibraryFiles_List(const char* folder, PsramVector<LibraryEntry>* entries) {
+    Check_Held();
     if (!s_card_there || s_broken.count(folder) != 0) {
         return false;
     }
@@ -152,6 +162,7 @@ bool LibraryFiles_List(const char* folder, PsramVector<LibraryEntry>* entries) {
 }
 
 FILE* LibraryFiles_Open(const char* path, const char* mode) {
+    Check_Held();
     const bool music = std::string(path).rfind("/.mika/", 0) != 0;
     if (s_on_open && music) {
         s_on_open(path);
@@ -933,8 +944,50 @@ static void A_rescan_finds_what_changed() {
     CHECK(!failed.empty() && !failed.back().scanning && failed.back().songs == 5);
 }
 
-int main() {
+// Last, because it is for good
+static void A_shutdown_stops_the_scan_and_saves_nothing_half_done() {
+    Empty_Card();
+    Put("/a/1.mp3", "cbr.mp3");
+    Put("/a/2.mp3", "cbr.mp3");
+    Put("/b/3.mp3", "cbr.mp3");
+    Start();
+    const std::string saved = Contents(s_card["/.mika/library.bin"].file);
+
+    Put("/0.mp3", "vbr.mp3");
+    Put("/c/4.mp3", "vbr.mp3");
+    static bool left_while_scanning;
+    s_on_open = [](const std::string&) {
+        Library_LeaveCard();
+        left_while_scanning = Library_HasLeftCard();
+    };
+    s_opened.clear();
+    s_written.clear();
+    Events();
+    Library_Rescan();
+    CHECK(!left_while_scanning);  // The file that is being read is still open
+    CHECK(Library_HasLeftCard());
+    CHECK(s_opened == Strings{"/0.mp3"});  // The one it was at, and no other
+    CHECK(s_written.empty() && Contents(s_card["/.mika/library.bin"].file) == saved);
+    CHECK(Library_Songs(LIBRARY_ALL_SONGS).size() == 4);  // None is taken for gone
+    const std::vector<LibraryState> events = Events();
+    CHECK(!events.empty() && !events.back().scanning);
+
+    s_on_open = nullptr;
+    s_opened.clear();
+    Library_Rescan();
+    CHECK(s_opened.empty() && s_written.empty() && Events().empty());
+    Start();  // Also a start of the service that comes late
+    CHECK(s_opened.empty() && s_written.empty() && Library_HasLeftCard());
+}
+
+int main(int argc, char**) {
     g_started = true;  // See refusing_mutex.h
+    if (argc > 1) {  // A shutdown at the start of the device, before the library
+        Library_LeaveCard();
+        CHECK(Library_HasLeftCard());
+        printf("%d failures\n", s_failures);
+        return s_failures == 0 ? 0 : 1;
+    }
     s_temporary = fs::temp_directory_path() /
                   ("mika_library_tests_" +
                    std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
@@ -963,6 +1016,7 @@ int main() {
         {"Reads_tags_from_other_layouts", Reads_tags_from_other_layouts},
         {"Survives_damage_anywhere", Survives_damage_anywhere},
         {"A_rescan_finds_what_changed", A_rescan_finds_what_changed},
+        {"A_shutdown_stops_the_scan_and_saves_nothing_half_done", A_shutdown_stops_the_scan_and_saves_nothing_half_done},
     };
     for (const auto& [name, test] : tests) {
         const int before = s_failures;
@@ -971,6 +1025,7 @@ int main() {
         fflush(stdout);
     }
 
+    CHECK(s_unheld == 0);  // Every user of the card holds it while something is open
     fs::remove_all(s_temporary);
     printf("%d failures\n", s_failures);
     return s_failures == 0 ? 0 : 1;

@@ -1,7 +1,7 @@
 /**
  * The battery: publishes EVENT_BATTERY, warns at 20% and 10% with EVENT_LOW_BATTERY, and before the battery runs out
- * saves the settings, stops the sound, closes the SD card and puts the device into deep sleep. BatteryGuard.h says
- * when. The button wakes it.
+ * saves the settings, stops the sound and everything else that uses the SD card, closes the card and puts the device
+ * into deep sleep. BatteryGuard.h says when. The button wakes it.
  *
  * Deep sleep still uses a little power. The slide switch is the only true off.
  */

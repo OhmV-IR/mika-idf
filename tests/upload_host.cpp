@@ -4,10 +4,12 @@
 //   cmake --build build --config Debug --target upload_host
 //   build/Debug/upload_host <folder> [port] [--free BYTES] [--slow MS] [--drop TEXT]
 //
-// Then open http://localhost:8080. The PIN is 123456. --free makes the card seem to have this much room, --slow waits
+// Then open http://localhost:8080. The PIN is 123456. The radio stations are those of fakes/radio_list.cpp: an address
+// with "bad" in it cannot be played. --free makes the card seem to have this much room, --slow waits
 // between pieces of an upload so that the progress can be seen, and --drop loses the connection halfway through files
 // whose name holds this text. It answers one request at a time, as the device does, and only to this PC.
 #include "LibraryFiles.h"
+#include "RadioService.h"
 #include "UploadApi.h"
 #include "UploadCard.h"
 #include "UploadFiles.h"
