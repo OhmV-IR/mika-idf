@@ -22,5 +22,7 @@ typedef struct {
     int muted;
     int dim_after, off_after;
     int measured, resets; /* How often */
+    int bass, mid, treble, volume_limit; /* tests.c sets these to 100 first, because 0 dB is asked for too */
+    int tone_resets;                     /* How often */
 } ui_sim_asked_t;
 extern ui_sim_asked_t ui_sim_asked;

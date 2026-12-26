@@ -4,6 +4,7 @@
  * the icons of all six are in ui.h. */
 static const ui_settings_page_t PAGES[] = {
     { "Display", "DisplayRow", &ui_img_display, &ui_DisplaySettingsScreen },
+    { "Sound",   "SoundRow",   &ui_img_sound,   &ui_SoundSettingsScreen },
     { "Storage", "StorageRow", &ui_img_storage, &ui_StorageScreen },
     { "About",   "AboutRow",   &ui_img_about,   &ui_AboutScreen },
 };

@@ -2052,6 +2052,92 @@ static void The_brightness_follows_the_finger(void)
     CHECK(ui_is_open(&ui_WelcomeScreen));
 }
 
+/* The text of a row, and where the handle of its slider is */
+static const char * row_value(int row)
+{
+    return lv_label_get_text(lv_obj_get_child(lv_obj_get_child(settings_list(), 2 + row), 1));
+}
+
+static lv_coord_t handle_x(int row)
+{
+    return lv_obj_get_x(lv_obj_get_child(lv_obj_get_child(lv_obj_get_child(settings_list(), 2 + row), -1), 2));
+}
+
+static void The_sound_page_asks_for_what_is_dragged(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_SoundSettingsScreen);
+    ui_SoundSettingsScreen_set_tone(0, 0, 0);
+    ui_SoundSettingsScreen_set_volume_limit(100);
+    wait(100);
+    ui_sim_asked.bass = ui_sim_asked.mid = ui_sim_asked.treble = ui_sim_asked.volume_limit = 100;
+    ui_sim_asked.tone_resets = 0;
+
+    /* While the finger is down, so that it is heard. The page stays, although this goes sideways */
+    press(180, 136);
+    slide_slowly(330, 136);
+    CHECK(ui_sim_asked.bass == 6 && strcmp(row_value(0), "+6 dB") == 0);
+    slide_slowly(211, 136);
+    wait(100);  /* Until the last place of the finger is read */
+    CHECK(ui_sim_asked.bass == 2);
+    /* The setting that this changed does not move the handle from under the finger */
+    const lv_coord_t held = handle_x(0);
+    ui_SoundSettingsScreen_set_tone(2, 0, 0);
+    wait(100);
+    CHECK(handle_x(0) == held && ui_sim_asked.bass == 2);
+    lift();
+    CHECK(ui_is_open(&ui_SoundSettingsScreen));
+    swipe(180, 264, 30, 264);
+    CHECK(ui_sim_asked.mid == -6 && ui_sim_asked.treble == 100 && strcmp(row_value(1), "-6 dB") == 0);
+
+    /* Every step can be asked for, and shows what was asked for */
+    ui_sim_asked.bass = 100;
+    for(int decibels = -6; decibels <= 6; decibels++) {
+        char text[8];
+        ui_SoundSettingsScreen_set_tone(decibels, 0, 0);
+        lv_snprintf(text, sizeof(text), decibels > 0 ? "+%d dB" : "%d dB", decibels);
+        CHECK(strcmp(row_value(0), text) == 0);
+    }
+    CHECK(ui_sim_asked.bass == 100);  /* Showing asks for nothing */
+
+    ui_SettingsList_scroll_to(settings_list(), LV_COORD_MAX);
+    wait(100);
+    swipe(180, 146, 180, 146);
+    CHECK(ui_sim_asked.tone_resets == 1);
+    swipe(180, 264, 30, 264);
+    CHECK(ui_sim_asked.volume_limit == 20 && strcmp(row_value(4), "20%") == 0);
+    CHECK(ui_is_open(&ui_SoundSettingsScreen));
+    /* After the reset, the sliders follow the settings */
+    ui_SoundSettingsScreen_set_tone(0, 0, 0);
+    CHECK(strcmp(row_value(0), "0 dB") == 0 && strcmp(row_value(1), "0 dB") == 0 && strcmp(row_value(2), "0 dB") == 0);
+}
+
+static void The_quick_volume_stops_at_the_limit(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    SWIPE_DOWN();
+    ui_QuickSettingsScreen_set_volume_limit(40);
+    ui_QuickSettingsScreen_set_volume(80, false);  /* Kept from before the limit was lowered */
+    lv_obj_t * volume = lv_obj_get_child(lv_obj_get_child(lv_layer_top(), 0), 0);
+    CHECK(lv_slider_get_value(volume) == 40);
+    ui_sim_asked = (ui_sim_asked_t){ -1, -1, -1 };
+    swipe(120, 180, 120, 95);
+    CHECK(ui_sim_asked.volume == 40 && lv_slider_get_value(volume) == 40);
+    swipe(120, 180, 120, 240);  /* Below it, as before */
+    CHECK(ui_sim_asked.volume < 30);
+    ui_QuickSettingsScreen_set_volume(80, false);
+    ui_QuickSettingsScreen_set_volume_limit(25);
+    CHECK(lv_slider_get_value(volume) == 25);
+    SWIPE_UP();
+
+    /* Opening it again starts without a limit, until the settings are filled in */
+    SWIPE_DOWN();
+    ui_QuickSettingsScreen_set_volume(80, false);
+    volume = lv_obj_get_child(lv_obj_get_child(lv_layer_top(), 0), 0);
+    CHECK(lv_slider_get_value(volume) == 80);
+    SWIPE_UP();
+}
+
 static const char * time_shown(int row)
 {
     return lv_label_get_text(lv_obj_get_child(lv_obj_get_child(settings_list(), row), 1));
@@ -3245,6 +3331,8 @@ int main(void)
     RUN(Choosing_the_times_to_dim_and_turn_off);
     RUN(Storage_is_measured_again_while_the_page_is_open);
     RUN(About_asks_for_a_factory_reset);
+    RUN(The_sound_page_asks_for_what_is_dragged);
+    RUN(The_quick_volume_stops_at_the_limit);
     RUN(Licences_can_be_read_completely);
     RUN(Scrolling_through_a_licence_is_smooth);
     RUN(Dragging_picks_an_hour_and_snaps);

@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
+#include <numbers>
 #include <utility>
 
 // The upper volume limit, which protects the speaker. This is the one place to change it.
@@ -23,6 +25,12 @@ static constexpr float LIMIT_DB = -4.0f;
 static constexpr float FADE_SECONDS = 0.03f;      // From silent to full, when starting and stopping
 static constexpr float GAIN_SECONDS = 0.02f;      // For most of a volume change
 static constexpr float RESIDUE_SECONDS = 0.005f;  // For most of what is left after an interruption
+static constexpr float TONE_SECONDS = 0.02f;      // For most of a tone change
+
+// Where two first-order low-pass filters split the sound into the bass, the middle and the treble. The speaker is small,
+// so what it can play of the bass is up to a few hundred Hz.
+static constexpr float BASS_HZ = 300.0f;
+static constexpr float TREBLE_HZ = 3000.0f;
 
 static constexpr float FULL_SCALE = 2147483648.0f;
 static constexpr float INAUDIBLE = 1e-7f;  // -140 dB
@@ -35,6 +43,85 @@ float Audio_Gain(int volume, bool muted) {
     // The square makes the steps sound about even: half the volume is a quarter of the voltage
     const float part = static_cast<float>(std::min(volume, 100)) / 100;
     return LIMIT * part * part;
+}
+
+void AudioTone::Set(int bass, int mid, int treble) {
+    const int decibels[BANDS] = {bass, mid, treble};
+    for (int band = 0; band < BANDS; band++) {
+        const int allowed = std::clamp(decibels[band], -TONE_MOST_DB, TONE_MOST_DB);
+        target[band] = std::pow(10.0f, static_cast<float>(allowed) / 20);
+    }
+}
+
+void AudioTone::SetRate(uint32_t hz) {
+    const float per_sample = 2 * std::numbers::pi_v<float> / static_cast<float>(hz);
+    split[0] = 1 - std::exp(-BASS_HZ * per_sample);
+    split[1] = 1 - std::exp(-TREBLE_HZ * per_sample);
+    Reset();
+}
+
+void AudioTone::Reset() {
+    std::copy(std::begin(target), std::end(target), from);
+    std::copy(std::begin(target), std::end(target), to);
+    for (auto& side : low) {
+        std::fill(std::begin(side), std::end(side), 0.0f);
+    }
+    peak_from = peak = PeakGain();
+}
+
+void AudioTone::NextBlock(float part) {
+    bool moved = false;
+    for (int band = 0; band < BANDS; band++) {
+        from[band] = to[band];
+        to[band] += (target[band] - to[band]) * part;
+        if (std::fabs(target[band] - to[band]) < 0.001f) {
+            to[band] = target[band];
+        }
+        moved = moved || to[band] != from[band];
+    }
+    peak_from = peak;
+    if (moved) {
+        peak = PeakGain();
+    }
+}
+
+// The sum of the sizes of the impulse response of the tone at the end of the block. That of a mix of two tones is at
+// most the mix of their sums, so Raise can go in a straight line between them.
+float AudioTone::PeakGain() const {
+    float bass = (to[0] - to[1]) * split[0];
+    float treble = (to[1] - to[2]) * split[1];
+    float sum = std::fabs(to[2] + bass + treble);
+    while (std::fabs(bass) + std::fabs(treble) > 1e-6f) {
+        bass *= 1 - split[0];
+        treble *= 1 - split[1];
+        sum += std::fabs(bass + treble);
+    }
+    // No less than all that is left of each filter. Without it, the sum would be a little too small
+    if (bass != 0) {
+        sum += std::fabs(bass) * (1 - split[0]) / split[0];
+    }
+    if (treble != 0) {
+        sum += std::fabs(treble) * (1 - split[1]) / split[1];
+    }
+    return std::max(sum, 1.0f);
+}
+
+// The sample times the treble's factor, plus what the two filters give, each times the difference of the factors on both
+// sides of it. With all three the same, the filters drop out, and at 1 the sound is left exactly as it is.
+float AudioTone::Apply(float sample, int side, float along) {
+    float band[BANDS];
+    for (int b = 0; b < BANDS; b++) {
+        band[b] = from[b] + (to[b] - from[b]) * along;
+    }
+    for (int filter = 0; filter < 2; filter++) {
+        low[side][filter] += split[filter] * (sample - low[side][filter]);
+    }
+    return band[2] * sample + (band[1] - band[2]) * low[side][1] + (band[0] - band[1]) * low[side][0];
+}
+
+void AudioEngine::SetGain(float new_gain, float new_ceiling) {
+    ceiling_target = std::clamp(new_ceiling, 0.0f, 1.0f);
+    gain_target = std::clamp(new_gain, 0.0f, ceiling_target);
 }
 
 void AudioEngine::Play(AudioSource* source) {
@@ -50,6 +137,8 @@ void AudioEngine::Switch() {
     playing = std::exchange(next, nullptr);
     fade = 0;
     gain = gain_target;
+    ceiling = ceiling_target;
+    tone.Reset();
     if (playing != nullptr && !playing->Start()) {
         playing = nullptr;
     }
@@ -78,17 +167,20 @@ size_t AudioEngine::Fill() {
             return 0;
         }
         rate = new_rate;
+        tone.SetRate(new_rate);
     }
     return playing->Read(block, BLOCK_FRAMES);
 }
 
-// Applies the volume to the frames in the block, and fills the rest of it with silence
+// Applies the tone and the volume to the frames in the block, and fills the rest of it with silence
 void AudioEngine::Mix(size_t frames) {
     const float frames_per_second = static_cast<float>(rate != 0 ? rate : 48000);
     const float fade_step = (switching ? -1.0f : 1.0f) / (FADE_SECONDS * frames_per_second);
     const float gain_step = 1 / (GAIN_SECONDS * frames_per_second);
     const float residue_step = 1 - 1 / (RESIDUE_SECONDS * frames_per_second);
     const bool mono = output.IsMono();
+
+    tone.NextBlock(std::min(1.0f, BLOCK_FRAMES / (TONE_SECONDS * frames_per_second)));
 
     for (size_t i = 0; i < BLOCK_FRAMES; i++) {
         int32_t* const frame = &block[i * 2];
@@ -98,23 +190,41 @@ void AudioEngine::Mix(size_t frames) {
             if (std::fabs(gain_target - gain) < INAUDIBLE) {
                 gain = gain_target;
             }
-            const float factor = fade * gain;
-            const float left = static_cast<float>(frame[0]);
-            const float right = static_cast<float>(frame[1]);
-            last[0] = (mono ? (left + right) / 2 : left) * factor;
-            last[1] = (mono ? (left + right) / 2 : right) * factor;
+            ceiling += (ceiling_target - ceiling) * gain_step;
+            if (std::fabs(ceiling_target - ceiling) < INAUDIBLE) {
+                ceiling = ceiling_target;
+            }
+
+            // Turned down only as far as needed to stay under the ceiling with this tone: by nothing when the volume is
+            // low, and by all that the tone can raise a peak when it is at the ceiling. So the tone never clips, and
+            // every step of the volume is still heard
+            const float along = static_cast<float>(i + 1) / BLOCK_FRAMES;
+            const float raise = tone.Raise(along);
+            float factor = fade * gain;
+            if (raise > 1 && gain > 0) {
+                factor *= ceiling / (ceiling + (raise - 1) * gain);
+            }
+
+            float left = static_cast<float>(frame[0]);
+            float right = static_cast<float>(frame[1]);
+            if (mono) {
+                left = right = (left + right) / 2;
+            }
+            last[0] = tone.Apply(left, 0, along) * factor;
+            last[1] = mono ? last[0] : tone.Apply(right, 1, along) * factor;
         } else if (i == frames) {
             residue[0] += std::exchange(last[0], 0.0f);
             residue[1] += std::exchange(last[1], 0.0f);
             fade = 0;  // If more comes later, it fades in
         }
+        // The highest float below 2^31, which itself does not fit in an int32_t
+        const float most = std::min(ceiling * FULL_SCALE, 2147483520.0f);
         for (int side = 0; side < 2; side++) {
             residue[side] *= residue_step;
             if (std::fabs(residue[side]) < INAUDIBLE * FULL_SCALE) {
                 residue[side] = 0;
             }
-            // The highest float below 2^31, which itself does not fit in an int32_t
-            frame[side] = static_cast<int32_t>(std::clamp(last[side] + residue[side], -FULL_SCALE, 2147483520.0f));
+            frame[side] = static_cast<int32_t>(std::clamp(last[side] + residue[side], -most, most));
         }
     }
 }

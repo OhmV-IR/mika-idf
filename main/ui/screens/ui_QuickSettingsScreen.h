@@ -18,7 +18,9 @@ typedef enum {
     UI_QUICK_WIFI_FAILED,        /* Pale with a red cross */
 } ui_wifi_t;
 
-/* These do nothing while the pop-up is closed. percent is 0 to 100 for the volume, and 5 to 100 for the brightness. */
+/* These do nothing while the pop-up is closed. percent is 0 to 100 for the volume, and 5 to 100 for the brightness. The
+ * volume slider stops at the volume limit, so set that first. */
+void ui_QuickSettingsScreen_set_volume_limit(int percent);
 void ui_QuickSettingsScreen_set_volume(int percent, bool muted);
 void ui_QuickSettingsScreen_set_brightness(int percent);
 void ui_QuickSettingsScreen_set_wifi(ui_wifi_t wifi);

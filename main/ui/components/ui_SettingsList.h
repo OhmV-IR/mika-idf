@@ -43,6 +43,8 @@ typedef struct {
     const char * label;
     int lowest;                 /* Percent. The slider stops there */
     void (*moved)(int percent); /* For every step while the finger moves, so it must be quick */
+    /* What the row shows as the value, such as decibels. NULL for the percent */
+    void (*describe)(int percent, char * text, size_t size);
 } ui_slider_t;
 
 /* A slider from 0 to 100%. It keeps the pointer, so make slider a static constant. Set its value afterwards. */

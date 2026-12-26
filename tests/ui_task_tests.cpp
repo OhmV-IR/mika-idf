@@ -70,6 +70,14 @@ void ui_WifiStatusScreen_stopped() { s_wifi_stops++; }
 static int s_volume, s_brightness;
 static bool s_muted;
 static ui_wifi_t s_wifi;
+static int s_quick_limit, s_sound_limit, s_bass, s_mid, s_treble;  // The limits, and the sound page
+void ui_QuickSettingsScreen_set_volume_limit(int percent) { s_quick_limit = percent; }
+void ui_SoundSettingsScreen_set_volume_limit(int percent) { s_sound_limit = percent; }
+void ui_SoundSettingsScreen_set_tone(int bass, int mid, int treble) {
+    s_bass = bass;
+    s_mid = mid;
+    s_treble = treble;
+}
 void ui_QuickSettingsScreen_set_volume(int percent, bool muted) {
     s_volume = percent;
     s_muted = muted;
@@ -297,6 +305,15 @@ static void Quick_settings_shows_the_settings_and_the_connection() {
     SETTING_BRIGHTNESS.Set(60);
     Ui_Loop();
     CHECK(s_volume == 30 && s_muted && s_brightness == 60);
+    SETTING_VOLUME_LIMIT.Set(80);
+    SETTING_BASS.Set(2);
+    SETTING_MID.Set(-1);
+    SETTING_TREBLE.Set(5);
+    Ui_Loop();
+    CHECK(s_quick_limit == 80 && s_sound_limit == 80 && s_bass == 2 && s_mid == -1 && s_treble == 5);
+    s_quick_limit = s_sound_limit = s_bass = s_mid = s_treble = 0;
+    ui_event_opened();  // A page that opens later shows them too
+    CHECK(s_quick_limit == 80 && s_sound_limit == 80 && s_bass == 2 && s_mid == -1 && s_treble == 5);
 
     Event event = {EVENT_WIFI, {}};
     event.wifi.state = WIFI_FAILED;

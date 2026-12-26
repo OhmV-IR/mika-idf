@@ -2,7 +2,9 @@
  * Plays sound. One thing plays at a time: starting another fades out the first, and the newest request wins.
  *
  * To change the volume, only Set SETTING_VOLUME or SETTING_MUTED. The audio task applies it at once, without clicks, also
- * while a slider moves. The volume has an upper limit to protect the speaker, see LIMIT_DB in AudioEngine.cpp.
+ * while a slider moves. The same goes for the tone (SETTING_BASS, SETTING_MID and SETTING_TREBLE) and the volume limit
+ * (SETTING_VOLUME_LIMIT). The volume has an upper limit to protect the speaker, see LIMIT_DB in AudioEngine.cpp, which
+ * neither the volume limit nor the tone can raise.
  *
  * To play a new kind of sound, write an AudioSource (see AudioEngine.h) and pass it to Audio_Play. TestSound.cpp is a
  * short example, and AudioFile.cpp shows one that has to wait for its data.

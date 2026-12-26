@@ -34,6 +34,7 @@ extern "C" {
 #include "screens/ui_QuickSettingsScreen.h"
 #include "screens/ui_SettingsScreen.h"
 #include "screens/ui_SettingsTestScreen.h"
+#include "screens/ui_SoundSettingsScreen.h"
 #include "screens/ui_StorageScreen.h"
 #include "screens/ui_WelcomeScreen.h"
 #include "screens/ui_LowBatteryScreen.h"
