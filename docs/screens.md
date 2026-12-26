@@ -20,7 +20,7 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | `MessageDialog` | 1 | 58713:235, 58713:244 | Shared pop-up for errors and confirmations: title, a message of up to 4 lines (about 90 characters), one or two buttons. States: `error`, `confirm` |
 | `LowBatteryScreen` | 1 | 58713:255, 58713:264 | Warning before the device shuts itself down. States: `warning`, `shutting-down` |
 | `WifiListScreen` | 1 | 58730:458, 58730:468, 58730:531 | Networks with signal strength, lock and saved status. States: `scanning`, `list`, `empty`. The bin on a saved network asks before it forgets: `MessageDialog:forget-network` (58730:575) |
-| `WifiStatusScreen` | 1 | 58730:538, 58730:550, 58730:559 | Joining a network. States: `connecting`, `connected`, `failed`. `failed` says why: "Wrong password" / "Check it and try again.", "Not found" / "Is it on and nearby?", or "No internet" / "Is the router online?". Limits: title 240 px, message one line of 280 px |
+| `WifiStatusScreen` | 1 | 58730:538, 58730:550, 58730:559 | Joining a network. States: `connecting`, `connected`, `failed`. `failed` says why: "Wrong password" / "Check it and try again.", "Not found" / "Is it on and nearby?", or "No internet" / "Is the router online?". Limits: title 240 px, message one line of 280 px. After a wrong password, "Retry" asks for it again on `KeyboardScreen` |
 | `WelcomeScreen` | 2 | 129:273 | Handwritten "hello" shown at startup |
 | `NowPlayingScreen` | 2 | 129:266 | Home. Title, album art, controls with shuffle and repeat, and progress. Drawn playing; the hidden `PlayButton` layer is for paused |
 | `CoverFlowScreen` | 2 | 129:259 | Swipeable album covers |

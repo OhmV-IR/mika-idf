@@ -23,11 +23,16 @@ static const lv_obj_t * root_of(const lv_obj_t * obj)
 
 void ui_bench_name(lv_obj_t * obj, const char * name)
 {
-    if(s_count == MOST_NAMES) {
+    const lv_obj_t * const root = root_of(obj);
+    /* A screen that makes its widgets again takes the places of the old ones, or the names would run out */
+    int i = 0;
+    while(i < s_count && i < MOST_NAMES && !(s_named[i].root == root && strcmp(s_named[i].name, name) == 0)) i++;
+    if(i == MOST_NAMES) {
         LV_LOG_WARN("Too many names");
         return;
     }
-    s_named[s_count++] = (named_t) {obj, root_of(obj), name};
+    s_named[i] = (named_t) {obj, root, name};
+    if(i == s_count) s_count++;
 }
 
 void ui_bench_forget(const lv_obj_t * root)

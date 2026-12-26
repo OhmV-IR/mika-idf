@@ -265,15 +265,14 @@ static void Quick_settings_sliders_mute_and_closing(void)
     swipe(120, 180, 120, 220);  /* Changing the volume ends it */
     CHECK(ui_sim_asked.muted == 0 && ui_sim_asked.volume < 40);
 
-    swipe(180, 180, 180, 180);  /* Between the controls, and on the Wi-Fi shortcut */
-    swipe(180, 311, 180, 311);
+    swipe(180, 180, 180, 180);  /* Between the controls */
     CHECK(ui_is_open(&ui_QuickSettingsScreen));
     swipe(30, 180, 30, 180);  /* Beside them */
     CHECK(!ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&ui_WelcomeScreen));
 
     SWIPE_DOWN();
     swipe(180, 300, 180, 100);  /* Starts on the Wi-Fi shortcut */
-    CHECK(!ui_is_open(&ui_QuickSettingsScreen));
+    CHECK(!ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&ui_WelcomeScreen));  /* A swipe is not a tap */
 }
 
 static void A_scrolling_list_still_scrolls(void)
@@ -3062,8 +3061,9 @@ static void Only_leaks_count_as_leaks(void)
     static const ui_screen_t callbacks = { .name = "Leaked callbacks", .create = leak_callbacks };
     CHECK(open_and_close(200, &NEW_SCREEN));
     CHECK(!open_and_close(200, &object));
-    CHECK(!open_and_close(200, &timers));
-    CHECK(!open_and_close(200, &styles));
+    /* Fewer rounds, or what these leak on purpose fills the heap, which the lists of the settings need */
+    CHECK(!open_and_close(100, &timers));
+    CHECK(!open_and_close(100, &styles));
     CHECK(!open_and_close(40, &callbacks));  /* LVGL allows 63 on one object */
 }
 
@@ -3093,7 +3093,7 @@ static void Wifi_cancel_and_retry(void)
     SWIPE_RIGHT();
     CHECK(ui_sim_wifi_cancels == 2 && ui_is_open(&ui_WelcomeScreen));
 
-    open_wifi(UI_WIFI_WRONG_PASSWORD);
+    open_wifi(UI_WIFI_NOT_FOUND);  /* A wrong password asks for it again instead, see the tests of the list */
     press(247, 276);
     lift();
     CHECK(ui_sim_wifi_retries == 1 && ui_is_open(&ui_WifiStatusScreen));
@@ -3166,6 +3166,369 @@ static void Wifi_changes_look_like_opening(void)
         }
     }
     ui_open_now(&ui_WelcomeScreen);
+}
+
+/* ---- WifiListScreen ---- */
+/* name, level, secured, supported, saved, connected, in_range */
+static const ui_wifi_network_t NETWORKS[] = {
+    {"Saved",      3, true,  true,  true,  true,  true},
+    {"Cafe",       2, false, true,  false, false, true},
+    {"Locked",     2, true,  true,  false, false, true},
+    {"Enterprise", 1, true,  false, false, false, true},
+    {"Old open",   0, false, true,  true,  false, false},
+};
+#define NETWORK_COUNT 5
+
+static void open_wifi_list(const ui_wifi_network_t * networks, int count)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_WifiStatusScreen_set(UI_WIFI_CONNECTING, "Home Wi-Fi");  /* What a join shows. Here nothing reports one */
+    ui_open_now(&ui_WifiListScreen);
+    ui_WifiListScreen_set(networks, count, false);
+    wait(100);
+}
+
+/* NULL if no row shows it */
+static lv_obj_t * network_row(const char * name)
+{
+    lv_obj_t * list = lv_obj_get_child(lv_scr_act(), 0);
+    for(uint32_t i = 2; i < lv_obj_get_child_cnt(list); i++) {  /* After the title and the mascot's place */
+        lv_obj_t * row = lv_obj_get_child(list, (int32_t)i);
+        const ui_wifi_network_t * network = lv_obj_get_user_data(row);
+        if(network && strcmp(network->name, name) == 0) return row;
+    }
+    return NULL;
+}
+
+static int network_rows(void)
+{
+    return (int)lv_obj_get_child_cnt(lv_obj_get_child(lv_scr_act(), 0)) - 2;
+}
+
+/* At this point of the row, from its top left corner */
+static void tap_network(const char * name, int x, int y)
+{
+    lv_obj_t * row = network_row(name);
+    CHECK(row != NULL);
+    if(!row) return;
+    lv_area_t area;
+    lv_obj_get_coords(row, &area);
+    TAP(area.x1 + x, area.y1 + y);
+}
+
+static enum { WIFI_SCANNING, WIFI_LIST, WIFI_EMPTY } wifi_view(void)
+{
+    lv_obj_t * first = lv_obj_get_child(lv_scr_act(), 0);
+    if(!lv_obj_check_type(first, &lv_label_class)) return WIFI_LIST;
+    /* The second is the signal with its three parts, or the mascot */
+    return lv_obj_get_child_cnt(lv_obj_get_child(lv_scr_act(), 1)) == 3 ? WIFI_SCANNING : WIFI_EMPTY;
+}
+
+static void Wifi_list_scans_and_shows_what_it_found(void)
+{
+    ui_sim_wifi.scans = 0;
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_WifiListScreen);
+    wait(100);
+    CHECK(ui_sim_wifi.scans == 1 && wifi_view() == WIFI_SCANNING);
+    ui_WifiListScreen_set(&NETWORKS[4], 1, true);  /* A saved one, before the first scan is done */
+    CHECK(wifi_view() == WIFI_SCANNING);
+    ui_WifiListScreen_set(NULL, 0, false);
+    CHECK(wifi_view() == WIFI_EMPTY);
+    ui_WifiListScreen_set(NULL, 0, true);  /* Looking again by itself */
+    CHECK(wifi_view() == WIFI_EMPTY);
+
+    TAP(180, 276);  /* Scan again */
+    CHECK(ui_sim_wifi.scans == 2 && wifi_view() == WIFI_SCANNING);
+    ui_WifiListScreen_set(NULL, 0, false);
+    CHECK(wifi_view() == WIFI_EMPTY);
+    wait(9000);
+    CHECK(ui_sim_wifi.scans == 2);
+    wait(2000);
+    CHECK(ui_sim_wifi.scans == 3);
+    wait(10000);
+    CHECK(ui_sim_wifi.scans == 4);
+
+    ui_WifiListScreen_set(&NETWORKS[4], 1, false);  /* Out of range, so that it can be forgotten */
+    CHECK(wifi_view() == WIFI_LIST && network_row("Old open"));
+    ui_open_now(&ui_WelcomeScreen);
+    wait(20000);
+    CHECK(ui_sim_wifi.scans == 4);
+}
+
+static void Wifi_list_joins_what_is_tapped(void)
+{
+    memset(&ui_sim_wifi, 0, sizeof(ui_sim_wifi));
+    ui_sim_wifi_retries = 0;
+
+    open_wifi_list(NETWORKS, NETWORK_COUNT);
+    tap_network("Saved", 100, 28);
+    CHECK(ui_sim_wifi.saved_joins == 1 && ui_sim_wifi.joins == 0 && strcmp(ui_sim_wifi.name, "Saved") == 0);
+    CHECK(ui_is_open(&ui_WifiStatusScreen));
+
+    open_wifi_list(NETWORKS, NETWORK_COUNT);
+    tap_network("Cafe", 100, 28);
+    CHECK(ui_sim_wifi.joins == 1 && strcmp(ui_sim_wifi.name, "Cafe") == 0 && ui_sim_wifi.password[0] == '\0');
+    CHECK(ui_is_open(&ui_WifiStatusScreen) && !ui_has_overlay());
+
+    open_wifi_list(NETWORKS, NETWORK_COUNT);
+    tap_network("Enterprise", 100, 28);
+    CHECK(ui_sim_wifi.joins == 1 && ui_sim_wifi.saved_joins == 1 && !ui_has_overlay());
+
+    ui_sim_wifi_forgotten = true;  /* Since the list was made */
+    tap_network("Saved", 100, 28);
+    CHECK(ui_is_open(&ui_WifiListScreen));
+    ui_sim_wifi_forgotten = false;
+
+    open_wifi_list(NETWORKS, NETWORK_COUNT);
+    tap_network("Locked", 100, 28);
+    CHECK(ui_is_open(&ui_KeyboardScreen) && ui_sim_wifi.joins == 1);
+    TAP_CANCEL();
+    wait(500);
+    CHECK(ui_is_open(&ui_WifiListScreen) && !ui_has_overlay() && ui_sim_wifi.joins == 1);
+
+    tap_network("Locked", 100, 28);
+    TAP_RETURN();  /* Nothing typed */
+    CHECK(ui_is_open(&ui_WifiListScreen) && !ui_has_overlay() && ui_sim_wifi.joins == 1);
+
+    tap_network("Locked", 100, 28);
+    type("wrong pass");
+    TAP_RETURN();
+    CHECK(ui_sim_wifi.joins == 2 && strcmp(ui_sim_wifi.name, "Locked") == 0);
+    CHECK(strcmp(ui_sim_wifi.password, "wrong pass") == 0);
+    CHECK(ui_is_open(&ui_WifiStatusScreen) && !ui_has_overlay());
+
+    /* A wrong password comes back to the keyboard, with the text still there */
+    ui_WifiStatusScreen_set(UI_WIFI_WRONG_PASSWORD, "Locked");
+    memset(ui_sim_wifi.password, 0, sizeof(ui_sim_wifi.password));
+    wait(100);
+    TAP(247, 276);  /* Retry */
+    CHECK(ui_is_open(&ui_KeyboardScreen) && ui_is_open(&ui_WifiStatusScreen) && ui_sim_wifi_retries == 0);
+    type("2");
+    TAP_RETURN();
+    CHECK(ui_sim_wifi.joins == 3 && strcmp(ui_sim_wifi.password, "wrong pass2") == 0);
+    CHECK(ui_is_open(&ui_WifiStatusScreen) && !ui_has_overlay());
+
+    /* Cancelling that keyboard leaves the failure, and Cancel there goes back to the list, which forgets the text */
+    ui_WifiStatusScreen_set(UI_WIFI_WRONG_PASSWORD, "Locked");
+    wait(100);
+    TAP(247, 276);
+    TAP_CANCEL();
+    wait(500);
+    CHECK(ui_is_open(&ui_WifiStatusScreen) && !ui_has_overlay() && ui_sim_wifi.joins == 3);
+    wait(600);
+    TAP(113, 276);
+    CHECK(ui_is_open(&ui_WifiListScreen));
+    ui_WifiListScreen_set(NETWORKS, NETWORK_COUNT, false);
+    wait(100);
+    tap_network("Locked", 100, 28);
+    TAP_RETURN();
+    CHECK(ui_sim_wifi.joins == 3);
+
+    /* A saved network whose password changed has no text to start with */
+    ui_WifiStatusScreen_set(UI_WIFI_WRONG_PASSWORD, "Saved");
+    ui_open_now(&ui_WifiStatusScreen);
+    wait(100);
+    TAP(247, 276);
+    TAP_RETURN();
+    CHECK(ui_sim_wifi.joins == 3 && ui_sim_wifi_retries == 0);
+}
+
+static void Wifi_bin_forgets_a_saved_network(void)
+{
+    memset(&ui_sim_wifi, 0, sizeof(ui_sim_wifi));
+    open_wifi_list(NETWORKS, NETWORK_COUNT);
+
+    /* The last 56 x 56 of the row */
+    static const lv_point_t CORNERS[] = {{218, 2}, {268, 2}, {218, 53}, {268, 53}, {244, 28}};
+    for(int i = 0; i < 5; i++) tap_network("Saved", CORNERS[i].x, CORNERS[i].y);
+    CHECK(ui_sim_wifi.forgets == 5 && ui_sim_wifi.forgets_password && strcmp(ui_sim_wifi.name, "Saved") == 0);
+    CHECK(ui_sim_wifi.saved_joins == 0 && ui_is_open(&ui_WifiListScreen));
+
+    tap_network("Saved", 210, 28);  /* Beside it */
+    CHECK(ui_sim_wifi.forgets == 5 && ui_sim_wifi.saved_joins == 1);
+
+    open_wifi_list(&NETWORKS[4], 1);
+    tap_network("Old open", 244, 28);
+    CHECK(ui_sim_wifi.forgets == 6 && !ui_sim_wifi.forgets_password);
+
+    /* Only saved networks have one */
+    open_wifi_list(NETWORKS, NETWORK_COUNT);
+    tap_network("Cafe", 244, 28);
+    CHECK(ui_sim_wifi.forgets == 6 && ui_sim_wifi.joins == 1);
+
+    /* The row gets and loses its bin as the network is saved and forgotten */
+    ui_wifi_network_t cafe = NETWORKS[1];
+    open_wifi_list(&cafe, 1);
+    CHECK(lv_obj_get_child_cnt(network_row("Cafe")) == 0);
+    cafe.saved = true;
+    wait(1100);
+    ui_WifiListScreen_set(&cafe, 1, false);
+    CHECK(lv_obj_get_child_cnt(network_row("Cafe")) == 1);
+    cafe.saved = false;
+    ui_WifiListScreen_set(&cafe, 1, false);
+    CHECK(lv_obj_get_child_cnt(network_row("Cafe")) == 0);
+}
+
+/* 12 networks, called first and a number */
+static void many_networks(ui_wifi_network_t * networks, int count, const char * first)
+{
+    for(int i = 0; i < count; i++) {
+        networks[i] = (ui_wifi_network_t){.level = 2, .secured = true, .supported = true, .in_range = true};
+        lv_snprintf(networks[i].name, sizeof(networks[i].name), "%s %d", first, i);
+    }
+}
+
+static void Wifi_list_refreshes_without_jumping(void)
+{
+    ui_wifi_network_t before[12], after[12];
+    many_networks(before, 12, "Old");
+    many_networks(after, 12, "New");
+    open_wifi_list(before, 12);
+    lv_obj_t * list = lv_obj_get_child(lv_scr_act(), 0);
+
+    swipe(180, 260, 180, 130);
+    const lv_coord_t scrolled = lv_obj_get_scroll_y(list);
+    CHECK(scrolled > 0 && scrolled % 64 == 0);  /* At a whole row */
+
+    /* A finger that rests beside the rows */
+    wait(2000);
+    press(20, 180);
+    ui_WifiListScreen_set(after, 12, false);
+    wait(3000);
+    CHECK(network_row("Old 0") && !network_row("New 0") && lv_obj_get_scroll_y(list) == scrolled);
+    lift();
+    CHECK(network_row("Old 0"));  /* Not at once */
+    wait(1000);
+    CHECK(network_row("New 0") && !network_row("Old 0") && lv_obj_get_scroll_y(list) == scrolled);
+
+    /* A finger that drags the list */
+    wait(2000);
+    press(20, 250);
+    s_finger.point.y = 190;
+    wait(100);
+    const lv_coord_t dragged = lv_obj_get_scroll_y(list);
+    CHECK(dragged > scrolled);
+    ui_WifiListScreen_set(before, 12, false);
+    wait(2000);
+    CHECK(network_row("New 0") && lv_obj_get_scroll_y(list) == dragged);
+    lift();
+    wait(1500);
+    CHECK(network_row("Old 0") && lv_obj_get_scroll_y(list) % 64 == 0);
+
+    /* The same list again, and a shorter one, which cannot stay scrolled that far */
+    wait(2000);
+    const lv_coord_t rested = lv_obj_get_scroll_y(list);
+    ui_WifiListScreen_set(before, 12, false);
+    CHECK(lv_obj_get_scroll_y(list) == rested && network_rows() == 12);
+    ui_WifiListScreen_set(before, 3, false);
+    CHECK(network_rows() == 3 && lv_obj_get_scroll_y(list) == 0);
+    ui_WifiListScreen_set(before, 12, false);
+    CHECK(network_rows() == 12 && lv_obj_get_scroll_y(list) == 0);
+}
+
+/* What appears under a finger that is down would take its tap */
+static void Wifi_list_views_do_not_change_under_a_finger(void)
+{
+    ui_wifi_network_t open[6];
+    many_networks(open, 6, "Open");
+    for(int i = 0; i < 6; i++) open[i].secured = false;
+
+    open_wifi_list(open, 0);
+    CHECK(wifi_view() == WIFI_EMPTY);
+    memset(&ui_sim_wifi, 0, sizeof(ui_sim_wifi));
+    press(180, 276);  /* "Scan again", and where the fourth row of a list is */
+    ui_WifiListScreen_set(open, 6, false);
+    wait(2000);
+    CHECK(wifi_view() == WIFI_EMPTY);
+    lift();
+    CHECK(wifi_view() == WIFI_LIST && ui_sim_wifi.scans == 1);  /* The button got its tap, then the list came */
+    CHECK(ui_sim_wifi.joins == 0 && ui_is_open(&ui_WifiListScreen) && !ui_has_overlay());
+
+    /* While scanning there is nothing to press, but the finger may rest until after the change */
+    for(int count = 0; count <= 6; count += 6) {
+        ui_open_now(&ui_WelcomeScreen);
+        ui_open_now(&ui_WifiListScreen);
+        wait(100);
+        memset(&ui_sim_wifi, 0, sizeof(ui_sim_wifi));
+        press(180, 276);
+        ui_WifiListScreen_set(open, count, false);
+        wait(2000);
+        CHECK(wifi_view() == WIFI_SCANNING);
+        lift();
+        CHECK(wifi_view() == (count ? WIFI_LIST : WIFI_EMPTY));
+        CHECK(ui_sim_wifi.joins == 0 && ui_is_open(&ui_WifiListScreen) && !ui_has_overlay());
+    }
+}
+
+static void Wifi_list_comes_back_to_the_same_place(void)
+{
+    ui_wifi_network_t networks[12];
+    many_networks(networks, 12, "Net");
+    for(int i = 0; i < 12; i++) networks[i].saved = i == 6;
+    open_wifi_list(networks, 12);
+    swipe(180, 280, 180, 100);
+    const lv_coord_t scrolled = lv_obj_get_scroll_y(lv_obj_get_child(lv_scr_act(), 0));
+    CHECK(scrolled > 0);
+    tap_network("Net 6", 100, 28);
+    CHECK(ui_is_open(&ui_WifiStatusScreen));
+    wait(600);
+    TAP(180, 276);  /* Cancel */
+    CHECK(ui_is_open(&ui_WifiListScreen));
+    ui_WifiListScreen_set(networks, 12, false);
+    wait(100);
+    CHECK(lv_obj_get_scroll_y(lv_obj_get_child(lv_scr_act(), 0)) == scrolled);
+
+    open_wifi_list(networks, 12);  /* Opened anew, it starts at the top */
+    CHECK(lv_obj_get_scroll_y(lv_obj_get_child(lv_scr_act(), 0)) == 0);
+}
+
+static void Wifi_list_keeps_the_saved_networks_when_there_are_too_many(void)
+{
+    ui_wifi_network_t networks[40];
+    many_networks(networks, 40, "Net");
+    for(int i = 32; i < 40; i++) {
+        networks[i].saved = true;
+        networks[i].in_range = false;
+    }
+    open_wifi_list(networks, 40);
+    CHECK(network_rows() == 20);
+    CHECK(network_row("Net 0") && network_row("Net 11") && !network_row("Net 12"));
+    for(int i = 32; i < 40; i++) CHECK(network_row(networks[i].name) != NULL);
+
+    /* The most the heap holds */
+    ui_WifiStatusScreen_ask_password("Net 0");
+    ui_MessageDialog_open(&(ui_message_t){ .title = "Forget network?", .text = "I will forget the password of Net 0.",
+                                           .button = "Forget", .cancel = "Cancel" });
+    wait(500);
+    CHECK(ui_is_open(&ui_KeyboardScreen) && ui_is_open(&ui_MessageDialog));
+    ui_MessageDialog_close();
+    ui_back();
+    wait(500);
+}
+
+static void Wifi_list_opens_from_quick_settings_and_settings(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    SWIPE_DOWN();
+    CHECK(ui_is_open(&ui_QuickSettingsScreen));
+    TAP(180, 311);
+    CHECK(ui_is_open(&ui_WifiListScreen) && !ui_has_overlay());
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+
+    ui_open_now(&ui_SettingsScreen);
+    wait(100);
+    TAP(180, 84);  /* The first row */
+    CHECK(ui_is_open(&ui_WifiListScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_SettingsScreen));
+
+    /* Over the list itself it only closes quick settings */
+    open_wifi_list(NETWORKS, NETWORK_COUNT);
+    SWIPE_DOWN();
+    TAP(180, 311);
+    CHECK(ui_is_open(&ui_WifiListScreen) && !ui_has_overlay() && network_row("Cafe"));
 }
 
 int main(void)
@@ -3262,6 +3625,14 @@ int main(void)
     RUN(Wifi_cancel_and_retry);
     RUN(Wifi_goes_back_by_itself);
     RUN(Wifi_changes_look_like_opening);
+    RUN(Wifi_list_scans_and_shows_what_it_found);
+    RUN(Wifi_list_joins_what_is_tapped);
+    RUN(Wifi_bin_forgets_a_saved_network);
+    RUN(Wifi_list_refreshes_without_jumping);
+    RUN(Wifi_list_views_do_not_change_under_a_finger);
+    RUN(Wifi_list_comes_back_to_the_same_place);
+    RUN(Wifi_list_keeps_the_saved_networks_when_there_are_too_many);
+    RUN(Wifi_list_opens_from_quick_settings_and_settings);
     RUN(The_alarm_days_come_after_the_minute_and_are_kept);
     RUN(Every_mix_of_days_can_be_chosen);
     RUN(The_alarm_hour_has_24_hours);

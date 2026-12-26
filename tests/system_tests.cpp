@@ -635,6 +635,20 @@ static void Screens_change_settings() {
     CHECK(SETTING_BRIGHTNESS.Get() == 33 && SETTING_DIM_AFTER.Get() == 60 && SETTING_OFF_AFTER.Get() == 600);
 }
 
+static void A_screen_that_is_off_looks_for_no_networks() {
+    static EventInbox inbox("Test", {EVENT_WIFI_LIST});
+    Event event = {EVENT_SCREEN, {}};
+    Event list;
+    for (const ScreenState state : {SCREEN_OFF, SCREEN_DIMMED, SCREEN_ACTIVE}) {
+        event.screen = state;
+        Events_Publish(event);
+        while (inbox.Receive(&list, 500)) {
+        }
+        ui_event_wifi_scan();  // A scan that starts is published at once
+        CHECK(inbox.Receive(&list, 0) == (state != SCREEN_OFF));
+    }
+}
+
 int main(int argc, char** argv) {
     g_started = true;  // See refusing_mutex.h
     CHECK(Settings_Start());
@@ -648,6 +662,7 @@ int main(int argc, char** argv) {
 #define RUN(test) (printf("%s\n", #test), test())
     RUN(Storage_is_measured_when_asked);
     RUN(Screens_change_settings);
+    RUN(A_screen_that_is_off_looks_for_no_networks);
     RUN(Only_a_yes_erases_anything);
     RUN(A_failure_is_told_and_nothing_restarts);
     RUN(No_network_survives_a_reset_that_fails);

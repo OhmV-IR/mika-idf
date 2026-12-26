@@ -229,7 +229,11 @@ big belongs in PSRAM, with `heap_caps_malloc` and `MALLOC_CAP_SPIRAM`.
 - Runs in the background. After losing the network it searches after 1 second, then 5, 10, 20, 40, 80 and 160, and then every
   5 minutes. Without internet it stays on the network and checks again after the same times.
 - To check for internet, it opens a small test page of Cloudflare, or of Google if that fails, each time it joins a network.
-- Screens use `main/include/WifiService.h`, which explains how to join and list networks.
+- `WifiListScreen` lists the networks, and opens from the settings and from the Wi-Fi symbol in quick settings. It scans
+  every 10 seconds while the screen is on, and its rows stay as they are while it is touched or scrolls. Open and saved
+  networks join with one tap. After a wrong password, Retry brings the keyboard back with what was typed.
+- The services use `main/include/WifiService.h`, which explains how to join and list networks. Screens ask through
+  `main/ui/ui_events.h`.
 - To join a network without the screens, open `idf.py monitor` and type `wifi`, which lists the commands. Passwords are not
   shown. `CONFIG_WIFI_COMMANDS=n` leaves this out.
 - **Limits:** 2.4 GHz only (iPhone hotspots need "Maximize Compatibility"). No hotel-style login pages or company
@@ -280,7 +284,7 @@ Looked at and not chosen: [ipapi.co](https://ipapi.co/terms/), whose terms forbi
 - One pop-up with volume and brightness sliders, applied live and saved. Includes mute, which changing the volume ends.
   A swipe up closes it, and so does a tap beside the controls. It does not open over the keyboard or a message.
 - Its Wi-Fi shortcut is dark when connected, pale when not, fades in and out while joining, and has a red cross after a
-  failure or without internet.
+  failure or without internet. A tap on it opens the list of networks.
 - Brightness has a minimum of about 5%, so the screen cannot be made unreadable. Its steps look even to the eye, so 50%
   is 18% of the light.
 - One idle timer dims the screen, turns it off and wakes it. A screen or service that needs the display awake, or must
