@@ -13,6 +13,10 @@ void ui_event_reset_tone(void);
 void ui_event_play_playlist(uint32_t playlist);
 void ui_event_measure_storage(void);
 void ui_event_factory_reset(void);
+void ui_event_todo_add(const char* text);
+void ui_event_todo_edit(uint32_t id, const char* text);
+void ui_event_todo_tick(uint32_t id, bool ticked);
+void ui_event_todo_full(void);
 
 #define UI_ALBUM_COVER_SLOTS 8
 int ui_event_albums(void);

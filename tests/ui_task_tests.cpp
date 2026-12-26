@@ -10,6 +10,7 @@
 #include "Services.h"
 #include "Settings.h"
 #include "SettingsStore.h"
+#include "TodoService.h"
 #include "UiTask.h"
 #include "WifiService.h"
 #include "esp_app_desc.h"
@@ -142,6 +143,19 @@ lv_indev_t* lv_indev_get_next(lv_indev_t* indev) { return indev == nullptr ? &s_
 lv_indev_t* lv_indev_get_act() { return &s_indev; }
 void lv_indev_wait_release(lv_indev_t* indev) { s_waits_for_release += indev == &s_indev; }
 
+// The to-do list and its screen
+static std::vector<Todo> s_todos;
+static std::string s_todos_shown;  // As the screen got them last
+static bool s_todo_open;
+std::vector<Todo> Todo_Get() { return s_todos; }
+const ui_screen_t ui_ToDoScreen = {"ToDoScreen"};
+void ui_ToDoScreen_set(const ui_todo_t* items, int count) {
+    s_todos_shown.clear();
+    for (int i = 0; i < count; i++) {
+        s_todos_shown += std::to_string(items[i].id) + (items[i].ticked ? "+" : "-") + items[i].text + ";";
+    }
+}
+
 // The dialog
 const ui_screen_t ui_MessageDialog = {"MessageDialog"};
 static bool s_open;
@@ -183,7 +197,8 @@ void ui_PlaylistsScreen_set_playing(uint32_t playlist) { s_playing = playlist; }
 
 bool ui_is_open(const ui_screen_t* screen) {
     return (screen == &ui_MessageDialog && s_open) || (screen == &ui_LowBatteryScreen && s_low_battery) ||
-           (screen == &ui_PlaylistsScreen && s_playlists_open) || (screen == &ui_WifiListScreen && s_list_open);
+           (screen == &ui_PlaylistsScreen && s_playlists_open) || (screen == &ui_WifiListScreen && s_list_open) ||
+           (screen == &ui_ToDoScreen && s_todo_open);
 }
 bool ui_LowBatteryScreen_open(int percent, bool shutting_down, void (*closed)()) {
     if (s_open && !shutting_down) {
@@ -342,6 +357,25 @@ static void A_screen_that_opens_shows_the_present_values() {
     Events_Publish(battery);
     Ui_Loop();
     CHECK(s_display_brightness == 90 && s_battery < 0);
+}
+
+static void The_to_do_screen_shows_the_list_and_its_changes() {
+    s_todos = {{1, "A", false}, {2, "B", true}};
+    ui_event_opened();  // Another screen
+    CHECK(s_todos_shown.empty());
+    s_todo_open = true;
+    Event event = {EVENT_TODO, {}};
+    Events_Publish(event);
+    Ui_Loop();
+    CHECK(s_todos_shown == "1-A;2+B;");
+    s_todos = {{2, "B", false}};
+    Events_Publish(event);
+    Ui_Loop();
+    CHECK(s_todos_shown == "2-B;");
+    s_todos_shown.clear();
+    ui_event_opened();  // Opening it again shows the list
+    CHECK(s_todos_shown == "2-B;");
+    s_todo_open = false;
 }
 
 static void Publish_Playing(uint32_t playlist, uint32_t song) {
@@ -638,6 +672,7 @@ int main() {
     RUN(The_status_screen_follows_what_the_user_chose);
     RUN(The_playlists_screen_shows_the_library_and_the_one_in_use);
     RUN(A_screen_that_opens_shows_the_present_values);
+    RUN(The_to_do_screen_shows_the_list_and_its_changes);
     RUN(The_home_screen_follows_the_music_the_battery_and_the_connection);
     RUN(The_cover_flow_hears_of_the_library_covers_and_player);
     RUN(The_list_screen_gets_the_networks);

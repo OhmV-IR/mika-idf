@@ -55,6 +55,13 @@ void ui_event_measure_storage(void);
 /* Ask the user if everything should be erased, and do so after a yes. */
 void ui_event_factory_reset(void);
 
+/* ToDoScreen. Every change comes back through ui_ToDoScreen_set. An empty text deletes the item. The last one is for
+ * when the user wants to add to a list that is full. */
+void ui_event_todo_add(const char * text);
+void ui_event_todo_edit(uint32_t id, const char * text);
+void ui_event_todo_tick(uint32_t id, bool ticked);
+void ui_event_todo_full(void);
+
 /* The controls of NowPlayingScreen, which steer the music. In NowPlaying.cpp. */
 typedef enum { UI_REPEAT_OFF, UI_REPEAT_ALL, UI_REPEAT_ONE } ui_repeat_t;
 

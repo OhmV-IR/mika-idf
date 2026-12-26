@@ -10,6 +10,7 @@
 #include "SettingsStore.h"
 #include "Storage.h"
 #include "SystemService.h"
+#include "TodoService.h"
 #include "WifiDriver.h"
 #include "WifiService.h"
 #include "esp_system.h"
@@ -645,6 +646,24 @@ static void Storage_is_measured_when_asked() {
     s_storage_works = true;
 }
 
+// The to-do list is tested by todo_tests.cpp. Here, what the screen asks for reaches it
+static std::string s_todo_asked;
+bool Todo_Add(const std::string& text) {
+    s_todo_asked += "add " + text + ";";
+    return true;
+}
+void Todo_Edit(uint32_t id, const std::string& text) { s_todo_asked += "edit " + std::to_string(id) + " " + text + ";"; }
+void Todo_SetTicked(uint32_t id, bool ticked) {
+    s_todo_asked += "tick " + std::to_string(id) + (ticked ? " yes;" : " no;");
+}
+
+static void Screens_change_the_to_do_list() {
+    ui_event_todo_add("Walk Benji");
+    ui_event_todo_edit(3, "");
+    ui_event_todo_tick(4, true);
+    CHECK(s_todo_asked == "add Walk Benji;edit 3 ;tick 4 yes;");
+}
+
 // Last of all, because it is for good
 static void A_shutdown_leaves_the_card_alone() {
     Event event;
@@ -719,6 +738,7 @@ int main(int argc, char** argv) {
 #define RUN(test) (printf("%s\n", #test), test())
     RUN(Storage_is_measured_when_asked);
     RUN(Screens_change_settings);
+    RUN(Screens_change_the_to_do_list);
     RUN(A_playlist_is_played_from_its_start);
     RUN(A_screen_that_is_off_looks_for_no_networks);
     RUN(Only_a_yes_erases_anything);

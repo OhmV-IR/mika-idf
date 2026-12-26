@@ -81,6 +81,15 @@ void ui_QuickSettingsScreen_set_brightness(int percent);
 void ui_QuickSettingsScreen_set_wifi(ui_wifi_t wifi);
 void ui_AboutScreen_set_version(const char* version);
 void ui_AboutScreen_set_battery(int percent);
+#define UI_TODO_MAX 20
+#define UI_TODO_LENGTH 40
+struct ui_todo_t {
+    uint32_t id;
+    const char* text;
+    bool ticked;
+};
+extern const ui_screen_t ui_ToDoScreen;
+void ui_ToDoScreen_set(const ui_todo_t* items, int count);
 void ui_DisplaySettingsScreen_set_brightness(int percent);
 void ui_DisplaySettingsScreen_set_times(int dim_after, int off_after);
 void ui_StorageScreen_set(const ui_storage_t* storage);

@@ -12,6 +12,7 @@
 #include "Messages.h"
 #include "NowPlaying.h"
 #include "Settings.h"
+#include "TodoService.h"
 #include "UsbCommands.h"
 #include "WifiService.h"
 
@@ -20,7 +21,7 @@
 
 // List every event the screens show
 static EventInbox s_inbox("UI", {EVENT_ANSWER, EVENT_BATTERY, EVENT_CLOCK, EVENT_COVER, EVENT_LIBRARY, EVENT_MESSAGE,
-                                 EVENT_PLAYER, EVENT_SETTING, EVENT_STORAGE, EVENT_WIFI, EVENT_WIFI_LIST});
+                                 EVENT_PLAYER, EVENT_SETTING, EVENT_STORAGE, EVENT_TODO, EVENT_WIFI, EVENT_WIFI_LIST});
 
 // The open question about forgetting a network. 0 if there is none
 static uint32_t s_forget_question = 0;
@@ -140,6 +141,21 @@ static void Show_Playlists() {
     ui_PlaylistsScreen_set(shown.data(), static_cast<uint32_t>(shown.size()), scanning);
 }
 
+static_assert(UI_TODO_MAX == MOST_TODOS && UI_TODO_LENGTH == LONGEST_TODO, "The screen must take the whole list");
+
+static void Show_Todos() {
+    if (!ui_is_open(&ui_ToDoScreen)) {  // The list is copied to be read
+        return;
+    }
+    const std::vector<Todo> todos = Todo_Get();
+    ui_todo_t shown[UI_TODO_MAX];
+    int count = 0;
+    for (const Todo& todo : todos) {
+        shown[count++] = {todo.id, todo.text.c_str(), todo.ticked};
+    }
+    ui_ToDoScreen_set(shown, count);
+}
+
 // Passes a value to the screens that show it. Also called with the newest event of each type when a
 // screen opens, so only call functions here that set what a screen shows. They ignore closed screens.
 static void Show(const Event& event) {
@@ -166,6 +182,9 @@ static void Show(const Event& event) {
             break;
         case EVENT_STORAGE:
             Show_Storage(event.storage);
+            break;
+        case EVENT_TODO:
+            Show_Todos();
             break;
         case EVENT_WIFI:
             Show_Wifi(event.wifi);

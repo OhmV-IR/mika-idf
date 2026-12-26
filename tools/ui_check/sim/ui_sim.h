@@ -41,6 +41,10 @@ typedef struct {
     int muted;
     int dim_after, off_after;
     int measured, resets; /* How often */
+    int todo_adds, todo_edits, todo_ticks, todo_full; /* How often */
+    uint32_t todo_id;     /* Of the last edit or tick */
+    bool todo_ticked;     /* By the last tick */
+    char todo_text[64];   /* Of the last add or edit */
     int bass, mid, treble, volume_limit; /* tests.c sets these to 100 first, because 0 dB is asked for too */
     int tone_resets;                     /* How often */
     int plays, previous, nexts, shuffles, repeats, seeks; /* How often */

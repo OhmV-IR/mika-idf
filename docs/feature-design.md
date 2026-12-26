@@ -433,7 +433,10 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 ### App menu, to-do, alarm, timer, clock
 
 - **App menu:** list or grid of features, opened by the button.
-- **To-do:** daily checklist, edited with the on-screen keyboard. Resets each day.
+- **To-do:** daily checklist of up to 20 items of 40 characters, edited with the on-screen keyboard. A tap ticks an item,
+  holding it changes its text, and clearing the text deletes it. Ticks clear at local midnight, or at the next start if
+  the device was off, and never while the time is unknown; a date that moves back clears nothing. The days on which the
+  whole list was ticked off are kept for Epic 3. `main/include/TodoService.h` has the list and those days.
 - **Alarm:** several alarms with repeat days, stop and snooze. Uses a built-in sound, so it works without an SD card.
 - **Timer:** countdown with quick presets (1, 5, 10, 25 minutes) and custom time, pause and cancel. It keeps running
   while other screens are open and shares the alarm's ringing screen.

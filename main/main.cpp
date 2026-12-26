@@ -18,6 +18,7 @@
 #include "Storage.h"
 #include "SystemService.h"
 #include "TimeZoneService.h"
+#include "TodoService.h"
 #include "UiTask.h"
 #include "UploadService.h"
 #include "UsbCommands.h"
@@ -78,6 +79,7 @@ static const Service SERVICES[] = {
     {"Power", Power_Start},
     {"Time zone", TimeZone_Start},  // Before the clock, so that its first time is already local
     {"Clock", Clock_Start},
+    {"To-do", Todo_Start},  // Loads the list, and clears its ticks by the clock
     {"System", System_Start},
     {"SD card", SdCard_Start},   // Can take a few seconds
     {"Audio", Audio_Start},

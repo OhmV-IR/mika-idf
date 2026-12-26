@@ -242,6 +242,17 @@ target_include_directories(audio_seek_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/.
 target_compile_options(audio_seek_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>)
 add_test(NAME audio_seek_tests COMMAND audio_seek_tests)
 
+add_executable(todo_tests todo_tests.cpp "${MAIN}/impl/TodoList.cpp" "${MAIN}/impl/TodoService.cpp"
+    "${MAIN}/impl/Events.cpp")
+target_include_directories(todo_tests PRIVATE "${MAIN}/include")
+target_link_libraries(todo_tests PRIVATE Threads::Threads)
+target_compile_options(todo_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME todo_tests COMMAND todo_tests)
+add_test(NAME todo_off_tests COMMAND todo_tests off)
+add_test(NAME todo_unreadable_tests COMMAND todo_tests unreadable)
+set_tests_properties(todo_tests todo_off_tests todo_unreadable_tests PROPERTIES TIMEOUT 120)
+
 set(COMPONENTS "${CMAKE_CURRENT_LIST_DIR}/../components")
 add_executable(touch_tests touch_tests.cpp "${COMPONENTS}/Touch_CST816/Touch_CST816.cpp")
 target_include_directories(touch_tests PRIVATE fakes "${COMPONENTS}/Touch_CST816" "${COMPONENTS}/I2C_Driver")

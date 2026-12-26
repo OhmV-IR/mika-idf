@@ -60,6 +60,24 @@ void ui_event_reset_tone(void) { ui_sim_asked.tone_resets++; }
 void ui_event_measure_storage(void) { ui_sim_asked.measured++; }
 void ui_event_play_playlist(uint32_t playlist) { ui_sim_asked.playlist_plays++; ui_sim_asked.playlist = playlist; }
 void ui_event_factory_reset(void) { ui_sim_asked.resets++; }
+void ui_event_todo_add(const char * text)
+{
+    ui_sim_asked.todo_adds++;
+    lv_snprintf(ui_sim_asked.todo_text, sizeof(ui_sim_asked.todo_text), "%s", text);
+}
+void ui_event_todo_edit(uint32_t id, const char * text)
+{
+    ui_sim_asked.todo_edits++;
+    ui_sim_asked.todo_id = id;
+    lv_snprintf(ui_sim_asked.todo_text, sizeof(ui_sim_asked.todo_text), "%s", text);
+}
+void ui_event_todo_tick(uint32_t id, bool ticked)
+{
+    ui_sim_asked.todo_ticks++;
+    ui_sim_asked.todo_id = id;
+    ui_sim_asked.todo_ticked = ticked;
+}
+void ui_event_todo_full(void) { ui_sim_asked.todo_full++; }
 void ui_event_play_pause(void) { ui_sim_asked.plays++; }
 void ui_event_previous(void) { ui_sim_asked.previous++; }
 void ui_event_next(void) { ui_sim_asked.nexts++; }
@@ -638,6 +656,41 @@ static lv_obj_t * low_battery_shutting_down(void) { return low_battery(3, true);
 static lv_obj_t * low_battery_first_warning(void) { return low_battery(20, false); }
 static lv_obj_t * low_battery_empty(void) { return low_battery(0, true); }
 
+/* ---- ToDoScreen ----
+ * The first is in Figma, with its six lines unticked. It has no frames for the other states */
+static lv_obj_t * todo(const char * const * texts, int count, bool ticked)
+{
+    ui_todo_t items[UI_TODO_MAX];
+    for(int i = 0; i < count; i++) items[i] = (ui_todo_t){ .id = (uint32_t)i + 1, .text = texts[i], .ticked = ticked };
+    lv_obj_t * screen = open(&ui_ToDoScreen);
+    ui_ToDoScreen_set(items, count);
+    return screen;
+}
+
+static const char * const DAILY[] = {
+    "Make bed", "Brush teeth", "Walk Benji", "Do Duolingo", "Feed Cinnamon", "Read 2 chapters",
+};
+
+static lv_obj_t * todo_default(void) { return todo(DAILY, 6, false); }
+static lv_obj_t * todo_finished(void) { return todo(DAILY, 6, true); }
+static lv_obj_t * todo_empty(void) { return todo(NULL, 0, false); }
+
+static const char * const TWENTY[UI_TODO_MAX] = {
+    "Make bed", "Water the plants on the balcony and hall", "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+    "Brush teeth", "Walk Benji", "Do Duolingo", "Feed Cinnamon", "Read 2 chapters", "Stretch", "Take vitamins",
+    "Practise piano", "Call grandma", "Empty the dishwasher", "Pack lunch", "Tidy the desk", "Floss", "Meditate",
+    "Charge the phone", "Lay out clothes", "Lights out at ten",
+};
+
+static lv_obj_t * todo_long(void) { return todo(TWENTY, UI_TODO_MAX, false); }
+
+static lv_obj_t * todo_long_end(void)
+{
+    lv_obj_t * screen = todo(TWENTY, UI_TODO_MAX, true);
+    lv_obj_scroll_to_y(lv_obj_get_child(screen, 1), (UI_TODO_MAX - 6) * 32, LV_ANIM_OFF);
+    return screen;
+}
+
 /* ---- PlaylistsScreen ----
  * The first is in Figma, with its three names */
 static const ui_playlist_t THREE[] = {
@@ -877,5 +930,10 @@ const ui_scenario_t ui_scenarios[] = {
     { "LowBatteryScreen", "shutting-down", low_battery_shutting_down },
     { "LowBatteryScreen", "first_warning", low_battery_first_warning },
     { "LowBatteryScreen", "empty", low_battery_empty },
+    { "ToDoScreen", "default", todo_default },
+    { "ToDoScreen", "empty", todo_empty },
+    { "ToDoScreen", "finished", todo_finished },
+    { "ToDoScreen", "long", todo_long },
+    { "ToDoScreen", "long_end", todo_long_end },
     { 0 }
 };

@@ -22,6 +22,7 @@ static const ui_screen_t * const SCREENS[] = {
     &ui_WifiStatusScreen,
     &ui_AlarmRepeatScreen,
     &ui_LowBatteryScreen,
+    &ui_ToDoScreen,
     &ui_PlaylistsScreen,
     &ui_CoverFlowScreen,
 };
