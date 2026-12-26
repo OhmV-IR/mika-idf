@@ -9,6 +9,7 @@
 #include "Settings.h"
 #include "SettingsStore.h"
 #include "UiTask.h"
+#include "esp_app_desc.h"
 #include "ui.h"
 
 #include <chrono>
@@ -37,6 +38,7 @@ bool SettingsStore_Read(const char*, std::string*) { return false; }
 bool SettingsStore_Write(const char*, int32_t) { return true; }
 bool SettingsStore_Write(const char*, const std::string&) { return true; }
 bool SettingsStore_Erase() { return true; }
+bool SettingsStore_EraseFlash() { return true; }
 
 bool Backlight_Init() { return true; }
 void Set_Backlight(uint32_t) {}
@@ -74,6 +76,19 @@ void ui_QuickSettingsScreen_set_volume(int percent, bool muted) {
 }
 void ui_QuickSettingsScreen_set_brightness(int percent) { s_brightness = percent; }
 void ui_QuickSettingsScreen_set_wifi(ui_wifi_t wifi) { s_wifi = wifi; }
+static std::string s_version;
+static int s_battery, s_display_brightness, s_dim_after, s_off_after;
+static ui_storage_t s_storage;
+static const esp_app_desc_t APP = {"1.2.3"};
+const esp_app_desc_t* esp_app_get_description() { return &APP; }
+void ui_AboutScreen_set_version(const char* version) { s_version = version; }
+void ui_AboutScreen_set_battery(int percent) { s_battery = percent; }
+void ui_DisplaySettingsScreen_set_brightness(int percent) { s_display_brightness = percent; }
+void ui_DisplaySettingsScreen_set_times(int dim_after, int off_after) {
+    s_dim_after = dim_after;
+    s_off_after = off_after;
+}
+void ui_StorageScreen_set(const ui_storage_t* storage) { s_storage = *storage; }
 void Lvgl_Touchpad_Read(lv_indev_drv_t*, lv_indev_data_t* data) {
     data->state = s_pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
@@ -138,6 +153,14 @@ static lv_indev_state_t Read(bool pressed) {
     return data.state;
 }
 
+// It takes several reads, because one can fail
+static void Lift() {
+    for (int i = 0; i < 4; i++) {
+        Read(false);
+        std::this_thread::sleep_for(40ms);
+    }
+}
+
 // ---- Tests ----
 
 static void A_message_wakes_the_screen() {
@@ -198,21 +221,44 @@ static void A_finger_that_is_kept_from_LVGL_is_not_lifted() {
     CHECK(Read(true) == LV_INDEV_STATE_RELEASED);
     CHECK(s_ignored == 2);
 
-    Read(false);
-    std::this_thread::sleep_for(150ms);
-    Read(false);
+    Lift();
     s_ignored = 0;
     CHECK(Read(true) == LV_INDEV_STATE_PRESSED && s_ignored == 0);
     CHECK(Read(false) == LV_INDEV_STATE_RELEASED && s_ignored == 0);
-    std::this_thread::sleep_for(150ms);
-    Read(false);
+    Lift();
 
     // The touch that wakes it
     Display_TurnOff();
     CHECK(Read(true) == LV_INDEV_STATE_RELEASED && s_ignored == 1 && Screen() == SCREEN_ACTIVE);
-    Read(false);
-    std::this_thread::sleep_for(150ms);
-    Read(false);
+    Lift();
+}
+
+static void A_screen_that_opens_shows_the_present_values() {
+    Event battery = {EVENT_BATTERY, {}};
+    battery.battery = {3.9f, 64};
+    Event storage = {EVENT_STORAGE, {}};
+    storage.storage = {STORAGE_CARD_UNREADABLE, 1, 2, true, 3, 4};
+    Events_Publish(battery);
+    Events_Publish(storage);
+    SETTING_BRIGHTNESS.Set(35);
+    SETTING_DIM_AFTER.Set(30);
+    SETTING_OFF_AFTER.Set(600);
+    SETTING_VOLUME.Set(7);  // The newest event is about another setting
+    s_battery = s_display_brightness = s_dim_after = s_off_after = 0;
+    s_storage = {};
+    ui_event_opened();
+    CHECK(s_version == "1.2.3" && s_battery == 64);
+    CHECK(s_display_brightness == 35 && s_dim_after == 30 && s_off_after == 600);
+    CHECK(s_storage.card == UI_CARD_UNREADABLE && s_storage.card_used_kb == 1 && s_storage.card_free_kb == 2);
+    CHECK(s_storage.internal_ready && s_storage.internal_used_kb == 3 && s_storage.internal_free_kb == 4);
+
+    // Changed by something else while it is open
+    Ui_Loop();
+    SETTING_BRIGHTNESS.Set(90);
+    battery.battery.percent = BATTERY_UNKNOWN;
+    Events_Publish(battery);
+    Ui_Loop();
+    CHECK(s_display_brightness == 90 && s_battery < 0);
 }
 
 static void Publish_Wifi(WifiState state, WifiFailure failure, bool asked) {
@@ -350,6 +396,7 @@ int main() {
     RUN(A_finger_that_is_kept_from_LVGL_is_not_lifted);
     RUN(Quick_settings_shows_the_settings_and_the_connection);
     RUN(The_status_screen_follows_what_the_user_chose);
+    RUN(A_screen_that_opens_shows_the_present_values);
     RUN(A_question_does_not_keep_the_screen_on);
     RUN(A_low_battery_warning_wakes_the_screen_and_shows_once);
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures);

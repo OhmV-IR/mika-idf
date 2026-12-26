@@ -212,3 +212,44 @@ StorageLoadResult Storage_Load(const char* name, std::string* contents) {
     *contents = std::move(loaded);
     return STORAGE_LOADED;
 }
+
+bool Storage_GetUsage(size_t* used, size_t* total) {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return s_mounted && esp_littlefs_info(PARTITION, total, used) == ESP_OK;
+}
+
+bool Storage_Erase() {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    if (s_mounted) {
+        s_mounted = false;
+        esp_vfs_littlefs_unregister(PARTITION);
+    }
+    const esp_partition_t* partition = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, PARTITION);
+    if (partition == NULL) {
+        printf("Storage: there is no storage partition to erase\n");
+        return false;
+    }
+    // The first two blocks each say where all files are, and the one with the newest revision is used. LittleFS accepts a
+    // block up to the first checksum that is wrong, so half erasing one could bring back an old list, which points at
+    // blocks that have something else in them by now. So first spoil the start of each, the old one first, which makes
+    // all of it invalid. A power cut then leaves either all files or a storage that counts as blank
+    const size_t block = partition->erase_size;
+    uint32_t revisions[2] = {};
+    esp_partition_read(partition, 0, &revisions[0], sizeof(revisions[0]));
+    esp_partition_read(partition, block, &revisions[1], sizeof(revisions[1]));
+    const size_t oldest = (int32_t)(revisions[0] - revisions[1]) < 0 ? 0 : block;  // LittleFS compares them like this too
+    static const uint8_t ZEROS[16] = {};  // Zeros can be written over anything
+    esp_err_t result = esp_partition_write(partition, oldest, ZEROS, sizeof(ZEROS));
+    if (result == ESP_OK) {
+        result = esp_partition_write(partition, block - oldest, ZEROS, sizeof(ZEROS));
+    }
+    if (result == ESP_OK) {
+        result = esp_partition_erase_range(partition, 0, partition->size);
+    }
+    if (result != ESP_OK) {
+        printf("Storage: could not erase it (%s)\n", esp_err_to_name(result));
+        return false;
+    }
+    printf("Storage: erased\n");
+    return true;
+}

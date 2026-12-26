@@ -130,6 +130,11 @@ inline TextSetting SETTING_WIFI_NETWORKS("wifi_networks", "", 8 * (1 + 32 + 1 + 
 // The lowest battery warning given in this discharge, so that a restart does not repeat it. Only for PowerService.cpp
 inline IntSetting SETTING_BATTERY_WARNED("batt_warned", 0, 0, 20);
 
+// The time zone chosen by hand, empty for automatic, and the last one that was found. Only for TimeZoneService.cpp,
+// everything else uses TimeZoneService.h
+inline TextSetting SETTING_TIME_ZONE("time_zone", "", 64);
+inline TextSetting SETTING_ZONE_FOUND("zone_found", "", 64);
+
 // ---------------------------------------
 
 // Loads the settings. Start it before the services that use them. If it fails, settings still work until the restart.
@@ -142,3 +147,9 @@ bool Settings_Save();
 
 // Restores every default, at once. The stored values are erased 3 seconds later, or by Settings_Save.
 void Settings_Reset();
+
+// For the factory reset, as its last step: a reset that also really erases the flash, because the stored values, such as
+// passwords, can otherwise still be read from the chip. If true, no setting is saved any more, so restart now. If false,
+// settings go on working, with their defaults, and the stored values are erased later if possible.
+// If power is cut during this, each setting is as it was or has its default. Waits for flash, as Settings_Save does.
+bool Settings_EraseFlash();

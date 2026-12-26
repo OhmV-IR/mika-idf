@@ -29,6 +29,7 @@ class WifiLogic {
 
         // Drops the network and its password, whatever it is being used for
         void Forget(const std::string& name, Time now);
+        void ForgetAll(Time now);
 
         // Call it first of all, after each of the functions above, and when NextUpdate has come.
         void Update(Time now);

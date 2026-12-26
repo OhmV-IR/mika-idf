@@ -21,10 +21,19 @@ void ui_event_opened(void);
 void ui_event_wifi_cancel(void);
 bool ui_event_wifi_retry(void);
 
-/* The user changed a setting. In ui_events.cpp */
+/* The user changed a setting. In ui_events.cpp, as are the others below. */
 void ui_event_set_volume(int percent);
 void ui_event_set_muted(bool muted);
 void ui_event_set_brightness(int percent);
+void ui_event_set_dim_after(int seconds);
+void ui_event_set_off_after(int seconds);
+
+/* Find out how full the SD card and the internal storage are. The answer goes to ui_StorageScreen_set, and can take
+ * seconds. */
+void ui_event_measure_storage(void);
+
+/* Ask the user if everything should be erased, and do so after a yes. */
+void ui_event_factory_reset(void);
 
 /* Example: void ui_event_play_pause(lv_event_t * e); */
 

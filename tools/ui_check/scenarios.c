@@ -27,6 +27,12 @@ bool ui_event_wifi_retry(void) { ui_sim_wifi_retries++; return !ui_sim_wifi_forg
 void ui_event_set_volume(int percent) { ui_sim_asked.volume = percent; }
 void ui_event_set_muted(bool muted) { ui_sim_asked.muted = muted; }
 void ui_event_set_brightness(int percent) { ui_sim_asked.brightness = percent; }
+void ui_event_set_dim_after(int seconds) { ui_sim_asked.dim_after = seconds; }
+void ui_event_set_off_after(int seconds) { ui_sim_asked.off_after = seconds; }
+void ui_event_measure_storage(void) { ui_sim_asked.measured++; }
+void ui_event_factory_reset(void) { ui_sim_asked.resets++; }
+void ui_event_test_save(void) {}
+void ui_event_test_look(void) {}
 
 static lv_obj_t * open(const ui_screen_t * screen)
 {
@@ -197,6 +203,11 @@ static lv_obj_t * message_confirm(void)
                    "Erase", "Cancel");
 }
 
+static lv_obj_t * message_reset_failed(void)
+{
+    return message("Reset not finished", "Your settings are erased, but maybe not your alarms and to-dos. Please try again.", "OK", NULL);
+}
+
 static lv_obj_t * message_short(void) { return message("Can't play", "Yellow", NULL, NULL); }
 
 static lv_obj_t * message_four_lines(void)
@@ -211,6 +222,133 @@ static lv_obj_t * message_too_long(void)
                    "Café del Mar – Ångström über Zürich, with a name so long that even four lines are not enough to show "
                    "all of it, because somebody put the whole story of the album in the file name",
                    "Understood, thanks", "Not now, maybe later");
+}
+
+/* ---- Settings ---- */
+static lv_obj_t * settings(void) { return open(&ui_SettingsScreen); }
+
+/* The six rows of the design. Some of their pages are not built yet */
+static lv_obj_t * six_settings(lv_coord_t scroll)
+{
+    static const ui_settings_page_t PAGES[] = {
+        { "Wi-Fi",   "WifiRow",    &ui_img_wifi,    &EMPTY },
+        { "Display", "DisplayRow", &ui_img_display, &EMPTY },
+        { "Sound",   "SoundRow",   &ui_img_sound,   &EMPTY },
+        { "Clock",   "ClockRow",   &ui_img_clock,   &EMPTY },
+        { "Storage", "StorageRow", &ui_img_storage, &EMPTY },
+        { "About",   "AboutRow",   &ui_img_about,   &EMPTY },
+    };
+    ui_SettingsScreen_use_pages(PAGES, 6);
+    lv_obj_t * screen = open(&ui_SettingsScreen);
+    ui_SettingsScreen_use_pages(NULL, 0);
+    ui_SettingsList_scroll_to(lv_obj_get_child(screen, 0), scroll);
+    return screen;
+}
+
+static lv_obj_t * settings_top(void) { return six_settings(0); }
+static lv_obj_t * settings_scrolled(void) { return six_settings(64); }
+static lv_obj_t * settings_end(void) { return six_settings(LV_COORD_MAX); }
+
+static lv_obj_t * settings_pressed(void)
+{
+    lv_obj_t * screen = settings();
+    touch(180, 84, LV_INDEV_STATE_PRESSED);
+    return screen;
+}
+
+static lv_obj_t * display_settings(int brightness, int dim_after, int off_after)
+{
+    lv_obj_t * screen = open(&ui_DisplaySettingsScreen);
+    ui_DisplaySettingsScreen_set_brightness(brightness);
+    ui_DisplaySettingsScreen_set_times(dim_after, off_after);
+    return screen;
+}
+
+static lv_obj_t * settings_display(void) { return display_settings(70, 20, 300); }
+static lv_obj_t * display_lowest(void) { return display_settings(5, 10, 60); }
+static lv_obj_t * display_highest(void) { return display_settings(100, 300, 3600); }
+
+static lv_obj_t * dim_after(void)
+{
+    lv_obj_t * screen = open(&ui_DimAfterScreen);
+    ui_DisplaySettingsScreen_set_times(20, 300);
+    return screen;
+}
+
+static lv_obj_t * turn_off_after(void)
+{
+    lv_obj_t * screen = open(&ui_TurnOffAfterScreen);
+    ui_DisplaySettingsScreen_set_times(20, 300);
+    return screen;
+}
+
+/* The present choice is the last one, and there are fewer because it dims late */
+static lv_obj_t * turn_off_after_end(void)
+{
+    lv_obj_t * screen = open(&ui_TurnOffAfterScreen);
+    ui_DisplaySettingsScreen_set_times(60, 3600);
+    return screen;
+}
+
+static lv_obj_t * storage(const ui_storage_t * storage)
+{
+    lv_obj_t * screen = open(&ui_StorageScreen);
+    if(storage) ui_StorageScreen_set(storage);
+    return screen;
+}
+
+static lv_obj_t * storage_measuring(void) { return storage(NULL); }
+
+static lv_obj_t * storage_card(void)
+{
+    return storage(&(ui_storage_t){ .card = UI_CARD_READY, .card_used_kb = 12897485, .card_free_kb = 18245222,
+                                    .internal_ready = true, .internal_used_kb = 36, .internal_free_kb = 476 });
+}
+
+static lv_obj_t * storage_no_card(void)
+{
+    return storage(&(ui_storage_t){ .card = UI_CARD_NONE, .internal_ready = true, .internal_used_kb = 36, .internal_free_kb = 476 });
+}
+
+static lv_obj_t * storage_nothing(void) { return storage(&(ui_storage_t){ .card = UI_CARD_UNREADABLE }); }
+
+static lv_obj_t * about(const char * version, int battery)
+{
+    lv_obj_t * screen = open(&ui_AboutScreen);
+    ui_AboutScreen_set_version(version);
+    ui_AboutScreen_set_battery(battery);
+    return screen;
+}
+
+static lv_obj_t * settings_about(void) { return about("1.0.0", 80); }
+static lv_obj_t * about_unknown(void) { return about("v1.0.0-12-g4c70e28-dirty", -1); }
+
+static lv_obj_t * licences(void) { return open(&ui_LicencesScreen); }
+
+static lv_obj_t * licences_end(void)
+{
+    lv_obj_t * screen = open(&ui_LicencesScreen);
+    ui_SettingsList_scroll_to(lv_obj_get_child(screen, 0), LV_COORD_MAX);
+    return screen;
+}
+
+static lv_obj_t * licence(void) { return open(&ui_LicenceScreen); }
+
+static lv_obj_t * licence_end(void)
+{
+    lv_obj_t * screen = open(&ui_LicenceScreen);
+    for(int i = 0; i < 2000; i++) {
+        lv_obj_scroll_by_bounded(lv_obj_get_child(screen, 0), 0, -50, LV_ANIM_OFF);
+        lv_obj_update_layout(screen);
+    }
+    return screen;
+}
+
+static lv_obj_t * settings_test(void)
+{
+    lv_obj_t * screen = open(&ui_SettingsTestScreen);
+    ui_SettingsTestScreen_set(true, false);
+    return screen;
 }
 
 /* Only 3 is in Figma */
@@ -331,8 +469,32 @@ const ui_scenario_t ui_scenarios[] = {
     { "KeyboardScreen", "long_shown", keyboard_long_shown },
     { "KeyboardScreen", "pressed", keyboard_pressed },
     { "KeyboardTestScreen", "default", keyboard_test },  /* Not part of normal firmware */
+    { "SettingsScreen", "top", settings_top },
+    { "SettingsScreen", "scrolled", settings_scrolled },
+    { "SettingsScreen", "end", settings_end },
+    { "SettingsScreen", "display", settings_display },
+    { "SettingsScreen", "about", settings_about },
+    /* The other states and pages have no frame of their own */
+    { "SettingsScreen", "default", settings },
+    { "SettingsScreen", "pressed", settings_pressed },
+    { "DisplaySettingsScreen", "lowest", display_lowest },
+    { "DisplaySettingsScreen", "highest", display_highest },
+    { "DimAfterScreen", "default", dim_after },
+    { "TurnOffAfterScreen", "default", turn_off_after },
+    { "TurnOffAfterScreen", "end", turn_off_after_end },
+    { "StorageScreen", "measuring", storage_measuring },
+    { "StorageScreen", "card", storage_card },
+    { "StorageScreen", "no_card", storage_no_card },
+    { "StorageScreen", "nothing", storage_nothing },
+    { "AboutScreen", "unknown", about_unknown },
+    { "LicencesScreen", "default", licences },
+    { "LicencesScreen", "end", licences_end },
+    { "LicenceScreen", "default", licence },
+    { "LicenceScreen", "end", licence_end },
+    { "SettingsTestScreen", "default", settings_test },  /* Not part of normal firmware */
     { "MessageDialog", "error", message_error },
     { "MessageDialog", "confirm", message_confirm },
+    { "MessageDialog", "reset_failed", message_reset_failed },
     { "MessageDialog", "short", message_short },
     { "MessageDialog", "four_lines", message_four_lines },
     { "MessageDialog", "too_long", message_too_long },

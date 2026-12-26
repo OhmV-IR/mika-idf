@@ -1,0 +1,68 @@
+/**
+ * @file ui_SettingsList.h
+ * The list that SettingsScreen and all its pages are made of: a title, rows of 272 x 56 px, and a mascot below them.
+ *
+ *   lv_obj_t * list = ui_SettingsList_create(screen, "Sound");
+ *   ui_SettingsList_add_slider(list, &VOLUME);
+ *   ui_SettingsList_add_open(list, NULL, "Alarm sound", "Bells", on_alarm_sound, NULL);
+ *
+ * Four rows fit on the screen, and a slider takes the place of two. With more, the list scrolls and stops at whole rows.
+ * Rows move to the right near the top and bottom, to keep their text inside the round glass.
+ * Everything is deleted with the screen.
+ */
+#pragma once
+
+#include <stdbool.h>
+
+#include "lvgl.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* The title is copied. Call it once for a screen. */
+lv_obj_t * ui_SettingsList_create(lv_obj_t * screen, const char * title);
+
+/* Only the title, for a page that is not a list. */
+lv_obj_t * ui_SettingsTitle_create(lv_obj_t * parent, const char * title);
+
+/* ---- Rows ----
+ * Each function adds a row below the others and returns it. Texts are copied, and end in dots if they do not fit. */
+
+/* A row to tap. icon, value and user_data may be NULL. tapped gets LV_EVENT_CLICKED. */
+lv_obj_t * ui_SettingsList_add_open(lv_obj_t * list, const lv_img_dsc_t * icon, const char * label, const char * value,
+                                    lv_event_cb_t tapped, void * user_data);
+
+/* A row to tap that chooses something. Mark the present choice with ui_SettingsRow_set_marked. */
+lv_obj_t * ui_SettingsList_add_choice(lv_obj_t * list, const char * label, lv_event_cb_t tapped, void * user_data);
+
+/* A row that only shows something. */
+lv_obj_t * ui_SettingsList_add_value(lv_obj_t * list, const char * label, const char * value);
+
+typedef struct {
+    const char * label;
+    int lowest;                 /* Percent. The slider stops there */
+    void (*moved)(int percent); /* For every step while the finger moves, so it must be quick */
+} ui_slider_t;
+
+/* A slider from 0 to 100%. It keeps the pointer, so make slider a static constant. Set its value afterwards. */
+lv_obj_t * ui_SettingsList_add_slider(lv_obj_t * list, const ui_slider_t * slider);
+
+/* ---- Changing rows ---- */
+void ui_SettingsRow_set_label(lv_obj_t * row, const char * label);
+void ui_SettingsRow_set_value(lv_obj_t * row, const char * value);  /* Only for a row that was made with a value */
+void ui_SettingsRow_set_percent(lv_obj_t * row, int percent);       /* A slider. Does not call moved */
+void ui_SettingsRow_set_marked(lv_obj_t * row, bool marked);        /* The present choice */
+void ui_SettingsRow_set_visible(lv_obj_t * row, bool visible);      /* The rows below take its place */
+
+/* ---- Scrolling ----
+ * To come back to the same place after a page was opened from the list: keep lv_obj_get_scroll_y(list), and call this
+ * when the list is made again. Goes no further than the list does. */
+void ui_SettingsList_scroll_to(lv_obj_t * list, lv_coord_t y);
+
+/* Scrolls to a row, if it is not on the screen already. */
+void ui_SettingsList_show(lv_obj_t * list, const lv_obj_t * row);
+
+#ifdef __cplusplus
+}
+#endif

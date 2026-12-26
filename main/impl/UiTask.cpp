@@ -10,10 +10,11 @@
 #include "Settings.h"
 #include "UsbCommands.h"
 
+#include "esp_app_desc.h"
 #include "ui.h"  // LVGL UI (main/ui)
 
 // List every event the screens show
-static EventInbox s_inbox("UI", {EVENT_BATTERY, EVENT_CLOCK, EVENT_MESSAGE, EVENT_SETTING, EVENT_WIFI});
+static EventInbox s_inbox("UI", {EVENT_BATTERY, EVENT_CLOCK, EVENT_MESSAGE, EVENT_SETTING, EVENT_STORAGE, EVENT_WIFI});
 
 // Only what the user chose to join. What the device does by itself is not news for WifiStatusScreen
 static void Show_Wifi(const WifiStatus& wifi) {
@@ -40,10 +41,36 @@ static ui_wifi_t Wifi_Shown(const WifiStatus& wifi) {
     }
 }
 
+static ui_card_t Card(CardState card) {
+    switch (card) {
+        case STORAGE_CARD_READY:
+            return UI_CARD_READY;
+        case STORAGE_CARD_NONE:
+            return UI_CARD_NONE;
+        case STORAGE_CARD_UNREADABLE:
+            return UI_CARD_UNREADABLE;
+        default:
+            return UI_CARD_UNKNOWN;
+    }
+}
+
+static void Show_Storage(const StorageState& storage) {
+    ui_storage_t shown = {};
+    shown.card = Card(storage.card);
+    shown.card_used_kb = storage.card_used_kb;
+    shown.card_free_kb = storage.card_free_kb;
+    shown.internal_ready = storage.internal_ready;
+    shown.internal_used_kb = storage.internal_used_kb;
+    shown.internal_free_kb = storage.internal_free_kb;
+    ui_StorageScreen_set(&shown);
+}
+
 // All settings that a screen shows. Those that did not change cost next to nothing
 static void Show_Settings() {
     ui_QuickSettingsScreen_set_volume(SETTING_VOLUME.Get(), SETTING_MUTED.Get());
     ui_QuickSettingsScreen_set_brightness(SETTING_BRIGHTNESS.Get());
+    ui_DisplaySettingsScreen_set_brightness(SETTING_BRIGHTNESS.Get());
+    ui_DisplaySettingsScreen_set_times(SETTING_DIM_AFTER.Get(), SETTING_OFF_AFTER.Get());
 }
 
 // Passes a value to the screens that show it. Also called with the newest event of each type when a
@@ -53,8 +80,14 @@ static void Show(const Event& event) {
         case EVENT_CLOCK:
             ui_ClockScreen_set_time(event.clock.tm_hour, event.clock.tm_min);
             break;
+        case EVENT_BATTERY:
+            ui_AboutScreen_set_battery(event.battery.percent);
+            break;
         case EVENT_SETTING:
             Show_Settings();
+            break;
+        case EVENT_STORAGE:
+            Show_Storage(event.storage);
             break;
         case EVENT_WIFI:
             Show_Wifi(event.wifi);
@@ -66,6 +99,7 @@ static void Show(const Event& event) {
 }
 
 void ui_event_opened(void) {
+    ui_AboutScreen_set_version(esp_app_get_description()->version);
     Show_Settings();
     Event event;
     if (!Events_Latest(EVENT_WIFI, &event)) {
@@ -89,7 +123,7 @@ static void OnEvent(const Event& event) {
         ui_WifiStatusScreen_stopped();
     }
 
-    // No screen shows the battery yet, so log it once a minute
+    // Log the battery once a minute, to follow it without a screen
     static std::chrono::steady_clock::time_point next_log = {};
     if (event.type == EVENT_BATTERY && std::chrono::steady_clock::now() >= next_log) {
         next_log = std::chrono::steady_clock::now() + std::chrono::minutes(1);

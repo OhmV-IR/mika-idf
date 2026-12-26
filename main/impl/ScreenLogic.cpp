@@ -6,8 +6,9 @@
 static constexpr std::chrono::minutes LONGEST_AWAKE(15);
 
 // The touch panel can miss a finger for a moment. Without this, the rest of a touch would then count as a new one, and
-// wake the screen or press something
+// wake the screen or press something. It takes this many reads too, because the UI task can be too busy to read for a while
 static constexpr std::chrono::milliseconds LIFTED_FOR(100);
+static constexpr int LIFTED_READS = 4;
 
 static constexpr float DIMMED_PART = 0.3f;
 static constexpr float DIMMED_LOWEST = 5;  // Percent. The lowest that can be read, as for SETTING_BRIGHTNESS
@@ -54,17 +55,19 @@ void IdleTimer::KeepAwake(AwakeReason reason, std::chrono::seconds time, Time no
 
 bool IdleTimer::Touch(bool pressed, Time now) {
     if (pressed) {
-        lifting = false;
+        missed_reads = 0;
         if (finger == Finger::NONE) {
             finger = Wake(now) ? Finger::IGNORED : Finger::USING;
         } else if (state == SCREEN_ACTIVE) {  // A finger that was there when the screen turned off leaves it off
             last_use = now;
         }
-    } else if (!lifting) {
-        lifting = true;
-        lifting_since = now;
-    } else if (now - lifting_since >= LIFTED_FOR) {
-        finger = Finger::NONE;
+    } else if (finger != Finger::NONE) {
+        if (missed_reads++ == 0) {
+            missed_since = now;
+        }
+        if (missed_reads >= LIFTED_READS && now - missed_since >= LIFTED_FOR) {
+            finger = Finger::NONE;
+        }
     }
     return finger != Finger::IGNORED;
 }

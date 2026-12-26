@@ -8,6 +8,7 @@
 #include <string.h>
 #include "ui_sim.h"
 #include "ui.h"
+#include "licences/ui_licences.h"
 #include "screens/ui_CurvedTitleTestScreens.h"
 
 #define W 360
@@ -79,8 +80,8 @@ static void flush(lv_disp_drv_t * drv, const lv_area_t * area, lv_color_t * pixe
  * Read_Touch in main/impl/UiTask.cpp, which tests/ui_task_tests.cpp tests. */
 static ui_light_t s_light = UI_LIGHT_ON;
 static enum { NO_FINGER, FINGER_USED, FINGER_IGNORED } s_finger_is;
-static bool s_lifting;
-static uint32_t s_lifting_since;
+static int s_missed_reads;
+static uint32_t s_missed_since;
 
 static void set_light(ui_light_t light)
 {
@@ -91,17 +92,16 @@ static void set_light(ui_light_t light)
 static void keep_touches_that_wake(lv_indev_data_t * data)
 {
     if(data->state == LV_INDEV_STATE_PRESSED) {
-        s_lifting = false;
+        s_missed_reads = 0;
         if(s_finger_is == NO_FINGER) {
             s_finger_is = s_light == UI_LIGHT_ON ? FINGER_USED : FINGER_IGNORED;
             s_light = UI_LIGHT_ON;
         }
     }
-    else if(!s_lifting) {
-        s_lifting = true;
-        s_lifting_since = lv_tick_get();
+    else if(s_finger_is != NO_FINGER) {
+        if(s_missed_reads++ == 0) s_missed_since = lv_tick_get();
+        if(s_missed_reads >= 4 && lv_tick_elaps(s_missed_since) >= 100) s_finger_is = NO_FINGER;
     }
-    else if(lv_tick_elaps(s_lifting_since) >= 100) s_finger_is = NO_FINGER;
 
     if(s_finger_is != FINGER_IGNORED) return;
     data->state = LV_INDEV_STATE_RELEASED;
@@ -1026,6 +1026,23 @@ static void A_missed_read_is_not_a_lifted_finger(void)
         lift();
         CHECK(s_yes == 1);
     }
+
+    /* The finger that woke the display rests on Erase, and is missed just before and after the UI task was busy */
+    open_message(&QUESTION);
+    set_light(UI_LIGHT_OFF);
+    wait(1000);
+    press(247, 276);
+    CHECK(s_light == UI_LIGHT_ON);
+    wait(1000);
+    s_reads_to_miss = 2;
+    while(s_reads_to_miss == 2) wait(TICK_MS);
+    lv_tick_inc(150);
+    wait(1000);
+    CHECK(s_reads_to_miss == 0);
+    lift();
+    CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0);
+    TAP_ERASE();
+    CHECK(s_yes == 1);
 }
 
 static void A_display_that_dims_or_turns_off_answers_nothing(void)
@@ -1861,6 +1878,428 @@ static void A_display_that_dims_or_turns_off_keeps_the_text(void)
         TAP_RETURN();
         CHECK(s_confirmed == 1 && strcmp(s_typed, "abcd") == 0);
     }
+}
+
+/* ---- settings ---- */
+#define ROW_Y(slot) (84 + 64 * (slot))  /* The middle of the row in this place, 0 to 3 */
+
+static void tap_at(int x, int y)
+{
+    wait(50);  /* Or a screen that just opened has no layout yet */
+    press(x, y);
+    lift();
+    wait(400);
+}
+
+/* The list of a settings page, which is its only child */
+static lv_obj_t * settings_list(void)
+{
+    return lv_obj_get_child(lv_scr_act(), 0);
+}
+
+static void Every_settings_row_opens_its_page_wherever_it_is_tapped(void)
+{
+    static const int X[] = { 60, 180, 300 };
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open(&ui_SettingsScreen);
+    wait(500);
+    int pages = 0;
+    for(int i = 0; ui_SettingsScreen_page(i) && i < 4; i++) {
+        for(int x = 0; x < 3; x++) {
+            for(int y = -24; y <= 24; y += 24) {
+                tap_at(X[x], ROW_Y(i) + y);
+                CHECK(ui_is_open(ui_SettingsScreen_page(i)));
+                SWIPE_RIGHT();
+                CHECK(ui_is_open(&ui_SettingsScreen));
+            }
+        }
+        pages++;
+    }
+    CHECK(pages >= 3);
+    tap_at(180, 330);  /* The mascot */
+    CHECK(ui_is_open(&ui_SettingsScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+}
+
+/* Leaving a page while it still slides in, by a swipe, or because something else opens */
+static void Settings_pages_can_be_left_at_any_moment(void)
+{
+    for(int ms = 0; ms <= 300; ms += 20) {
+        ui_open_now(&ui_SettingsScreen);
+        for(int i = 0; ui_SettingsScreen_page(i); i++) {
+            ui_open(ui_SettingsScreen_page(i));
+            wait((uint32_t)ms);
+            if(i % 2) ui_back();
+            else ui_open(&ui_SettingsScreen);
+            wait((uint32_t)ms);
+            CHECK(ui_is_open(&ui_SettingsScreen));
+        }
+        /* While the list still scrolls */
+        ui_open_now(&ui_LicencesScreen);
+        swipe_without_waiting(180, 300, 180, 100);
+        wait((uint32_t)ms);
+        ui_open(&ui_ClockScreen);
+        wait(500);
+    }
+}
+
+static void Settings_lists_stop_at_whole_rows(void)
+{
+    int stops = 0;
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_LicencesScreen);
+    lv_obj_t * list = settings_list();
+    const int rows = ui_licence_count;
+    int most = 0;
+    for(int i = 0; i < 200; i++) {
+        const int from = 60 + choose(200), to = i % 40 < 20 ? choose(from - 30) : from + 30 + choose(70);
+        swipe_without_waiting(180, from, 180, to);
+        wait((uint32_t)choose(3) * 100);  /* Sometimes the next one comes while it still scrolls */
+        if(choose(2)) continue;
+        wait(1000);
+        if(ui_is_open(&ui_QuickSettingsScreen)) {
+            ui_back();
+            wait(500);
+        }
+        const int scrolled = lv_obj_get_scroll_y(list);
+        CHECK(scrolled % 64 == 0 && scrolled >= 0 && scrolled <= (rows - 4) * 64);
+        most = LV_MAX(most, scrolled);
+        for(int row = 0; row < rows; row++) {
+            const lv_obj_t * obj = lv_obj_get_child(list, 2 + row);
+            const int top = 56 + 64 * row - scrolled;
+            const int x = top < 56 || top > 248 ? 108 : 44;
+            CHECK(obj->coords.x1 == x && obj->coords.y1 == top);
+        }
+        stops++;
+    }
+    CHECK(stops > 50 && most == (rows - 4) * 64);
+    CHECK(ui_is_open(&ui_LicencesScreen));
+}
+
+static void Lists_come_back_to_the_same_place(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_AboutScreen);
+    tap_at(180, ROW_Y(2));
+    CHECK(ui_is_open(&ui_LicencesScreen));
+    ui_SettingsList_scroll_to(settings_list(), 5 * 64);
+    wait(100);
+    tap_at(180, ROW_Y(1));
+    CHECK(ui_is_open(&ui_LicenceScreen));
+    CHECK(strncmp(ui_licences[6].text, ui_LicenceScreen_block(0), 40) == 0);
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_LicencesScreen) && lv_obj_get_scroll_y(settings_list()) == 5 * 64);
+    SWIPE_RIGHT();
+    tap_at(180, ROW_Y(2));
+    CHECK(ui_is_open(&ui_LicencesScreen) && lv_obj_get_scroll_y(settings_list()) == 0);
+}
+
+static void The_brightness_follows_the_finger(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_DisplaySettingsScreen);
+    ui_DisplaySettingsScreen_set_brightness(70);
+    const lv_obj_t * row = lv_obj_get_child(settings_list(), 2);
+    const lv_obj_t * value = lv_obj_get_child(row, 1);
+    CHECK(strcmp(lv_label_get_text(value), "70%") == 0);
+
+    /* Every step on the way is there, and passing on what was set changes nothing */
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    int steps = 0, before = 0;
+    wait(50);
+    press(64 + 232 * 30 / 100, 136);
+    CHECK(ui_sim_asked.brightness == 30);
+    before = 30;
+    for(int x = 64 + 232 * 30 / 100; x <= 320; x += 3) {
+        s_finger.point.x = (lv_coord_t)x;
+        wait(30);
+        CHECK(ui_sim_asked.brightness >= before && ui_sim_asked.brightness <= 100);
+        steps += ui_sim_asked.brightness != before;
+        before = ui_sim_asked.brightness;
+        ui_DisplaySettingsScreen_set_brightness(before);
+    }
+    CHECK(steps > 40 && before == 100 && strcmp(lv_label_get_text(value), "100%") == 0);
+
+    /* Off the slider, and past its lowest value. It is neither a swipe back nor opens the quick settings */
+    slide_slowly(10, 300);
+    CHECK(ui_sim_asked.brightness == 5 && strcmp(lv_label_get_text(value), "5%") == 0);
+    lift();
+    swipe(100, 130, 290, 140);
+    swipe(180, 110, 180, 350);
+    CHECK(ui_is_open(&ui_DisplaySettingsScreen) && !ui_is_open(&ui_QuickSettingsScreen));
+
+    /* A reading that fails, and a display that dims or turns off while the finger stays */
+    press(180, 136);
+    CHECK(ui_sim_asked.brightness == 50);
+    s_reads_to_miss = 2;
+    wait(200);
+    CHECK(ui_sim_asked.brightness == 50);
+    set_light(UI_LIGHT_DIMMED);
+    slide_slowly(250, 136);
+    CHECK(ui_sim_asked.brightness == 50);
+    lift();
+    press(250, 136);  /* Only wakes it */
+    CHECK(s_light == UI_LIGHT_ON && ui_sim_asked.brightness == 50);
+    lift();
+
+    /* Changed by something else */
+    ui_DisplaySettingsScreen_set_brightness(20);
+    CHECK(strcmp(lv_label_get_text(value), "20%") == 0 && ui_sim_asked.brightness == 50);
+
+    /* Beside the slider, a swipe goes back */
+    swipe(80, 210, 280, 210);
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+}
+
+static const char * time_shown(int row)
+{
+    return lv_label_get_text(lv_obj_get_child(lv_obj_get_child(settings_list(), row), 1));
+}
+
+/* As UiTask.cpp does when a screen opens or a setting changes */
+static int s_dim, s_off;
+
+static void show_times(void)
+{
+    if(ui_sim_asked.dim_after) s_dim = ui_sim_asked.dim_after;
+    if(ui_sim_asked.off_after) s_off = ui_sim_asked.off_after;
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    ui_DisplaySettingsScreen_set_times(s_dim, s_off);
+}
+
+static int marked_row(void)
+{
+    int marked = -1, count = 0;
+    lv_obj_t * list = settings_list();
+    for(int i = 2; i < (int)lv_obj_get_child_cnt(list); i++) {
+        const lv_obj_t * row = lv_obj_get_child(list, i);
+        if(lv_obj_has_flag(row, LV_OBJ_FLAG_HIDDEN) || !lv_obj_has_state(row, LV_STATE_CHECKED)) continue;
+        marked = i - 2;
+        count++;
+        CHECK(row->coords.y1 >= 56 && row->coords.y2 <= 304);  /* Visible */
+    }
+    CHECK(count <= 1);
+    return marked;
+}
+
+static void Choosing_the_times_to_dim_and_turn_off(void)
+{
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    s_dim = 20;
+    s_off = 300;
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_DisplaySettingsScreen);
+    show_times();
+    CHECK(strcmp(time_shown(3), "20 sec") == 0 && strcmp(time_shown(4), "5 min") == 0);
+
+    tap_at(180, ROW_Y(2));
+    CHECK(ui_is_open(&ui_DimAfterScreen));
+    show_times();
+    wait(50);
+    CHECK(marked_row() == 1);
+    tap_at(180, ROW_Y(3));  /* 1 min */
+    CHECK(ui_sim_asked.dim_after == 60 && ui_sim_asked.off_after == 0 && ui_is_open(&ui_DisplaySettingsScreen));
+    show_times();
+    CHECK(strcmp(time_shown(3), "1 min") == 0 && strcmp(time_shown(4), "5 min") == 0);
+
+    /* Only longer times to turn off: 2, 5, 10, 30 minutes and 1 hour */
+    tap_at(180, ROW_Y(3));
+    CHECK(ui_is_open(&ui_TurnOffAfterScreen));
+    show_times();
+    wait(50);
+    CHECK(lv_obj_has_flag(lv_obj_get_child(settings_list(), 2), LV_OBJ_FLAG_HIDDEN) && marked_row() == 2);
+    tap_at(180, ROW_Y(0));
+    CHECK(ui_sim_asked.off_after == 120 && ui_sim_asked.dim_after == 0 && ui_is_open(&ui_DisplaySettingsScreen));
+    show_times();
+    CHECK(strcmp(time_shown(4), "2 min") == 0);
+
+    /* A time to dim that is longer than that moves the time to turn off */
+    tap_at(180, ROW_Y(2));
+    show_times();
+    ui_SettingsList_scroll_to(settings_list(), LV_COORD_MAX);
+    wait(50);
+    tap_at(180, ROW_Y(3));  /* 5 min */
+    CHECK(ui_sim_asked.dim_after == 300 && ui_sim_asked.off_after == 600);
+    show_times();
+
+    /* The marked one is always on the screen, also when there are fewer */
+    static const int DIM[] = { 10, 20, 30, 60, 120, 300 }, OFF[] = { 60, 120, 300, 600, 1800, 3600 };
+    for(int d = 0; d < 6; d++) {
+        ui_open_now(&ui_DimAfterScreen);
+        ui_DisplaySettingsScreen_set_times(DIM[d], 3600);
+        wait(50);
+        CHECK(marked_row() == d);
+        for(int o = 0; o < 6; o++) {
+            ui_open_now(&ui_TurnOffAfterScreen);
+            ui_DisplaySettingsScreen_set_times(DIM[d], OFF[o]);
+            wait(50);
+            CHECK(marked_row() == (OFF[o] > DIM[d] ? o : -1));
+            ui_open_now(&ui_DisplaySettingsScreen);
+        }
+    }
+    /* Times that other code set are shown too, and none is marked */
+    ui_DisplaySettingsScreen_set_times(45, 90);
+    CHECK(strcmp(time_shown(3), "45 sec") == 0 && strcmp(time_shown(4), "90 sec") == 0);
+    ui_open_now(&ui_DimAfterScreen);
+    ui_DisplaySettingsScreen_set_times(45, 90);
+    CHECK(marked_row() == -1);
+}
+
+static bool storage_shows(const char * label1, const char * value1, const char * label2, const char * value2)
+{
+    const char * expected[2][2] = { { label1, value1 }, { label2, value2 } };
+    lv_obj_t * list = settings_list();
+    for(int i = 0; i < 2; i++) {
+        const lv_obj_t * row = lv_obj_get_child(list, 2 + i);
+        if(lv_obj_has_flag(row, LV_OBJ_FLAG_HIDDEN) != (expected[i][0] == NULL)) return false;
+        for(int text = 0; text < 2 && expected[i][0]; text++) {
+            if(strcmp(lv_label_get_text(lv_obj_get_child(row, text)), expected[i][text]) != 0) return false;
+        }
+    }
+    return true;
+}
+
+static void Storage_is_measured_again_while_the_page_is_open(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    ui_open_now(&ui_StorageScreen);
+    CHECK(ui_sim_asked.measured == 1);
+    wait(60 * 1000);  /* A slow card. Asking again would only make it slower */
+    CHECK(ui_sim_asked.measured == 1);
+
+    ui_storage_t storage = { .card = UI_CARD_READY, .card_used_kb = 0, .card_free_kb = 1023,
+                             .internal_ready = true, .internal_used_kb = 1, .internal_free_kb = 511 };
+    ui_StorageScreen_set(&storage);
+    CHECK(storage_shows("SD card used", "0 KB", "SD card free", "1023 KB"));
+    wait(2100);
+    CHECK(ui_sim_asked.measured == 2);
+    storage.card_used_kb = 1024 + 512;
+    storage.card_free_kb = UINT32_MAX;
+    ui_StorageScreen_set(&storage);
+    CHECK(storage_shows("SD card used", "1.5 MB", "SD card free", "4095.9 GB"));
+
+    storage.card = UI_CARD_NONE;  /* Taken out */
+    ui_StorageScreen_set(&storage);
+    CHECK(storage_shows("SD card", "no card", NULL, NULL));
+    wait(100);
+    CHECK(lv_obj_get_child(settings_list(), 4)->coords.y1 == 120);
+    storage.card = UI_CARD_UNREADABLE;
+    ui_StorageScreen_set(&storage);
+    CHECK(storage_shows("SD card", "not readable", NULL, NULL));
+    storage.card = UI_CARD_READY;
+    storage.card_free_kb = 1024 * 1024;
+    ui_StorageScreen_set(&storage);
+    CHECK(storage_shows("SD card used", "1.5 MB", "SD card free", "1.0 GB"));
+
+    ui_back();
+    wait(500);
+    ui_StorageScreen_set(&storage);  /* Too late */
+    const int measured = ui_sim_asked.measured;
+    wait(10000);
+    CHECK(ui_sim_asked.measured == measured);
+}
+
+static void About_asks_for_a_factory_reset(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    ui_open_now(&ui_AboutScreen);
+    CHECK(strcmp(time_shown(3), "unknown") == 0);
+    ui_AboutScreen_set_battery(0);
+    CHECK(strcmp(time_shown(3), "0%") == 0);
+    ui_AboutScreen_set_battery(100);
+    CHECK(strcmp(time_shown(3), "100%") == 0);
+    ui_AboutScreen_set_battery(-1);
+    CHECK(strcmp(time_shown(3), "unknown") == 0);
+    tap_at(180, ROW_Y(0));
+    tap_at(180, ROW_Y(1));
+    CHECK(ui_sim_asked.resets == 0 && ui_is_open(&ui_AboutScreen));
+    tap_at(180, ROW_Y(3));
+    CHECK(ui_sim_asked.resets == 1);
+}
+
+/* Reads the text on the screen like a person, from the first line to the last, and checks that nothing is missing. Then
+ * the same back to the start */
+static void Licences_can_be_read_completely(void)
+{
+    static char read[70000];
+    int most_blocks = 0;
+    for(int i = 0; i < ui_licence_count; i++) {
+        const char * text = ui_licences[i].text;
+        for(uint32_t at = 0; text[at];) {
+            const uint32_t letter = _lv_txt_encoded_next(text, &at);
+            lv_font_glyph_dsc_t glyph;
+            if(letter == '\n' || (lv_font_get_glyph_dsc(&ui_font_mogra_15, &glyph, letter, 0) && !glyph.is_placeholder)) continue;
+            printf("  %s has a letter that the font lacks: U+%04X\n", ui_licences[i].name, (unsigned)letter);
+            s_failures++;
+        }
+
+        ui_open_now(&ui_WelcomeScreen);
+        ui_open_now(&ui_LicencesScreen);
+        ui_SettingsList_scroll_to(settings_list(), (lv_coord_t)(LV_MIN(i, ui_licence_count - 4) * 64));
+        wait(50);
+        tap_at(180, ROW_Y(i - LV_MIN(i, ui_licence_count - 4)));
+        CHECK(ui_is_open(&ui_LicenceScreen));
+        lv_obj_t * page = settings_list();
+
+        size_t length = 0;
+        int next = 0;
+        lv_coord_t before = -1;
+        while(true) {
+            for(int b = LV_MAX(0, next - ui_LicenceScreen_first_block()); ui_LicenceScreen_block(b); b++) {
+                const size_t size = strlen(ui_LicenceScreen_block(b));
+                if(length + size >= sizeof(read)) break;
+                memcpy(&read[length], ui_LicenceScreen_block(b), size + 1);
+                length += size;
+                next++;
+            }
+            const lv_coord_t place = (lv_coord_t)(ui_LicenceScreen_first_block() * 16 + lv_obj_get_scroll_y(page));
+            if(place == before) break;
+            before = place;
+            /* Never empty space where text should be */
+            CHECK(ui_LicenceScreen_first_block() == 0 || lv_obj_get_scroll_y(page) > 60);
+            swipe_without_waiting(180, 330, 180, 20);
+            wait(300);
+        }
+        CHECK(length == strlen(text) && strcmp(read, text) == 0);
+        most_blocks = LV_MAX(most_blocks, next);
+
+        for(int s = 0; s < 1000 && (ui_LicenceScreen_first_block() > 0 || lv_obj_get_scroll_y(page) > 0); s++) {
+            swipe_without_waiting(180, 60, 180, 350);
+        }
+        wait(1000);
+        CHECK(ui_LicenceScreen_first_block() == 0 && lv_obj_get_scroll_y(page) == 0);
+        CHECK(strncmp(ui_LicenceScreen_block(0), text, strlen(ui_LicenceScreen_block(0))) == 0);
+        SWIPE_RIGHT();
+        CHECK(ui_is_open(&ui_LicencesScreen));
+    }
+    printf("  the longest has %d blocks\n", most_blocks);
+}
+
+/* The picture must not jump when the blocks get other text */
+static void Scrolling_through_a_licence_is_smooth(void)
+{
+    static lv_color_t before[H][W];
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_LicencesScreen);
+    tap_at(180, ROW_Y(3));
+    lv_obj_t * page = settings_list();
+    int first = ui_LicenceScreen_first_block(), changes = 0;
+    for(int i = 0; i < 400; i++) {
+        const int step = i < 200 ? 7 : -7;
+        memcpy(before, s_shown, sizeof(before));
+        lv_obj_scroll_by_bounded(page, 0, (lv_coord_t)-step, LV_ANIM_OFF);
+        wait(40);
+        changes += first != ui_LicenceScreen_first_block();
+        first = ui_LicenceScreen_first_block();
+        if(i == 200) continue;
+        int wrong = 0;
+        for(int y = 20; y < H - 20; y++) wrong += memcmp(s_shown[y], before[y + step], sizeof(before[0])) != 0;
+        if(first > 0 || i > 20) CHECK(wrong == 0);
+    }
+    CHECK(changes > 20);
 }
 
 /* ---- picking a number ---- */
@@ -2798,6 +3237,16 @@ int main(void)
     RUN(A_message_over_the_keyboard_keeps_the_text);
     RUN(Fast_typing_loses_no_letters_after_a_message);
     RUN(A_display_that_dims_or_turns_off_keeps_the_text);
+    RUN(Every_settings_row_opens_its_page_wherever_it_is_tapped);
+    RUN(Settings_pages_can_be_left_at_any_moment);
+    RUN(Settings_lists_stop_at_whole_rows);
+    RUN(Lists_come_back_to_the_same_place);
+    RUN(The_brightness_follows_the_finger);
+    RUN(Choosing_the_times_to_dim_and_turn_off);
+    RUN(Storage_is_measured_again_while_the_page_is_open);
+    RUN(About_asks_for_a_factory_reset);
+    RUN(Licences_can_be_read_completely);
+    RUN(Scrolling_through_a_licence_is_smooth);
     RUN(Dragging_picks_an_hour_and_snaps);
     RUN(Hours_wrap_around);
     RUN(A_fast_swipe_goes_on_and_slows_down);

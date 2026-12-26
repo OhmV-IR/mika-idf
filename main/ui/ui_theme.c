@@ -3,6 +3,9 @@
 ui_colors_t ui_colors;
 
 lv_style_t ui_style_screen;
+lv_style_t ui_style_row;
+lv_style_t ui_style_row_pressed;
+lv_style_t ui_style_row_marked;
 lv_style_t ui_style_text_time;
 lv_style_t ui_style_text_digits;
 lv_style_t ui_style_text_instruction;
@@ -45,6 +48,23 @@ void ui_theme_apply(void)
     lv_style_reset(&ui_style_screen);
     lv_style_set_bg_color(&ui_style_screen, ui_colors.background);
     lv_style_set_bg_opa(&ui_style_screen, LV_OPA_COVER);
+
+    lv_style_reset(&ui_style_row);
+    lv_style_set_bg_color(&ui_style_row, ui_colors.accent_soft);
+    lv_style_set_bg_opa(&ui_style_row, LV_OPA_COVER);
+    lv_style_set_radius(&ui_style_row, 28);
+    lv_style_set_pad_hor(&ui_style_row, 20);
+    lv_style_set_pad_column(&ui_style_row, 10);
+    lv_style_set_layout(&ui_style_row, LV_LAYOUT_FLEX);
+    lv_style_set_flex_flow(&ui_style_row, LV_FLEX_FLOW_ROW);
+    lv_style_set_flex_cross_place(&ui_style_row, LV_FLEX_ALIGN_CENTER);
+    lv_style_set_flex_track_place(&ui_style_row, LV_FLEX_ALIGN_CENTER);
+
+    lv_style_reset(&ui_style_row_pressed);
+    lv_style_set_bg_color(&ui_style_row_pressed, ui_colors.accent_mid);
+
+    lv_style_reset(&ui_style_row_marked);
+    lv_style_set_bg_color(&ui_style_row_marked, ui_colors.text_blue);
 
     text_style(&ui_style_text_time,        &ui_font_mogra_39, ui_colors.text_blue);
     text_style(&ui_style_text_digits,      &ui_font_mogra_38, ui_colors.text_blue);

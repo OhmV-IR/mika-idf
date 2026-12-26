@@ -9,6 +9,7 @@
 // Held while changing the setting, so that two tasks do not undo each other's change
 static std::mutex s_mutex;
 static std::vector<std::string> s_forgotten;  // The Wi-Fi task does not know yet
+static bool s_forgot_all = false;             // The same
 
 // The setting is a text without zero bytes, and a name may contain any other byte. So each network is the length of
 // its name plus one, the name, the length of its password plus one, and the password
@@ -63,7 +64,7 @@ std::optional<WifiNetwork> SavedNetworks_Find(const std::string& name) {
 
 void SavedNetworks_Add(const WifiNetwork& network) {
     std::lock_guard<std::mutex> lock(s_mutex);
-    if (std::find(s_forgotten.begin(), s_forgotten.end(), network.name) != s_forgotten.end()) {
+    if (s_forgot_all || std::find(s_forgotten.begin(), s_forgotten.end(), network.name) != s_forgotten.end()) {
         return;
     }
     std::vector<WifiNetwork> networks = SavedNetworks_Get();
@@ -106,6 +107,17 @@ std::vector<std::string> SavedNetworks_TakeForgotten() {
     std::vector<std::string> forgotten;
     forgotten.swap(s_forgotten);
     return forgotten;
+}
+
+void SavedNetworks_ForgetAll() {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    s_forgot_all = true;
+    Set({});
+}
+
+bool SavedNetworks_TakeForgotAll() {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return std::exchange(s_forgot_all, false);
 }
 
 // If somebody else uses the same name, prefer the network that needs a password: it is less likely to be a fake

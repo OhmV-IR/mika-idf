@@ -299,10 +299,14 @@ void WifiLogic::Checked(uint32_t number, bool online, Time now) {
 
 void WifiLogic::Forget(const std::string& name, Time now) {
     if (!name.empty() && target.name == name) {
-        Set_Status(WIFI_DISCONNECTED, false, "");
-        candidates.clear();
-        Stop(seconds(0), now);
+        ForgetAll(now);  // Nothing else is remembered here
     }
+}
+
+void WifiLogic::ForgetAll(Time now) {
+    Set_Status(WIFI_DISCONNECTED, false, "");
+    candidates.clear();
+    Stop(seconds(0), now);
 }
 
 void WifiLogic::Start_Scan(Time now) {

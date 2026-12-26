@@ -156,6 +156,16 @@ void Wifi_Forget(const std::string& name) {
     }
 }
 
+void Wifi_ForgetAll() {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    SavedNetworks_ForgetAll();
+    s_last_joined.reset();
+    if (s_running) {
+        Wake_Task();
+        s_request = Request{true, {}};
+    }
+}
+
 void Wifi_Scan() {
     std::lock_guard<std::mutex> lock(s_mutex);
     Publish_List(s_running);
@@ -190,7 +200,10 @@ static void Log(const WifiStatus& status) {
     }
 }
 
-static void Forget(const std::vector<std::string>& names) {
+static void Forget(const std::vector<std::string>& names, bool all) {
+    if (all) {
+        s_logic.ForgetAll(steady_clock::now());
+    }
     for (const std::string& name : names) {
         s_logic.Forget(name, steady_clock::now());
     }
@@ -199,25 +212,29 @@ static void Forget(const std::vector<std::string>& names) {
 // Called before anything else can lead to saving a network
 static void Handle_Forgotten() {
     std::vector<std::string> forgotten;
+    bool all = false;
     {
         std::lock_guard<std::mutex> lock(s_mutex);
         forgotten = Take_Forgotten();
+        all = SavedNetworks_TakeForgotAll();
     }
-    Forget(forgotten);
+    Forget(forgotten, all);
 }
 
 static void Handle_Requests() {
     std::vector<std::string> forgotten;
     std::optional<Request> request;
+    bool all = false;
     bool scan = false;
     {
         std::lock_guard<std::mutex> lock(s_mutex);
         forgotten = Take_Forgotten();  // Together with the request, which may be to join one of them again
+        all = SavedNetworks_TakeForgotAll();
         request.swap(s_request);
         std::swap(scan, s_scan_requested);
         s_task_woken = false;
     }
-    Forget(forgotten);
+    Forget(forgotten, all);
     if (request) {
         if (request->cancel) {
             s_logic.Cancel(steady_clock::now());

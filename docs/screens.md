@@ -15,7 +15,7 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | Name | Epic | Figma node | Description |
 |---|---|---|---|
 | `QuickSettingsScreen` | 1 | 134:254 | Swipe-down pop-up: volume with mute, brightness and a Wi-Fi shortcut. The space at the top is for Bluetooth and charging later |
-| `SettingsScreen` | 1 | 58716:285, 58716:338, 58716:391 | List of settings pages: Wi-Fi, display, sound, clock, storage, about. States: `top`, `scrolled`, `end`. Example pages: `display` (58716:444), `about` (58716:473) |
+| `SettingsScreen` | 1 | 58716:285, 58716:338, 58716:391 | List of settings pages: Wi-Fi, display, sound, clock, storage, about. States: `top`, `scrolled`, `end`. Example pages: `display` (58716:444), `about` (58716:473). Built without a frame, from the same rows: `StorageScreen`, `DimAfterScreen`, `TurnOffAfterScreen`, `LicencesScreen` and `LicenceScreen` |
 | `KeyboardScreen` | 1 | 134:251 | On-screen keyboard for Wi-Fi passwords and to-do items. Figma shows only the capitals. The prompt, typed text, lowercase, digits, symbols and show / hide button are in the code |
 | `MessageDialog` | 1 | 58713:235, 58713:244 | Shared pop-up for errors and confirmations: title, a message of up to 4 lines (about 90 characters), one or two buttons. States: `error`, `confirm` |
 | `LowBatteryScreen` | 1 | 58713:255, 58713:264 | Warning before the device shuts itself down. States: `warning`, `shutting-down` |
@@ -73,7 +73,8 @@ they get their own screens.
 - Shared components, below the screens on the page: `CheckRow` (58698:324) for lists with ticks, `Keyboard` (58698:452) and
   `VerticalSlider` (58698:526).
 - Settings pages are lists of `SettingsRow` (58716:282), which has the styles `open`, `switch`, `slider` and `value`. Its
-  description in Figma gives the sizes and says how rows move at the round edge.
+  description in Figma gives the sizes and says how rows move at the round edge. In LVGL: `ui_SettingsList.h`, which does not
+  have `switch` yet.
 - Lists of networks use `WifiRow` (58730:457) and `WifiSignal` (58730:405). Their descriptions say how they behave.
 
 Not named, and not prepared for import: `Screen 16` (129:265), which looks blank; `Screen 26 - Mmmm` (129:272), which seems

@@ -61,6 +61,7 @@ Services do the work and publish events; screens show state and send commands. O
 | Display | Brightness, idle timer, screensaver |
 | Clock | Time, time zone, alarms, timer |
 | Settings | Saved preferences, written a few seconds after the last change |
+| System | How full the storage is, and the factory reset |
 
 **Adding a service.** Clock (`main/impl/ClockService.cpp`) is the shortest example.
 
@@ -162,6 +163,21 @@ Things to know:
   most every 10 seconds. Where a wrong tap does harm, see how `MessageDialog` also waits before a finger counts as lifted.
 - Swipes, opening and closing are tested with `python tools/ui_check/check.py --test`.
 
+**Adding a settings page.** `SettingsScreen` lists the pages in `PAGES` in `main/ui/screens/ui_SettingsScreen.c`.
+
+1. Write the page like any other screen, such as `ui_StorageScreen.c`. If it is a list, make it with
+   `main/ui/components/ui_SettingsList.h`, which has the title, the rows, the slider and the scrolling of the design.
+2. Include its header in `main/ui/ui.h`, and add one line to `PAGES`: its label, the row's name in Figma, its icon and the
+   screen. The order is Wi-Fi, Display, Sound, Clock, Storage, About, and the icons of all six are there. Do not add it to
+   `SCREENS` too. Screens that open from the page, such as a list of networks, do go there.
+3. If it shows settings, fill them in from `Show_Settings` in `main/impl/UiTask.cpp`.
+
+Nothing opens the settings in normal firmware until there is an app menu, which calls `ui_open(&ui_SettingsScreen)`.
+`sdkconfig.settings-test` builds firmware that starts with a button for it.
+
+**Licences.** Settings show the licence of every font and library under About. After adding or updating one, build the
+firmware and run `python main/ui/licences/make_licences.py`. It says so if a library in the firmware has no entry yet.
+
 **Screen memory.** LVGL has 32 KB for widgets, of which the shared styles and the screen manager use about 2.5 KB. The
 screen manager creates a screen when it opens and destroys it when it closes. What slides is a picture of each screen,
 kept in 506 KB of PSRAM, because two screens never exist at once. Artwork is compiled into flash and read from there
@@ -193,7 +209,11 @@ big belongs in PSRAM, with `heap_caps_malloc` and `MALLOC_CAP_SPIRAM`.
 ### Storage
 
 - `idf.py flash` leaves the 512 KB storage partition alone, so **the normal flash command preserves user data**.
-- `idf.py erase-user-data` erases only that partition. A factory reset in settings will clear settings and networks too.
+- `idf.py erase-user-data` erases only that partition.
+- The factory reset in settings erases that partition and the one of NVS, and restarts once both are done. Both are really
+  erased, because otherwise passwords could still be read from the chip. Every Wi-Fi network is forgotten first, so that
+  none is saved while it is going on. A power cut before the end leaves a working device with a part of its data, so reset
+  it again. ESP-IDF keeps the radio's calibration in NVS too, and makes it again when it is missing.
 - Settings and Wi-Fi networks go in NVS (20 KB), which normal flashing already preserves.
 - To-dos, alarms, radio stations and similar go in the storage partition as small files. Save and load them with
   `Storage_Save` and `Storage_Load` from `main/include/Storage.h`. An interrupted save keeps the previous version.
@@ -222,9 +242,38 @@ big belongs in PSRAM, with `heap_caps_malloc` and `MALLOC_CAP_SPIRAM`.
   does not know the time after a restart until it syncs.
 - `main/include/ClockService.h` describes how services and screens use the time. There are no clock events until the time can
   be trusted. The system time is always UTC; only what people see is local time.
-- Finds the time zone from the internet connection's location, with a manual override. Handles daylight saving.
+- Finds the time zone from the internet connection's location, with a manual override. Handles daylight saving: see
+  "Time zone" below.
 - Without Wi-Fi, the time can be set by hand using the alarm's hour and minute pickers.
 - **Limit:** without a rechargeable RTC battery, the time is lost when power is removed, until the next sync.
+
+### Time zone
+
+- `main/include/TimeZoneService.h` describes it, and has the zones by region and city, the choice and setting it.
+- Automatic is the default: looked up after the first connection since the start, then once a day. After a failure the
+  last zone is kept, and it is tried again after 1 minute, then twice as long each time, up to an hour. A zone chosen by
+  hand always wins, and then nothing is looked up.
+- **Daylight saving rules** are in the firmware (`main/impl/TimeZoneData.cpp`, from tzdata 2026f, released 2026-10-27), so
+  clocks change on time without a network. Rules change a few times a year: to update, see
+  `tools/timezones/make_zones.py`, and give the new firmware to the device.
+- Cuba until March 2027, and Gaza, Hebron and most of Greenland for longer, cannot be written as one rule. Their changes are listed one
+  by one, and the service switches them, which needs it to run: a time worked out ahead, such as of an alarm beyond the
+  next change, can be an hour off there.
+- **Limit:** the zone is that of the internet connection. Behind a VPN, or with some mobile networks, it can be another
+  one. Choose it by hand then.
+
+**Lookup service: [ipwho.is](https://ipwho.is)**, by ipwhois.io. It is asked for
+`https://ipwho.is/?fields=success,timezone.id`, without a key or account. Its terms, read 2026-12-25:
+
+| Where | What it says |
+|---|---|
+| [Documentation](https://ipwhois.io/documentation) | The free endpoint costs $0, needs no key, takes HTTPS, allows 1,000 requests a day for each address and allows commercial use. No uptime guarantee |
+| [Terms of Service](https://ipwhois.io/terms), last updated 2026-05-21 | Use of the API is granted "for your personal or internal business purposes". No reselling or passing on of the service. Fair use: access can be limited for excessive use. Provided as is. They can change without notice |
+| [Privacy Policy](https://ipwhois.io/privacy), last updated 2026-01-18 | Usage data, which may include the IP address, can be kept in log files |
+
+Looked at and not chosen: [ipapi.co](https://ipapi.co/terms/), whose terms forbid keeping its data for more than 24 hours;
+[freeipapi.com](https://freeipapi.com), which answers with every zone of the country; and
+[GeoJS](https://www.geojs.io/tos/), whose terms do not say that it is free.
 
 ### Volume, brightness and quick settings
 

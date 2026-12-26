@@ -23,6 +23,9 @@ enum EventType : uint8_t {
     EVENT_ANSWER,   // Event::answer, when the user answered a question. See Messages.h
     EVENT_BUTTON,   // Event::button, when a button was pressed. See InputService.h
     EVENT_AUDIO,    // Something must play or stop. Only for the audio task: use AudioService.h to play sound
+    EVENT_STORAGE,  // Event::storage, some time after EVENT_MEASURE_STORAGE
+    EVENT_MEASURE_STORAGE,  // Asks SystemService how full the SD card and the internal storage are
+    EVENT_FACTORY_RESET,    // Asks SystemService to erase everything. It asks the user first
     EVENT_WIFI,       // Event::wifi, when joining a network makes progress or the connection changes. See WifiService.h
     EVENT_WIFI_LIST,  // Event::wifi_list, when Wifi_Networks changed, or a scan starts or ends
     EVENT_WIFI_WORK,  // Event::wifi_work. Only for the Wi-Fi service
@@ -79,6 +82,20 @@ struct ButtonPress {
     PressKind kind;
 };
 
+enum CardState : uint8_t {
+    STORAGE_CARD_READY,
+    STORAGE_CARD_NONE,
+    STORAGE_CARD_UNREADABLE,  // Not FAT32, or damaged
+    STORAGE_CARD_UNKNOWN,     // A fault on our side
+};
+
+struct StorageState {
+    CardState card;
+    uint32_t card_used_kb, card_free_kb;  // Only if it is STORAGE_CARD_READY
+    bool internal_ready;
+    uint32_t internal_used_kb, internal_free_kb;  // Only if it is ready
+};
+
 enum WifiState : uint8_t { WIFI_DISCONNECTED, WIFI_CONNECTING, WIFI_CONNECTED, WIFI_FAILED };
 enum WifiFailure : uint8_t { WIFI_WRONG_PASSWORD, WIFI_NOT_FOUND, WIFI_NO_INTERNET };
 
@@ -129,6 +146,7 @@ struct Event {
         ScreenState screen;
         MessageAnswer answer;
         ButtonPress button;
+        StorageState storage;
         WifiStatus wifi;
         WifiList wifi_list;
         WifiWork wifi_work;

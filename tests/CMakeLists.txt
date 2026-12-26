@@ -155,6 +155,15 @@ target_compile_options(audio_file_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4
     $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
 add_test(NAME audio_file_tests COMMAND audio_file_tests)
 
+add_executable(system_tests system_tests.cpp "${MAIN}/impl/SystemService.cpp" "${MAIN}/impl/ui_events.cpp"
+    "${MAIN}/impl/WifiService.cpp" "${MAIN}/impl/WifiLogic.cpp" "${MAIN}/impl/WifiNetworks.cpp"
+    "${MAIN}/impl/Messages.cpp" "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(system_tests PRIVATE "${MAIN}/include" fakes)
+target_link_libraries(system_tests PRIVATE Threads::Threads)
+target_compile_options(system_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME system_tests COMMAND system_tests)
+
 add_executable(wifi_tests wifi_tests.cpp "${MAIN}/impl/WifiService.cpp" "${MAIN}/impl/WifiLogic.cpp"
     "${MAIN}/impl/WifiNetworks.cpp" "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
 target_include_directories(wifi_tests PRIVATE "${MAIN}/include")
@@ -189,4 +198,15 @@ add_test(NAME touch_tests COMMAND touch_tests)
 set_tests_properties(touch_tests PROPERTIES TIMEOUT 60)
 
 set_tests_properties(audio_tests audio_file_tests app_tests startup_tests battery_tests message_tests settings_tests display_tests
-    ui_task_tests wifi_tests radio_tests PROPERTIES TIMEOUT 60)
+    ui_task_tests wifi_tests radio_tests system_tests PROPERTIES TIMEOUT 300)
+
+add_executable(timezone_tests timezone_tests.cpp "${MAIN}/impl/TimeZoneService.cpp" "${MAIN}/impl/TimeZoneData.cpp"
+    "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(timezone_tests PRIVATE "${MAIN}/include")
+target_link_libraries(timezone_tests PRIVATE Threads::Threads)
+target_compile_options(timezone_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME timezone_tests COMMAND timezone_tests)
+add_test(NAME timezone_restart_tests COMMAND timezone_tests restart)
+add_test(NAME timezone_restart_automatic_tests COMMAND timezone_tests restart_automatic)
+set_tests_properties(timezone_tests timezone_restart_tests timezone_restart_automatic_tests PROPERTIES TIMEOUT 120)

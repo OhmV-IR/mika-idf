@@ -73,6 +73,33 @@
         "nodeId": "58713:244"
       }
     },
+    "SettingsScreen": {
+      "top": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58716:285"
+      },
+      "scrolled": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58716:338"
+      },
+      "end": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58716:391"
+      },
+      "display": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58716:444"
+      },
+      "about": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58716:473"
+      }
+    },
     "AlarmHourScreen": {
       "default": {
         "ignore": [],

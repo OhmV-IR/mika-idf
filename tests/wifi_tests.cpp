@@ -51,6 +51,7 @@ bool SettingsStore_Write(const char*, const std::string& value) {
     return true;
 }
 bool SettingsStore_Erase() { return true; }
+bool SettingsStore_EraseFlash() { return true; }
 
 static std::atomic<bool> s_tasks_start = true;
 
