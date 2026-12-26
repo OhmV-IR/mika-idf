@@ -14,7 +14,8 @@
 #include "ui.h"  // LVGL UI (main/ui)
 
 // List every event the screens show
-static EventInbox s_inbox("UI", {EVENT_BATTERY, EVENT_CLOCK, EVENT_MESSAGE, EVENT_SETTING, EVENT_STORAGE, EVENT_WIFI});
+static EventInbox s_inbox("UI", {EVENT_BATTERY, EVENT_CLOCK, EVENT_MESSAGE, EVENT_SETTING, EVENT_STORAGE, EVENT_WIFI,
+                                EVENT_LIBRARY, EVENT_COVER, EVENT_PLAYER});
 
 // Only what the user chose to join. What the device does by itself is not news for WifiStatusScreen
 static void Show_Wifi(const WifiStatus& wifi) {
@@ -92,6 +93,15 @@ static void Show(const Event& event) {
         case EVENT_WIFI:
             Show_Wifi(event.wifi);
             ui_QuickSettingsScreen_set_wifi(Wifi_Shown(event.wifi));
+            break;
+        case EVENT_LIBRARY:
+            ui_CoverFlowScreen_update_albums(event.library.scanning);
+            break;
+        case EVENT_COVER:
+            ui_CoverFlowScreen_update_covers();
+            break;
+        case EVENT_PLAYER:
+            ui_CoverFlowScreen_update_song();
             break;
         default:
             break;

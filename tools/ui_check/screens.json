@@ -156,6 +156,13 @@
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58713:264"
       }
+    },
+    "CoverFlowScreen": {
+      "default": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "129:259"
+      }
     }
   }
 }

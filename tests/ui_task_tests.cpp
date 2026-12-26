@@ -57,6 +57,15 @@ void Lvgl_Init() {}
 void ui_init() {}
 void ui_ClockScreen_set_time(int, int) {}
 
+static int s_album_updates, s_cover_updates, s_song_updates;
+static bool s_scanning;
+void ui_CoverFlowScreen_update_albums(bool scanning) {
+    s_album_updates++;
+    s_scanning = scanning;
+}
+void ui_CoverFlowScreen_update_covers() { s_cover_updates++; }
+void ui_CoverFlowScreen_update_song() { s_song_updates++; }
+
 static int s_wifi_sets, s_wifi_stops;
 static ui_wifi_state_t s_wifi_state;
 static std::string s_wifi_name;
@@ -313,6 +322,19 @@ static void Quick_settings_shows_the_settings_and_the_connection() {
     CHECK(s_wifi == UI_QUICK_WIFI_CONNECTED);
 }
 
+static void The_cover_flow_hears_of_the_library_covers_and_player() {
+    s_album_updates = s_cover_updates = s_song_updates = 0;
+    Event library = {EVENT_LIBRARY, {}};
+    library.library = {true, 3};
+    Events_Publish(library);
+    Events_Publish(Event{EVENT_COVER, {}});
+    Events_Publish(Event{EVENT_PLAYER, {}});
+    Ui_Loop();
+    CHECK(s_album_updates == 1 && s_scanning && s_cover_updates == 1 && s_song_updates == 1);
+    ui_event_opened();  // A screen that opens gets the newest of each
+    CHECK(s_album_updates == 2 && s_cover_updates == 2 && s_song_updates == 2);
+}
+
 // With the shortest times: dimmed after 5 seconds and off after 10
 static void A_question_does_not_keep_the_screen_on() {
     SETTING_DIM_AFTER.Set(5);
@@ -397,6 +419,7 @@ int main() {
     RUN(Quick_settings_shows_the_settings_and_the_connection);
     RUN(The_status_screen_follows_what_the_user_chose);
     RUN(A_screen_that_opens_shows_the_present_values);
+    RUN(The_cover_flow_hears_of_the_library_covers_and_player);
     RUN(A_question_does_not_keep_the_screen_on);
     RUN(A_low_battery_warning_wakes_the_screen_and_shows_once);
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures);

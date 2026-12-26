@@ -13,6 +13,9 @@
  * Also define versions of the callbacks declared in main/ui/ui_events.h here, which do nothing or remember what was
  * asked; the real ones live in main/impl.
  */
+#include <stdio.h>
+#include <string.h>
+
 #include "ui_sim.h"
 #include "ui.h"
 #include "screens/ui_CurvedTitleTestScreens.h"
@@ -34,6 +37,52 @@ void ui_event_factory_reset(void) { ui_sim_asked.resets++; }
 void ui_event_test_save(void) {}
 void ui_event_test_look(void) {}
 
+/* ---- The albums of CoverFlowScreen ---- */
+ui_sim_albums_t ui_sim_albums = {.count = 13, .playing = 2, .played = -1};
+
+/* The covers of the Figma frame, in the first five albums, at the sizes it shows them. They are cut out of its
+ * reference: refs/CoverFlowScreen.default.png, at (10,136), (70,136), (125,127), (198,136) and (256,136), in RGB565 */
+static uint16_t s_art[4][88 * 88], s_art_middle[105 * 105], s_plain[105 * 105];
+
+static void load_art(void)
+{
+    char path[1024];
+    lv_snprintf(path, sizeof(path), "%s", __FILE__);
+    char * name = path + strlen(path);
+    while(name > path && name[-1] != '/' && name[-1] != '\\') name--;
+    lv_snprintf(name, (uint32_t)(path + sizeof(path) - name), "covers/CoverFlowScreen.bin");
+    FILE * file = fopen(path, "rb");
+    if(!file || fread(s_art[0], sizeof(s_art[0]), 2, file) != 2 || fread(s_art_middle, sizeof(s_art_middle), 1, file) != 1 ||
+       fread(s_art[2], sizeof(s_art[0]), 2, file) != 2) {
+        ui_sim_error("Cannot read %s", path);
+    }
+    if(file) fclose(file);
+}
+
+int ui_event_albums(void) { return ui_sim_albums.count; }
+uint32_t ui_event_album_id(int album) { return ui_sim_albums.first_id + (uint32_t)album + 1; }
+const char * ui_event_album_name(int album)
+{
+    static char name[32];
+    if(album == 2) return "Kingdom of fear";
+    lv_snprintf(name, sizeof(name), "Album %d", album);
+    return name;
+}
+const char * ui_event_album_song(int album) { LV_UNUSED(album); return ui_sim_albums.song ? ui_sim_albums.song : "Song title"; }
+int ui_event_album_playing(void) { return ui_sim_albums.playing; }
+
+const uint16_t * ui_event_album_cover(int album, int slot, int size)
+{
+    ui_sim_albums.held[slot][size == 105] = album + 1;
+    if(album < 0 || ui_sim_albums.loading) return NULL;
+    if(album == 2 && size == 105) return s_art_middle;
+    if(album < 5 && album != 2 && size == 88) return s_art[album < 2 ? album : album - 1];
+    return s_plain;
+}
+
+void ui_event_album_play(int album) { ui_sim_albums.played = album; }
+void ui_event_albums_closed(void) { memset(ui_sim_albums.held, 0, sizeof(ui_sim_albums.held)); }
+
 static lv_obj_t * open(const ui_screen_t * screen)
 {
     ui_init();
@@ -50,6 +99,30 @@ static lv_obj_t * title_messages(void) { return open(&ui_CurvedTitleTestScreens[
 static lv_obj_t * title_relax_start(void) { return open(&ui_CurvedTitleTestScreens[5]); }
 
 static lv_obj_t * welcome(void) { return open(&ui_WelcomeScreen); }
+
+static lv_obj_t * cover_flow(int count, int playing, bool loading)
+{
+    load_art();
+    ui_sim_albums.count = count;
+    ui_sim_albums.playing = playing;
+    ui_sim_albums.loading = loading;
+    return open(&ui_CoverFlowScreen);
+}
+
+/* In Figma. The other states have no frame of their own */
+static lv_obj_t * cover_flow_default(void) { return cover_flow(13, 2, false); }
+static lv_obj_t * cover_flow_loading(void) { return cover_flow(13, 2, true); }
+static lv_obj_t * cover_flow_first(void) { return cover_flow(13, 0, false); }
+static lv_obj_t * cover_flow_last(void) { return cover_flow(13, 12, false); }
+static lv_obj_t * cover_flow_none(void) { return cover_flow(0, -1, false); }
+static lv_obj_t * cover_flow_long_name(void)
+{
+    lv_obj_t * screen = cover_flow(13, 2, false);
+    ui_sim_albums.song = "A song with a very long name that does not fit";
+    ui_CoverFlowScreen_update_song();
+    return screen;
+}
+
 static lv_obj_t * clock_screen(void)
 {
     lv_obj_t * screen = open(&ui_ClockScreen);
@@ -443,6 +516,12 @@ static lv_obj_t * low_battery_empty(void) { return low_battery(0, true); }
 
 const ui_scenario_t ui_scenarios[] = {
     { "WelcomeScreen", "default", welcome },
+    { "CoverFlowScreen", "default", cover_flow_default },
+    { "CoverFlowScreen", "loading", cover_flow_loading },
+    { "CoverFlowScreen", "first", cover_flow_first },
+    { "CoverFlowScreen", "last", cover_flow_last },
+    { "CoverFlowScreen", "none", cover_flow_none },
+    { "CoverFlowScreen", "long_name", cover_flow_long_name },
     { "CurvedTitle", "cover_flow", title_cover_flow },
     { "CurvedTitle", "to_do", title_to_do },
     { "CurvedTitle", "mood_intro", title_mood_intro },

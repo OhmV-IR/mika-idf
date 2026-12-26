@@ -1,0 +1,134 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Cover5",
+      "type": "rounded-rectangle",
+      "box": [
+        256.5,
+        136.12,
+        87.75,
+        87.75
+      ]
+    },
+    {
+      "name": "Cover1",
+      "type": "rounded-rectangle",
+      "box": [
+        10.12,
+        136.12,
+        87.75,
+        87.75
+      ]
+    },
+    {
+      "name": "Mascot",
+      "type": "rounded-rectangle",
+      "box": [
+        241.88,
+        262.12,
+        31.5,
+        69.75
+      ]
+    },
+    {
+      "name": "ScreenTitle",
+      "type": "text-path",
+      "box": [
+        97.88,
+        22.5,
+        174.38,
+        69.75
+      ]
+    },
+    {
+      "name": "Cover4",
+      "type": "rounded-rectangle",
+      "box": [
+        198.0,
+        136.12,
+        87.75,
+        87.75
+      ]
+    },
+    {
+      "name": "Cover2",
+      "type": "rounded-rectangle",
+      "box": [
+        69.75,
+        136.12,
+        87.75,
+        87.75
+      ]
+    },
+    {
+      "name": "CoverSelected",
+      "type": "rounded-rectangle",
+      "box": [
+        124.88,
+        127.12,
+        104.62,
+        104.62
+      ]
+    },
+    {
+      "name": "ProgressBar",
+      "type": "instance",
+      "box": [
+        36.0,
+        252.0,
+        288.0,
+        19.12
+      ]
+    },
+    {
+      "name": "AlbumTitle",
+      "type": "text",
+      "box": [
+        90.0,
+        100.12,
+        173.25,
+        19.12
+      ]
+    },
+    {
+      "name": "SongTitle",
+      "type": "text",
+      "box": [
+        147.38,
+        85.5,
+        59.62,
+        21.38
+      ]
+    },
+    {
+      "name": "SpeechBubble",
+      "type": "frame",
+      "box": [
+        146.25,
+        281.25,
+        95.62,
+        65.25
+      ]
+    },
+    {
+      "name": "SpeechText",
+      "type": "text",
+      "box": [
+        159.75,
+        301.5,
+        73.12,
+        24.75
+      ]
+    }
+  ]
+}

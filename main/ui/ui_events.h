@@ -6,6 +6,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #include "lvgl.h"
 
@@ -34,6 +35,22 @@ void ui_event_measure_storage(void);
 
 /* Ask the user if everything should be erased, and do so after a yes. */
 void ui_event_factory_reset(void);
+
+/* CoverFlowScreen, in CoverFlow.cpp. An album is a folder of the card with songs. They are counted from 0. */
+#define UI_ALBUM_COVER_SLOTS 8
+
+int ui_event_albums(void);                    /* Reads the albums again and returns how many there are */
+uint32_t ui_event_album_id(int album);        /* A number that stays with the album while the device runs */
+const char * ui_event_album_name(int album);  /* Until the next ui_event_albums or ui_event_albums_closed */
+const char * ui_event_album_song(int album);  /* The song that plays, if it is of this album, else its first one */
+int ui_event_album_playing(void);             /* The album of the player's song, or -1 */
+
+/* The cover in RGB565, size * size pixels, or NULL while there is none. Each slot keeps one picture of each size, until
+ * the next call with that slot and size. Album -1 lets it go. size is 88 or 105 */
+const uint16_t * ui_event_album_cover(int album, int slot, int size);
+
+void ui_event_album_play(int album);
+void ui_event_albums_closed(void);            /* Lets go of the albums and all covers */
 
 /* Example: void ui_event_play_pause(lv_event_t * e); */
 

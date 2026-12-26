@@ -11,6 +11,17 @@ typedef struct {
 
 extern const ui_scenario_t ui_scenarios[]; /* ends with a zeroed entry */
 
+/* The albums that CoverFlowScreen gets, and what it asked for */
+typedef struct {
+    int count, playing;  /* How many there are, and the one that plays or -1 */
+    uint32_t first_id;   /* Added to their numbers. Raise it by 1 and count by 1, and each album moves on by a place */
+    bool loading;        /* No cover is there yet */
+    const char * song;   /* What they give as the song, or NULL for the usual */
+    int played;          /* The album that a tap asked for */
+    int held[8][2];      /* The album whose cover each slot keeps, plus 1. 0 for none. A small and a large one */
+} ui_sim_albums_t;
+extern ui_sim_albums_t ui_sim_albums;
+
 /* What WifiStatusScreen asked for */
 extern int ui_sim_wifi_cancels, ui_sim_wifi_retries;
 extern bool ui_sim_wifi_forgotten; /* Retry has nothing to join */
