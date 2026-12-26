@@ -1,5 +1,6 @@
-// The part of the library that uses the SD card. For LibraryService.cpp and LibraryIndex.cpp only, everything else uses
-// LibraryService.h. tests/library_tests.cpp has its own version, which uses a folder on the PC.
+// The part of the library that uses the SD card. For LibraryService.cpp, LibraryIndex.cpp and CoverService.cpp only,
+// everything else uses LibraryService.h. tests/library_tests.cpp and tests/cover_tests.cpp have their own versions,
+// which use folders on the PC.
 //
 // Paths are from the card's root and start with '/', such as "/Jazz/So What.mp3". Names are UTF-8.
 #pragma once

@@ -4,6 +4,7 @@
 #include "AudioService.h"
 #include "AudioTest.h"
 #include "ClockService.h"
+#include "CoverService.h"
 #include "DisplayService.h"
 #include "Messages.h"
 #include "LibraryService.h"
@@ -79,6 +80,7 @@ static const Service SERVICES[] = {
 #if CONFIG_USB_COMMANDS
     {"USB commands", UsbCommands_Start},
 #endif
+    {"Covers", Cover_Start},
     {"Library", Library_Start},  // Last, so that the scan takes no memory from the start of the others
 };
 

@@ -1,5 +1,6 @@
 /**
- * Reads the title, artist, album, track number and length of a music file, for the library.
+ * Reads the title, artist, album, track number and length of a music file, for the library, and the pictures in it,
+ * for CoverService.
  *
  *   MP3         ID3v2.2 to 2.4 and ID3v1
  *   AAC         ADTS, with the same tags as MP3. Its length is an estimate
@@ -7,14 +8,19 @@
  *   FLAC, Ogg   Vorbis comments, also for Opus and FLAC inside Ogg
  *   WAV         LIST INFO and ID3v2
  *
+ * Pictures are read from ID3v2 (APIC and PIC), the covr atom of M4A, and the picture blocks of FLAC and Ogg.
+ *
  * A damaged file or tag never makes it crash, read outside the file or loop forever.
  * Uses only standard C++, so tests/ can run it on a PC.
  */
 #pragma once
 #include <cstdint>
 #include <cstdio>
+#include <functional>
 #include <string>
 #include <string_view>
+
+#include "PictureDecoder.h"
 
 enum AudioFormat : uint8_t {
     AUDIO_UNKNOWN,  // Not a music file
@@ -48,3 +54,8 @@ enum TagsResult : uint8_t {
 
 // `size` is that of the file, which must be open for reading.
 TagsResult SongTags_Read(FILE* file, uint32_t size, AudioFormat format, SongTags* tags);
+
+// Calls `use` with each picture in the file, as it is stored, until it returns true: front covers first, then the
+// others, and at most 4. True if `use` did. `size` is that of the file, which must be open for reading.
+bool SongTags_ReadPicture(FILE* file, uint32_t size, AudioFormat format,
+                          const std::function<bool(PictureStream&)>& use);

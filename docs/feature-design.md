@@ -283,6 +283,11 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
   all that the library writes, and it can be deleted: the next start then reads every file again. Only files whose size or
   date changed are read again.
 - Hidden and system files and folders, and names that start with a dot, are ignored. A damaged file is left out.
+- **Covers:** the picture inside the song file, else an image in its folder named `cover`, `folder`, `front`, `albumart` or
+  `album` (`.jpg`, `.jpeg` or `.png`), else a placeholder. Screens use `main/include/CoverService.h` and
+  `main/ui/components/ui_Cover.h`. Pictures up to 4096 pixels a side, about 9 megapixels and 10 MB can be used. The
+  decoders are our own (`main/impl/JpegDecoder.cpp` and `PngDecoder.cpp`), because those that come with ESP-IDF and
+  LVGL cannot read progressive JPEG.
 
 **Player features**
 

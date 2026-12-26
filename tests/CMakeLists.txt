@@ -34,6 +34,23 @@ target_compile_options(library_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4$<S
 add_test(NAME library_tests COMMAND library_tests)
 set_tests_properties(library_tests PROPERTIES TIMEOUT 300)
 
+# Album covers: the picture decoders and the cover service, with a card on the PC and the files in cover_samples/
+add_executable(cover_tests cover_tests.cpp "${MAIN}/impl/CoverService.cpp" "${MAIN}/impl/PictureDecoder.cpp"
+    "${MAIN}/impl/JpegDecoder.cpp" "${MAIN}/impl/PngDecoder.cpp" "${MAIN}/impl/SongTags.cpp"
+    "${MAIN}/impl/LibraryService.cpp" "${MAIN}/impl/LibraryIndex.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(cover_tests PRIVATE "${MAIN}/include" fakes/library)
+target_link_libraries(cover_tests PRIVATE Threads::Threads)
+target_compile_definitions(cover_tests PRIVATE COVER_SAMPLES="${CMAKE_CURRENT_LIST_DIR}/cover_samples"
+    LIBRARY_SAMPLES="${CMAKE_CURRENT_LIST_DIR}/library_samples")
+target_compile_options(cover_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4$<SEMICOLON>/utf-8,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+# Without these, a container of MSVC allocates where it cannot fail, so running out of memory would end the program
+if(MSVC)
+    target_compile_definitions(cover_tests PRIVATE _ITERATOR_DEBUG_LEVEL=0)
+endif()
+add_test(NAME cover_tests COMMAND cover_tests)
+set_tests_properties(cover_tests PROPERTIES TIMEOUT 300)
+
 # The ESP32 crashes if a global variable's constructor uses a lock, so here locks refuse to work until main()
 add_executable(startup_tests startup_tests.cpp "${MAIN}/impl/Events.cpp")
 target_include_directories(startup_tests PRIVATE "${MAIN}/include")

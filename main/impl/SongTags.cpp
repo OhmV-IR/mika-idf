@@ -215,6 +215,90 @@ uint16_t Number(std::string_view text) {
     return static_cast<uint16_t>(number);
 }
 
+// ---- Pictures ----
+
+constexpr int MAX_PICTURES = 4;  // That are tried
+constexpr uint8_t FRONT_COVER = 3;  // The kind of picture that ID3 and FLAC give a front cover
+
+// Hands the pictures of a file to whoever wants one. The file is gone through twice: first for front covers
+struct Pictures {
+    explicit Pictures(const std::function<bool(PictureStream&)>& use) : use(use) {}
+
+    const std::function<bool(PictureStream&)>& use;
+    bool front = true;  // Looking for front covers, or for the others
+    int tried = 0;
+    bool used = false;
+
+    bool Wants(uint8_t kind) const { return !Done() && (kind == FRONT_COVER) == front; }
+    bool Done() const { return used || tried >= MAX_PICTURES; }
+    void Offer(PictureStream& picture) {
+        tried++;
+        used = use(picture);
+    }
+};
+
+class FileRange final : public Source {
+    public:
+        FileRange(Reader& file, uint32_t from, uint32_t to) : file(file), at(from), end(to) {}
+
+        bool Read(void* buffer, size_t length) override {
+            if (length > end - at || !file.Read(at, buffer, length)) {
+                return false;
+            }
+            at += static_cast<uint32_t>(length);
+            return true;
+        }
+        bool Skip(size_t length) override {
+            if (length > end - at) {
+                return false;
+            }
+            at += static_cast<uint32_t>(length);
+            return true;
+        }
+
+    private:
+        Reader& file;
+        uint32_t at;
+        const uint32_t end;
+};
+
+// A picture that is the next `length` bytes of a source
+class SourcePicture final : public PictureStream {
+    public:
+        SourcePicture(Source& source, uint32_t length) : source(source), left(length) {}
+
+        size_t Read(uint8_t* buffer, size_t length) override {
+            const size_t count = std::min<size_t>(length, left);
+            if (count == 0 || !source.Read(buffer, count)) {
+                return 0;
+            }
+            left -= static_cast<uint32_t>(count);
+            return count;
+        }
+
+    private:
+        Source& source;
+        uint32_t left;
+};
+
+// The picture block of FLAC, which Ogg files have too
+void Offer_Flac_Picture(Source& block, Pictures& pictures) {
+    uint8_t number[4];
+    if (!block.Read(number, 4) || !pictures.Wants(Be32(number) == FRONT_COVER ? FRONT_COVER : 0)) {
+        return;
+    }
+    for (int text = 0; text < 2; text++) {  // The type of the picture and its description
+        if (!block.Read(number, 4) || !block.Skip(Be32(number))) {
+            return;
+        }
+    }
+    if (!block.Skip(16) || !block.Read(number, 4)) {  // Width, height, depth and colours
+        return;
+    }
+    SourcePicture picture(block, Be32(number));
+    pictures.Offer(picture);
+}
+
 // ---- ID3 ----
 
 uint32_t Syncsafe(const uint8_t* data) {
@@ -331,7 +415,97 @@ uint32_t Id3v2_Size(Reader& file, uint32_t at) {
     return 10 + Syncsafe(header + 6) + (footer ? 10 : 0);
 }
 
-void Read_Id3v2(Reader& file, uint32_t start, SongTags* tags) {
+// The contents of one frame. In 2.4, each frame can have its own "unsynchronisation"
+class Id3Frame final : public PictureStream {
+    public:
+        Id3Frame(Id3Stream& stream, uint32_t size, bool unsynchronised)
+            : stream(stream), left(size), unsynchronised(unsynchronised) {}
+
+        uint32_t Left() const { return left; }  // Of the frame as it is stored
+
+        int Byte() {
+            while (left > 0) {
+                uint8_t byte = 0;
+                if (!stream.Read(&byte, 1)) {
+                    return -1;
+                }
+                left--;
+                const bool added = unsynchronised && byte == 0 && previous == 0xFF;
+                previous = byte;
+                if (!added) {
+                    return byte;
+                }
+            }
+            return -1;
+        }
+
+        size_t Read(uint8_t* buffer, size_t length) override {
+            if (!unsynchronised) {
+                const size_t count = std::min<size_t>(length, left);
+                if (count == 0 || !stream.Read(buffer, count)) {
+                    return 0;
+                }
+                left -= static_cast<uint32_t>(count);
+                return count;
+            }
+            size_t count = 0;
+            for (int byte = 0; count < length && (byte = Byte()) >= 0;) {
+                buffer[count++] = static_cast<uint8_t>(byte);
+            }
+            return count;
+        }
+
+    private:
+        Id3Stream& stream;
+        uint32_t left;
+        const bool unsynchronised;
+        uint8_t previous = 0;
+};
+
+// An APIC frame, or PIC in version 2.2: how its text is coded, the type, the kind, a description and the picture
+void Offer_Id3_Picture(Id3Frame& frame, int version, int extra, Pictures& pictures) {
+    for (int i = 0; i < extra; i++) {  // What the flags of the frame add before its contents
+        if (frame.Byte() < 0) {
+            return;
+        }
+    }
+    const int coding = frame.Byte();
+    if (coding < 0 || coding > 3) {
+        return;
+    }
+    if (version == 2) {  // The type is 3 letters
+        for (int i = 0; i < 3; i++) {
+            if (frame.Byte() < 0) {
+                return;
+            }
+        }
+    } else {
+        int letter = 0;
+        do {
+            letter = frame.Byte();
+        } while (letter > 0);
+        if (letter < 0) {
+            return;
+        }
+    }
+    const int kind = frame.Byte();
+    if (kind < 0 || !pictures.Wants(static_cast<uint8_t>(kind))) {
+        return;
+    }
+    const bool wide = coding == 1 || coding == 2;  // UTF-16, where the description ends with two zeros
+    int first = 0;
+    int second = 0;
+    do {
+        first = frame.Byte();
+        second = wide ? frame.Byte() : 0;
+    } while (first >= 0 && second >= 0 && (first != 0 || second != 0));
+    if (first >= 0 && second >= 0) {
+        pictures.Offer(frame);
+    }
+}
+
+// Reads the texts of a tag into `tags`, or with `pictures`, offers its pictures instead
+void Read_Id3v2(Reader& file, uint32_t start, SongTags* tags, Pictures* pictures = nullptr) {
     uint8_t header[10];
     if (!file.Read(start, header, sizeof(header))) {
         return;
@@ -380,6 +554,21 @@ void Read_Id3v2(Reader& file, uint32_t start, SongTags* tags) {
         const bool length = id == "TLEN" || id == "TLE";  // In milliseconds
         const uint8_t format = version == 2 ? 0 : data[9];
         const bool packed = (version == 3 && (format & 0xC0) != 0) || (version == 4 && (format & 0x0C) != 0);
+        if (pictures != nullptr) {
+            if ((id == "APIC" || id == "PIC") && !packed) {
+                Id3Frame content(stream, size, version == 4 && (all_unsynchronised || (format & 0x02) != 0));
+                const int extra = version == 3   ? ((format & 0x20) != 0 ? 1 : 0)
+                                  : version == 4 ? ((format & 0x40) != 0 ? 1 : 0) + ((format & 0x01) != 0 ? 4 : 0)
+                                                 : 0;
+                Offer_Id3_Picture(content, version, extra, *pictures);
+                if (pictures->Done() || !stream.Skip(content.Left())) {
+                    return;
+                }
+            } else if (!stream.Skip(size)) {
+                return;
+            }
+            continue;
+        }
         if (!(title || artist || album || track || length) || packed) {  // Compressed or encrypted
             if (!stream.Skip(size)) {
                 return;
@@ -420,14 +609,14 @@ void Read_Id3v2(Reader& file, uint32_t start, SongTags* tags) {
 }
 
 // Reads the tags at the start, and returns where the sound begins
-uint32_t Read_Leading_Tags(Reader& file, SongTags* tags) {
+uint32_t Read_Leading_Tags(Reader& file, SongTags* tags, Pictures* pictures = nullptr) {
     uint32_t at = 0;
     for (int i = 0; i < 8; i++) {  // Some files have two
         const uint32_t size = Id3v2_Size(file, at);
         if (size == 0) {
             break;
         }
-        Read_Id3v2(file, at, tags);
+        Read_Id3v2(file, at, tags, pictures);
         at += std::min(size, file.size - at);
     }
     return at;
@@ -668,6 +857,41 @@ void Read_M4a_Item(Reader& file, const Atom& item, SongTags* tags, std::string* 
     }
 }
 
+// Finds the list of tags, which is in moov, mostly inside udta
+bool Find_M4a_List(Reader& file, const Atom& moov, Atom* list) {
+    Atom parent = {};
+    Atom meta = {};
+    uint8_t data[8];
+    const bool has_udta = Find_Atom(file, moov.data, moov.end, "udta", &parent);
+    if (!Find_Atom(file, has_udta ? parent.data : moov.data, has_udta ? parent.end : moov.end, "meta", &meta) ||
+        meta.end - meta.data < 8 || !file.Read(meta.data, data, 8)) {
+        return false;
+    }
+    // Usually 4 bytes of version and flags come before the atoms inside, but not in every file
+    const uint32_t inside = Is(data + 4, "hdlr") ? meta.data : meta.data + 4;
+    return Find_Atom(file, inside, meta.end, "ilst", list);
+}
+
+// The covr item holds one or more pictures, which all count as front covers
+void Read_M4a_Pictures(Reader& file, Pictures& pictures) {
+    Atom moov = {};
+    Atom list = {};
+    Atom cover = {};
+    if (!pictures.Wants(FRONT_COVER) || !Find_Atom(file, 0, file.size, "moov", &moov) ||
+        !Find_M4a_List(file, moov, &list) || !Find_Atom(file, list.data, list.end, "covr", &cover)) {
+        return;
+    }
+    Atom data = {};
+    uint32_t at = cover.data;
+    for (int i = 0; i < MAX_PARTS && !pictures.Done() && Next_Atom(file, at, cover.end, &data); i++) {
+        if (memcmp(data.type, "data", 4) == 0 && data.end - data.data > 8) {  // Its type and language come first
+            FileRange source(file, data.data + 8, data.end);
+            SourcePicture picture(source, data.end - data.data - 8);
+            pictures.Offer(picture);
+        }
+    }
+}
+
 bool Read_M4a(Reader& file, SongTags* tags) {
     Atom moov = {};
     Atom header = {};
@@ -682,17 +906,8 @@ bool Read_M4a(Reader& file, SongTags* tags) {
             tags->seconds = Seconds(static_cast<uint64_t>(Be32(data + 24)) << 32 | Be32(data + 28), Be32(data + 20));
         }
     }
-    Atom parent = {};
-    Atom meta = {};
-    const bool has_udta = Find_Atom(file, moov.data, moov.end, "udta", &parent);
-    if (!Find_Atom(file, has_udta ? parent.data : moov.data, has_udta ? parent.end : moov.end, "meta", &meta) ||
-        meta.end - meta.data < 8 || !file.Read(meta.data, data, 8)) {
-        return true;
-    }
-    // Usually 4 bytes of version and flags come before the atoms inside, but not in every file
-    const uint32_t inside = Is(data + 4, "hdlr") ? meta.data : meta.data + 4;
     Atom list = {};
-    if (!Find_Atom(file, inside, meta.end, "ilst", &list)) {
+    if (!Find_M4a_List(file, moov, &list)) {
         return true;
     }
     std::string album_artist;
@@ -747,31 +962,6 @@ void Read_Comments(Source& source, SongTags* tags) {
 
 // ---- FLAC ----
 
-class FileRange final : public Source {
-    public:
-        FileRange(Reader& file, uint32_t from, uint32_t to) : file(file), at(from), end(to) {}
-
-        bool Read(void* buffer, size_t length) override {
-            if (length > end - at || !file.Read(at, buffer, length)) {
-                return false;
-            }
-            at += static_cast<uint32_t>(length);
-            return true;
-        }
-        bool Skip(size_t length) override {
-            if (length > end - at) {
-                return false;
-            }
-            at += static_cast<uint32_t>(length);
-            return true;
-        }
-
-    private:
-        Reader& file;
-        uint32_t at;
-        const uint32_t end;
-};
-
 bool Read_Flac(Reader& file, SongTags* tags) {
     uint32_t at = Read_Leading_Tags(file, tags);
     uint8_t data[18];
@@ -813,6 +1003,127 @@ bool Read_Flac(Reader& file, SongTags* tags) {
     tags->album = comments.album.empty() ? tags->album : comments.album;
     tags->track = comments.track == 0 ? tags->track : comments.track;
     return has_information;
+}
+
+// Comments hold pictures as a picture block of FLAC, written in base64
+class Base64Source final : public Source {
+    public:
+        Base64Source(Source& source, uint32_t length) : source(source), left(length) {}
+
+        bool Read(void* buffer, size_t length) override {
+            uint8_t* out = static_cast<uint8_t*>(buffer);
+            while (length > 0) {
+                if (ready >= 8) {
+                    ready -= 8;
+                    if (out != nullptr) {
+                        *out++ = static_cast<uint8_t>(bits >> ready);
+                    }
+                    length--;
+                    continue;
+                }
+                if (at == filled) {
+                    filled = std::min<size_t>(sizeof(part), left);
+                    at = 0;
+                    if (filled == 0 || !source.Read(part, filled)) {
+                        return false;
+                    }
+                    left -= static_cast<uint32_t>(filled);
+                }
+                const char c = part[at++];
+                const int value = c >= 'A' && c <= 'Z'   ? c - 'A'
+                                  : c >= 'a' && c <= 'z' ? c - 'a' + 26
+                                  : c >= '0' && c <= '9' ? c - '0' + 52
+                                  : c == '+'             ? 62
+                                  : c == '/'             ? 63
+                                                         : -1;
+                if (value < 0) {
+                    return false;  // Such as '=', which only comes at the end
+                }
+                bits = bits << 6 | static_cast<uint32_t>(value);
+                ready += 6;
+            }
+            return true;
+        }
+        bool Skip(size_t length) override { return Read(nullptr, length); }
+
+        // Past what is left of the text
+        bool Finish() { return source.Skip(left); }
+
+    private:
+        Source& source;
+        uint32_t left;  // Characters that are still in the source
+        char part[256] = {};
+        size_t at = 0;
+        size_t filled = 0;
+        uint32_t bits = 0;
+        int ready = 0;  // Bits not yet given out
+};
+
+void Read_Comment_Pictures(Source& source, Pictures& pictures) {
+    static const char KEY[] = "METADATA_BLOCK_PICTURE=";
+    constexpr uint32_t KEY_LENGTH = sizeof(KEY) - 1;
+    uint8_t number[4];
+    if (!source.Read(number, 4) || !source.Skip(Le32(number)) || !source.Read(number, 4)) {  // The writer's name
+        return;
+    }
+    const uint32_t count = std::min<uint32_t>(Le32(number), MAX_PARTS);
+    for (uint32_t i = 0; i < count && !pictures.Done(); i++) {
+        if (!source.Read(number, 4)) {
+            return;
+        }
+        uint32_t length = Le32(number);
+        char key[KEY_LENGTH] = {};
+        bool picture = length > KEY_LENGTH;
+        if (picture) {
+            if (!source.Read(key, KEY_LENGTH)) {
+                return;
+            }
+            length -= KEY_LENGTH;
+            for (uint32_t c = 0; c < KEY_LENGTH; c++) {
+                const char letter = key[c] >= 'a' && key[c] <= 'z' ? static_cast<char>(key[c] - 'a' + 'A') : key[c];
+                picture = picture && letter == KEY[c];
+            }
+        }
+        if (picture) {
+            Base64Source block(source, length);
+            Offer_Flac_Picture(block, pictures);
+            if (!pictures.Done() && !block.Finish()) {
+                return;
+            }
+        } else if (!source.Skip(length)) {
+            return;
+        }
+    }
+}
+
+void Read_Flac_Pictures(Reader& file, Pictures& pictures) {
+    SongTags unused;
+    uint32_t at = Read_Leading_Tags(file, &unused);
+    uint8_t data[4];
+    if (!file.Read(at, data, 4) || !Is(data, "fLaC")) {
+        return;
+    }
+    at += 4;
+    for (int block = 0; block < MAX_PARTS && !pictures.Done() && file.Read(at, data, 4); block++) {
+        const bool last = (data[0] & 0x80) != 0;
+        const int type = data[0] & 0x7F;
+        const uint32_t length = Be24(data + 1);
+        const uint32_t from = at + 4;
+        const uint32_t to = from + std::min(length, file.size - from);
+        FileRange source(file, from, to);
+        if (type == 4) {
+            Read_Comment_Pictures(source, pictures);
+        } else if (type == 6) {
+            Offer_Flac_Picture(source, pictures);
+        }
+        if (last || to - from < length) {
+            break;
+        }
+        at = to;
+    }
+    if (!pictures.Done()) {
+        Read_Leading_Tags(file, &unused, &pictures);  // Some put an ID3 tag in front
+    }
 }
 
 // ---- Ogg, which is made of pages that each hold parts of the packets of one stream ----
@@ -943,31 +1254,39 @@ uint64_t Ogg_Last_Sample(Reader& file, uint32_t serial) {
     return 0;
 }
 
-bool Read_Ogg(Reader& file, SongTags* tags) {
+enum OggCodec : uint8_t { VORBIS, OPUS, FLAC };
+
+struct OggStream {
+    OggCodec codec = VORBIS;
+    uint32_t at = 0;  // Its first page
+    uint32_t serial = 0;
+    uint32_t rate = 0;
+    uint32_t skipped = 0;  // Opus: samples at the start that are not played
+};
+
+// The first stream of sound
+bool Find_Ogg_Stream(Reader& file, OggStream* stream) {
     static const char FLAC_IN_OGG[] = {0x7F, 'F', 'L', 'A', 'C', 0};
-    enum { VORBIS, OPUS, FLAC } codec = VORBIS;
     // Every stream starts with a page that only says what it is, and all of those come first
     OggPage page = {};
     uint32_t at = 0;
-    uint32_t rate = 0;
-    uint32_t skipped = 0;  // Opus: samples at the start that are not played
     bool found = false;
     for (int i = 0; i < 16 && !found && Read_Page(file, at, &page) && (page.flags & 0x02) != 0; i++) {
         uint8_t data[30] = {};
         const uint32_t length = std::min<uint32_t>(sizeof(data), page.end - page.data);
         if (file.Read(page.data, data, length)) {
             if (length >= 16 && Is(data, "\x01vorbis")) {
-                codec = VORBIS;
-                rate = Le32(data + 12);
+                stream->codec = VORBIS;
+                stream->rate = Le32(data + 12);
                 found = true;
             } else if (length >= 12 && Is(data, "OpusHead")) {
-                codec = OPUS;
-                rate = 48000;  // Whatever the rate of the recording was
-                skipped = Le16(data + 10);
+                stream->codec = OPUS;
+                stream->rate = 48000;  // Whatever the rate of the recording was
+                stream->skipped = Le16(data + 10);
                 found = true;
             } else if (length >= 30 && Is(data, FLAC_IN_OGG) && Is(data + 9, "fLaC")) {
-                codec = FLAC;
-                rate = Be24(data + 27) >> 4;
+                stream->codec = FLAC;
+                stream->rate = Be24(data + 27) >> 4;
                 found = true;
             }
         }
@@ -975,16 +1294,23 @@ bool Read_Ogg(Reader& file, SongTags* tags) {
             at = page.next;
         }
     }
-    if (!found || rate == 0) {
+    stream->at = at;
+    stream->serial = page.serial;
+    return found && stream->rate != 0;
+}
+
+bool Read_Ogg(Reader& file, SongTags* tags) {
+    OggStream stream;
+    if (!Find_Ogg_Stream(file, &stream)) {
         return false;
     }
-    OggPackets packets(file, at, page.serial);
+    OggPackets packets(file, stream.at, stream.serial);
     if (packets.NextSegment() && packets.NextPacket()) {
         uint8_t data[8] = {};
-        if ((codec == VORBIS && packets.Read(data, 7) && Is(data, "\x03vorbis")) ||
-            (codec == OPUS && packets.Read(data, 8) && Is(data, "OpusTags"))) {
+        if ((stream.codec == VORBIS && packets.Read(data, 7) && Is(data, "\x03vorbis")) ||
+            (stream.codec == OPUS && packets.Read(data, 8) && Is(data, "OpusTags"))) {
             Read_Comments(packets, tags);
-        } else if (codec == FLAC) {  // A packet for each block of the metadata
+        } else if (stream.codec == FLAC) {  // A packet for each block of the metadata
             for (int block = 0; block < 100 && packets.Read(data, 4); block++) {
                 if ((data[0] & 0x7F) == 4) {
                     Read_Comments(packets, tags);
@@ -996,9 +1322,36 @@ bool Read_Ogg(Reader& file, SongTags* tags) {
             }
         }
     }
-    const uint64_t last = Ogg_Last_Sample(file, page.serial);
-    tags->seconds = Seconds(last > skipped ? last - skipped : 0, rate);
+    const uint64_t last = Ogg_Last_Sample(file, stream.serial);
+    tags->seconds = Seconds(last > stream.skipped ? last - stream.skipped : 0, stream.rate);
     return true;
+}
+
+void Read_Ogg_Pictures(Reader& file, Pictures& pictures) {
+    OggStream stream;
+    if (!Find_Ogg_Stream(file, &stream)) {
+        return;
+    }
+    OggPackets packets(file, stream.at, stream.serial);
+    if (!packets.NextSegment() || !packets.NextPacket()) {
+        return;
+    }
+    uint8_t data[8] = {};
+    if ((stream.codec == VORBIS && packets.Read(data, 7) && Is(data, "\x03vorbis")) ||
+        (stream.codec == OPUS && packets.Read(data, 8) && Is(data, "OpusTags"))) {
+        Read_Comment_Pictures(packets, pictures);
+    } else if (stream.codec == FLAC) {
+        for (int block = 0; block < 100 && !pictures.Done() && packets.Read(data, 4); block++) {
+            if ((data[0] & 0x7F) == 4) {
+                Read_Comment_Pictures(packets, pictures);
+            } else if ((data[0] & 0x7F) == 6) {
+                Offer_Flac_Picture(packets, pictures);
+            }
+            if ((data[0] & 0x80) != 0 || !packets.NextPacket()) {
+                break;
+            }
+        }
+    }
 }
 
 // ---- WAV ----
@@ -1070,6 +1423,27 @@ bool Read_Wav(Reader& file, SongTags* tags) {
     return has_sound && bytes_per_second > 0;
 }
 
+void Read_Wav_Pictures(Reader& file, Pictures& pictures) {
+    uint8_t data[12];
+    if (!file.Read(0, data, 12) || !Is(data, "RIFF") || !Is(data + 8, "WAVE")) {
+        return;
+    }
+    SongTags unused;
+    uint32_t at = 12;
+    for (int chunk = 0; chunk < MAX_PARTS && !pictures.Done() && file.Read(at, data, 8); chunk++) {
+        const uint32_t from = at + 8;
+        const uint32_t declared = Le32(data + 4);
+        const uint32_t length = std::min(declared, file.size - from);
+        if ((Is(data, "id3 ") || Is(data, "ID3 ")) && Id3v2_Size(file, from) > 0) {
+            Read_Id3v2(file, from, &unused, &pictures);
+        }
+        if (length < declared || file.size - from - length < (declared & 1)) {
+            break;
+        }
+        at = from + length + (declared & 1);
+    }
+}
+
 }  // namespace
 
 AudioFormat AudioFormat_FromName(std::string_view name) {
@@ -1132,4 +1506,38 @@ TagsResult SongTags_Read(FILE* file, uint32_t size, AudioFormat format, SongTags
         return TAGS_UNREADABLE;
     }
     return music ? TAGS_READ : TAGS_DAMAGED;
+}
+
+bool SongTags_ReadPicture(FILE* file, uint32_t size, AudioFormat format,
+                          const std::function<bool(PictureStream&)>& use) {
+    Reader reader(file, size);
+    Pictures pictures(use);
+    for (const bool front : {true, false}) {
+        pictures.front = front;
+        SongTags unused;
+        switch (format) {
+            case AUDIO_MP3:
+            case AUDIO_AAC:
+                Read_Leading_Tags(reader, &unused, &pictures);
+                break;
+            case AUDIO_M4A:
+                Read_M4a_Pictures(reader, pictures);
+                break;
+            case AUDIO_FLAC:
+                Read_Flac_Pictures(reader, pictures);
+                break;
+            case AUDIO_WAV:
+                Read_Wav_Pictures(reader, pictures);
+                break;
+            case AUDIO_OGG:
+                Read_Ogg_Pictures(reader, pictures);
+                break;
+            case AUDIO_UNKNOWN:
+                break;
+        }
+        if (pictures.Done()) {
+            break;
+        }
+    }
+    return pictures.used;
 }
