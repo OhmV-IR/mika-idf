@@ -252,6 +252,48 @@ lv_obj_t * ui_SettingsList_add_choice(lv_obj_t * list, const char * label, lv_ev
     return row;
 }
 
+/* ---- Switch ---- */
+#define SWITCH_WIDTH   56
+#define SWITCH_HEIGHT  32
+#define SWITCH_BORDER  2  /* While it is off */
+#define KNOB_SIZE      24
+#define KNOB_IN        4  /* From the sides of the switch */
+
+lv_obj_t * ui_SettingsList_add_switch(lv_obj_t * list, const char * label, lv_event_cb_t tapped, void * user_data)
+{
+    lv_obj_t * row = ui_SettingsList_add_choice(list, label, tapped, user_data);
+    lv_obj_t * track = lv_obj_create(row);
+    lv_obj_remove_style_all(track);
+    lv_obj_clear_flag(track, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_size(track, SWITCH_WIDTH, SWITCH_HEIGHT);
+    lv_obj_set_style_radius(track, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(track, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(track, ui_colors.accent, 0);
+
+    lv_obj_t * knob = lv_obj_create(track);
+    lv_obj_remove_style_all(knob);
+    lv_obj_clear_flag(knob, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_size(knob, KNOB_SIZE, KNOB_SIZE);
+    lv_obj_set_style_radius(knob, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(knob, LV_OPA_COVER, 0);
+
+    ui_SettingsRow_set_on(row, false);
+    return row;
+}
+
+void ui_SettingsRow_set_on(lv_obj_t * row, bool on)
+{
+    lv_obj_t * track = lv_obj_get_child(row, -1);
+    lv_obj_t * knob = lv_obj_get_child(track, 0);
+    const lv_coord_t border = on ? 0 : SWITCH_BORDER;
+    lv_obj_set_style_border_width(track, border, 0);
+    lv_obj_set_style_bg_color(track, on ? ui_colors.text_blue : ui_colors.track, 0);
+    lv_obj_set_style_bg_color(knob, on ? ui_colors.background : ui_colors.accent, 0);
+    /* Positions count from inside the border */
+    const lv_coord_t x = on ? SWITCH_WIDTH - KNOB_IN - KNOB_SIZE : KNOB_IN;
+    lv_obj_set_pos(knob, (lv_coord_t)(x - border), (lv_coord_t)(KNOB_IN - border));
+}
+
 /* ---- Rows that draw themselves ---- */
 #define DETAIL_PAD   7   /* Above the name */
 #define ICON_GAP     10

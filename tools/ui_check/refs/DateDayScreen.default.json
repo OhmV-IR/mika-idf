@@ -1,0 +1,94 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "DayOption1",
+      "type": "text",
+      "box": [
+        38.88,
+        165.38,
+        40.0,
+        46.0
+      ]
+    },
+    {
+      "name": "DayOption2",
+      "type": "text",
+      "box": [
+        93.0,
+        166.5,
+        42.0,
+        46.0
+      ]
+    },
+    {
+      "name": "DayOption5",
+      "type": "text",
+      "box": [
+        291.12,
+        165.38,
+        44.0,
+        46.0
+      ]
+    },
+    {
+      "name": "DayOption4",
+      "type": "text",
+      "box": [
+        220.0,
+        165.38,
+        40.0,
+        46.0
+      ]
+    },
+    {
+      "name": "DayOption3",
+      "type": "text",
+      "box": [
+        152.62,
+        165.38,
+        42.0,
+        46.0
+      ]
+    },
+    {
+      "name": "StepTitle",
+      "type": "text",
+      "box": [
+        145.62,
+        118.12,
+        57.0,
+        36.0
+      ]
+    },
+    {
+      "name": "SelectionBox",
+      "type": "frame",
+      "box": [
+        144.12,
+        163.12,
+        60.0,
+        58.5
+      ]
+    },
+    {
+      "name": "DateValue",
+      "type": "text",
+      "box": [
+        75.5,
+        29.62,
+        209.0,
+        46.0
+      ]
+    }
+  ]
+}

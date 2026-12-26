@@ -51,6 +51,34 @@ void ui_event_set_dim_after(int seconds) { ui_sim_asked.dim_after = seconds; }
 void ui_event_set_off_after(int seconds) { ui_sim_asked.off_after = seconds; }
 void ui_event_measure_storage(void) { ui_sim_asked.measured++; }
 void ui_event_factory_reset(void) { ui_sim_asked.resets++; }
+/* The clock, at the time of the Figma frames of ClockSettingsScreen */
+ui_date_time_t ui_sim_clock = { 2026, 12, 26, 14, 41 };
+bool ui_sim_clock_unknown;
+
+bool ui_event_clock_now(ui_date_time_t * time)
+{
+    if(!ui_sim_clock_unknown) *time = ui_sim_clock;
+    return !ui_sim_clock_unknown;
+}
+
+void ui_event_set_time(const ui_date_time_t * time)
+{
+    ui_sim_asked.time_sets++;
+    ui_sim_asked.time = *time;
+}
+
+void ui_event_set_date(int year, int month, int day)
+{
+    ui_sim_asked.date_sets++;
+    ui_sim_asked.time = (ui_date_time_t){ year, month, day, 0, 0 };
+}
+
+void ui_event_set_hour_24(bool on)
+{
+    ui_sim_asked.hour_24 = on;
+    ui_ClockSettingsScreen_set_24_hour(on);  /* As main/impl does, by way of the setting */
+}
+
 /* The time zones, with the cities and times of the Figma frames of TimezoneScreen */
 typedef struct {
     const char * city;
@@ -521,6 +549,69 @@ static lv_obj_t * timezone_names_too_long(void)
     return timezone_cities_of(ASIA_REGION);
 }
 
+/* ---- The Clock page of settings, and setting the clock by hand ---- */
+static lv_obj_t * finish_sliding(void)
+{
+    for(int i = 0; i < 50; i++) { lv_tick_inc(10); lv_timer_handler(); }
+    return lv_scr_act();
+}
+
+static lv_obj_t * clock_settings(bool hour_24, bool unknown)
+{
+    ui_sim_clock_unknown = unknown;
+    ui_init();
+    ui_ClockSettingsScreen_set_24_hour(hour_24);
+    ui_open_now(&ui_ClockSettingsScreen);
+    return lv_scr_act();
+}
+
+static lv_obj_t * clock_default(void) { return clock_settings(false, false); }
+static lv_obj_t * clock_24_hour(void) { return clock_settings(true, false); }
+static lv_obj_t * clock_unknown(void) { return clock_settings(false, true); }
+
+static lv_obj_t * clock_city(void)
+{
+    ui_sim_zone_choose(ASIA_REGION, KOLKATA);
+    return clock_settings(false, false);
+}
+
+static lv_obj_t * clock_long_city(void)
+{
+    ui_sim_zone_cities = 8;
+    ui_sim_zone_choose(ASIA_REGION, 1);
+    return clock_settings(false, false);
+}
+
+static lv_obj_t * am_pm(int marked)
+{
+    ui_init();
+    ui_AmPm_open(2, 41, marked, NULL);
+    return finish_sliding();
+}
+
+static lv_obj_t * am_pm_default(void) { return am_pm(1); }
+static lv_obj_t * am_pm_morning(void) { return am_pm(0); }
+static lv_obj_t * am_pm_neither(void) { return am_pm(-1); }
+
+/* step is 0 for the year, 1 for the month, 2 for the day */
+static lv_obj_t * date_step(int year, int month, int day, int step, int first_year)
+{
+    ui_DateScreens_use_first_year(first_year);
+    ui_init();
+    ui_Date_open(year, month, day, NULL);
+    if(step > 0) ui_DateYearScreen.swipe(LV_DIR_LEFT);
+    if(step > 1) ui_DateMonthScreen.swipe(LV_DIR_LEFT);
+    return finish_sliding();
+}
+
+/* Figma shows 2025 left of 2026, which cannot be chosen */
+static lv_obj_t * date_year_default(void) { return date_step(2026, 12, 26, 0, 2025); }
+static lv_obj_t * date_year_first(void) { return date_step(2026, 12, 26, 0, 0); }
+static lv_obj_t * date_month_default(void) { return date_step(2026, 12, 26, 1, 0); }
+static lv_obj_t * date_day_default(void) { return date_step(2026, 12, 26, 2, 0); }
+static lv_obj_t * date_day_leap(void) { return date_step(2028, 2, 29, 2, 0); }
+static lv_obj_t * date_day_february(void) { return date_step(2027, 2, 31, 2, 0); }
+
 static lv_obj_t * wifi(ui_wifi_state_t state, const char * name)
 {
     ui_init();
@@ -669,6 +760,20 @@ const ui_scenario_t ui_scenarios[] = {
     { "SettingsScreen", "end", settings_end },
     { "SettingsScreen", "display", settings_display },
     { "SettingsScreen", "about", settings_about },
+    { "ClockSettingsScreen", "default", clock_default },
+    { "ClockSettingsScreen", "24_hour", clock_24_hour },
+    { "ClockSettingsScreen", "unknown", clock_unknown },
+    { "ClockSettingsScreen", "city", clock_city },
+    { "ClockSettingsScreen", "long_city", clock_long_city },
+    { "AmPmScreen", "default", am_pm_default },
+    { "AmPmScreen", "morning", am_pm_morning },
+    { "AmPmScreen", "neither", am_pm_neither },
+    { "DateYearScreen", "default", date_year_default },
+    { "DateYearScreen", "first", date_year_first },
+    { "DateMonthScreen", "default", date_month_default },
+    { "DateDayScreen", "default", date_day_default },
+    { "DateDayScreen", "leap", date_day_leap },
+    { "DateDayScreen", "february", date_day_february },
     { "TimezoneScreen", "regions", timezone_regions },
     { "TimezoneScreen", "regions_by_hand", timezone_regions_by_hand },
     { "TimezoneScreen", "cities", timezone_cities },

@@ -1,0 +1,74 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "YearOption1",
+      "type": "text",
+      "box": [
+        22.12,
+        162.06,
+        84.0,
+        46.0
+      ]
+    },
+    {
+      "name": "YearOption3",
+      "type": "text",
+      "box": [
+        243.12,
+        162.06,
+        82.0,
+        46.0
+      ]
+    },
+    {
+      "name": "YearOption2",
+      "type": "text",
+      "box": [
+        132.12,
+        162.06,
+        84.0,
+        46.0
+      ]
+    },
+    {
+      "name": "StepTitle",
+      "type": "text",
+      "box": [
+        139.62,
+        118.12,
+        69.0,
+        36.0
+      ]
+    },
+    {
+      "name": "SelectionBox",
+      "type": "frame",
+      "box": [
+        122.12,
+        163.12,
+        104.0,
+        58.5
+      ]
+    },
+    {
+      "name": "DateValue",
+      "type": "text",
+      "box": [
+        138.0,
+        29.62,
+        84.0,
+        46.0
+      ]
+    }
+  ]
+}

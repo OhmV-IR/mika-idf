@@ -56,6 +56,7 @@ void ui_screen_watch(void (*picture)(bool starts), void (*slide)(bool starts))
 }
 
 const lv_color_t * ui_screen_picture(int i) { return s_pixels[i]; }
+void ui_screen_forget_history(void) { s_history_count = 0; }
 
 static void tell_picture(bool starts) { if(s_on_picture) s_on_picture(starts); }
 static void tell_slide(bool starts) { if(s_on_slide) s_on_slide(starts); }

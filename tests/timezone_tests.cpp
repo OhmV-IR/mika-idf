@@ -5,6 +5,8 @@
 // what that library does. On Linux the last test compares it with the C library for every rule in the firmware.
 #include "ClockService.h"
 #include "Events.h"
+#include "LocalTime.h"
+#include "Messages.h"
 #include "Services.h"
 #include "Settings.h"
 #include "SettingsStore.h"
@@ -12,6 +14,7 @@
 #include "TimeZoneDriver.h"
 #include "TimeZoneSchedule.h"
 #include "ui_events.h"  // The fake, without LVGL
+#include "../main/ui/ui_date.h"
 
 #include <atomic>
 #include <chrono>
@@ -21,6 +24,7 @@
 #include <ctime>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
 #include <thread>
@@ -52,6 +56,7 @@ static std::string s_rule;               // TZ
 static std::string s_answer;             // Empty: no answer
 static std::atomic<int> s_lookups = 0;
 static std::atomic<time_t> s_now = 0;    // 0: the time cannot be trusted
+static std::atomic<time_t> s_set = 0;    // What the clock was set to last
 
 bool SettingsStore_Open() { return true; }
 
@@ -524,6 +529,31 @@ static void The_last_zone_is_kept_if_the_lookup_fails() {
     CHECK(Choice_Is(true, "Asia/Kolkata") && Rule() == "IST-5:30");  // By the name in the list
 }
 
+// The pretend clock takes the same years as the real one
+bool Clock_Set(time_t utc) {
+    if (utc < At(2026, 1, 1) || utc >= At(2100, 1, 1)) {
+        return false;
+    }
+    s_set = utc;
+    s_now = utc;
+    return true;
+}
+
+struct tm Clock_ToLocal(time_t utc) {
+    const sys_seconds local{seconds(utc + Ahead_Of(Rule(), utc))};
+    const sys_days date = floor<days>(local);
+    const year_month_day calendar(date);
+    const hh_mm_ss clock(local - date);
+    struct tm result = {};
+    result.tm_year = int(calendar.year()) - 1900;
+    result.tm_mon = static_cast<int>(unsigned(calendar.month())) - 1;
+    result.tm_mday = static_cast<int>(unsigned(calendar.day()));
+    result.tm_hour = static_cast<int>(clock.hours().count());
+    result.tm_min = static_cast<int>(clock.minutes().count());
+    result.tm_sec = static_cast<int>(clock.seconds().count());
+    return result;
+}
+
 // A rule that ends is replaced on time, without a network
 static void A_change_that_the_rule_cannot_say_happens() {
     Set_Wifi(WIFI_DISCONNECTED);
@@ -592,6 +622,101 @@ static void The_screen_is_told_the_choice_and_the_times() {
     CHECK(choice.automatic && choice.region == -1 && choice.city == -1 && Choice_Is(true, "Asia/Kolkata"));
 }
 
+// ---- Setting the clock by hand, in main/impl/ui_clock.cpp ----
+
+static void The_months_have_their_days() {
+    CHECK(ui_days_in_month(2027, 1) == 31 && ui_days_in_month(2027, 4) == 30 && ui_days_in_month(2027, 12) == 31);
+    CHECK(ui_days_in_month(2027, 2) == 28 && ui_days_in_month(2028, 2) == 29);
+    CHECK(ui_days_in_month(2000, 2) == 29 && ui_days_in_month(2096, 2) == 29 && ui_days_in_month(2100, 2) == 28);
+    // The same as the calendar of the standard library, for every month that can be chosen
+    for (int y = 2026; y <= 2099; y++) {
+        for (unsigned m = 1; m <= 12; m++) {
+            CHECK((unsigned)ui_days_in_month(y, (int)m) == unsigned((year(y) / month(m) / last).day()));
+        }
+    }
+    CHECK(strcmp(ui_month_name(1), "Jan") == 0 && strcmp(ui_month_name(12), "Dec") == 0 && *ui_month_name(13) == '\0');
+}
+
+// What a zone's clock shows, in seconds since 1970 as if it were UTC, to UTC
+static time_t To_Utc(const char* zone, time_t wall, std::optional<time_t> near = std::nullopt) {
+    return LocalTime_ToUtc(wall, [zone](time_t at) { return TimeZone_SecondsAhead(zone, at); }, near);
+}
+
+static void A_local_time_is_turned_into_utc() {
+    // Europe/Paris puts its clocks from 2:00 to 3:00 on 28 March 2027, and from 3:00 back to 2:00 on 31 October
+    CHECK(To_Utc("Europe/Paris", At(2027, 1, 15, 14)) == At(2027, 1, 15, 13));
+    CHECK(To_Utc("Europe/Paris", At(2027, 7, 15, 14)) == At(2027, 7, 15, 12));
+    CHECK(To_Utc("Europe/Paris", At(2027, 3, 28, 1, 59)) == At(2027, 3, 28, 0, 59));
+    CHECK(To_Utc("Europe/Paris", At(2027, 3, 28, 3)) == At(2027, 3, 28, 1));
+    // Never on the clock: as if it had not been put forward yet, so that it shows 3:30
+    CHECK(To_Utc("Europe/Paris", At(2027, 3, 28, 2, 30)) == At(2027, 3, 28, 1, 30));
+    // Twice on the clock: the first, or the one that is closer to the time now
+    CHECK(To_Utc("Europe/Paris", At(2027, 10, 31, 2, 30)) == At(2027, 10, 31, 0, 30));
+    CHECK(To_Utc("Europe/Paris", At(2027, 10, 31, 2, 30), At(2027, 10, 31, 1, 35)) == At(2027, 10, 31, 1, 30));
+    CHECK(To_Utc("Europe/Paris", At(2027, 10, 31, 2, 30), At(2027, 10, 31, 0, 35)) == At(2027, 10, 31, 0, 30));
+    CHECK(To_Utc("Europe/Paris", At(2027, 10, 31, 1, 59)) == At(2027, 10, 30, 23, 59));
+    CHECK(To_Utc("Europe/Paris", At(2027, 10, 31, 3)) == At(2027, 10, 31, 2));
+
+    // South of the equator, and west of Greenwich
+    CHECK(To_Utc("Australia/Sydney", At(2027, 4, 4, 2, 30)) == At(2027, 4, 3, 15, 30));
+    CHECK(To_Utc("Australia/Sydney", At(2027, 10, 3, 2, 30)) == At(2027, 10, 2, 16, 30));
+    CHECK(To_Utc("America/New_York", At(2027, 3, 14, 2, 30)) == At(2027, 3, 14, 7, 30));
+    CHECK(To_Utc("America/New_York", At(2027, 11, 7, 1, 30)) == At(2027, 11, 7, 5, 30));
+    CHECK(To_Utc("Asia/Kolkata", At(2027, 6, 1, 0, 0)) == At(2027, 5, 31, 18, 30));
+    CHECK(To_Utc("", At(2027, 6, 1, 12)) == At(2027, 6, 1, 12));  // Without a zone, local time is UTC
+}
+
+static std::string Message_Text() {
+    Message message;
+    if (!Messages_Next(&message)) {
+        return "";
+    }
+    Messages_Closed(message.number, false);
+    return std::string(message.title) + ": " + message.text;
+}
+
+static void The_clock_is_set_by_hand() {
+    CHECK(TimeZone_Set("Europe/Paris"));
+    s_now = At(2027, 1, 15, 13, 0, 42);
+    ui_date_time_t now = {};
+    CHECK(ui_event_clock_now(&now));
+    CHECK(now.year == 2027 && now.month == 1 && now.day == 15 && now.hour == 14 && now.minute == 0);
+
+    // In summer the zone is two hours ahead
+    const ui_date_time_t summer = {2027, 7, 20, 9, 15};
+    ui_event_set_time(&summer);
+    CHECK(s_set == At(2027, 7, 20, 7, 15));
+
+    // A date keeps the time of day, with its seconds, across the change of the clocks
+    s_now = At(2027, 1, 15, 13, 0, 42);
+    ui_event_set_date(2027, 7, 20);
+    CHECK(s_set == At(2027, 7, 20, 12, 0, 42));
+
+    // While the time is unknown, there is none to show or to keep
+    s_now = 0;
+    s_set = 0;
+    ui_date_time_t unknown = {1, 2, 3, 4, 5};
+    CHECK(!ui_event_clock_now(&unknown) && unknown.year == 1);
+    ui_event_set_date(2027, 7, 20);
+    CHECK(s_set == 0);
+    ui_event_set_time(&summer);
+    CHECK(s_set == At(2027, 7, 20, 7, 15) && Message_Text().empty());
+
+    // The clock takes no time before 2026 in UTC, which here is the first hour of that year
+    s_set = 0;
+    const ui_date_time_t early = {2026, 1, 1, 0, 30};
+    ui_event_set_time(&early);
+    CHECK(s_set == 0 && Message_Text() == "Time not set: The clock can be set from 2026 to 2099.");
+
+    // The rules that count at the date that was entered, not the ones that count now. Havana was on -04 until 14 March
+    s_now = At(2027, 6, 1, 12);
+    CHECK(TimeZone_Set("America/Havana"));
+    const ui_date_time_t before_the_change = {2027, 1, 10, 12, 0};
+    ui_event_set_time(&before_the_change);
+    CHECK(s_set == At(2027, 1, 10, 16));
+    TimeZone_SetAutomatic();
+}
+
 // After a restart, with what was stored before it
 static void It_has_the_zone_at_once_after_a_restart(const char* chosen, bool automatic, const char* zone) {
     s_stored["time_zone"] = std::string(chosen);
@@ -629,6 +754,9 @@ int main(int argc, char** argv) {
         The_last_zone_is_kept_if_the_lookup_fails();
         A_change_that_the_rule_cannot_say_happens();
         The_screen_is_told_the_choice_and_the_times();
+        The_months_have_their_days();
+        A_local_time_is_turned_into_utc();
+        The_clock_is_set_by_hand();
     }
     printf("%s: %d failures\n", s_failures == 0 ? "passed" : "FAILED", s_failures.load());
     fflush(stdout);

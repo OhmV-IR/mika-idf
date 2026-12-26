@@ -119,7 +119,9 @@ static void Show_Settings() {
     const bool hour_24 = SETTING_HOUR_24.Get();
     ui_ClockScreen_set_24_hour(hour_24);
     ui_AlarmHourScreen_set_24_hour(hour_24);
-    ui_TimezoneScreen_refresh();  // Also for the choice and the zone that was found
+    ui_AlarmRepeatScreen_set_24_hour(hour_24);
+    ui_ClockSettingsScreen_set_24_hour(hour_24);  // Also for the time zone on it
+    ui_TimezoneScreen_refresh();                  // Also for the choice and the zone that was found
 }
 
 // Passes a value to the screens that show it. Also called with the newest event of each type when a
@@ -130,7 +132,9 @@ static void Show(const Event& event) {
             ui_ClockScreen_set_time(event.clock.tm_hour, event.clock.tm_min);
             break;
         case EVENT_CLOCK_CHANGE:
-            ui_TimezoneScreen_refresh();  // Its times have no seconds, so once a minute is enough
+            // These show times without seconds, so once a minute is enough
+            ui_TimezoneScreen_refresh();
+            ui_ClockSettingsScreen_refresh();
             break;
         case EVENT_BATTERY:
             ui_AboutScreen_set_battery(event.battery.percent);

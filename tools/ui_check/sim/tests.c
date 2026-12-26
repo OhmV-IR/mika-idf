@@ -1915,7 +1915,9 @@ static void Every_settings_row_opens_its_page_wherever_it_is_tapped(void)
         pages++;
     }
     CHECK(pages >= 3);
-    tap_at(180, 330);  /* The mascot */
+    ui_SettingsList_scroll_to(settings_list(), LV_COORD_MAX);  /* The mascot is below the last row */
+    wait(500);
+    tap_at(180, 330);
     CHECK(ui_is_open(&ui_SettingsScreen));
     SWIPE_RIGHT();
     CHECK(ui_is_open(&ui_WelcomeScreen));
@@ -3112,7 +3114,22 @@ static void The_24_hour_display_has_no_AM_or_PM(void)
     for(int i = 3; i <= 6; i++) CHECK(!lv_obj_has_flag(lv_obj_get_child(lv_scr_act(), i), LV_OBJ_FLAG_HIDDEN));
     ui_AlarmRepeatScreen_set_24_hour(true);
     CHECK(strcmp(time_at_the_top(), "15:30") == 0);
+
+    /* The hour picker then offers 0 to 23, so that both halves of the day can be chosen */
+    open_alarm_days(15, 30, 0, on_alarm_stay);
+    swipe(80, 60, 280, 60);
+    swipe(80, 80, 280, 80);
+    CHECK(ui_is_open(&ui_AlarmHourScreen) && hour_at_the_top() == 15);
+    tap(250, 180);  /* One hour on */
+    wait(1000);
+    tap_the_box();
+    tap_the_box();
+    CHECK(strcmp(time_at_the_top(), "16:30") == 0);
+    TAP_DONE();
+    CHECK(s_alarm.hour == 16 && s_alarm.minute == 30);
+
     ui_AlarmRepeatScreen_set_24_hour(false);
+    ui_AlarmHourScreen_set_24_hour(false);
     ui_open_now(&ui_WelcomeScreen);
 }
 
@@ -3120,6 +3137,7 @@ static bool open_and_close(int times, const ui_screen_t * extra)
 {
     int32_t blocks, bytes;
     const bool passed = ui_test_open_close(times, extra, wait, &blocks, &bytes);
+    ui_screen_forget_history();  /* Or a later test that opens a screen would go back to where this one had it */
     printf("  %s: %d blocks never freed, %d bytes less free. %s\n", extra ? extra->name : "All screens",
            (int)blocks, (int)bytes, passed ? "No leak" : "Leaks");
     return passed;
@@ -3659,6 +3677,206 @@ static void Wifi_list_opens_from_quick_settings_and_settings(void)
     CHECK(ui_is_open(&ui_WifiListScreen) && !ui_has_overlay() && network_row("Cafe"));
 }
 
+/* ---- Setting the clock by hand ---- */
+static void open_clock_settings(bool hour_24, bool unknown)
+{
+    ui_sim_clock = (ui_date_time_t){ 2026, 12, 26, 14, 41 };
+    ui_sim_clock_unknown = unknown;
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    ui_open_now(&ui_WelcomeScreen);
+    ui_ClockSettingsScreen_set_24_hour(hour_24);
+    ui_open(&ui_ClockSettingsScreen);
+    wait(500);
+    CHECK(ui_is_open(&ui_ClockSettingsScreen));
+}
+
+static bool time_is(int year, int month, int day, int hour, int minute)
+{
+    const ui_date_time_t * t = &ui_sim_asked.time;
+    return t->year == year && t->month == month && t->day == day && t->hour == hour && t->minute == minute;
+}
+
+/* The date at the top of the three date screens */
+static const char * date_at_the_top(void)
+{
+    return lv_label_get_text(lv_obj_get_child(lv_obj_get_child(lv_scr_act(), 0), 0));
+}
+
+/* Swiping right from here leads to the screen before the Clock page, so the steps are closed */
+static void check_steps_are_closed(void)
+{
+    CHECK(ui_is_open(&ui_ClockSettingsScreen));
+    ui_back();
+    wait(500);
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+}
+
+static void The_time_is_set_with_pickers_and_AM_or_PM(void)
+{
+    open_clock_settings(false, false);
+    tap_at(180, ROW_Y(1));
+    CHECK(ui_is_open(&ui_AlarmHourScreen) && hour_at_the_top() == 2);
+    tap_the_box();
+    CHECK(ui_is_open(&ui_AlarmMinuteScreen) && strcmp(time_at_the_top(), "2:41") == 0);
+    tap_the_box();
+    CHECK(ui_is_open(&ui_AmPmScreen) && ui_sim_asked.time_sets == 0);
+    swipe(80, 60, 280, 60);  /* Back to the minute, and on again */
+    CHECK(ui_is_open(&ui_AlarmMinuteScreen));
+    tap_the_box();
+    tap_at(180, ROW_Y(1));  /* AM */
+    CHECK(ui_sim_asked.time_sets == 1 && ui_sim_asked.date_sets == 0 && time_is(2026, 12, 26, 2, 41));
+    check_steps_are_closed();
+
+    /* 12 at night is 0 o'clock, and 12 at noon is 12 */
+    for(int pm = 0; pm < 2; pm++) {
+        open_clock_settings(false, false);
+        ui_sim_clock.hour = 0;
+        ui_sim_clock.minute = 5;
+        tap_at(180, ROW_Y(1));
+        CHECK(hour_at_the_top() == 12);
+        tap_the_box();
+        tap_the_box();
+        tap_at(180, ROW_Y(1 + pm));
+        CHECK(ui_sim_asked.time_sets == 1 && ui_sim_asked.time.hour == 12 * pm && ui_sim_asked.time.minute == 5);
+    }
+
+    /* With the 24 hour display, the hour is from 0 to 23 and AM / PM are not asked for */
+    open_clock_settings(true, false);
+    tap_at(180, ROW_Y(1));
+    CHECK(ui_is_open(&ui_AlarmHourScreen) && hour_at_the_top() == 14);
+    tap_the_box();
+    tap_the_box();
+    CHECK(ui_sim_asked.time_sets == 1 && time_is(2026, 12, 26, 14, 41));
+    check_steps_are_closed();
+
+    /* The day is the one when the time is chosen, which may be the next one by then */
+    open_clock_settings(true, false);
+    tap_at(180, ROW_Y(1));
+    ui_sim_clock.day = 27;
+    tap_the_box();
+    tap_the_box();
+    CHECK(time_is(2026, 12, 27, 14, 41));
+
+    /* Going back sets nothing */
+    open_clock_settings(false, false);
+    tap_at(180, ROW_Y(1));
+    tap_the_box();
+    tap_the_box();
+    swipe(80, 60, 280, 60);
+    swipe(80, 60, 280, 60);
+    swipe(80, 60, 280, 60);
+    CHECK(ui_is_open(&ui_ClockSettingsScreen) && ui_sim_asked.time_sets == 0);
+    ui_ClockSettingsScreen_set_24_hour(false);
+    ui_AlarmHourScreen_set_24_hour(false);
+}
+
+static void The_date_is_set_with_pickers_and_has_only_days_that_exist(void)
+{
+    open_clock_settings(false, false);
+    tap_at(180, ROW_Y(2));
+    CHECK(ui_is_open(&ui_DateYearScreen) && strcmp(date_at_the_top(), "2026") == 0);
+    tap(280, 185);  /* The year after */
+    wait(1000);
+    tap_the_box();
+    CHECK(ui_is_open(&ui_DateMonthScreen) && strcmp(date_at_the_top(), "Dec 2027") == 0);
+    tap_the_box();
+    CHECK(ui_is_open(&ui_DateDayScreen) && strcmp(date_at_the_top(), "26 Dec 2027") == 0);
+    swipe(80, 60, 280, 60);
+    CHECK(ui_is_open(&ui_DateMonthScreen) && strcmp(date_at_the_top(), "Dec 2027") == 0 && ui_sim_asked.date_sets == 0);
+    swipe(280, 80, 80, 80);  /* Above the numbers */
+    CHECK(ui_is_open(&ui_DateDayScreen));
+    tap_the_box();
+    CHECK(ui_sim_asked.date_sets == 1 && ui_sim_asked.time_sets == 0 && time_is(2027, 12, 26, 0, 0));
+    check_steps_are_closed();
+
+    /* The day before the first is the last one of the month */
+    static const struct { int year, month; const char * last; } MONTHS[] = {
+        { 2027, 1, "31 Jan 2027" }, { 2027, 2, "28 Feb 2027" }, { 2028, 2, "29 Feb 2028" }, { 2027, 4, "30 Apr 2027" },
+    };
+    for(size_t i = 0; i < sizeof(MONTHS) / sizeof(MONTHS[0]); i++) {
+        ui_open_now(&ui_WelcomeScreen);
+        ui_Date_open(MONTHS[i].year, MONTHS[i].month, 1, NULL);
+        wait(500);
+        tap_the_box();
+        tap_the_box();
+        CHECK(ui_is_open(&ui_DateDayScreen));
+        tap(115, 185);
+        wait(1000);
+        CHECK(strcmp(date_at_the_top(), MONTHS[i].last) == 0);
+    }
+
+    /* A shorter month takes the day with it */
+    ui_open_now(&ui_WelcomeScreen);
+    ui_Date_open(2027, 1, 31, NULL);
+    wait(500);
+    tap_the_box();
+    tap(245, 185);  /* February */
+    wait(1000);
+    tap_the_box();
+    CHECK(strcmp(date_at_the_top(), "28 Feb 2027") == 0);
+
+    /* The years start and end where the clock does */
+    ui_open_now(&ui_WelcomeScreen);
+    ui_Date_open(1970, 6, 1, NULL);
+    wait(500);
+    CHECK(strcmp(date_at_the_top(), "2026") == 0);
+    tap(80, 185);
+    wait(1000);
+    CHECK(strcmp(date_at_the_top(), "2099") == 0);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void An_unknown_clock_is_asked_for_the_date_and_the_time(void)
+{
+    /* The time first */
+    open_clock_settings(false, true);
+    tap_at(180, ROW_Y(1));
+    CHECK(ui_is_open(&ui_AlarmHourScreen) && hour_at_the_top() == 12);
+    tap_the_box();
+    tap_the_box();
+    tap_at(180, ROW_Y(2));  /* PM */
+    CHECK(ui_is_open(&ui_DateYearScreen) && ui_sim_asked.time_sets == 0);
+    tap_the_box();
+    tap_the_box();
+    tap_the_box();
+    CHECK(ui_sim_asked.time_sets == 1 && ui_sim_asked.date_sets == 0 && time_is(2026, 1, 1, 12, 0));
+    check_steps_are_closed();
+
+    /* The date first */
+    open_clock_settings(true, true);
+    tap_at(180, ROW_Y(2));
+    tap_the_box();
+    tap_the_box();
+    tap_the_box();
+    CHECK(ui_is_open(&ui_AlarmHourScreen) && ui_sim_asked.date_sets == 0 && ui_sim_asked.time_sets == 0);
+    swipe(80, 60, 280, 60);  /* Back to the day, and on again */
+    CHECK(ui_is_open(&ui_DateDayScreen));
+    tap_the_box();
+    tap_the_box();
+    tap_the_box();
+    CHECK(ui_sim_asked.time_sets == 1 && ui_sim_asked.date_sets == 0 && time_is(2026, 1, 1, 12, 0));
+    check_steps_are_closed();
+
+    ui_sim_clock_unknown = false;
+    ui_ClockSettingsScreen_set_24_hour(false);
+    ui_AlarmHourScreen_set_24_hour(false);
+}
+
+static void The_clock_page_leads_to_the_time_zone_and_switches_to_24_hours(void)
+{
+    open_clock_settings(false, false);
+    tap_at(180, ROW_Y(0));
+    CHECK(ui_is_open(&ui_TimezoneScreen));
+    swipe(80, 60, 280, 60);
+    CHECK(ui_is_open(&ui_ClockSettingsScreen));
+    ui_sim_asked.hour_24 = -1;
+    tap_at(180, ROW_Y(3));
+    CHECK(ui_sim_asked.hour_24 == 1);
+    tap_at(180, ROW_Y(3));
+    CHECK(ui_sim_asked.hour_24 == 0 && ui_is_open(&ui_ClockSettingsScreen));
+    ui_open_now(&ui_WelcomeScreen);
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -3769,6 +3987,10 @@ int main(void)
     RUN(Every_mix_of_days_can_be_chosen);
     RUN(The_alarm_hour_has_24_hours);
     RUN(The_24_hour_display_has_no_AM_or_PM);
+    RUN(The_time_is_set_with_pickers_and_AM_or_PM);
+    RUN(The_date_is_set_with_pickers_and_has_only_days_that_exist);
+    RUN(An_unknown_clock_is_asked_for_the_date_and_the_time);
+    RUN(The_clock_page_leads_to_the_time_zone_and_switches_to_24_hours);
     RUN(Setters_and_names);
     RUN(Fonts_have_accented_letters);
     RUN(Images_are_not_copied);

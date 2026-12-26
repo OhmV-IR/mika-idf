@@ -14,6 +14,7 @@
 #include "PlayerService.h"
 #include "RadioService.h"
 #include "Services.h"
+#include "Settings.h"
 #include "Storage.h"
 
 using std::chrono::steady_clock;
@@ -65,11 +66,15 @@ static void Save(const std::string& alarms) {
     }
 }
 
-// Such as 7:05 AM
+// Such as 7:05 AM, or 7:05 with the 24 hour display
 static std::string Time_Text(const Alarm& alarm) {
     char text[16];
-    snprintf(text, sizeof(text), "%d:%02d %s", alarm.hour % 12 == 0 ? 12 : alarm.hour % 12, alarm.minute,
-             alarm.hour < 12 ? "AM" : "PM");
+    if (SETTING_HOUR_24.Get()) {
+        snprintf(text, sizeof(text), "%d:%02d", alarm.hour, alarm.minute);
+    } else {
+        snprintf(text, sizeof(text), "%d:%02d %s", alarm.hour % 12 == 0 ? 12 : alarm.hour % 12, alarm.minute,
+                 alarm.hour < 12 ? "AM" : "PM");
+    }
     return text;
 }
 

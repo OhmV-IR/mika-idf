@@ -54,6 +54,10 @@ void ui_event_set_off_after(int seconds) {
     SETTING_OFF_AFTER.Set(seconds);
 }
 
+void ui_event_set_hour_24(bool on) {
+    SETTING_HOUR_24.Set(on);
+}
+
 void ui_event_measure_storage(void) {
     Publish_Command(EVENT_MEASURE_STORAGE);
 }

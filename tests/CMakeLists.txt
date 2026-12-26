@@ -209,15 +209,17 @@ set_tests_properties(player_tests player_restart_tests player_restart_paused_tes
 # Alarms and the timer: when they ring, with pretend time and time zone, and the service, with a pretend speaker, player,
 # radio, screen and storage
 add_executable(alarm_tests alarm_tests.cpp "${MAIN}/impl/AlarmService.cpp" "${MAIN}/impl/AlarmLogic.cpp"
-    "${MAIN}/impl/AlarmSound.cpp" "${MAIN}/impl/Messages.cpp" "${MAIN}/impl/Events.cpp")
+    "${MAIN}/impl/AlarmSound.cpp" "${MAIN}/impl/Messages.cpp" "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
 target_include_directories(alarm_tests PRIVATE "${MAIN}/include")
 target_link_libraries(alarm_tests PRIVATE Threads::Threads)
 target_compile_options(alarm_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
     $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
 add_test(NAME alarm_tests COMMAND alarm_tests)
 add_test(NAME alarm_restart_tests COMMAND alarm_tests restart)
+add_test(NAME alarm_restart_24_hour_tests COMMAND alarm_tests restart_24_hour)
 add_test(NAME alarm_unreadable_tests COMMAND alarm_tests unreadable)
-set_tests_properties(alarm_tests alarm_restart_tests alarm_unreadable_tests PROPERTIES TIMEOUT 120)
+set_tests_properties(alarm_tests alarm_restart_tests alarm_restart_24_hour_tests alarm_unreadable_tests
+    PROPERTIES TIMEOUT 120)
 
 # The calculations behind jumping in a file, which Audio.cpp uses
 add_executable(audio_seek_tests audio_seek_tests.cpp)
@@ -236,7 +238,8 @@ set_tests_properties(audio_tests audio_file_tests app_tests startup_tests batter
     ui_task_tests wifi_tests radio_tests system_tests PROPERTIES TIMEOUT 300)
 
 add_executable(timezone_tests timezone_tests.cpp "${MAIN}/impl/TimeZoneService.cpp" "${MAIN}/impl/TimeZoneData.cpp"
-    "${MAIN}/impl/ui_zones.cpp" "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
+    "${MAIN}/impl/ui_zones.cpp" "${MAIN}/impl/ui_clock.cpp" "${MAIN}/impl/Messages.cpp" "${MAIN}/impl/Settings.cpp"
+    "${MAIN}/impl/Events.cpp")
 target_include_directories(timezone_tests PRIVATE "${MAIN}/include" fakes)
 target_link_libraries(timezone_tests PRIVATE Threads::Threads)
 target_compile_options(timezone_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>

@@ -11,6 +11,7 @@
 /* Kept while another screen is open, for when the user comes back */
 static ui_alarm_t s_alarm = {.hour = 3, .minute = 42};  /* As in Figma, for a screenshot of the device */
 static bool s_24_hour;
+static bool s_picked_24;  /* How the hour is asked for, since ui_Alarm_open */
 static void (*s_done)(const ui_alarm_t * alarm);
 
 /* Valid only while the screen is open */
@@ -143,10 +144,10 @@ void ui_AlarmRepeatScreen_set_24_hour(bool on)
     if(ui_is_open(&ui_AlarmRepeatScreen)) show();
 }
 
-/* Each time the user goes on from the minute. AM or PM stays as it was */
-static void on_time(int hour_12, int minute)
+/* Each time the user goes on from the minute. With an hour from 1 to 12, AM or PM stays as it was */
+static void on_time(int hour, int minute)
 {
-    s_alarm.hour = hour_12 % 12 + (s_alarm.hour >= 12 ? 12 : 0);
+    s_alarm.hour = s_picked_24 ? hour : hour % 12 + (s_alarm.hour >= 12 ? 12 : 0);
     s_alarm.minute = minute;
     ui_open(&ui_AlarmRepeatScreen);
 }
@@ -158,7 +159,10 @@ void ui_Alarm_open(const ui_alarm_t * alarm, void (*done)(const ui_alarm_t * ala
     s_alarm.minute = LV_CLAMP(0, alarm->minute, 59);
     s_alarm.days = alarm->days & (uint8_t)(UI_ALARM_DAY(DAYS) - 1);
     s_done = done;
-    ui_AlarmTime_open(s_alarm.hour % 12 ? s_alarm.hour % 12 : 12, s_alarm.minute, on_time);
+    s_picked_24 = s_24_hour;
+    const int hour_12 = s_alarm.hour % 12 ? s_alarm.hour % 12 : 12;
+    ui_AlarmHourScreen_set_24_hour(s_picked_24);
+    ui_AlarmTime_open(s_picked_24 ? s_alarm.hour : hour_12, s_alarm.minute, on_time);
 }
 
 const ui_screen_t ui_AlarmRepeatScreen = {

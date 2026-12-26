@@ -249,7 +249,9 @@ big belongs in PSRAM, with `heap_caps_malloc` and `MALLOC_CAP_SPIRAM`.
   be trusted. The system time is always UTC; only what people see is local time.
 - Finds the time zone from the internet connection's location, with a manual override. Handles daylight saving: see
   "Time zone" below.
-- Without Wi-Fi, the time can be set by hand using the alarm's hour and minute pickers.
+- The time and date can be set by hand on the Clock page of settings, with the alarm's hour and minute pickers, AM / PM,
+  and pickers for the year, month and day. It counts until the next sync. While the time is unknown, the page asks for
+  both before it sets the clock. `main/include/LocalTime.h` says what a time means that daylight saving skips or repeats.
 - **Limit:** without a rechargeable RTC battery, the time is lost when power is removed, until the next sync.
 
 ### Time zone
@@ -259,8 +261,8 @@ big belongs in PSRAM, with `heap_caps_malloc` and `MALLOC_CAP_SPIRAM`.
   last zone is kept, and it is tried again after 1 minute, then twice as long each time, up to an hour. A zone chosen by
   hand always wins, and then nothing is looked up.
 - Chosen by hand on `TimezoneScreen`, which gets each city's time from `TimeZone_SecondsAhead`, through the functions in
-  `main/ui/ui_events.h` that `main/impl/ui_zones.cpp` has. Nothing leads to the screen until there is a clock page.
-- Times are shown in 12 or 24 hours after `SETTING_HOUR_24`, which nothing changes until there is a clock page.
+  `main/ui/ui_events.h` that `main/impl/ui_zones.cpp` has. The Clock page of settings leads to it.
+- Times are shown in 12 or 24 hours after `SETTING_HOUR_24`, which the switch on the Clock page changes.
 - **Daylight saving rules** are in the firmware (`main/impl/TimeZoneData.cpp`, from tzdata 2026f, released 2026-10-27), so
   clocks change on time without a network. Rules change a few times a year: to update, see
   `tools/timezones/make_zones.py`, and give the new firmware to the device.

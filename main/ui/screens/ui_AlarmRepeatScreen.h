@@ -43,8 +43,7 @@ typedef struct {
 void ui_Alarm_open(const ui_alarm_t * alarm, void (*done)(const ui_alarm_t * alarm));
 
 /* With the 24 hour display on, AM / PM are hidden and the time at the top is in 24 hour form. Off at the start.
- * AlarmHourScreen only offers 1 to 12 so far, so until it offers 0 to 23 as well, the hour chosen there stays in the
- * half of the day that it was in. */
+ * AlarmHourScreen then offers 0 to 23 from the next ui_Alarm_open. */
 void ui_AlarmRepeatScreen_set_24_hour(bool on);
 
 /* Use ui_Alarm_open. This is for the list of screens in ui.c, and for going back to it. */

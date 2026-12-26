@@ -16,6 +16,9 @@
 #define BOX_ABOVE   3    /* The box starts this far above the middle text layer */
 #define REACH       50   /* A drag can start this far above or below the box */
 #define TEXT_TOP    (REACH + BOX_ABOVE)
+#define WIDE_BOX    104
+#define WIDE_LOWER  4    /* How much lower the wide box is, compared with the numbers */
+#define HEIGHT      37   /* Of the text layers on the hour and minute frames */
 
 #define TAP_PX      10   /* A finger that moves less than this taps */
 #define COAST_MS    250  /* After letting go, the numbers go as far as they would in this time at the same speed */
@@ -25,6 +28,7 @@
 
 typedef struct {
     int min, count;
+    int beside;                   /* The most numbers that a tap moves by */
     bool leading_zeros;
     void (*changed)(int value);
     void (*tapped)(int value);
@@ -203,7 +207,7 @@ static void let_go(picker_t * p, int32_t speed)
 /* The picker may be deleted when this returns */
 static void tap(picker_t * p, const lv_point_t * point)
 {
-    const int32_t beside = LV_CLAMP(-BESIDE, nearest(to_distance(p, point->x)), BESIDE);
+    const int32_t beside = LV_CLAMP(-p->beside, nearest(to_distance(p, point->x)), p->beside);
     if(beside != 0) move_to(p, nearest(p->position) + beside, MIN_TIME_MS + COAST_MS);
     else if(p->tapped) p->tapped(p->value);
 }
@@ -253,24 +257,34 @@ lv_obj_t * ui_NumberPicker_create(lv_obj_t * parent, const ui_number_picker_t * 
     p->tapped = picker->tapped;
     p->area = area;
 
-    p->center[0] = -30;
-    p->center[PLACES - 1] = LV_HOR_RES + 30;
-    for(int i = 0; i < UI_NUMBER_PICKER_SHOWN; i++) {
-        char text[8];
-        write_number(p, text, sizeof(text), i + 1);  /* What the text layer in Figma holds */
-        p->center[i + 1] = (lv_coord_t)(lroundf(picker->x[i]) + width_of(text) / 2);
+    p->beside = picker->wide ? 1 : BESIDE;
+    if(picker->wide) {
+        /* Three as on DateYearScreen in Figma, and the rest far enough out not to show */
+        static const lv_coord_t CENTERS[PLACES] = {-176, -66, 64, 174, 284, 414, 524};
+        lv_memcpy(p->center, CENTERS, sizeof(CENTERS));
+    }
+    else {
+        p->center[0] = -30;
+        p->center[PLACES - 1] = LV_HOR_RES + 30;
+        for(int i = 0; i < UI_NUMBER_PICKER_SHOWN; i++) {
+            char text[8];
+            write_number(p, text, sizeof(text), i + 1);  /* What the text layer in Figma holds */
+            p->center[i + 1] = (lv_coord_t)(lroundf(picker->x[i]) + width_of(text) / 2);
+        }
     }
 
     /* The text is taller than its Figma box, so each label sits in an object of the box's size */
     for(int i = 0; i < NUMBERS; i++) {
-        p->numbers[i] = add_box(area, 0, TEXT_TOP, WIDTHS[i], 37);
+        p->numbers[i] = add_box(area, 0, TEXT_TOP, WIDTHS[i], picker->height ? picker->height : HEIGHT);
         lv_obj_add_flag(p->numbers[i], LV_OBJ_FLAG_OVERFLOW_VISIBLE);
         lv_obj_t * label = lv_label_create(p->numbers[i]);
         lv_obj_add_style(label, &ui_style_text_digits, 0);
         lv_obj_add_style(label, &ui_style_text_black, 0);
     }
 
-    lv_obj_t * box = add_box(area, p->center[BESIDE + 1] - BOX_WIDTH / 2, REACH, BOX_WIDTH, BOX_HEIGHT);
+    const lv_coord_t box_width = picker->wide ? WIDE_BOX : BOX_WIDTH;
+    lv_obj_t * box = add_box(area, (lv_coord_t)(p->center[BESIDE + 1] - box_width / 2),
+                             picker->wide ? REACH + WIDE_LOWER : REACH, box_width, BOX_HEIGHT);
     lv_obj_set_style_border_width(box, BOX_BORDER, 0);
     lv_obj_set_style_border_color(box, ui_colors.accent, 0);
     lv_obj_set_style_border_opa(box, LV_OPA_COVER, 0);
@@ -279,7 +293,9 @@ lv_obj_t * ui_NumberPicker_create(lv_obj_t * parent, const ui_number_picker_t * 
     p->first = INT32_MIN;
     show(p, (p->value - p->min) * UNIT);
     /* As the text layers in Figma, which are wide enough for two digits where they hold those */
-    for(int i = 0; i < NUMBERS; i++) lv_obj_set_width(p->numbers[i], LV_MAX(WIDTHS[i], p->width[i]));
+    for(int i = 0; i < NUMBERS; i++) {
+        lv_obj_set_width(p->numbers[i], picker->height ? p->width[i] : LV_MAX(WIDTHS[i], p->width[i]));
+    }
 
     lv_obj_add_flag(area, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_clear_flag(area, LV_OBJ_FLAG_GESTURE_BUBBLE);

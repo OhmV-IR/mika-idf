@@ -205,6 +205,41 @@
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58730:531"
       }
+    },
+    "ClockSettingsScreen": {
+      "default": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58768:836"
+      }
+    },
+    "AmPmScreen": {
+      "default": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58768:889"
+      }
+    },
+    "DateYearScreen": {
+      "default": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58768:963"
+      }
+    },
+    "DateMonthScreen": {
+      "default": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58768:931"
+      }
+    },
+    "DateDayScreen": {
+      "default": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58768:947"
+      }
     }
   }
 }

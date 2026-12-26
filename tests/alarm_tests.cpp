@@ -11,6 +11,8 @@
 #include "PlayerService.h"
 #include "RadioService.h"
 #include "Services.h"
+#include "Settings.h"
+#include "SettingsStore.h"
 #include "Storage.h"
 
 #include <atomic>
@@ -592,6 +594,15 @@ bool Clock_Now(time_t* utc) {
 }
 struct tm Clock_ToLocal(time_t utc) { return Europe(utc); }
 
+// A settings store that holds nothing
+bool SettingsStore_Open() { return true; }
+bool SettingsStore_Read(const char*, int32_t*) { return false; }
+bool SettingsStore_Read(const char*, std::string*) { return false; }
+bool SettingsStore_Write(const char*, int32_t) { return true; }
+bool SettingsStore_Write(const char*, const std::string&) { return true; }
+bool SettingsStore_Erase() { return true; }
+bool SettingsStore_EraseFlash() { return true; }
+
 StorageLoadResult Storage_Load(const char* name, std::string* contents) {
     CHECK(std::string(name) == "alarms.txt");
     return Fake([contents] {
@@ -812,8 +823,9 @@ static void The_service_rings_and_gives_the_sound_back() {
     CHECK(Fake([] { return s_resumes == 1; }));
 }
 
-static void A_missed_alarm_is_told_after_a_restart() {
+static void A_missed_alarm_is_told_after_a_restart(bool hour_24) {
     printf("After a restart, a missed alarm is told and not rung\n");
+    SETTING_HOUR_24.Set(hour_24);
     // Set yesterday at noon UTC, when the clock showed an hour more
     const std::string kept = std::to_string(static_cast<long long>(At(2027, 1, 4, 12, 0))) + " " +
                              std::to_string(static_cast<long long>(At(2027, 1, 4, 13, 0)));
@@ -826,7 +838,7 @@ static void A_missed_alarm_is_told_after_a_restart() {
     Set_Clock(At(2027, 1, 5, 6, 30));
     std::string message;
     CHECK(Wait_For([&message] { return !(message = Shown()).empty(); }));
-    CHECK(message == "Missed alarm: The 7:00 AM alarm did not ring.");
+    CHECK(message == (hour_24 ? "Missed alarm: The 7:00 alarm did not ring." : "Missed alarm: The 7:00 AM alarm did not ring."));
     Settle();
     CHECK(!Plays_The_Alarm() && Fake([] { return s_wakes == 0; }));
     CHECK(!Alarm_List()[0].on && Alarm_List()[1].on);
@@ -849,8 +861,8 @@ static void Unreadable_alarms_are_not_written_over() {
 int main(int argc, char** argv) {
     g_started = true;
     const std::string mode = argc > 1 ? argv[1] : "";
-    if (mode == "restart") {
-        A_missed_alarm_is_told_after_a_restart();
+    if (mode == "restart" || mode == "restart_24_hour") {
+        A_missed_alarm_is_told_after_a_restart(mode == "restart_24_hour");
     } else if (mode == "unreadable") {
         Unreadable_alarms_are_not_written_over();
     } else {

@@ -69,6 +69,22 @@ void ui_event_zone_time(int region, int city, char * text, size_t size);
 
 void ui_event_set_zone(int region, int city);  /* A region of -1 means automatic */
 
+/* ---- The clock, for ClockSettingsScreen. In ui_clock.cpp ---- */
+typedef struct {
+    int year, month, day; /* month and day from 1 */
+    int hour, minute;     /* 0 to 23, and 0 to 59 */
+} ui_date_time_t;
+
+/* The local time now. False, and time is unchanged, while it is unknown. */
+bool ui_event_clock_now(ui_date_time_t * time);
+
+/* Set the clock by hand, in local time. It counts until the next answer of the time server.
+ * set_date keeps the time of day, and does nothing while that is unknown. */
+void ui_event_set_time(const ui_date_time_t * time);
+void ui_event_set_date(int year, int month, int day);
+
+void ui_event_set_hour_24(bool on); /* In ui_events.cpp */
+
 /* Example: void ui_event_play_pause(lv_event_t * e); */
 
 #ifdef __cplusplus

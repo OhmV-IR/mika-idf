@@ -59,11 +59,14 @@ void Lvgl_Init() {}
 void ui_init() {}
 void ui_ClockScreen_set_time(int, int) {}
 
-static bool s_clock_24_hour, s_alarm_24_hour;
-static int s_zone_refreshes;
+static bool s_clock_24_hour, s_alarm_24_hour, s_repeat_24_hour, s_clock_page_24_hour;
+static int s_zone_refreshes, s_clock_page_refreshes;
 void ui_ClockScreen_set_24_hour(bool on) { s_clock_24_hour = on; }
 void ui_AlarmHourScreen_set_24_hour(bool on) { s_alarm_24_hour = on; }
+void ui_AlarmRepeatScreen_set_24_hour(bool on) { s_repeat_24_hour = on; }
+void ui_ClockSettingsScreen_set_24_hour(bool on) { s_clock_page_24_hour = on; }
 void ui_TimezoneScreen_refresh() { s_zone_refreshes++; }
+void ui_ClockSettingsScreen_refresh() { s_clock_page_refreshes++; }
 
 static int s_wifi_sets, s_wifi_stops;
 static ui_wifi_state_t s_wifi_state;
@@ -405,32 +408,32 @@ static void A_network_is_forgotten_only_after_a_yes() {
 static void Times_follow_the_12_or_24_hour_setting_and_the_minute() {
     ui_event_opened();
     Ui_Loop();
-    CHECK(!s_clock_24_hour && !s_alarm_24_hour);
+    CHECK(!s_clock_24_hour && !s_alarm_24_hour && !s_repeat_24_hour && !s_clock_page_24_hour);
 
     s_zone_refreshes = 0;
     SETTING_HOUR_24.Set(true);
     Ui_Loop();
-    CHECK(s_clock_24_hour && s_alarm_24_hour && s_zone_refreshes == 1);
+    CHECK(s_clock_24_hour && s_alarm_24_hour && s_repeat_24_hour && s_clock_page_24_hour && s_zone_refreshes == 1);
 
     // A screen that opens gets it too
-    s_clock_24_hour = s_alarm_24_hour = false;
+    s_clock_24_hour = s_alarm_24_hour = s_repeat_24_hour = s_clock_page_24_hour = false;
     ui_event_opened();
-    CHECK(s_clock_24_hour && s_alarm_24_hour);
+    CHECK(s_clock_24_hour && s_alarm_24_hour && s_repeat_24_hour && s_clock_page_24_hour);
 
     // Once a minute, and not every second
-    s_zone_refreshes = 0;
+    s_zone_refreshes = s_clock_page_refreshes = 0;
     Event clock = {EVENT_CLOCK, {}};
     Events_Publish(clock);
     Ui_Loop();
-    CHECK(s_zone_refreshes == 0);
+    CHECK(s_zone_refreshes == 0 && s_clock_page_refreshes == 0);
     Event change = {EVENT_CLOCK_CHANGE, {}};
     change.clock_change = {false, true, false};
     Events_Publish(change);
     Ui_Loop();
-    CHECK(s_zone_refreshes == 1);
+    CHECK(s_zone_refreshes == 1 && s_clock_page_refreshes == 1);
     SETTING_HOUR_24.Set(false);
     Ui_Loop();
-    CHECK(!s_clock_24_hour && !s_alarm_24_hour);
+    CHECK(!s_clock_24_hour && !s_alarm_24_hour && !s_repeat_24_hour && !s_clock_page_24_hour);
 }
 
 // With the shortest times: dimmed after 5 seconds and off after 10

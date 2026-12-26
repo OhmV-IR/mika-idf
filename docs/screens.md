@@ -3,7 +3,7 @@
 Status: work packages created in OpenProject (project `mika-idf`). Figma is the source of truth for layout; this list
 only names and describes. Epics are explained in [feature-design.md](feature-design.md).
 
-- **Drawn in Figma** (30): one LVGL ticket each.
+- **Drawn in Figma** (35): one LVGL ticket each.
 - **Not drawn yet** (9): one Figma ticket and one LVGL ticket each.
 
 ## Drawn in Figma
@@ -30,6 +30,11 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | `AlarmHourScreen` | 1 | 129:268 | Alarm step 1: pick the hour. Also used to set the clock by hand. Figma shows no next or cancel: tap the box or swipe left for next, swipe right to cancel |
 | `AlarmMinuteScreen` | 1 | 129:269 | Alarm step 2: pick the minute, 00 to 59, with leading zeros. Also used to set the clock by hand. Goes on and back like `AlarmHourScreen` |
 | `TimezoneScreen` | 1 | 58735:483, 58735:595, 58735:707, 58735:794, 58736:619 | Choose a time zone by hand: automatic, or a region and then a city, each with its current time. States: `regions`, `regions-by-hand`, `cities`, `cities-chosen`, `cities-long-title`. Rows are `TimezoneRow` (58735:482), whose description says how it behaves. In LVGL also `TimezoneCitiesScreen`, the cities of a region |
+| `ClockSettingsScreen` | 1 | 58768:836 | The Clock page of settings: the time zone (two lines, leads to `TimezoneScreen`), the time, the date and the 24-hour switch. The time and date show `--:--` and `--` while the clock is unknown |
+| `AmPmScreen` | 1 | 58768:889 | Setting the clock by hand: AM or PM, after `AlarmHourScreen` and `AlarmMinuteScreen`. A tick on the present one. Left out with the 24-hour display |
+| `DateYearScreen` | 1 | 58768:963 | Setting the date by hand, step 1: the year, 2026 to 2099. Goes on and back like `AlarmHourScreen`. In LVGL the three date screens are `ui_DateScreens.h`. The frame shows 2025 left of 2026; the device shows 2099 there, because the numbers wrap |
+| `DateMonthScreen` | 1 | 58768:931 | Step 2: the month, 01 to 12 |
+| `DateDayScreen` | 1 | 58768:947 | Step 3: the day, only those that the month has |
 | `AlarmRepeatScreen` | 2 | 134:253 | Alarm step 3: AM/PM and repeat days. The ticked box on the right finishes. Figma shows nothing chosen: the chosen one of AM and PM has a box around it, like the number on the pickers, and a ticked day has a filled circle |
 | `ColorPickerScreen` | 3 | 129:261 | Colour gradient for choosing a colour *(purpose assumed)* |
 | `MessagesScreen` | 3 | 129:257, 129:258 | Encouragement and reminders. States: `messages`, `empty` |
@@ -73,8 +78,7 @@ they get their own screens.
 - Shared components, below the screens on the page: `CheckRow` (58698:324) for lists with ticks, `Keyboard` (58698:452) and
   `VerticalSlider` (58698:526).
 - Settings pages are lists of `SettingsRow` (58716:282), which has the styles `open`, `switch`, `slider` and `value`. Its
-  description in Figma gives the sizes and says how rows move at the round edge. In LVGL: `ui_SettingsList.h`, which does not
-  have `switch` yet.
+  description in Figma gives the sizes and says how rows move at the round edge. In LVGL: `ui_SettingsList.h`.
 - Lists of networks use `WifiRow` (58730:457) and `WifiSignal` (58730:405). Their descriptions say how they behave.
 
 Not named, and not prepared for import: `Screen 16` (129:265), which looks blank; `Screen 26 - Mmmm` (129:272), which seems

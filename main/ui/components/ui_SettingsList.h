@@ -42,6 +42,10 @@ lv_obj_t * ui_SettingsList_add_open(lv_obj_t * list, const lv_img_dsc_t * icon, 
 /* A row to tap that chooses something. Mark the present choice with ui_SettingsRow_set_marked. */
 lv_obj_t * ui_SettingsList_add_choice(lv_obj_t * list, const char * label, lv_event_cb_t tapped, void * user_data);
 
+/* A row to tap with a switch on the right, off at first. tapped gets LV_EVENT_CLICKED, and the switch changes only
+ * with ui_SettingsRow_set_on. */
+lv_obj_t * ui_SettingsList_add_switch(lv_obj_t * list, const char * label, lv_event_cb_t tapped, void * user_data);
+
 /* A row that only shows something. */
 lv_obj_t * ui_SettingsList_add_value(lv_obj_t * list, const char * label, const char * value);
 
@@ -82,6 +86,7 @@ void ui_SettingsRow_set_label(lv_obj_t * row, const char * label);
 void ui_SettingsRow_set_value(lv_obj_t * row, const char * value);  /* Only for a row that was made with a value */
 void ui_SettingsRow_set_percent(lv_obj_t * row, int percent);       /* A slider. Does not call moved */
 void ui_SettingsRow_set_marked(lv_obj_t * row, bool marked);        /* The present choice */
+void ui_SettingsRow_set_on(lv_obj_t * row, bool on);                /* A switch */
 void ui_SettingsRow_set_visible(lv_obj_t * row, bool visible);      /* The rows below take its place */
 
 /* ---- Scrolling ----

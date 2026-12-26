@@ -9,6 +9,8 @@
  *       .changed = on_changed, .tapped = on_tapped,
  *   });
  *
+ * Numbers of four digits do not fit five in a row. With wide, there are three, as on DateYearScreen.
+ *
  * It is as wide as the screen. It keeps every drag that starts on the numbers, or up to 50 px above or below the box.
  * Swipes that start elsewhere still work.
  */
@@ -28,6 +30,10 @@ typedef struct {
     bool leading_zeros;               /* 05 instead of 5 */
     float x[UI_NUMBER_PICKER_SHOWN];  /* The text layers in Figma, which hold 1 to 5, or 01 to 05 with leading_zeros */
     float y;                          /* Of the first one. The second is 1 px lower in Figma, which the picker does by itself */
+    lv_coord_t height;                /* Of the text layers, if they are as wide as their text. 0 for those of the hour
+                                       * and minute frames, which are 37 high and have widths of their own */
+    bool wide;                        /* For years: three numbers to see, far apart, in a wider box, which starts 1 px
+                                       * below the text layers as on DateYearScreen. x is not used */
 
     /* Optional: another number was chosen. During a drag that is the nearest to the box. When the finger lets go, it is at
      * once the one that the numbers will stop at, so it is right even if the user leaves before they do.
@@ -39,7 +45,7 @@ typedef struct {
 } ui_number_picker_t;
 
 /* Children 0 to 4 of the object are the numbers from left to right when it is created, and the last child is the box.
- * That is for UI_NAME. */
+ * With wide, children 0 and 4 are outside the screen. That is for UI_NAME. */
 lv_obj_t * ui_NumberPicker_create(lv_obj_t * parent, const ui_number_picker_t * picker);
 
 #ifdef __cplusplus
