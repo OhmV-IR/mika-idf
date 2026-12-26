@@ -3,8 +3,8 @@
 Status: work packages created in OpenProject (project `mika-idf`). Figma is the source of truth for layout; this list
 only names and describes. Epics are explained in [feature-design.md](feature-design.md).
 
-- **Drawn in Figma** (36): one LVGL ticket each.
-- **Not drawn yet** (3): one Figma ticket and one LVGL ticket each.
+- **Drawn in Figma** (38): one LVGL ticket each.
+- **Not drawn yet** (1): one Figma ticket and one LVGL ticket each.
 
 ## Drawn in Figma
 
@@ -35,6 +35,8 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | `AlarmMinuteScreen` | 1 | 129:269 | Alarm step 2: pick the minute, 00 to 59, with leading zeros. Also used to set the clock by hand. Goes on and back like `AlarmHourScreen` |
 | `TimezoneScreen` | 1 | 58735:483, 58735:595, 58735:707, 58735:794, 58736:619 | Choose a time zone by hand: automatic, or a region and then a city, each with its current time. States: `regions`, `regions-by-hand`, `cities`, `cities-chosen`, `cities-long-title`. Rows are `TimezoneRow` (58735:482), whose description says how it behaves |
 | `AlarmRepeatScreen` | 2 | 134:253 | Alarm step 3: AM/PM and repeat days |
+| `AlarmListScreen` | 2 | 58760:777, 58760:799, 58760:806 | All alarms: time, repeat days and an on / off switch, how long until the next one, and an add button, which is the last item of the list. States: `list`, `empty`, `clock-not-set` (no alarms can be added; the button opens the clock settings). Rows are `AlarmRow` (58760:776), whose description says how it behaves |
+| `RingingScreen` | 2 | 58760:814, 58760:823 | An alarm or timer going off. States: `alarm` (large Snooze above Stop) and `timer` (Stop) |
 | `TimerSetScreen` | 2 | 58753:644 | Start a timer of 1, 5, 10 or 25 minutes. `Custom` asks for the minutes with the number picker of `AlarmMinuteScreen` *(assumed)* |
 | `TimerRunningScreen` | 2 | 58753:658, 58753:669 | Time left, with a ring around the edge that drains, pause and cancel. States: `running`, `paused` |
 | `ColorPickerScreen` | 3 | 129:261 | Colour gradient for choosing a colour *(purpose assumed)* |
@@ -55,8 +57,6 @@ names below. The two Messages frames are one screen with two states, named `Mess
 
 | Name | Epic | Description |
 |---|---|---|
-| `AlarmListScreen` | 2 | All alarms with on / off switches |
-| `RingingScreen` | 2 | Stop and snooze. States: `alarm`, `timer` |
 | `BluetoothDevicesScreen` | 4 | Scan, pair and connect, with headphone battery |
 
 Weather and calendar (Epic 3) appear on the original quick settings design, kept as the frame
@@ -79,6 +79,7 @@ they get their own screens.
   (58756:652), from Google's Material icons.
 - The app menu icons are `Icon/radio` and, in the same style, `Icon/playlists`, `songs`, `cover-flow`, `upload`, `to-do`,
   `alarm`, `timer`, `settings`, `mood`, `messages`, `relax` and `colours` (58757:680 to 58757:713).
+- Lists of alarms use `AlarmRow` (58760:776), with the states `on` and `off`.
 - Lists of songs use `SongRow` (58759:743), with the states `idle` and `playing`.
 - Lists of networks use `WifiRow` (58730:457) and `WifiSignal` (58730:405). Their descriptions say how they behave.
 
