@@ -2347,6 +2347,36 @@ static int number_in_box(int picker, int within)
 
 #define HOUR_IN_BOX() number_in_box(3, 3)
 
+static const char * clock_shows(int hour, int minute)
+{
+    ui_open_now(&ui_ClockScreen);
+    ui_ClockScreen_set_time(hour, minute);
+    return lv_label_get_text(lv_obj_get_child(lv_scr_act(), 0));
+}
+
+static void The_clock_and_the_alarm_hour_can_have_24_hours(void)
+{
+    ui_ClockScreen_set_24_hour(true);
+    ui_AlarmHourScreen_set_24_hour(true);
+    CHECK(strcmp(clock_shows(19, 41), "19:41") == 0);
+    CHECK(strcmp(clock_shows(0, 5), "0:05") == 0);
+
+    open_hour(23);
+    CHECK(HOUR_IN_BOX() == 23);
+    tap(250, 180);  /* The next one */
+    wait(1000);
+    CHECK(HOUR_IN_BOX() == 0);
+    tap(101, 180);  /* And back */
+    wait(1000);
+    CHECK(HOUR_IN_BOX() == 23);
+
+    ui_ClockScreen_set_24_hour(false);
+    ui_AlarmHourScreen_set_24_hour(false);
+    CHECK(strcmp(clock_shows(19, 41), "7:41") == 0);
+    open_hour(23);
+    CHECK(HOUR_IN_BOX() == 12);
+}
+
 /* Nothing that moved may leave pixels behind */
 static void check_display_is_clean(void)
 {
@@ -2980,6 +3010,7 @@ int main(void)
     RUN(Scrolling_through_a_licence_is_smooth);
     RUN(Dragging_picks_an_hour_and_snaps);
     RUN(Hours_wrap_around);
+    RUN(The_clock_and_the_alarm_hour_can_have_24_hours);
     RUN(A_fast_swipe_goes_on_and_slows_down);
     RUN(Leaving_while_the_numbers_move_gives_the_one_they_stop_at);
     RUN(Next_and_cancel);
