@@ -209,7 +209,11 @@ big belongs in PSRAM, with `heap_caps_malloc` and `MALLOC_CAP_SPIRAM`.
 
 ### Clock
 
-- Syncs over Wi-Fi with NTP and stores the time in the RTC chip.
+- Syncs with `pool.ntp.org` after connecting and then every hour, and stores UTC in the RTC chip, which sets the system
+  time after a restart. A chip that does not answer is logged and tried again. The device works without it, but then
+  does not know the time after a restart until it syncs.
+- `main/include/ClockService.h` describes how services and screens use the time. There are no clock events until the time can
+  be trusted. The system time is always UTC; only what people see is local time.
 - Finds the time zone from the internet connection's location, with a manual override. Handles daylight saving.
 - Without Wi-Fi, the time can be set by hand using the alarm's hour and minute pickers.
 - **Limit:** without a rechargeable RTC battery, the time is lost when power is removed, until the next sync.

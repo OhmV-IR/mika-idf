@@ -75,5 +75,15 @@ target_compile_options(wifi_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall
     $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
 add_test(NAME wifi_tests COMMAND wifi_tests)
 
+set(RTC "${CMAKE_CURRENT_LIST_DIR}/../components/RTC_PCF85063")
+add_executable(clock_tests clock_tests.cpp "${MAIN}/impl/ClockService.cpp" "${RTC}/RTC_PCF85063.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(clock_tests PRIVATE "${MAIN}/include" fakes "${RTC}")
+target_link_libraries(clock_tests PRIVATE Threads::Threads)
+target_compile_options(clock_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME clock_tests COMMAND clock_tests)
+add_test(NAME clock_restart_tests COMMAND clock_tests restart)
+set_tests_properties(clock_tests clock_restart_tests PROPERTIES TIMEOUT 120)
+
 set_tests_properties(app_tests startup_tests battery_tests message_tests settings_tests display_tests ui_task_tests wifi_tests PROPERTIES
     TIMEOUT 60)

@@ -35,7 +35,12 @@ static lv_obj_t * title_messages(void) { return open(&ui_CurvedTitleTestScreens[
 static lv_obj_t * title_relax_start(void) { return open(&ui_CurvedTitleTestScreens[5]); }
 
 static lv_obj_t * welcome(void) { return open(&ui_WelcomeScreen); }
-static lv_obj_t * clock_screen(void) { return open(&ui_ClockScreen); }
+static lv_obj_t * clock_screen(void)
+{
+    lv_obj_t * screen = open(&ui_ClockScreen);
+    ui_ClockScreen_set_time(15, 42);
+    return screen;
+}
 static lv_obj_t * quick_settings(void) { return open(&ui_QuickSettingsScreen); }
 
 /* Below an overlay, so that the layers of a real screen are not compared with the overlay's */

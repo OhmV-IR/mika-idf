@@ -2,3 +2,5 @@
 CONFIG_BENCH=y
 # For the "stacks" command
 CONFIG_FREERTOS_USE_TRACE_FACILITY=y
+# Asks for the time every 64 seconds instead of every hour, so that a check can see it happen again
+CONFIG_LWIP_SNTP_UPDATE_DELAY=64000

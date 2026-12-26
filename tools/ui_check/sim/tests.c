@@ -393,6 +393,7 @@ static void Setters_and_names(void)
 {
     ui_ClockScreen_set_time(1, 2);  /* Closed, so nothing happens */
     CHECK(ui_show_screen("ClockScreen") && ui_is_open(&ui_ClockScreen));
+    CHECK(strcmp(lv_label_get_text(lv_obj_get_child(lv_scr_act(), 0)), "--:--") == 0);
     ui_ClockScreen_set_time(0, 5);
     CHECK(strcmp(lv_label_get_text(lv_obj_get_child(lv_scr_act(), 0)), "12:05") == 0);
     CHECK(ui_show_screen("QuickSettingsScreen") && ui_is_open(&ui_QuickSettingsScreen));
