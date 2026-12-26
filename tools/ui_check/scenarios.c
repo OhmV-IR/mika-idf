@@ -13,6 +13,9 @@
  * Also define versions of the callbacks declared in main/ui/ui_events.h here, which do nothing or remember what was
  * asked; the real ones live in main/impl.
  */
+#include <stdio.h>
+#include <string.h>
+
 #include "ui_sim.h"
 #include "ui.h"
 #include "screens/ui_CurvedTitleTestScreens.h"
@@ -24,6 +27,26 @@ int ui_sim_wifi_cancels, ui_sim_wifi_retries;
 bool ui_sim_wifi_forgotten;
 void ui_event_wifi_cancel(void) { ui_sim_wifi_cancels++; }
 bool ui_event_wifi_retry(void) { ui_sim_wifi_retries++; return !ui_sim_wifi_forgotten; }
+ui_sim_wifi_t ui_sim_wifi;
+void ui_event_wifi_scan(void) { ui_sim_wifi.scans++; }
+void ui_event_wifi_join(const char * name, const char * password)
+{
+    ui_sim_wifi.joins++;
+    lv_snprintf(ui_sim_wifi.name, sizeof(ui_sim_wifi.name), "%s", name);
+    lv_snprintf(ui_sim_wifi.password, sizeof(ui_sim_wifi.password), "%s", password);
+}
+bool ui_event_wifi_join_saved(const char * name)
+{
+    ui_sim_wifi.saved_joins++;
+    lv_snprintf(ui_sim_wifi.name, sizeof(ui_sim_wifi.name), "%s", name);
+    return !ui_sim_wifi_forgotten;
+}
+void ui_event_wifi_forget(const char * name, bool password)
+{
+    ui_sim_wifi.forgets++;
+    ui_sim_wifi.forgets_password = password;
+    lv_snprintf(ui_sim_wifi.name, sizeof(ui_sim_wifi.name), "%s", name);
+}
 void ui_event_set_volume(int percent) { ui_sim_asked.volume = percent; }
 void ui_event_set_muted(bool muted) { ui_sim_asked.muted = muted; }
 void ui_event_set_brightness(int percent) { ui_sim_asked.brightness = percent; }
@@ -34,6 +57,52 @@ void ui_event_play_playlist(uint32_t playlist) { ui_sim_asked.plays++; ui_sim_as
 void ui_event_factory_reset(void) { ui_sim_asked.resets++; }
 void ui_event_test_save(void) {}
 void ui_event_test_look(void) {}
+
+/* ---- The albums of CoverFlowScreen ---- */
+ui_sim_albums_t ui_sim_albums = {.count = 13, .playing = 2, .played = -1};
+
+/* The covers of the Figma frame, in the first five albums, at the sizes it shows them. They are cut out of its
+ * reference: refs/CoverFlowScreen.default.png, at (10,136), (70,136), (125,127), (198,136) and (256,136), in RGB565 */
+static uint16_t s_art[4][88 * 88], s_art_middle[105 * 105], s_plain[105 * 105];
+
+static void load_art(void)
+{
+    char path[1024];
+    lv_snprintf(path, sizeof(path), "%s", __FILE__);
+    char * name = path + strlen(path);
+    while(name > path && name[-1] != '/' && name[-1] != '\\') name--;
+    lv_snprintf(name, (uint32_t)(path + sizeof(path) - name), "covers/CoverFlowScreen.bin");
+    FILE * file = fopen(path, "rb");
+    if(!file || fread(s_art[0], sizeof(s_art[0]), 2, file) != 2 || fread(s_art_middle, sizeof(s_art_middle), 1, file) != 1 ||
+       fread(s_art[2], sizeof(s_art[0]), 2, file) != 2) {
+        ui_sim_error("Cannot read %s", path);
+    }
+    if(file) fclose(file);
+}
+
+int ui_event_albums(void) { return ui_sim_albums.count; }
+uint32_t ui_event_album_id(int album) { return ui_sim_albums.first_id + (uint32_t)album + 1; }
+const char * ui_event_album_name(int album)
+{
+    static char name[32];
+    if(album == 2) return "Kingdom of fear";
+    lv_snprintf(name, sizeof(name), "Album %d", album);
+    return name;
+}
+const char * ui_event_album_song(int album) { LV_UNUSED(album); return ui_sim_albums.song ? ui_sim_albums.song : "Song title"; }
+int ui_event_album_playing(void) { return ui_sim_albums.playing; }
+
+const uint16_t * ui_event_album_cover(int album, int slot, int size)
+{
+    ui_sim_albums.held[slot][size == 105] = album + 1;
+    if(album < 0 || ui_sim_albums.loading) return NULL;
+    if(album == 2 && size == 105) return s_art_middle;
+    if(album < 5 && album != 2 && size == 88) return s_art[album < 2 ? album : album - 1];
+    return s_plain;
+}
+
+void ui_event_album_play(int album) { ui_sim_albums.played = album; }
+void ui_event_albums_closed(void) { memset(ui_sim_albums.held, 0, sizeof(ui_sim_albums.held)); }
 
 static lv_obj_t * open(const ui_screen_t * screen)
 {
@@ -51,6 +120,30 @@ static lv_obj_t * title_messages(void) { return open(&ui_CurvedTitleTestScreens[
 static lv_obj_t * title_relax_start(void) { return open(&ui_CurvedTitleTestScreens[5]); }
 
 static lv_obj_t * welcome(void) { return open(&ui_WelcomeScreen); }
+
+static lv_obj_t * cover_flow(int count, int playing, bool loading)
+{
+    load_art();
+    ui_sim_albums.count = count;
+    ui_sim_albums.playing = playing;
+    ui_sim_albums.loading = loading;
+    return open(&ui_CoverFlowScreen);
+}
+
+/* In Figma. The other states have no frame of their own */
+static lv_obj_t * cover_flow_default(void) { return cover_flow(13, 2, false); }
+static lv_obj_t * cover_flow_loading(void) { return cover_flow(13, 2, true); }
+static lv_obj_t * cover_flow_first(void) { return cover_flow(13, 0, false); }
+static lv_obj_t * cover_flow_last(void) { return cover_flow(13, 12, false); }
+static lv_obj_t * cover_flow_none(void) { return cover_flow(0, -1, false); }
+static lv_obj_t * cover_flow_long_name(void)
+{
+    lv_obj_t * screen = cover_flow(13, 2, false);
+    ui_sim_albums.song = "A song with a very long name that does not fit";
+    ui_CoverFlowScreen_update_song();
+    return screen;
+}
+
 static lv_obj_t * clock_screen(void)
 {
     lv_obj_t * screen = open(&ui_ClockScreen);
@@ -202,6 +295,11 @@ static lv_obj_t * message_confirm(void)
 {
     return message("Factory reset?", "This erases your settings, Wi-Fi, alarms and to-dos. Music on the SD card stays.",
                    "Erase", "Cancel");
+}
+
+static lv_obj_t * message_forget_network(void)
+{
+    return message("Forget network?", "I will forget the password of Home Wi-Fi.", "Forget", "Cancel");
 }
 
 static lv_obj_t * message_reset_failed(void)
@@ -508,6 +606,67 @@ static lv_obj_t * playlists_end(void)
 static lv_obj_t * playlists_empty(void) { return playlists(NULL, 0, false); }
 static lv_obj_t * playlists_scanning(void) { return playlists(NULL, 0, true); }
 
+/* ---- WifiListScreen ---- */
+static lv_obj_t * wifi_list(const ui_wifi_network_t * networks, int count, bool scanning)
+{
+    lv_obj_t * screen = open(&ui_WifiListScreen);
+    ui_WifiListScreen_set(networks, count, scanning);
+    return screen;
+}
+
+static lv_obj_t * wifi_list_scanning(void)
+{
+    lv_obj_t * screen = wifi_list(NULL, 0, true);
+    /* So that the picture is taken when two parts of the signal are lit, as in Figma */
+    for(int i = 0; i < 70; i++) { lv_tick_inc(10); lv_timer_handler(); }
+    return screen;
+}
+
+static lv_obj_t * wifi_list_empty(void) { return wifi_list(NULL, 0, false); }
+
+/* name, level, secured, supported, saved, connected, in_range */
+static lv_obj_t * wifi_list_list(void)
+{
+    static const ui_wifi_network_t NETWORKS[] = {
+        {"Home Wi-Fi",            3, true,  true, true,  true,  true},
+        {"Mika's phone",          2, true,  true, true,  false, true},
+        {"TP-Link_5C3E_Extender", 2, true,  true, false, false, true},
+        {"Cafe Central",          1, false, true, false, false, true},
+        {"Livebox-4F2A",          1, true,  true, false, false, true},
+    };
+    return wifi_list(NETWORKS, 5, false);
+}
+
+/* More networks than there are rows, with all the saved ones there can be. Not in Figma */
+static lv_obj_t * wifi_list_full(void)
+{
+    static ui_wifi_network_t networks[32];
+    for(int i = 0; i < 32; i++) {
+        networks[i] = (ui_wifi_network_t){.level = 2, .secured = true, .supported = i != 3, .in_range = true};
+        lv_snprintf(networks[i].name, sizeof(networks[i].name), "A network with a long name %02d", i);
+        if(i >= 24) {  /* Out of range, and last, as the service orders them */
+            networks[i].saved = true;
+            networks[i].level = 0;
+            networks[i].in_range = false;
+        }
+    }
+    lv_obj_t * screen = wifi_list(networks, 32, false);
+    lv_obj_t * list = lv_obj_get_child(screen, 0);
+    ui_SettingsList_scroll_to(list, LV_COORD_MAX);
+    return screen;
+}
+
+/* The most the LVGL heap has to hold: the full list, the keyboard over it, and a message on top of both */
+static lv_obj_t * wifi_list_most(void)
+{
+    lv_obj_t * screen = wifi_list_full();
+    ui_WifiStatusScreen_ask_password("A network with a long name 00");
+    ui_MessageDialog_open(&(ui_message_t){ .title = "Forget network?",
+                                           .text = "I will forget the password of A network with a long name 00.",
+                                           .button = "Forget", .cancel = "Cancel" });
+    return screen;
+}
+
 const ui_scenario_t ui_scenarios[] = {
     { "PlaylistsScreen", "default", playlists_default },
     { "PlaylistsScreen", "marked", playlists_marked },
@@ -519,6 +678,12 @@ const ui_scenario_t ui_scenarios[] = {
     { "PlaylistsScreen", "empty", playlists_empty },
     { "PlaylistsScreen", "scanning", playlists_scanning },
     { "WelcomeScreen", "default", welcome },
+    { "CoverFlowScreen", "default", cover_flow_default },
+    { "CoverFlowScreen", "loading", cover_flow_loading },
+    { "CoverFlowScreen", "first", cover_flow_first },
+    { "CoverFlowScreen", "last", cover_flow_last },
+    { "CoverFlowScreen", "none", cover_flow_none },
+    { "CoverFlowScreen", "long_name", cover_flow_long_name },
     { "CurvedTitle", "cover_flow", title_cover_flow },
     { "CurvedTitle", "to_do", title_to_do },
     { "CurvedTitle", "mood_intro", title_mood_intro },
@@ -570,6 +735,7 @@ const ui_scenario_t ui_scenarios[] = {
     { "SettingsTestScreen", "default", settings_test },  /* Not part of normal firmware */
     { "MessageDialog", "error", message_error },
     { "MessageDialog", "confirm", message_confirm },
+    { "MessageDialog", "forget-network", message_forget_network },
     { "MessageDialog", "reset_failed", message_reset_failed },
     { "MessageDialog", "short", message_short },
     { "MessageDialog", "four_lines", message_four_lines },
@@ -581,6 +747,12 @@ const ui_scenario_t ui_scenarios[] = {
     { "AlarmMinuteScreen", "default", alarm_minute_default },
     { "AlarmMinuteScreen", "wide", alarm_minute_wide },
     { "AlarmMinuteScreen", "wrapped", alarm_minute_wrapped },
+    { "WifiListScreen", "scanning", wifi_list_scanning },
+    { "WifiListScreen", "list", wifi_list_list },
+    { "WifiListScreen", "empty", wifi_list_empty },
+    /* These have no frame of their own */
+    { "WifiListScreen", "full", wifi_list_full },
+    { "WifiListScreen", "most", wifi_list_most },
     { "WifiStatusScreen", "connecting", wifi_connecting },
     { "WifiStatusScreen", "connected", wifi_connected },
     { "WifiStatusScreen", "failed", wifi_failed },

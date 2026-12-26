@@ -10,6 +10,7 @@
 #include "Settings.h"
 #include "SettingsStore.h"
 #include "UiTask.h"
+#include "WifiService.h"
 #include "esp_app_desc.h"
 #include "ui.h"
 
@@ -59,6 +60,15 @@ void Lvgl_Init() {}
 void ui_init() {}
 void ui_ClockScreen_set_time(int, int) {}
 
+static int s_album_updates, s_cover_updates, s_song_updates;
+static bool s_scanning;
+void ui_CoverFlowScreen_update_albums(bool scanning) {
+    s_album_updates++;
+    s_scanning = scanning;
+}
+void ui_CoverFlowScreen_update_covers() { s_cover_updates++; }
+void ui_CoverFlowScreen_update_song() { s_song_updates++; }
+
 static int s_wifi_sets, s_wifi_stops;
 static ui_wifi_state_t s_wifi_state;
 static std::string s_wifi_name;
@@ -68,6 +78,21 @@ void ui_WifiStatusScreen_set(ui_wifi_state_t state, const char* name) {
     s_wifi_name = name;
 }
 void ui_WifiStatusScreen_stopped() { s_wifi_stops++; }
+// The Wi-Fi service's list, and what the list screen got of it
+static std::vector<WifiListItem> s_networks;
+static std::vector<std::string> s_forgotten;
+std::vector<WifiListItem> Wifi_Networks() { return s_networks; }
+void Wifi_Forget(const std::string& name) { s_forgotten.push_back(name); }
+const ui_screen_t ui_WifiListScreen = {"WifiListScreen"};
+static bool s_list_open;
+static int s_list_sets;
+static std::vector<ui_wifi_network_t> s_list;
+static bool s_list_scanning;
+void ui_WifiListScreen_set(const ui_wifi_network_t* networks, int count, bool scanning) {
+    s_list_sets++;
+    s_list.assign(networks, networks + count);
+    s_list_scanning = scanning;
+}
 // What quick settings shows
 static int s_volume, s_brightness;
 static bool s_muted;
@@ -101,7 +126,7 @@ void lv_indev_wait_release(lv_indev_t* indev) { s_waits_for_release += indev == 
 // The dialog
 const ui_screen_t ui_MessageDialog = {"MessageDialog"};
 static bool s_open;
-static std::string s_title;
+static std::string s_title, s_text;
 static void (*s_closed)(bool confirmed);
 static ui_light_t s_light = UI_LIGHT_ON;
 static ui_light_t s_light_in_lvgl = UI_LIGHT_ON;  // What it was when LVGL last ran
@@ -139,7 +164,7 @@ void ui_PlaylistsScreen_set_playing(uint32_t playlist) { s_playing = playlist; }
 
 bool ui_is_open(const ui_screen_t* screen) {
     return (screen == &ui_MessageDialog && s_open) || (screen == &ui_LowBatteryScreen && s_low_battery) ||
-           (screen == &ui_PlaylistsScreen && s_playlists_open);
+           (screen == &ui_PlaylistsScreen && s_playlists_open) || (screen == &ui_WifiListScreen && s_list_open);
 }
 bool ui_LowBatteryScreen_open(int percent, bool shutting_down, void (*closed)()) {
     if (s_open && !shutting_down) {
@@ -155,6 +180,7 @@ bool ui_LowBatteryScreen_open(int percent, bool shutting_down, void (*closed)())
 void ui_MessageDialog_open(const ui_message_t* message) {
     s_open = true;
     s_title = message->title;
+    s_text = message->text;
     s_closed = message->closed;
 }
 void ui_MessageDialog_set_light(ui_light_t light) { s_light = light; }
@@ -388,6 +414,83 @@ static void Quick_settings_shows_the_settings_and_the_connection() {
     CHECK(s_wifi == UI_QUICK_WIFI_CONNECTED);
 }
 
+static void The_cover_flow_hears_of_the_library_covers_and_player() {
+    s_album_updates = s_cover_updates = s_song_updates = 0;
+    Event library = {EVENT_LIBRARY, {}};
+    library.library = {true, 3};
+    Events_Publish(library);
+    Events_Publish(Event{EVENT_COVER, {}});
+    Events_Publish(Event{EVENT_PLAYER, {}});
+    Ui_Loop();
+    CHECK(s_album_updates == 1 && s_scanning && s_cover_updates == 1 && s_song_updates == 1);
+    ui_event_opened();  // A screen that opens gets the newest of each
+    CHECK(s_album_updates == 2 && s_cover_updates == 2 && s_song_updates == 2);
+}
+
+static void Publish_List(bool scanning) {
+    Event event = {EVENT_WIFI_LIST, {}};
+    event.wifi_list = {scanning};
+    Events_Publish(event);
+    Ui_Loop();
+}
+
+static void The_list_screen_gets_the_networks() {
+    s_networks = {{"Home", 3, WIFI_PASSWORD, true, true, true},
+                  {"Cafe", 1, WIFI_OPEN, false, false, true},
+                  {"A name that is exactly 32 bytes!", 2, WIFI_UNSUPPORTED, false, false, true},
+                  {"Away", 0, WIFI_PASSWORD, true, false, false}};
+    s_list_sets = 0;
+    Publish_List(true);
+    CHECK(s_list_sets == 0);  // Not while it is closed
+
+    s_list_open = true;
+    ui_event_opened();  // Opening it shows the newest
+    CHECK(s_list_sets == 1 && s_list_scanning && s_list.size() == 4);
+    if (s_list.size() == 4) {
+        CHECK(std::string(s_list[0].name) == "Home" && s_list[0].level == 3 && s_list[0].secured);
+        CHECK(s_list[0].saved && s_list[0].connected && s_list[0].supported && s_list[0].in_range);
+        CHECK(!s_list[1].secured && s_list[1].supported && !s_list[1].saved && !s_list[1].connected);
+        CHECK(std::string(s_list[2].name) == "A name that is exactly 32 bytes!" && !s_list[2].supported);
+        CHECK(s_list[2].secured);
+        CHECK(s_list[3].saved && !s_list[3].in_range && s_list[3].level == 0);
+    }
+
+    s_networks.resize(1);
+    Publish_List(false);
+    CHECK(s_list_sets == 2 && !s_list_scanning && s_list.size() == 1);
+    s_list_open = false;
+}
+
+static void A_network_is_forgotten_only_after_a_yes() {
+    if (s_open) {
+        Close(false);  // Left by the test before
+        Ui_Loop();
+    }
+    for (bool yes : {false, true}) {
+        ui_event_wifi_forget("Home", true);
+        CHECK(!s_open && s_forgotten.empty());
+        Ui_Loop();
+        CHECK(s_open && s_title == "Forget network?" && s_text == "I will forget the password of Home.");
+        Close(yes);
+        Ui_Loop();
+        CHECK(s_forgotten.size() == (yes ? 1u : 0u));
+    }
+    CHECK(s_forgotten.size() == 1 && s_forgotten[0] == "Home");
+
+    // An open network has no password, and the yes to another question forgets nothing
+    s_forgotten.clear();
+    ui_event_wifi_forget("Cafe", false);
+    Ui_Loop();
+    CHECK(s_text == "I will forget the network Cafe.");
+    Close(false);
+    Ui_Loop();
+    Message_Ask("Factory reset?", "", "Erase");
+    Ui_Loop();
+    Close(true);
+    Ui_Loop();
+    CHECK(s_forgotten.empty());
+}
+
 // With the shortest times: dimmed after 5 seconds and off after 10
 static void A_question_does_not_keep_the_screen_on() {
     SETTING_DIM_AFTER.Set(5);
@@ -473,6 +576,9 @@ int main() {
     RUN(The_status_screen_follows_what_the_user_chose);
     RUN(The_playlists_screen_shows_the_library_and_the_one_in_use);
     RUN(A_screen_that_opens_shows_the_present_values);
+    RUN(The_cover_flow_hears_of_the_library_covers_and_player);
+    RUN(The_list_screen_gets_the_networks);
+    RUN(A_network_is_forgotten_only_after_a_yes);
     RUN(A_question_does_not_keep_the_screen_on);
     RUN(A_low_battery_warning_wakes_the_screen_and_shows_once);
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures);

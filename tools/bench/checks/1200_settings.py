@@ -3,7 +3,8 @@ import secrets
 from runner import check
 
 ROWS = {
-    "SettingsScreen": {"DisplayRow": "DisplaySettingsScreen", "StorageRow": "StorageScreen", "AboutRow": "AboutScreen"},
+    "SettingsScreen": {"WifiRow": "WifiListScreen", "DisplayRow": "DisplaySettingsScreen", "StorageRow": "StorageScreen",
+                       "AboutRow": "AboutScreen"},
     "DisplaySettingsScreen": {"DimRow": "DimAfterScreen", "TurnOffRow": "TurnOffAfterScreen"},
     "AboutScreen": {"LicencesRow": "LicencesScreen"},
 }

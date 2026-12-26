@@ -4,11 +4,14 @@
  *
  * To use it, join a network and then open the screen:
  *
- *   Wifi_Join(name, password);  // Or Wifi_JoinSaved(name), in main/impl
+ *   ui_event_wifi_join(name, "");  // Or ui_event_wifi_join_saved(name), see ui_events.h
  *   ui_open(&ui_WifiStatusScreen);
  *
+ * For a network with a password, use ui_WifiStatusScreen_ask_password instead, which does both.
+ *
  * UiTask.cpp tells it what the Wi-Fi service reports. Cancel, and a swipe to the right, stop joining and go back.
- * Retry joins the same network again. Once connected, the screen goes back by itself.
+ * Retry joins the same network again, or after a wrong password asks for it again, with what was typed still there.
+ * Once connected, the screen goes back by itself.
  */
 #pragma once
 
@@ -29,6 +32,10 @@ typedef enum {
 /* How joining the network that the user chose goes. name is copied.
  * Unlike most setters, it also remembers this while the screen is closed, because the service reports it only once. */
 void ui_WifiStatusScreen_set(ui_wifi_state_t state, const char * name);
+
+/* Asks for the password of the network on KeyboardScreen. When the user confirms, joins it and opens this screen.
+ * name is copied. The password is kept until this screen closes, to correct a wrong one. */
+void ui_WifiStatusScreen_ask_password(const char * name);
 
 /* The device no longer joins what the user chose, for example because that network was forgotten. A screen that still
  * shows connecting goes back. */

@@ -19,6 +19,7 @@ extern "C" {
 #include "components/ui_NumberPicker.h"
 #include "components/ui_WifiSignal.h"
 #include "components/ui_SettingsList.h"
+#include "components/ui_WifiRow.h"
 
 /* Screens. Also add each one to SCREENS in ui.c, or to PAGES in ui_SettingsScreen.c */
 #include "screens/ui_AboutScreen.h"
@@ -26,6 +27,7 @@ extern "C" {
 #include "screens/ui_AlarmMinuteScreen.h"
 #include "screens/ui_AlarmRepeatScreen.h"
 #include "screens/ui_ClockScreen.h"
+#include "screens/ui_CoverFlowScreen.h"
 #include "screens/ui_DisplaySettingsScreen.h"
 #include "screens/ui_KeyboardScreen.h"
 #include "screens/ui_KeyboardTestScreen.h"
@@ -38,6 +40,7 @@ extern "C" {
 #include "screens/ui_StorageScreen.h"
 #include "screens/ui_WelcomeScreen.h"
 #include "screens/ui_LowBatteryScreen.h"
+#include "screens/ui_WifiListScreen.h"
 #include "screens/ui_WifiStatusScreen.h"
 
 /* Images, drawn straight from flash */
@@ -51,6 +54,8 @@ LV_IMG_DECLARE(ui_img_mascot_settings);
 LV_IMG_DECLARE(ui_img_speech_bubble);
 LV_IMG_DECLARE(ui_img_mascot_playlists);
 LV_IMG_DECLARE(ui_img_bubble_playlists);
+LV_IMG_DECLARE(ui_img_mascot_star);
+LV_IMG_DECLARE(ui_img_speech_bubble_wide);
 
 /* Icons, one colour each. Set it with img_recolor */
 LV_IMG_DECLARE(ui_img_about);
@@ -62,7 +67,9 @@ LV_IMG_DECLARE(ui_img_clock);
 LV_IMG_DECLARE(ui_img_cross);
 LV_IMG_DECLARE(ui_img_delete);
 LV_IMG_DECLARE(ui_img_display);
+LV_IMG_DECLARE(ui_img_forget);
 LV_IMG_DECLARE(ui_img_hide);
+LV_IMG_DECLARE(ui_img_lock);
 LV_IMG_DECLARE(ui_img_quick_wifi);
 LV_IMG_DECLARE(ui_img_return);
 LV_IMG_DECLARE(ui_img_save);
@@ -76,6 +83,9 @@ LV_IMG_DECLARE(ui_img_wifi);
 LV_IMG_DECLARE(ui_img_wifi_dot);
 LV_IMG_DECLARE(ui_img_wifi_inner_arc);
 LV_IMG_DECLARE(ui_img_wifi_outer_arc);
+LV_IMG_DECLARE(ui_img_wifi_small_dot);
+LV_IMG_DECLARE(ui_img_wifi_small_inner_arc);
+LV_IMG_DECLARE(ui_img_wifi_small_outer_arc);
 
 /* Sets up the theme and screen manager, and opens the first screen. */
 void ui_init(void);
