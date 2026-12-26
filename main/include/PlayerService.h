@@ -3,7 +3,7 @@
  *
  *   Player_Play(playlist.id, Library_Songs(playlist.id)[3]);  // The playlist, from that song
  *   ...
- *   case EVENT_PLAYER: {  // event.player has the state, song, position and length, shuffle and repeat
+ *   case EVENT_PLAYER: {  // event.player has the state, song, position and length, shuffle, repeat and card
  *       Song song;
  *       if (Library_Song(event.player.song, &song)) { ... }  // For the title, artist and cover
  *

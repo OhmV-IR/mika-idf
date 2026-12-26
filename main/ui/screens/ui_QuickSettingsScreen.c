@@ -28,6 +28,7 @@ static lv_obj_t * s_brightness;
 static lv_obj_t * s_mute;
 static lv_obj_t * s_wifi_icon;
 static ui_wifi_t s_wifi;
+static int s_volume_limit;  /* The volume slider stops here */
 
 static void draw_bar(lv_draw_ctx_t * ctx, lv_color_t color, lv_coord_t radius,
                      lv_coord_t x1, lv_coord_t y1, lv_coord_t x2, lv_coord_t y2)
@@ -106,12 +107,14 @@ static void show_muted(bool muted)
 
 static void on_volume(lv_event_t * e)
 {
+    lv_obj_t * slider = lv_event_get_target(e);
+    if(lv_slider_get_value(slider) > s_volume_limit) lv_slider_set_value(slider, s_volume_limit, LV_ANIM_OFF);
     /* Or the change would not be heard */
     if(lv_obj_has_state(s_mute, LV_STATE_CHECKED)) {
         show_muted(false);
         ui_event_set_muted(false);
     }
-    ui_event_set_volume(lv_slider_get_value(lv_event_get_target(e)));
+    ui_event_set_volume(lv_slider_get_value(slider));
 }
 
 static void on_brightness(lv_event_t * e)
@@ -196,6 +199,7 @@ static void create(lv_obj_t * screen)
 
     /* Figma 58698:530 and 58698:534. Halfway until the real values are filled in. Brightness starts at 5, because
      * below that the screen cannot be read */
+    s_volume_limit = 100;
     s_volume = add_slider(screen, 95, 0, 100, 50, on_volume);
     UI_NAME(s_volume, "VolumeSlider");
     s_brightness = add_slider(screen, 215, 5, 100, 53, on_brightness);
@@ -238,8 +242,15 @@ static void create(lv_obj_t * screen)
 void ui_QuickSettingsScreen_set_volume(int percent, bool muted)
 {
     if(!ui_is_open(&ui_QuickSettingsScreen)) return;
-    lv_slider_set_value(s_volume, percent, LV_ANIM_OFF);
+    lv_slider_set_value(s_volume, LV_MIN(percent, s_volume_limit), LV_ANIM_OFF);
     show_muted(muted);
+}
+
+void ui_QuickSettingsScreen_set_volume_limit(int percent)
+{
+    if(!ui_is_open(&ui_QuickSettingsScreen)) return;
+    s_volume_limit = percent;
+    if(lv_slider_get_value(s_volume) > percent) lv_slider_set_value(s_volume, percent, LV_ANIM_OFF);
 }
 
 void ui_QuickSettingsScreen_set_brightness(int percent)

@@ -5,9 +5,11 @@
 // spaces at the end, and with a backslash between folders. So a name that is passed on unchecked would get through here
 // as it would on the card.
 #include "CardUse.h"
+#include "DisplayService.h"
 #include "Events.h"
 #include "LibraryFiles.h"
 #include "LibraryService.h"
+#include "RadioService.h"
 #include "Services.h"
 #include "UploadApi.h"
 #include "UploadCard.h"
@@ -329,6 +331,13 @@ TagsResult UploadCard_CheckSong(const char* path, uint32_t size, AudioFormat for
 
 static std::atomic<int> s_rescans = 0;
 void Library_Rescan() { s_rescans++; }
+
+static std::atomic<int> s_awake_time = 0;  // Seconds, of the newest hold for an upload
+void Display_KeepAwake(AwakeReason reason, std::chrono::seconds time) {
+    if (reason == AWAKE_UPLOADING) {
+        s_awake_time = static_cast<int>(time.count());
+    }
+}
 
 bool Service_StartTask(const char*, void (*run)(), uint32_t, unsigned) {
     std::thread(run).detach();
@@ -922,6 +931,81 @@ static void Needs_the_pin() {
     CHECK(Post("list", "/\n").status == 401);
 }
 
+// ---- Radio stations ----
+
+static void Manages_radio_stations() {
+    Fresh();
+    const std::vector<RadioStation> before = Radio_Stations();
+    // All of them need the PIN
+    for (const char* request : {"stations", "station-test", "station-tested", "stations-save"}) {
+        const UploadReply reply = Post(request, "", "000000");
+        CHECK(reply.status == 401 && !Has(reply, "http"));
+    }
+    CHECK(Radio_Stations() == before);
+    Fresh();
+
+    // They need no SD card
+    s_there = false;
+    UploadReply reply = Post("stations", "");
+    CHECK(reply.status == 200 && Has(reply, "{\"name\":\"One\",\"url\":\"http://one/\"}") && Has(reply, "\"most\":32"));
+
+    // A test is started and then asked about
+    reply = Post("station-test", "https://new/stream\n");
+    CHECK(reply.status == 200 && Has(reply, "{\"test\":1}"));
+    CHECK(Has(Post("station-tested", "1\n"), "{\"result\":\"testing\"}"));
+    CHECK(Has(Post("station-tested", "1\n"), "{\"result\":\"plays\"}"));
+    CHECK(Has(Post("station-test", "http://bad/\n"), "{\"test\":2}"));
+    CHECK(Has(Post("station-tested", "2\n"), "testing"));
+    CHECK(Has(Post("station-tested", "2\n"), "{\"result\":\"failed\",\"error\":\"The speaker cannot play"));
+    CHECK(Has(Post("station-tested", "1\n"), "\"stopped\""));
+    CHECK(Post("station-tested", "x\n").status == 400);
+    for (const char* address : {"ftp://a\n", "javascript:alert(1)\n", "http://\n", "http:///path\n", "http://a b\n",
+                                "\n"}) {
+        CHECK(Post("station-test", address).status == 400);
+    }
+
+    // The new list is saved, with characters that mean something in JSON and HTML kept as they are
+    const std::string name = "<img src=x onerror=alert(1)> \"q\" \\ &";
+    reply = Post("stations-save", name + "\thttp://one/\nNew\thttps://new/stream\n");
+    CHECK(reply.status == 200);
+    CHECK((Radio_Stations() == std::vector<RadioStation>{{name, "http://one/"}, {"New", "https://new/stream"}}));
+    CHECK(Has(Post("stations", ""), "<img src=x onerror=alert(1)> \\\"q\\\" \\\\ &"));
+    CHECK(Post("stations-save", "Untested\thttp://other/\n").status == 409);
+
+    // What is not a station is refused, and nothing changes
+    const std::vector<RadioStation> saved = Radio_Stations();
+    for (const std::string& list :
+         {std::string("no tab\n"), std::string("No end\thttp://one/"), std::string("\thttp://one/\n"),
+          std::string("x\tjavascript:alert(1)\n"), std::string("x\thttp://one/\ty\n"), std::string("x\thttp://one/\r\n"),
+          std::string("a\x01\thttp://one/\n"), std::string("\xC0\xAF\thttp://one/\n"),
+          std::string(65, 'x') + "\thttp://one/\n", "x\thttp://" + std::string(506, 'a') + "\n"}) {
+        reply = Post("stations-save", list);
+        CHECK(reply.status == 400);
+    }
+    CHECK(Has(Post("stations-save", "a\thttp://one/\nb\tftp://x\n"), "Station 2: "));
+    std::string many;
+    for (size_t i = 0; i <= MOST_RADIO_STATIONS; i++) {
+        many += "x\thttp://one/\n";
+    }
+    CHECK(Post("stations-save", many).status == 400);
+    CHECK(Radio_Stations() == saved);
+
+    // The longest list that there can be is accepted, although it is longer than other requests may be
+    std::string longest;
+    for (size_t i = 0; i < MOST_RADIO_STATIONS; i++) {
+        const std::string url = "http://" + std::string(LONGEST_STATION_URL - 7, 'a');
+        longest += std::string(LONGEST_STATION_NAME, 'n') + "\t" + url + "\n";
+    }
+    CHECK(longest.size() > 4096);
+    CHECK(Post("station-test", "http://" + std::string(LONGEST_STATION_URL - 7, 'a') + "\n").status == 200);
+    Post("station-tested", "3\n");
+    Post("station-tested", "3\n");
+    CHECK(Post("stations-save", longest).status == 200);
+    CHECK(Radio_Stations().size() == MOST_RADIO_STATIONS);
+    CHECK(Post("stations-save", "").status == 200);  // All removed
+    CHECK(Radio_Stations().empty());
+}
+
 // ---- Turning uploads on and off ----
 
 static bool Wait_For(const std::function<bool()>& done, int milliseconds_at_most = 5000) {
@@ -1032,6 +1116,7 @@ static void Tells_progress_and_the_library() {
         int Read(uint8_t* buffer, size_t length) override {
             if (at > data.size() / 2 && !looked) {
                 looked = true;
+                CHECK(s_awake_time >= 30);  // Or the screensaver could appear while the file arrives
                 const UploadInfo info = Upload_Info();
                 CHECK(info.status.receiving && info.file == "one.mp3" && Upload_IdleSeconds() == 0);
                 CHECK(info.status.received > 0 && info.status.received < info.status.size);
@@ -1040,6 +1125,7 @@ static void Tells_progress_and_the_library() {
         }
     } wire;
     wire.data = File("/Jazz", "one.mp3", Sample("cbr.mp3")).data;
+    s_awake_time = 0;
     CHECK(Send("upload", wire, pin.c_str()).status == 200 && wire.looked);
     Wire two = File("/Jazz", "two.mp3", Sample("cbr.mp3"));
     CHECK(Send("upload", two, pin.c_str()).status == 200);
@@ -1144,6 +1230,7 @@ int main(int argc, char**) {
         {"Refused_files_are_read_to_the_end", Refused_files_are_read_to_the_end},
         {"Survives_requests_that_make_no_sense", Survives_requests_that_make_no_sense},
         {"Needs_the_pin", Needs_the_pin},
+        {"Manages_radio_stations", Manages_radio_stations},
         {"Turns_on_and_off", Turns_on_and_off},  // Before the next one, which needs the service started
         {"Tells_progress_and_the_library", Tells_progress_and_the_library},
         {"A_shutdown_ends_an_upload_and_keeps_none_of_it", A_shutdown_ends_an_upload_and_keeps_none_of_it},

@@ -113,7 +113,11 @@ static void Audio_Run() {
         if (request.has_value()) {
             s_engine.Play(*request);
         }
-        s_engine.SetGain(Audio_Gain(SETTING_VOLUME.Get(), SETTING_MUTED.Get()));
+        // The volume limit is the ceiling: nothing that is played goes above it, and it is never above the speaker's
+        // safe maximum, because Audio_Gain is not
+        s_engine.SetGain(Audio_Gain(SETTING_VOLUME.Get(), SETTING_MUTED.Get()),
+                         Audio_Gain(SETTING_VOLUME_LIMIT.Get(), false));
+        s_engine.SetTone(SETTING_BASS.Get(), SETTING_MID.Get(), SETTING_TREBLE.Get());
         busy = s_engine.Process();  // Waits for the speaker, so this loop runs once for each block
     }
 }

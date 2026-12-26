@@ -17,7 +17,7 @@ typedef struct {
     lv_obj_t * root;
 } slot_t;
 
-static slot_t s_screen, s_overlay, s_message;
+static slot_t s_screen, s_overlay, s_message, s_screensaver;
 static const ui_screen_t * s_swipe_down;
 
 static const ui_screen_t * s_history[HISTORY_LENGTH];  /* The screens ui_back() returns to, newest last */
@@ -269,9 +269,29 @@ void ui_close_message(void)
     destroy(&s_message);
 }
 
+/* Nothing below it is touched, so that all of it is there again afterwards, such as how far a list was scrolled */
+static void open_screensaver(const ui_screen_t * type)
+{
+    if(!s_screen.root || s_screensaver.root) return;
+    ignore_touch();
+    create(&s_screensaver, type, lv_layer_top());
+    if(s_message.root) lv_obj_move_to_index(s_screensaver.root, (int32_t)lv_obj_get_index(s_message.root));
+}
+
+void ui_close_screensaver(void)
+{
+    if(!s_screensaver.root) return;
+    ignore_touch();
+    destroy(&s_screensaver);
+}
+
 /* ---- Opening and going back ---- */
 static void open(const ui_screen_t * type, bool animate)
 {
+    if(type->screensaver) {
+        open_screensaver(type);
+        return;
+    }
     if(type->message) {
         open_message(type);
         return;
@@ -317,6 +337,11 @@ void ui_back(void)
     else if(s_history_count > 0) open(s_history[s_history_count - 1], true);
 }
 
+void ui_screen_forget_history(void)
+{
+    s_history_count = 0;
+}
+
 bool ui_has_overlay(void)
 {
     return s_overlay.root != NULL;
@@ -324,7 +349,8 @@ bool ui_has_overlay(void)
 
 bool ui_is_open(const ui_screen_t * screen)
 {
-    return screen == s_screen.type || screen == s_overlay.type || screen == s_message.type;
+    return screen == s_screen.type || screen == s_overlay.type || screen == s_message.type ||
+           screen == s_screensaver.type;
 }
 
 #if CONFIG_BENCH
@@ -342,6 +368,7 @@ static void on_gesture(lv_event_t * e)
     const lv_dir_t direction = lv_indev_get_gesture_dir(lv_indev_get_act());
     lv_indev_wait_release(lv_indev_get_act());  /* Or letting go would press whatever is under the finger */
     if(slot == &s_screen && s_overlay.root) return;  /* An overlay opened by itself during the touch */
+    if(slot == &s_screensaver) return;               /* A swipe on it does not act on what it covers */
 
     if(slot == &s_screen && direction == LV_DIR_BOTTOM) {
         ui_open(s_swipe_down);

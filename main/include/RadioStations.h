@@ -15,6 +15,9 @@ static constexpr size_t MOST_RADIO_STATIONS = 32;
 static constexpr size_t LONGEST_STATION_NAME = 64;  // In bytes
 static constexpr size_t LONGEST_STATION_URL = 512;
 
+// Why this station cannot be saved, as a text to show, or nullptr if it can
+const char* RadioStations_Problem(const RadioStation& station);
+
 // The list that a device starts with
 std::vector<RadioStation> RadioStations_Builtin();
 

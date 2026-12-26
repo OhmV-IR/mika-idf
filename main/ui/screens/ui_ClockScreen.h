@@ -7,7 +7,11 @@ extern "C" {
 
 extern const ui_screen_t ui_ClockScreen;
 
-/* 24-hour time. Until this is called, a newly opened screen shows --:--. Does nothing while the screen is closed. */
+/* ClockScreen over whatever is open, for while the device is left alone. UiTask.cpp opens it when the display dims and
+ * closes it with ui_close_screensaver() when the display wakes. */
+extern const ui_screen_t ui_Screensaver;
+
+/* 24-hour time, on both. Until this is called, a newly opened one shows --:--. Does nothing while both are closed. */
 void ui_ClockScreen_set_time(int hour, int minute);
 
 #ifdef __cplusplus

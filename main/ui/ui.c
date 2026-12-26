@@ -7,7 +7,9 @@
 /* Every screen, so that it can be opened by name and tested. The pages of SettingsScreen are in its own list. */
 static const ui_screen_t * const SCREENS[] = {
     &ui_WelcomeScreen,
+    &ui_NowPlayingScreen,
     &ui_ClockScreen,
+    &ui_Screensaver,
     &ui_QuickSettingsScreen,
     &ui_KeyboardScreen,
     &ui_MessageDialog,
@@ -21,6 +23,9 @@ static const ui_screen_t * const SCREENS[] = {
     &ui_WifiStatusScreen,
     &ui_AlarmRepeatScreen,
     &ui_LowBatteryScreen,
+    &ui_ToDoScreen,
+    &ui_PlaylistsScreen,
+    &ui_CoverFlowScreen,
 };
 #define SCREEN_COUNT (sizeof(SCREENS) / sizeof(SCREENS[0]))
 
@@ -34,7 +39,13 @@ void ui_init(void)
 {
     ui_theme_init();
     ui_screen_init(&ui_QuickSettingsScreen);
-    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_WelcomeScreen);  /* Until ui_startup_done() */
+}
+
+void ui_startup_done(void)
+{
+    ui_open_now(&ui_NowPlayingScreen);  /* Home */
+    ui_screen_forget_history();         /* Nothing goes back to WelcomeScreen */
 #if CONFIG_UI_KEYBOARD_TEST
     ui_open_now(&ui_KeyboardTestScreen);
 #endif
@@ -51,6 +62,7 @@ bool ui_show_screen(const char * name)
     const ui_screen_t * screen;
     for(size_t i = 0; (screen = screen_at(i)) != NULL; i++) {
         if(strcmp(screen->name, name) == 0) {
+            ui_close_screensaver();  /* Or it would hide what was asked for */
             ui_open_now(screen);
             return true;
         }
@@ -71,6 +83,7 @@ bool ui_test_open_close(int times, const ui_screen_t * extra, void (*wait)(uint3
             /* Whichever screen is open, this closes it and opens another */
             ui_open(screen);
             wait(WAIT_FOR_SLIDE_MS);
+            ui_close_screensaver();  /* Or it would stay over the next ones, and never be opened again */
         }
         if(extra) {
             ui_open(extra);

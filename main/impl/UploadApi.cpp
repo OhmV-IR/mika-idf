@@ -4,13 +4,17 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <vector>
 
 #include "CardUse.h"
+#include "RadioService.h"
 #include "UploadCard.h"
 
 // Uses only standard C++, so tests/ can run it on a PC.
 
 static constexpr size_t MAX_TEXT = 4096;           // Of a request without a file, and of the lines before a file
+// Of a whole station list: each name and address, with a tab and a line end
+static constexpr size_t MAX_STATIONS_TEXT = MOST_RADIO_STATIONS * (LONGEST_STATION_NAME + LONGEST_STATION_URL + 2);
 static constexpr uint64_t MAX_DRAIN = 512 * 1024;  // More than this is not worth reading only to say why not
 
 static std::string s_pin;
@@ -315,11 +319,131 @@ static UploadReply Delete(std::string_view path) {
     return reply;
 }
 
+// ---- Radio stations ----
+
+static UploadReply Stations() {
+    UploadReply reply;
+    PsramString& json = reply.body;
+    json = "{\"stations\":[";
+    const char* comma = "";
+    for (const RadioStation& station : Radio_Stations()) {
+        json += comma;
+        json += "{\"name\":";
+        Append_Json(&json, station.name);
+        json += ",\"url\":";
+        Append_Json(&json, station.url);
+        json += '}';
+        comma = ",";
+    }
+    json += "],\"most\":";
+    Append_Number(&json, MOST_RADIO_STATIONS);
+    json += '}';
+    return reply;
+}
+
+static UploadReply Test_Station(std::string_view url) {
+    const RadioStation station = {"test", std::string(url)};  // Only the address is in question
+    if (const char* problem = RadioStations_Problem(station)) {
+        return Error(400, problem);
+    }
+    UploadReply reply;
+    reply.body = "{\"test\":";
+    Append_Number(&reply.body, Radio_Test(station.url));
+    reply.body += '}';
+    return reply;
+}
+
+static UploadReply Tested(std::string_view text) {
+    uint64_t test = 0;
+    if (!Parse_Size(text, &test) || test > UINT32_MAX) {
+        return Error(400, "The request is not complete.");
+    }
+    const char* result = "stopped";
+    const char* error = nullptr;
+    switch (Radio_TestResult(static_cast<uint32_t>(test))) {
+        case RADIO_TEST_RUNNING:
+            result = "testing";
+            break;
+        case RADIO_TEST_PLAYS:
+            result = "plays";
+            break;
+        case RADIO_TEST_NO_SOUND:
+            result = "failed";
+            error = "The speaker cannot play this address. Check it, or try again later.";
+            break;
+        case RADIO_TEST_NO_WIFI:
+            error = "The speaker has no Wi-Fi, so it cannot test the address.";
+            break;
+        case RADIO_TEST_INTERRUPTED:
+            error = "The test was cut short by something else on the speaker. Try again.";
+            break;
+        case RADIO_TEST_NOT_READY:
+        default:
+            error = "The radio is not ready. Try again in a moment.";
+            break;
+    }
+    UploadReply reply;
+    reply.body = "{\"result\":";
+    Append_Json(&reply.body, result);
+    if (error != nullptr) {
+        reply.body += ",\"error\":";
+        Append_Json(&reply.body, error);
+    }
+    reply.body += '}';
+    return reply;
+}
+
+static UploadReply Save_Stations(std::string_view text) {
+    std::vector<RadioStation> stations;
+    while (!text.empty()) {
+        const size_t end = text.find('\n');
+        const size_t tab = text.substr(0, end).find('\t');
+        if (end == std::string_view::npos || tab == std::string_view::npos) {
+            return Error(400, "The request is not complete.");
+        }
+        if (stations.size() == MOST_RADIO_STATIONS) {
+            return Error(400, "There are too many stations.");
+        }
+        stations.push_back({std::string(text.substr(0, tab)), std::string(text.substr(tab + 1, end - tab - 1))});
+        if (const char* problem = RadioStations_Problem(stations.back())) {
+            char which[24];
+            snprintf(which, sizeof(which), "Station %u: ", static_cast<unsigned>(stations.size()));
+            return Error(400, std::string(which) + problem);
+        }
+        text.remove_prefix(end + 1);
+    }
+    switch (Radio_SaveStations(stations)) {
+        case RADIO_SAVED:
+            return {};
+        case RADIO_SAVE_INVALID:
+            return Error(400, "The list cannot be saved.");
+        case RADIO_SAVE_UNTESTED:
+            return Error(409, "A new address has not been tested yet. Save it again.");
+        case RADIO_SAVE_FAILED:
+        default:
+            return Error(500, "The speaker could not save the list. The old one is kept.");
+    }
+}
+
+// ----
+
 static UploadReply Command(std::string_view path, std::string_view text) {
+    if (path == "/api/stations") {
+        return text.empty() ? Stations() : Error(400, "The request is not complete.");
+    }
+    if (path == "/api/stations-save") {
+        return Save_Stations(text);
+    }
     std::string_view lines[3];
     const size_t count = path == "/api/check" ? 3 : path == "/api/mkdir" || path == "/api/rename" ? 2 : 1;
     if (!Take_Lines(&text, lines, count) || !text.empty()) {
         return Error(400, "The request is not complete.");
+    }
+    if (path == "/api/station-test") {
+        return Test_Station(lines[0]);
+    }
+    if (path == "/api/station-tested") {
+        return Tested(lines[0]);
     }
     if (path == "/api/list") {
         return List(lines[0]);
@@ -364,7 +488,8 @@ UploadReply UploadApi_Handle(const UploadRequest& request) {
             return Upload(request);
         }
         PsramString text;
-        if (request.length > MAX_TEXT || !Read_Text(*request.body, static_cast<size_t>(request.length), &text)) {
+        const size_t most = request.path == "/api/stations-save" ? MAX_STATIONS_TEXT : MAX_TEXT;
+        if (request.length > most || !Read_Text(*request.body, static_cast<size_t>(request.length), &text)) {
             reply = Error(400, "The request is too long or not complete.");
             reply.close = true;
             return reply;
