@@ -166,5 +166,12 @@ target_compile_options(radio_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wal
     $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
 add_test(NAME radio_tests COMMAND radio_tests)
 
+set(COMPONENTS "${CMAKE_CURRENT_LIST_DIR}/../components")
+add_executable(touch_tests touch_tests.cpp "${COMPONENTS}/Touch_CST816/Touch_CST816.cpp")
+target_include_directories(touch_tests PRIVATE fakes "${COMPONENTS}/Touch_CST816" "${COMPONENTS}/I2C_Driver")
+target_compile_options(touch_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>)
+add_test(NAME touch_tests COMMAND touch_tests)
+set_tests_properties(touch_tests PROPERTIES TIMEOUT 60)
+
 set_tests_properties(audio_tests audio_file_tests app_tests startup_tests battery_tests message_tests settings_tests display_tests
     ui_task_tests wifi_tests radio_tests PROPERTIES TIMEOUT 60)

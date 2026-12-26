@@ -52,7 +52,7 @@ void ui_sim_error(const char * format, ...)
 /* ---- the device ---- */
 static lv_color_t s_buf1[W * H / 10], s_buf2[W * H / 10];
 static lv_indev_data_t s_finger;
-static int s_reads_to_miss;  /* So many reads fail, as on the real touch panel now and then */
+static int s_reads_to_miss;  /* So many reads see no finger, as after reads of the real touch panel that fail for long */
 static bool s_last_read_missed;
 static bool s_was_busy;      /* Since the last read, the UI task had no time for LVGL */
 
