@@ -34,8 +34,8 @@ class IdleTimer {
 
         ScreenState state = SCREEN_ACTIVE;
         Finger finger = Finger::NONE;
-        bool lifting = false;  // The last read saw no finger
-        Time lifting_since;
+        int missed_reads = 0;  // How many in a row saw no finger, since one was there
+        Time missed_since;
         Time last_use;
         Time awake_until[AWAKE_REASON_COUNT];
 };

@@ -15,12 +15,12 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | Name | Epic | Figma node | Description |
 |---|---|---|---|
 | `QuickSettingsScreen` | 1 | 134:254 | Swipe-down pop-up: volume with mute, brightness and a Wi-Fi shortcut. The space at the top is for Bluetooth and charging later |
-| `SettingsScreen` | 1 | 58716:285, 58716:338, 58716:391 | List of settings pages: Wi-Fi, display, sound, clock, storage, about. States: `top`, `scrolled`, `end`. Example pages: `display` (58716:444), `about` (58716:473) |
+| `SettingsScreen` | 1 | 58716:285, 58716:338, 58716:391 | List of settings pages: Wi-Fi, display, sound, clock, storage, about. States: `top`, `scrolled`, `end`. Example pages: `display` (58716:444), `about` (58716:473). Built without a frame, from the same rows: `StorageScreen`, `DimAfterScreen`, `TurnOffAfterScreen`, `LicencesScreen` and `LicenceScreen` |
 | `KeyboardScreen` | 1 | 134:251 | On-screen keyboard for Wi-Fi passwords and to-do items. Figma shows only the capitals. The prompt, typed text, lowercase, digits, symbols and show / hide button are in the code |
 | `MessageDialog` | 1 | 58713:235, 58713:244 | Shared pop-up for errors and confirmations: title, a message of up to 4 lines (about 90 characters), one or two buttons. States: `error`, `confirm` |
 | `LowBatteryScreen` | 1 | 58713:255, 58713:264 | Warning before the device shuts itself down. States: `warning`, `shutting-down` |
 | `WifiListScreen` | 1 | 58730:458, 58730:468, 58730:531 | Networks with signal strength, lock and saved status. States: `scanning`, `list`, `empty`. The bin on a saved network asks before it forgets: `MessageDialog:forget-network` (58730:575) |
-| `WifiStatusScreen` | 1 | 58730:538, 58730:550, 58730:559 | Joining a network. States: `connecting`, `connected`, `failed`. `failed` says why: "Wrong password" / "Check it and try again.", "Not found" / "Is it on and nearby?", or "No internet" / "Is the router online?". Limits: title 240 px, message one line of 280 px |
+| `WifiStatusScreen` | 1 | 58730:538, 58730:550, 58730:559 | Joining a network. States: `connecting`, `connected`, `failed`. `failed` says why: "Wrong password" / "Check it and try again.", "Not found" / "Is it on and nearby?", or "No internet" / "Is the router online?". Limits: title 240 px, message one line of 280 px. After a wrong password, "Retry" asks for it again on `KeyboardScreen` |
 | `WelcomeScreen` | 2 | 129:273 | Handwritten "hello" shown at startup |
 | `NowPlayingScreen` | 2 | 129:266, 58756:774, 58756:847, 58762:778 | Home. Title, album art, controls with shuffle and repeat, and progress. Drawn playing; the hidden `PlayButton` layer is for paused. Radio states: `live` (58756:774: station name, current song, or no line if the station sends none, and "Live" instead of the progress bar; no shuffle or repeat; the centre button stops), `connecting` (58756:847) and `stopped` (58762:778: the centre button plays again; no song line, waveform or "Live". Also after a failure, behind its message) |
 | `AppMenuScreen` | 2 | 58757:719, 58757:720 | All features, opened by the button, as pages of 3 x 3. Swipe left for `page-2`; swipe right is back, from `page-2` to `page-1` and from `page-1` out of the menu. States: `page-1` (playlists, songs, cover flow, radio, upload, to-do, alarm, timer, settings), `page-2` (the Epic 3 entries: mood, messages, relax, colours). Entries are `AppMenuEntry` (58757:714), whose description gives the sizes |
@@ -34,7 +34,7 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | `AlarmHourScreen` | 1 | 129:268 | Alarm step 1: pick the hour. Also used to set the clock by hand. Figma shows no next or cancel: tap the box or swipe left for next, swipe right to cancel |
 | `AlarmMinuteScreen` | 1 | 129:269 | Alarm step 2: pick the minute, 00 to 59, with leading zeros. Also used to set the clock by hand. Goes on and back like `AlarmHourScreen` |
 | `TimezoneScreen` | 1 | 58735:483, 58735:595, 58735:707, 58735:794, 58736:619 | Choose a time zone by hand: automatic, or a region and then a city, each with its current time. States: `regions`, `regions-by-hand`, `cities`, `cities-chosen`, `cities-long-title`. Rows are `TimezoneRow` (58735:482), whose description says how it behaves |
-| `AlarmRepeatScreen` | 2 | 134:253 | Alarm step 3: AM/PM and repeat days |
+| `AlarmRepeatScreen` | 2 | 134:253 | Alarm step 3: AM/PM and repeat days. The ticked box on the right finishes. Figma shows nothing chosen: the chosen one of AM and PM has a box around it, like the number on the pickers, and a ticked day has a filled circle |
 | `AlarmListScreen` | 2 | 58760:777, 58760:799, 58760:806, 58764:842 | All alarms: time, repeat days and an on / off switch, how long until the next one, and an add button, which is the last item of the list. The title and countdown scroll with the rows. The switch takes touches over the full row height in the row's last 96 px. States: `list`, `scrolled`, `empty`, `clock-not-set` (no alarms can be added; the button opens the clock settings). Rows are `AlarmRow` (58760:776), whose description says how it behaves |
 | `RingingScreen` | 2 | 58760:814, 58760:823 | An alarm or timer going off. States: `alarm` (large Snooze above Stop) and `timer` (Stop). The device button snoozes an alarm, so that a sleepy press cannot switch it off for good, and stops a finished timer. Swipes do nothing: no back and no quick settings. Only Stop, Snooze or the device button ends it, or else it stops by itself after 10 minutes |
 | `TimerSetScreen` | 2 | 58753:644 | Start a timer of 1, 5, 10 or 25 minutes. `Custom` asks for a time from 5 seconds to 24 hours with the shared number picker, so for hours, minutes and seconds; those steps are not drawn |
@@ -74,7 +74,8 @@ they get their own screens.
   `VerticalSlider` (58698:526).
 - While a timer runs, other screens show `TimerMark` (58753:680): a small ring and the time left.
 - Settings pages are lists of `SettingsRow` (58716:282), which has the styles `open`, `switch`, `slider` and `value`. Its
-  description in Figma gives the sizes and says how rows move at the round edge.
+  description in Figma gives the sizes and says how rows move at the round edge. In LVGL: `ui_SettingsList.h`, which does not
+  have `switch` yet.
 - The radio, playing and stop icons are the components `Icon/radio` (58756:646), `Icon/playing` (58756:649) and `Icon/stop`
   (58756:652), from Google's Material icons.
 - The app menu icons are `Icon/radio` and, in the same style, `Icon/playlists`, `songs`, `cover-flow`, `upload`, `to-do`,

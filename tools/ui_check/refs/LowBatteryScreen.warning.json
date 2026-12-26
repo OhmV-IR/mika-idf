@@ -1,0 +1,84 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Title",
+      "type": "text",
+      "box": [
+        60.0,
+        48.0,
+        240.0,
+        34.0
+      ]
+    },
+    {
+      "name": "Mascot",
+      "type": "rounded-rectangle",
+      "box": [
+        56.0,
+        104.0,
+        90.0,
+        101.25
+      ]
+    },
+    {
+      "name": "BatteryOutline",
+      "type": "rounded-rectangle",
+      "box": [
+        164.0,
+        98.0,
+        134.0,
+        66.0
+      ]
+    },
+    {
+      "name": "BatteryTip",
+      "type": "rounded-rectangle",
+      "box": [
+        301.0,
+        118.0,
+        7.0,
+        26.0
+      ]
+    },
+    {
+      "name": "BatteryLevel",
+      "type": "rounded-rectangle",
+      "box": [
+        173.0,
+        107.0,
+        12.0,
+        48.0
+      ]
+    },
+    {
+      "name": "BatteryPercent",
+      "type": "text",
+      "box": [
+        164.0,
+        168.0,
+        134.0,
+        46.0
+      ]
+    },
+    {
+      "name": "Message",
+      "type": "text",
+      "box": [
+        40.0,
+        224.0,
+        280.0,
+        54.0
+      ]
+    }
+  ]
+}

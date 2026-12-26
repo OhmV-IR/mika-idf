@@ -26,6 +26,7 @@ static std::mutex s_mutex;
 static std::condition_variable s_wake;
 static bool s_unsaved = false;
 static bool s_erase = false;  // Erase the stored values before writing the changes
+static bool s_closed = false;  // The flash was erased for a factory reset, so save nothing until the restart
 static steady_clock::time_point s_save_at;
 
 // Settings are global variables, so this must be ready before any constructor runs. It changes only in those.
@@ -165,6 +166,9 @@ bool Settings_Save() {
             return true;
         }
         s_unsaved = false;
+        if (s_closed) {
+            return false;
+        }
         erase = std::exchange(s_erase, false);
     }
     bool erased = !erase || SettingsStore_Erase();
@@ -195,6 +199,15 @@ void Settings_Reset() {
     }
     s_erase = true;
     Save_After(SAVE_DELAY);
+}
+
+bool Settings_EraseFlash() {
+    std::lock_guard<std::mutex> flash_lock(s_flash_mutex);  // The settings task waits until this is done
+    Settings_Reset();
+    const bool erased = SettingsStore_Erase() && SettingsStore_EraseFlash();
+    std::lock_guard<std::mutex> lock(s_mutex);
+    s_closed = erased;
+    return erased;  // If it failed, the next save tries to erase the stored values, as after any reset
 }
 
 static void Settings_Run() {

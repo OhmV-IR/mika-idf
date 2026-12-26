@@ -21,6 +21,7 @@
 #include "BenchLogic.h"
 #include "Events.h"
 #include "Settings.h"
+#include "TimeZoneService.h"
 #include "Touch_CST816.h"
 #include "UsbCommands.h"
 #include "ui.h"
@@ -240,6 +241,16 @@ static BenchAnswer Set(const BenchWords& words) {
     return {true, std::to_string(known->get())};
 }
 
+static BenchAnswer Zone(const BenchWords& words) {
+    if (words.size() == 2 && words[1] == "auto") {
+        TimeZone_SetAutomatic();
+    } else if (words.size() == 2 && !TimeZone_Set(words[1])) {
+        return {false, "no such zone"};
+    }
+    const TimeZoneChoice choice = TimeZone_Get();
+    return {true, Bench_Format("automatic=%d zone=%s", choice.automatic ? 1 : 0, choice.zone.c_str())};
+}
+
 // ---- Events ----
 
 static bool s_events_on = false;
@@ -255,6 +266,9 @@ static std::string Describe(const Event& event) {
             return Bench_Format("battery %.2f %d", event.battery.volts, event.battery.percent);
         case EVENT_CLOCK:
             return Bench_Format("clock %02d:%02d:%02d", event.clock.tm_hour, event.clock.tm_min, event.clock.tm_sec);
+        case EVENT_CLOCK_CHANGE:
+            return Bench_Format("clock_change jumped=%d minute=%d day=%d", event.clock_change.jumped ? 1 : 0,
+                                event.clock_change.minute ? 1 : 0, event.clock_change.day ? 1 : 0);
         case EVENT_SETTING:
             for (const auto& known : SETTINGS) {
                 if (event.setting == &known.setting) {
@@ -290,7 +304,7 @@ static std::string Describe(const Event& event) {
 
 void Bench_SendEvents() {
     static EventInbox inbox("Bench", {EVENT_BATTERY, EVENT_CLOCK, EVENT_SETTING, EVENT_SCREEN, EVENT_MESSAGE, EVENT_ANSWER,
-                                      EVENT_WIFI, EVENT_WIFI_LIST,
+                                      EVENT_WIFI, EVENT_WIFI_LIST, EVENT_CLOCK_CHANGE,
 #if __has_include("InputService.h")
                                       EVENT_BUTTON,
 #endif
@@ -374,7 +388,9 @@ static struct {
     {"file", 2, 4, Bench_File},        // file put <name> <offset> <hexadecimal bytes>, or file remove <name>. In /bench
     {"card", 0, 0, Bench_Card},        // How many files are on the SD card, and a checksum of them all
     {"secret", 0, 1, Bench_Secret},    // secret <text>: stores it as a setting and as user data. secret: is it there?
-    {"clock", 0, 0, Bench_Clock},      // The time
+    {"clock", 0, 2, Bench_Clock},      // The time. clock set <seconds since 1970>: as by hand. clock forget: the clock chip
+                                       // loses the time, as without power, but the device still has it until it restarts
+    {"zone", 0, 1, Zone},              // The time zone. zone <name>: as chosen by hand. zone auto
     {"crash", 0, 0, Crash},
     {"leak", 0, 0, Leak},
     {"spin", 1, 1, Spin},              // spin <ms>: the watchdog complains after 5 seconds

@@ -10,14 +10,49 @@
  *   }
  *   { "NowPlayingScreen", "paused", now_playing_paused },
  *
- * Also define do-nothing versions of the callbacks declared in main/ui/ui_events.h
- * here; the real ones live in main/impl.
+ * Also define versions of the callbacks declared in main/ui/ui_events.h here, which do nothing or remember what was
+ * asked; the real ones live in main/impl.
  */
 #include "ui_sim.h"
 #include "ui.h"
 #include "screens/ui_CurvedTitleTestScreens.h"
 
+ui_sim_asked_t ui_sim_asked;
+
 void ui_event_opened(void) {}
+int ui_sim_wifi_cancels, ui_sim_wifi_retries;
+bool ui_sim_wifi_forgotten;
+void ui_event_wifi_cancel(void) { ui_sim_wifi_cancels++; }
+bool ui_event_wifi_retry(void) { ui_sim_wifi_retries++; return !ui_sim_wifi_forgotten; }
+ui_sim_wifi_t ui_sim_wifi;
+void ui_event_wifi_scan(void) { ui_sim_wifi.scans++; }
+void ui_event_wifi_join(const char * name, const char * password)
+{
+    ui_sim_wifi.joins++;
+    lv_snprintf(ui_sim_wifi.name, sizeof(ui_sim_wifi.name), "%s", name);
+    lv_snprintf(ui_sim_wifi.password, sizeof(ui_sim_wifi.password), "%s", password);
+}
+bool ui_event_wifi_join_saved(const char * name)
+{
+    ui_sim_wifi.saved_joins++;
+    lv_snprintf(ui_sim_wifi.name, sizeof(ui_sim_wifi.name), "%s", name);
+    return !ui_sim_wifi_forgotten;
+}
+void ui_event_wifi_forget(const char * name, bool password)
+{
+    ui_sim_wifi.forgets++;
+    ui_sim_wifi.forgets_password = password;
+    lv_snprintf(ui_sim_wifi.name, sizeof(ui_sim_wifi.name), "%s", name);
+}
+void ui_event_set_volume(int percent) { ui_sim_asked.volume = percent; }
+void ui_event_set_muted(bool muted) { ui_sim_asked.muted = muted; }
+void ui_event_set_brightness(int percent) { ui_sim_asked.brightness = percent; }
+void ui_event_set_dim_after(int seconds) { ui_sim_asked.dim_after = seconds; }
+void ui_event_set_off_after(int seconds) { ui_sim_asked.off_after = seconds; }
+void ui_event_measure_storage(void) { ui_sim_asked.measured++; }
+void ui_event_factory_reset(void) { ui_sim_asked.resets++; }
+void ui_event_test_save(void) {}
+void ui_event_test_look(void) {}
 
 static lv_obj_t * open(const ui_screen_t * screen)
 {
@@ -35,12 +70,39 @@ static lv_obj_t * title_messages(void) { return open(&ui_CurvedTitleTestScreens[
 static lv_obj_t * title_relax_start(void) { return open(&ui_CurvedTitleTestScreens[5]); }
 
 static lv_obj_t * welcome(void) { return open(&ui_WelcomeScreen); }
-static lv_obj_t * clock_screen(void) { return open(&ui_ClockScreen); }
-static lv_obj_t * quick_settings(void) { return open(&ui_QuickSettingsScreen); }
+static lv_obj_t * clock_screen(void)
+{
+    lv_obj_t * screen = open(&ui_ClockScreen);
+    ui_ClockScreen_set_time(15, 42);
+    return screen;
+}
 
 /* Below an overlay, so that the layers of a real screen are not compared with the overlay's */
 static void create_nothing(lv_obj_t * screen) { (void)screen; }
 static const ui_screen_t EMPTY = { .name = "Empty", .create = create_nothing };
+
+static lv_obj_t * quick_settings(void)
+{
+    lv_obj_t * screen = open(&EMPTY);  /* Or the layers of the screen below would be compared too */
+    ui_open_now(&ui_QuickSettingsScreen);
+    return screen;
+}
+
+static lv_obj_t * quick_state(int volume, bool muted, int brightness, ui_wifi_t wifi)
+{
+    lv_obj_t * screen = quick_settings();
+    ui_QuickSettingsScreen_set_volume(volume, muted);
+    ui_QuickSettingsScreen_set_brightness(brightness);
+    ui_QuickSettingsScreen_set_wifi(wifi);
+    return screen;
+}
+
+static lv_obj_t * quick_muted(void) { return quick_state(70, true, 100, UI_QUICK_WIFI_DISCONNECTED); }
+static lv_obj_t * quick_lowest(void) { return quick_state(0, false, 5, UI_QUICK_WIFI_CONNECTED); }
+static lv_obj_t * quick_highest(void) { return quick_state(100, false, 100, UI_QUICK_WIFI_CONNECTED); }
+static lv_obj_t * quick_connecting(void) { return quick_state(50, false, 53, UI_QUICK_WIFI_CONNECTING); }
+static lv_obj_t * quick_no_internet(void) { return quick_state(50, false, 53, UI_QUICK_WIFI_NO_INTERNET); }
+static lv_obj_t * quick_failed(void) { return quick_state(50, false, 53, UI_QUICK_WIFI_FAILED); }
 
 static lv_obj_t * keyboard(const char * prompt, const char * text, bool password)
 {
@@ -161,6 +223,16 @@ static lv_obj_t * message_confirm(void)
                    "Erase", "Cancel");
 }
 
+static lv_obj_t * message_forget_network(void)
+{
+    return message("Forget network?", "I will forget the password of Home Wi-Fi.", "Forget", "Cancel");
+}
+
+static lv_obj_t * message_reset_failed(void)
+{
+    return message("Reset not finished", "Your settings are erased, but maybe not your alarms and to-dos. Please try again.", "OK", NULL);
+}
+
 static lv_obj_t * message_short(void) { return message("Can't play", "Yellow", NULL, NULL); }
 
 static lv_obj_t * message_four_lines(void)
@@ -175,6 +247,133 @@ static lv_obj_t * message_too_long(void)
                    "Café del Mar – Ångström über Zürich, with a name so long that even four lines are not enough to show "
                    "all of it, because somebody put the whole story of the album in the file name",
                    "Understood, thanks", "Not now, maybe later");
+}
+
+/* ---- Settings ---- */
+static lv_obj_t * settings(void) { return open(&ui_SettingsScreen); }
+
+/* The six rows of the design. Some of their pages are not built yet */
+static lv_obj_t * six_settings(lv_coord_t scroll)
+{
+    static const ui_settings_page_t PAGES[] = {
+        { "Wi-Fi",   "WifiRow",    &ui_img_wifi,    &EMPTY },
+        { "Display", "DisplayRow", &ui_img_display, &EMPTY },
+        { "Sound",   "SoundRow",   &ui_img_sound,   &EMPTY },
+        { "Clock",   "ClockRow",   &ui_img_clock,   &EMPTY },
+        { "Storage", "StorageRow", &ui_img_storage, &EMPTY },
+        { "About",   "AboutRow",   &ui_img_about,   &EMPTY },
+    };
+    ui_SettingsScreen_use_pages(PAGES, 6);
+    lv_obj_t * screen = open(&ui_SettingsScreen);
+    ui_SettingsScreen_use_pages(NULL, 0);
+    ui_SettingsList_scroll_to(lv_obj_get_child(screen, 0), scroll);
+    return screen;
+}
+
+static lv_obj_t * settings_top(void) { return six_settings(0); }
+static lv_obj_t * settings_scrolled(void) { return six_settings(64); }
+static lv_obj_t * settings_end(void) { return six_settings(LV_COORD_MAX); }
+
+static lv_obj_t * settings_pressed(void)
+{
+    lv_obj_t * screen = settings();
+    touch(180, 84, LV_INDEV_STATE_PRESSED);
+    return screen;
+}
+
+static lv_obj_t * display_settings(int brightness, int dim_after, int off_after)
+{
+    lv_obj_t * screen = open(&ui_DisplaySettingsScreen);
+    ui_DisplaySettingsScreen_set_brightness(brightness);
+    ui_DisplaySettingsScreen_set_times(dim_after, off_after);
+    return screen;
+}
+
+static lv_obj_t * settings_display(void) { return display_settings(70, 20, 300); }
+static lv_obj_t * display_lowest(void) { return display_settings(5, 10, 60); }
+static lv_obj_t * display_highest(void) { return display_settings(100, 300, 3600); }
+
+static lv_obj_t * dim_after(void)
+{
+    lv_obj_t * screen = open(&ui_DimAfterScreen);
+    ui_DisplaySettingsScreen_set_times(20, 300);
+    return screen;
+}
+
+static lv_obj_t * turn_off_after(void)
+{
+    lv_obj_t * screen = open(&ui_TurnOffAfterScreen);
+    ui_DisplaySettingsScreen_set_times(20, 300);
+    return screen;
+}
+
+/* The present choice is the last one, and there are fewer because it dims late */
+static lv_obj_t * turn_off_after_end(void)
+{
+    lv_obj_t * screen = open(&ui_TurnOffAfterScreen);
+    ui_DisplaySettingsScreen_set_times(60, 3600);
+    return screen;
+}
+
+static lv_obj_t * storage(const ui_storage_t * storage)
+{
+    lv_obj_t * screen = open(&ui_StorageScreen);
+    if(storage) ui_StorageScreen_set(storage);
+    return screen;
+}
+
+static lv_obj_t * storage_measuring(void) { return storage(NULL); }
+
+static lv_obj_t * storage_card(void)
+{
+    return storage(&(ui_storage_t){ .card = UI_CARD_READY, .card_used_kb = 12897485, .card_free_kb = 18245222,
+                                    .internal_ready = true, .internal_used_kb = 36, .internal_free_kb = 476 });
+}
+
+static lv_obj_t * storage_no_card(void)
+{
+    return storage(&(ui_storage_t){ .card = UI_CARD_NONE, .internal_ready = true, .internal_used_kb = 36, .internal_free_kb = 476 });
+}
+
+static lv_obj_t * storage_nothing(void) { return storage(&(ui_storage_t){ .card = UI_CARD_UNREADABLE }); }
+
+static lv_obj_t * about(const char * version, int battery)
+{
+    lv_obj_t * screen = open(&ui_AboutScreen);
+    ui_AboutScreen_set_version(version);
+    ui_AboutScreen_set_battery(battery);
+    return screen;
+}
+
+static lv_obj_t * settings_about(void) { return about("1.0.0", 80); }
+static lv_obj_t * about_unknown(void) { return about("v1.0.0-12-g4c70e28-dirty", -1); }
+
+static lv_obj_t * licences(void) { return open(&ui_LicencesScreen); }
+
+static lv_obj_t * licences_end(void)
+{
+    lv_obj_t * screen = open(&ui_LicencesScreen);
+    ui_SettingsList_scroll_to(lv_obj_get_child(screen, 0), LV_COORD_MAX);
+    return screen;
+}
+
+static lv_obj_t * licence(void) { return open(&ui_LicenceScreen); }
+
+static lv_obj_t * licence_end(void)
+{
+    lv_obj_t * screen = open(&ui_LicenceScreen);
+    for(int i = 0; i < 2000; i++) {
+        lv_obj_scroll_by_bounded(lv_obj_get_child(screen, 0), 0, -50, LV_ANIM_OFF);
+        lv_obj_update_layout(screen);
+    }
+    return screen;
+}
+
+static lv_obj_t * settings_test(void)
+{
+    lv_obj_t * screen = open(&ui_SettingsTestScreen);
+    ui_SettingsTestScreen_set(true, false);
+    return screen;
 }
 
 /* Only 3 is in Figma */
@@ -213,6 +412,121 @@ static lv_obj_t * alarm_minute_default(void) { return alarm_minute(3, 3); }
 static lv_obj_t * alarm_minute_wide(void) { return alarm_minute(12, 42); }
 static lv_obj_t * alarm_minute_wrapped(void) { return alarm_minute(10, 0); }
 
+static lv_obj_t * wifi(ui_wifi_state_t state, const char * name)
+{
+    ui_init();
+    ui_WifiStatusScreen_set(state, name);
+    ui_open_now(&ui_WifiStatusScreen);
+    return lv_scr_act();
+}
+
+static lv_obj_t * wifi_connecting(void)
+{
+    lv_obj_t * screen = wifi(UI_WIFI_CONNECTING, "Home Wi-Fi");
+    /* So that the picture is taken when the signal is at its first level again, as in Figma */
+    for(int i = 0; i < 40; i++) { lv_tick_inc(10); lv_timer_handler(); }
+    return screen;
+}
+
+static lv_obj_t * wifi_connected(void) { return wifi(UI_WIFI_CONNECTED, "Home Wi-Fi"); }
+static lv_obj_t * wifi_failed(void) { return wifi(UI_WIFI_WRONG_PASSWORD, "Home Wi-Fi"); }
+
+/* Only the three above are in Figma */
+static lv_obj_t * wifi_not_found(void) { return wifi(UI_WIFI_NOT_FOUND, "Home Wi-Fi"); }
+static lv_obj_t * wifi_no_internet(void) { return wifi(UI_WIFI_NO_INTERNET, "Home Wi-Fi"); }
+static lv_obj_t * wifi_long_name(void) { return wifi(UI_WIFI_NO_INTERNET, "The Wonderful WiFi of the Wizard"); }
+
+/* Only 3:42 in the morning on no day is in Figma, which shows neither AM nor PM as chosen */
+static lv_obj_t * alarm_repeat(int hour, int minute, uint8_t days, bool hour_24)
+{
+    ui_init();
+    ui_AlarmRepeatScreen_set_24_hour(hour_24);
+    ui_Alarm_open(&(ui_alarm_t){ .hour = hour, .minute = minute, .days = days }, NULL);
+    ui_AlarmHourScreen.swipe(LV_DIR_LEFT);    /* On to the minute */
+    ui_AlarmMinuteScreen.swipe(LV_DIR_LEFT);  /* And on to the days */
+    for(int i = 0; i < 50; i++) { lv_tick_inc(10); lv_timer_handler(); }  /* Let it finish sliding in */
+    return lv_scr_act();
+}
+
+static lv_obj_t * alarm_repeat_default(void) { return alarm_repeat(3, 42, 0, false); }
+static lv_obj_t * alarm_repeat_afternoon(void) { return alarm_repeat(22, 5, UI_ALARM_DAY(0) | UI_ALARM_DAY(2) | UI_ALARM_DAY(6), false); }
+static lv_obj_t * alarm_repeat_every_day(void) { return alarm_repeat(12, 0, 0x7F, false); }
+static lv_obj_t * alarm_repeat_24_hour(void) { return alarm_repeat(15, 30, UI_ALARM_DAY(4), true); }
+
+static lv_obj_t * low_battery(int percent, bool shutting_down)
+{
+    lv_obj_t * screen = open(&EMPTY);
+    ui_LowBatteryScreen_open(percent, shutting_down, NULL);
+    return screen;
+}
+
+static lv_obj_t * low_battery_warning(void) { return low_battery(10, false); }
+static lv_obj_t * low_battery_shutting_down(void) { return low_battery(3, true); }
+/* Only 10 and 3 percent are in Figma */
+static lv_obj_t * low_battery_first_warning(void) { return low_battery(20, false); }
+static lv_obj_t * low_battery_empty(void) { return low_battery(0, true); }
+
+/* ---- WifiListScreen ---- */
+static lv_obj_t * wifi_list(const ui_wifi_network_t * networks, int count, bool scanning)
+{
+    lv_obj_t * screen = open(&ui_WifiListScreen);
+    ui_WifiListScreen_set(networks, count, scanning);
+    return screen;
+}
+
+static lv_obj_t * wifi_list_scanning(void)
+{
+    lv_obj_t * screen = wifi_list(NULL, 0, true);
+    /* So that the picture is taken when two parts of the signal are lit, as in Figma */
+    for(int i = 0; i < 70; i++) { lv_tick_inc(10); lv_timer_handler(); }
+    return screen;
+}
+
+static lv_obj_t * wifi_list_empty(void) { return wifi_list(NULL, 0, false); }
+
+/* name, level, secured, supported, saved, connected, in_range */
+static lv_obj_t * wifi_list_list(void)
+{
+    static const ui_wifi_network_t NETWORKS[] = {
+        {"Home Wi-Fi",            3, true,  true, true,  true,  true},
+        {"Mika's phone",          2, true,  true, true,  false, true},
+        {"TP-Link_5C3E_Extender", 2, true,  true, false, false, true},
+        {"Cafe Central",          1, false, true, false, false, true},
+        {"Livebox-4F2A",          1, true,  true, false, false, true},
+    };
+    return wifi_list(NETWORKS, 5, false);
+}
+
+/* More networks than there are rows, with all the saved ones there can be. Not in Figma */
+static lv_obj_t * wifi_list_full(void)
+{
+    static ui_wifi_network_t networks[32];
+    for(int i = 0; i < 32; i++) {
+        networks[i] = (ui_wifi_network_t){.level = 2, .secured = true, .supported = i != 3, .in_range = true};
+        lv_snprintf(networks[i].name, sizeof(networks[i].name), "A network with a long name %02d", i);
+        if(i >= 24) {  /* Out of range, and last, as the service orders them */
+            networks[i].saved = true;
+            networks[i].level = 0;
+            networks[i].in_range = false;
+        }
+    }
+    lv_obj_t * screen = wifi_list(networks, 32, false);
+    lv_obj_t * list = lv_obj_get_child(screen, 0);
+    ui_SettingsList_scroll_to(list, LV_COORD_MAX);
+    return screen;
+}
+
+/* The most the LVGL heap has to hold: the full list, the keyboard over it, and a message on top of both */
+static lv_obj_t * wifi_list_most(void)
+{
+    lv_obj_t * screen = wifi_list_full();
+    ui_WifiStatusScreen_ask_password("A network with a long name 00");
+    ui_MessageDialog_open(&(ui_message_t){ .title = "Forget network?",
+                                           .text = "I will forget the password of A network with a long name 00.",
+                                           .button = "Forget", .cancel = "Cancel" });
+    return screen;
+}
+
 const ui_scenario_t ui_scenarios[] = {
     { "WelcomeScreen", "default", welcome },
     { "CurvedTitle", "cover_flow", title_cover_flow },
@@ -222,7 +536,14 @@ const ui_scenario_t ui_scenarios[] = {
     { "CurvedTitle", "messages", title_messages },
     { "CurvedTitle", "relax_start", title_relax_start },
     { "ClockScreen", "default", clock_screen },
-    { "QuickSettingsScreen", "default", quick_settings },  /* Placeholder, so it is not in screens.json yet */
+    { "QuickSettingsScreen", "default", quick_settings },
+    /* The other states have no frame of their own */
+    { "QuickSettingsScreen", "muted", quick_muted },
+    { "QuickSettingsScreen", "lowest", quick_lowest },
+    { "QuickSettingsScreen", "highest", quick_highest },
+    { "QuickSettingsScreen", "connecting", quick_connecting },
+    { "QuickSettingsScreen", "no_internet", quick_no_internet },
+    { "QuickSettingsScreen", "failed", quick_failed },
     { "KeyboardScreen", "default", keyboard_default },
     { "KeyboardScreen", "letters", keyboard_letters },
     { "KeyboardScreen", "capitals_locked", keyboard_capitals_locked },
@@ -234,8 +555,33 @@ const ui_scenario_t ui_scenarios[] = {
     { "KeyboardScreen", "long_shown", keyboard_long_shown },
     { "KeyboardScreen", "pressed", keyboard_pressed },
     { "KeyboardTestScreen", "default", keyboard_test },  /* Not part of normal firmware */
+    { "SettingsScreen", "top", settings_top },
+    { "SettingsScreen", "scrolled", settings_scrolled },
+    { "SettingsScreen", "end", settings_end },
+    { "SettingsScreen", "display", settings_display },
+    { "SettingsScreen", "about", settings_about },
+    /* The other states and pages have no frame of their own */
+    { "SettingsScreen", "default", settings },
+    { "SettingsScreen", "pressed", settings_pressed },
+    { "DisplaySettingsScreen", "lowest", display_lowest },
+    { "DisplaySettingsScreen", "highest", display_highest },
+    { "DimAfterScreen", "default", dim_after },
+    { "TurnOffAfterScreen", "default", turn_off_after },
+    { "TurnOffAfterScreen", "end", turn_off_after_end },
+    { "StorageScreen", "measuring", storage_measuring },
+    { "StorageScreen", "card", storage_card },
+    { "StorageScreen", "no_card", storage_no_card },
+    { "StorageScreen", "nothing", storage_nothing },
+    { "AboutScreen", "unknown", about_unknown },
+    { "LicencesScreen", "default", licences },
+    { "LicencesScreen", "end", licences_end },
+    { "LicenceScreen", "default", licence },
+    { "LicenceScreen", "end", licence_end },
+    { "SettingsTestScreen", "default", settings_test },  /* Not part of normal firmware */
     { "MessageDialog", "error", message_error },
     { "MessageDialog", "confirm", message_confirm },
+    { "MessageDialog", "forget-network", message_forget_network },
+    { "MessageDialog", "reset_failed", message_reset_failed },
     { "MessageDialog", "short", message_short },
     { "MessageDialog", "four_lines", message_four_lines },
     { "MessageDialog", "too_long", message_too_long },
@@ -246,5 +592,25 @@ const ui_scenario_t ui_scenarios[] = {
     { "AlarmMinuteScreen", "default", alarm_minute_default },
     { "AlarmMinuteScreen", "wide", alarm_minute_wide },
     { "AlarmMinuteScreen", "wrapped", alarm_minute_wrapped },
+    { "WifiListScreen", "scanning", wifi_list_scanning },
+    { "WifiListScreen", "list", wifi_list_list },
+    { "WifiListScreen", "empty", wifi_list_empty },
+    /* These have no frame of their own */
+    { "WifiListScreen", "full", wifi_list_full },
+    { "WifiListScreen", "most", wifi_list_most },
+    { "WifiStatusScreen", "connecting", wifi_connecting },
+    { "WifiStatusScreen", "connected", wifi_connected },
+    { "WifiStatusScreen", "failed", wifi_failed },
+    { "WifiStatusScreen", "not_found", wifi_not_found },
+    { "WifiStatusScreen", "no_internet", wifi_no_internet },
+    { "WifiStatusScreen", "long_name", wifi_long_name },
+    { "AlarmRepeatScreen", "default", alarm_repeat_default },
+    { "AlarmRepeatScreen", "afternoon", alarm_repeat_afternoon },
+    { "AlarmRepeatScreen", "every_day", alarm_repeat_every_day },
+    { "AlarmRepeatScreen", "24_hour", alarm_repeat_24_hour },
+    { "LowBatteryScreen", "warning", low_battery_warning },
+    { "LowBatteryScreen", "shutting-down", low_battery_shutting_down },
+    { "LowBatteryScreen", "first_warning", low_battery_first_warning },
+    { "LowBatteryScreen", "empty", low_battery_empty },
     { 0 }
 };

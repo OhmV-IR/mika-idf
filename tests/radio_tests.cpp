@@ -1,0 +1,529 @@
+// Tests for web radio: the station list, when it tries again and gives up, and the service, with a pretend stream and a
+// pretend audio service. See CMakeLists.txt for how to run them.
+#include "AudioFile.h"
+#include "AudioService.h"
+#include "Events.h"
+#include "Messages.h"
+#include "RadioCommands.h"
+#include "RadioLogic.h"
+#include "RadioService.h"
+#include "RadioStations.h"
+#include "Services.h"
+#include "Storage.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <functional>
+#include <map>
+#include <mutex>
+#include <string>
+#include <thread>
+
+using std::chrono::seconds;
+
+static int s_failures = 0;
+
+#define CHECK(condition)                                                    \
+    do {                                                                    \
+        if (!(condition)) {                                                 \
+            printf("  line %d: CHECK(%s) failed\n", __LINE__, #condition);  \
+            s_failures++;                                                   \
+        }                                                                   \
+    } while (0)
+
+// ---- What the service needs ----
+
+static std::mutex s_fake_mutex;  // Held while using the fakes below
+static std::map<std::string, std::string> s_files;
+static StorageLoadResult s_load_failure = STORAGE_LOADED;  // Or STORAGE_ERROR, to pretend that the storage is broken
+
+bool Storage_Save(const char* name, const std::string& contents) {
+    std::lock_guard<std::mutex> lock(s_fake_mutex);
+    s_files[name] = contents;
+    return true;
+}
+
+StorageLoadResult Storage_Load(const char* name, std::string* contents) {
+    std::lock_guard<std::mutex> lock(s_fake_mutex);
+    if (s_load_failure != STORAGE_LOADED) {
+        return s_load_failure;
+    }
+    auto found = s_files.find(name);
+    if (found == s_files.end()) {
+        return STORAGE_NO_FILE;
+    }
+    *contents = found->second;
+    return STORAGE_LOADED;
+}
+
+class FakeSource final : public AudioSource {
+    public:
+        bool Start() override { return true; }
+        void Stop() override {}
+        uint32_t SampleRate() override { return 0; }
+        size_t Read(int32_t*, size_t) override { return 0; }
+        bool Finished() override { return false; }
+};
+
+static FakeSource s_stream_source;
+static FakeSource s_music;
+static const AudioSource* s_wanted = nullptr;
+static size_t s_plays = 0;
+static std::string s_url;
+static StreamStatus s_stream = {};
+static uint32_t s_chosen = 0;
+static uint32_t s_largest_stack = 0;
+
+AudioSource& AudioFile_Stream() { return s_stream_source; }
+
+uint32_t AudioFile_ChooseStream(const char* url) {
+    std::lock_guard<std::mutex> lock(s_fake_mutex);
+    s_url = url;
+    return ++s_chosen;
+}
+
+StreamStatus AudioFile_StreamStatus() {
+    std::lock_guard<std::mutex> lock(s_fake_mutex);
+    return s_stream;
+}
+
+void Audio_Play(AudioSource& source) {
+    std::lock_guard<std::mutex> lock(s_fake_mutex);
+    s_wanted = &source;
+    s_plays++;
+}
+
+bool Audio_IsCurrent(const AudioSource& source) {
+    std::lock_guard<std::mutex> lock(s_fake_mutex);
+    return s_wanted == &source;
+}
+
+bool Audio_PlayAgain(AudioSource& source) {
+    std::lock_guard<std::mutex> lock(s_fake_mutex);
+    if (s_wanted != &source) {
+        return false;
+    }
+    s_plays++;
+    return true;
+}
+
+void Audio_StopIf(const AudioSource& source) {
+    std::lock_guard<std::mutex> lock(s_fake_mutex);
+    if (s_wanted == &source) {
+        s_wanted = nullptr;
+    }
+}
+
+bool Service_StartTask(const char*, void (*run)(), uint32_t stack_bytes, unsigned) {
+    s_largest_stack = std::max(s_largest_stack, stack_bytes);
+    std::thread(run).detach();
+    return true;
+}
+
+// ---- Helpers ----
+
+static void Sleep(int ms) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+}
+
+static bool Wait_For(const std::function<bool()>& done, int ms = 3000) {
+    for (int waited = 0; waited < ms; waited += 10) {
+        if (done()) {
+            return true;
+        }
+        Sleep(10);
+    }
+    return done();
+}
+
+static void Set_Wifi(WifiState state, WifiFailure failure = WIFI_WRONG_PASSWORD) {
+    Event event = {EVENT_WIFI, {}};
+    event.wifi = {};
+    event.wifi.state = state;
+    event.wifi.failure = failure;
+    Events_Publish(event);
+}
+
+// The pretend file task: opens what was chosen last
+static void Open_Stream(StreamState state, uint32_t received, const char* station = "", const char* title = "") {
+    std::lock_guard<std::mutex> lock(s_fake_mutex);
+    s_stream = {s_chosen, state, received, station, title};
+}
+
+static std::string Url() {
+    std::lock_guard<std::mutex> lock(s_fake_mutex);
+    return s_url;
+}
+
+static uint32_t Attempts() {
+    std::lock_guard<std::mutex> lock(s_fake_mutex);
+    return s_chosen;
+}
+
+// ---- The station list ----
+
+static void Test_Stations() {
+    printf("The station list is read back as it was written\n");
+    const std::vector<RadioStation> builtin = RadioStations_Builtin();
+    CHECK(builtin.size() >= 3);
+    CHECK(RadioStations_Parse(RadioStations_Format(builtin)) == builtin);
+
+    const std::vector<RadioStation> read = RadioStations_Parse(
+        "One\thttp://a/1\r\n"
+        "\n"
+        "No address\n"
+        "\thttp://a/no-name\n"
+        "Wrong\tftp://a/2\n"
+        "Two\thttps://a/2");
+    CHECK(read.size() == 2);
+    CHECK((read.size() == 2 && read[0] == RadioStation{"One", "http://a/1"}));
+    CHECK((read.size() == 2 && read[1] == RadioStation{"Two", "https://a/2"}));
+
+    CHECK(RadioStations_Parse(std::string(LONGEST_STATION_NAME + 1, 'x') + "\thttp://a\n").empty());
+    CHECK(RadioStations_Parse("x\thttp://" + std::string(LONGEST_STATION_URL, 'a')).empty());
+    std::string many;
+    for (size_t i = 0; i < MOST_RADIO_STATIONS + 5; i++) {
+        many += "x\thttp://a\n";
+    }
+    CHECK(RadioStations_Parse(many).size() == MOST_RADIO_STATIONS);
+}
+
+// ---- When to try again, with a pretend clock ----
+
+struct Clocked {
+    RadioLogic logic;
+    RadioLogic::Time now = RadioLogic::Time() + seconds(1000);
+    RadioLogic::Input input = {true, true, false, 0};
+
+    RadioLogic::Action Pass(seconds time) {
+        now += time;
+        return logic.Update(input, now);
+    }
+
+    // Until it does something other than waiting. Returns the seconds that passed
+    int Wait(RadioLogic::Action* action) {
+        for (int passed = 1; passed <= 300; passed++) {
+            *action = Pass(seconds(1));
+            if (*action != RadioLogic::NOTHING) {
+                return passed;
+            }
+        }
+        return -1;
+    }
+};
+
+static void Test_Gives_Up() {
+    printf("A station that does not work is tried a few times, with pauses, and then given up\n");
+    Clocked c;
+    c.logic.Start(true, c.now);
+    c.input.ended = true;
+    CHECK(c.logic.State() == RADIO_CONNECTING);
+    for (const seconds delay : RadioLogic::RETRY_DELAYS) {
+        CHECK(c.Pass(seconds(0)) == RadioLogic::NOTHING);  // It failed
+        CHECK(c.Pass(delay - seconds(1)) == RadioLogic::NOTHING);
+        CHECK(c.Pass(seconds(1)) == RadioLogic::CONNECT);
+        CHECK(c.logic.State() == RADIO_CONNECTING);
+    }
+    CHECK(c.Pass(seconds(0)) == RadioLogic::GIVE_UP);
+    CHECK(c.logic.State() == RADIO_FAILED);
+    CHECK(c.logic.Failure() == RADIO_UNAVAILABLE);
+    CHECK(c.Pass(seconds(100)) == RadioLogic::NOTHING);
+}
+
+static void Test_No_Answer() {
+    printf("A connection that never gives sound counts as failed, also if it does not even start\n");
+    for (const bool opened : {true, false}) {
+        Clocked c;
+        c.input.opened = opened;
+        c.logic.Start(true, c.now);
+        CHECK(c.Pass(RadioLogic::ATTEMPT_TIME - seconds(1)) == RadioLogic::NOTHING);
+        CHECK(c.Pass(seconds(1)) == RadioLogic::NOTHING);
+        CHECK(c.Pass(RadioLogic::RETRY_DELAYS[0]) == RadioLogic::CONNECT);
+    }
+    // What the one before received does not count
+    Clocked c;
+    c.input = {true, false, true, 5000};
+    c.logic.Start(true, c.now);
+    CHECK(c.Pass(seconds(1)) == RadioLogic::NOTHING);
+    CHECK(c.logic.State() == RADIO_CONNECTING);
+}
+
+static void Test_Dropout() {
+    printf("After a dropout it connects again, and after playing for a while the tries count anew\n");
+    Clocked c;
+    c.logic.Start(true, c.now);
+    for (int dropout = 0; dropout < 10; dropout++) {
+        for (int second = 0; second <= RadioLogic::STEADY_TIME.count(); second++) {
+            c.input.received += 100;
+            CHECK(c.Pass(seconds(1)) == RadioLogic::NOTHING);
+        }
+        CHECK(c.logic.State() == RADIO_PLAYING);
+        RadioLogic::Action action;
+        // Sound stops arriving, but the connection does not end
+        CHECK(c.Wait(&action) == RadioLogic::STALL_TIME.count() + RadioLogic::RETRY_DELAYS[0].count());
+        CHECK(action == RadioLogic::CONNECT);
+        c.input.received = 0;
+    }
+    c.input.received = 100;
+    c.Pass(seconds(1));
+    c.input.ended = true;  // The server closes the connection
+    CHECK(c.Pass(seconds(1)) == RadioLogic::NOTHING);
+    CHECK(c.logic.State() == RADIO_CONNECTING);
+    CHECK(c.Pass(seconds(3)) == RadioLogic::CONNECT);
+}
+
+static void Test_Gets_Going_By_Itself() {
+    printf("A connection that gets going again during the pause is kept\n");
+    Clocked c;
+    c.logic.Start(true, c.now);
+    c.input.received = 100;
+    c.Pass(seconds(1));
+    CHECK(c.Pass(RadioLogic::STALL_TIME) == RadioLogic::NOTHING);
+    CHECK(c.logic.State() == RADIO_CONNECTING);
+    c.input.received = 200;
+    CHECK(c.Pass(seconds(0)) == RadioLogic::NOTHING);
+    CHECK(c.logic.State() == RADIO_PLAYING);
+}
+
+static void Test_Short_Drops_Give_Up() {
+    printf("A station that keeps dropping soon after it starts is given up\n");
+    Clocked c;
+    c.logic.Start(true, c.now);
+    RadioLogic::Action action = RadioLogic::NOTHING;
+    int connects = 0;
+    while (action != RadioLogic::GIVE_UP && connects < 20) {
+        c.input = {true, true, false, 100};
+        c.Pass(seconds(1));
+        c.input.ended = true;
+        CHECK(c.Wait(&action) > 0);
+        connects += action == RadioLogic::CONNECT ? 1 : 0;
+    }
+    CHECK(connects == static_cast<int>(std::size(RadioLogic::RETRY_DELAYS)));
+}
+
+static void Test_Wifi() {
+    printf("Without Wi-Fi it waits, and goes on when it is back\n");
+    Clocked c;
+    c.logic.Start(true, c.now);
+    c.input.received = 100;
+    c.Pass(seconds(1));
+    c.input.wifi = false;
+    CHECK(c.Pass(seconds(1)) == RadioLogic::NOTHING);
+    CHECK(c.logic.State() == RADIO_CONNECTING);
+    CHECK(c.Pass(RadioLogic::WIFI_LOST_TIME - seconds(1)) == RadioLogic::NOTHING);
+    c.input.wifi = true;
+    CHECK(c.Pass(seconds(0)) == RadioLogic::CONNECT);
+
+    printf("But not for ever, and less long if it never played\n");
+    c.input = {false, true, false, 0};
+    c.Pass(seconds(0));
+    CHECK(c.Pass(RadioLogic::WIFI_LOST_TIME) == RadioLogic::GIVE_UP);
+    CHECK(c.logic.Failure() == RADIO_NO_WIFI);
+
+    Clocked never;
+    never.input.wifi = false;
+    never.logic.Start(false, never.now);
+    CHECK(never.logic.State() == RADIO_CONNECTING);
+    CHECK(never.Pass(RadioLogic::WIFI_AT_START_TIME - seconds(1)) == RadioLogic::NOTHING);
+    CHECK(never.Pass(seconds(1)) == RadioLogic::GIVE_UP);
+    CHECK(never.logic.Failure() == RADIO_NO_WIFI);
+
+    Clocked stopped;
+    stopped.logic.Start(false, stopped.now);
+    stopped.logic.Stop();
+    CHECK(stopped.Pass(seconds(100)) == RadioLogic::NOTHING);
+    CHECK(stopped.logic.State() == RADIO_STOPPED);
+}
+
+// ---- The service, in real time ----
+
+static void Test_Service_Start() {
+    printf("A new device saves the built-in stations\n");
+    Radio_Play(0);  // Before it is ready
+    Radio_Next();
+    Radio_Stop();
+    CHECK(s_plays == 0);
+
+    CHECK(Radio_Start());
+    CHECK(Wait_For([] { return !Radio_Stations().empty(); }));
+    CHECK(Radio_Stations() == RadioStations_Builtin());
+    CHECK(s_largest_stack >= 8192);  // Saving needs it, see Storage.h
+    CHECK(s_files["radio.txt"] == RadioStations_Format(RadioStations_Builtin()));
+    CHECK(Radio_Status().state == RADIO_STOPPED);
+}
+
+static void Test_Service_Stations() {
+    printf("Playing, and the next and previous station\n");
+    const std::vector<RadioStation> stations = Radio_Stations();
+    const size_t count = stations.size();
+    Set_Wifi(WIFI_CONNECTED);
+
+    Radio_Play(count);  // There is no such station
+    CHECK(s_plays == 0);
+    Radio_Play(0);
+    CHECK(Audio_IsCurrent(s_stream_source));
+    CHECK(Url() == stations[0].url);
+    CHECK(Radio_Status().state == RADIO_CONNECTING);
+    CHECK(Radio_Status().name == stations[0].name);
+
+    Radio_Previous();
+    CHECK(Radio_Status().station == count - 1);
+    CHECK(Url() == stations[count - 1].url);
+    Radio_Next();
+    CHECK(Radio_Status().station == 0);
+    Radio_Next();
+    CHECK(Radio_Status().station == 1);
+    CHECK(Url() == stations[1].url);
+}
+
+static void Test_Service_Reports() {
+    printf("It reports the station's own name and the song, when they are sent\n");
+    static EventInbox inbox("test", {EVENT_RADIO});
+    Radio_Play(2);
+    Event event;
+    CHECK(inbox.Receive(&event, 0));
+    CHECK(event.radio.state == RADIO_CONNECTING && event.radio.station == 2);
+
+    Open_Stream(STREAM_OPEN, 100);
+    CHECK(Wait_For([] { return Radio_Status().state == RADIO_PLAYING; }));
+    CHECK(Radio_Status().sent_name.empty() && Radio_Status().title.empty());
+    CHECK(inbox.Receive(&event, 1000));
+    CHECK(event.radio.state == RADIO_PLAYING);
+
+    Open_Stream(STREAM_OPEN, 200, "The Station", "Artist - Song");
+    CHECK(inbox.Receive(&event, 1000));
+    CHECK(Radio_Status().sent_name == "The Station");
+    CHECK(Radio_Status().title == "Artist - Song");
+    Open_Stream(STREAM_OPEN, 300, "The Station", "Artist - Next song");
+    CHECK(inbox.Receive(&event, 1000));
+    CHECK(Radio_Status().title == "Artist - Next song");
+
+    Radio_Next();  // What the last station sent is not shown for this one, also before the new one is open
+    Sleep(500);
+    CHECK(Radio_Status().sent_name.empty() && Radio_Status().title.empty());
+}
+
+static void Test_Service_Reconnect() {
+    printf("A stream that ends is connected again, to the same station\n");
+    Radio_Play(1);
+    Open_Stream(STREAM_OPEN, 100);
+    CHECK(Wait_For([] { return Radio_Status().state == RADIO_PLAYING; }));
+    const uint32_t before = Attempts();
+    const size_t plays = s_plays;
+    Open_Stream(STREAM_ENDED, 100);
+    CHECK(Wait_For([before] { return Attempts() == before + 1; }));
+    CHECK(Wait_For([plays] { return s_plays == plays + 1; }));
+    CHECK(Url() == Radio_Stations()[1].url);
+    Open_Stream(STREAM_OPEN, 100);
+    CHECK(Wait_For([] { return Radio_Status().state == RADIO_PLAYING; }));
+}
+
+static void Test_Service_Wifi() {
+    printf("After Wi-Fi was lost it connects again, and without Wi-Fi it uses no network\n");
+    Radio_Play(0);
+    Open_Stream(STREAM_OPEN, 100);
+    CHECK(Wait_For([] { return Radio_Status().state == RADIO_PLAYING; }));
+    Set_Wifi(WIFI_DISCONNECTED);
+    CHECK(Wait_For([] { return Radio_Status().state == RADIO_CONNECTING; }));
+    CHECK(Audio_IsCurrent(s_stream_source));  // What is buffered goes on playing
+    const uint32_t before = Attempts();
+    Set_Wifi(WIFI_CONNECTED);
+    CHECK(Wait_For([before] { return Attempts() == before + 1; }));
+    CHECK(Url() == Radio_Stations()[0].url);
+
+    Set_Wifi(WIFI_DISCONNECTED);
+    Radio_Play(1);
+    CHECK(Url().empty());
+    CHECK(Audio_IsCurrent(s_stream_source));  // Music stops all the same
+    Set_Wifi(WIFI_FAILED, WIFI_NO_INTERNET);  // Joined, so it may work
+    CHECK(Wait_For([] { return Url() == Radio_Stations()[1].url; }));
+    Set_Wifi(WIFI_CONNECTED);
+}
+
+static void Test_Service_Stops() {
+    printf("Playing something else stops the radio, which then leaves it alone\n");
+    Radio_Play(0);
+    Open_Stream(STREAM_OPEN, 100);
+    CHECK(Wait_For([] { return Radio_Status().state == RADIO_PLAYING; }));
+    Audio_Play(s_music);
+    CHECK(Wait_For([] { return Radio_Status().state == RADIO_STOPPED; }));
+    const uint32_t before = Attempts();
+    Open_Stream(STREAM_ENDED, 100);
+    Sleep(1500);  // Longer than the first pause before trying again
+    CHECK(Attempts() == before);
+    CHECK(Audio_IsCurrent(s_music));
+    Radio_Stop();
+    CHECK(Audio_IsCurrent(s_music));  // It only stops itself
+
+    Radio_Play(0);
+    CHECK(Audio_IsCurrent(s_stream_source));
+    Radio_Stop();
+    CHECK(!Audio_IsCurrent(s_stream_source));
+    CHECK(Radio_Status().state == RADIO_STOPPED);
+}
+
+static void Test_Service_Gives_Up() {
+    printf("It gives up with a message\n");
+    Message message;
+    while (Messages_Next(&message)) {
+        Messages_Closed(message.number, false);
+    }
+    Set_Wifi(WIFI_CONNECTED);
+    Radio_Play(0);
+    CHECK(Wait_For(
+        [] {
+            Open_Stream(STREAM_ENDED, 0);
+            return Radio_Status().state == RADIO_FAILED;
+        },
+        30000));
+    CHECK(Radio_Status().failure == RADIO_UNAVAILABLE);
+    CHECK(!Audio_IsCurrent(s_stream_source));
+    CHECK(Messages_Next(&message));
+    CHECK(std::string(message.title) == "Radio stopped");
+    CHECK(std::string(message.text).find(Radio_Stations()[0].name) != std::string::npos);
+}
+
+static void Test_Commands() {
+    printf("The developer commands\n");
+    CHECK(!RadioCommands_Handle("wifi scan"));
+    CHECK(!RadioCommands_Handle("radios"));
+    CHECK(RadioCommands_Handle("radio"));
+    CHECK(RadioCommands_Handle("radio list"));
+    CHECK(RadioCommands_Handle("radio play 3"));
+    CHECK(Radio_Status().station == 2);
+    CHECK(RadioCommands_Handle("radio play 0"));
+    CHECK(RadioCommands_Handle("radio play 99"));
+    CHECK(RadioCommands_Handle("radio play x"));
+    CHECK(Radio_Status().station == 2);
+    CHECK(RadioCommands_Handle("radio next"));
+    CHECK(Radio_Status().station == 3);
+    CHECK(RadioCommands_Handle("radio previous"));
+    CHECK(Radio_Status().station == 2);
+    CHECK(RadioCommands_Handle("radio status"));
+    CHECK(RadioCommands_Handle("radio stop"));
+    CHECK(Radio_Status().state == RADIO_STOPPED);
+}
+
+int main() {
+    g_started = true;
+    Test_Stations();
+    Test_Gives_Up();
+    Test_No_Answer();
+    Test_Dropout();
+    Test_Gets_Going_By_Itself();
+    Test_Short_Drops_Give_Up();
+    Test_Wifi();
+    Test_Service_Start();
+    Test_Service_Stations();
+    Test_Service_Reports();
+    Test_Service_Reconnect();
+    Test_Service_Wifi();
+    Test_Service_Stops();
+    Test_Service_Gives_Up();
+    Test_Commands();
+    printf(s_failures == 0 ? "All passed\n" : "%d checks FAILED\n", s_failures);
+    fflush(stdout);
+    std::_Exit(s_failures == 0 ? 0 : 1);  // The service's task never ends
+}

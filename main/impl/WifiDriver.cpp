@@ -182,6 +182,7 @@ static void Check_Run() {
         online = Has_Internet();
     }
     Report(WifiWork::CHECKED, online ? 1 : 0, check);
+    Service_LogMemory("after checking for internet");
 }
 
 void WifiDriver_CheckInternet(uint32_t check) {

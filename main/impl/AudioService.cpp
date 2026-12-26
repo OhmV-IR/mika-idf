@@ -1,0 +1,131 @@
+#include "AudioService.h"
+
+#include <mutex>
+#include <optional>
+#include <utility>
+
+#include "AudioFile.h"
+#include "Audio_PCM5101.h"
+#include "Events.h"
+#include "Messages.h"
+#include "Services.h"
+#include "Settings.h"
+#include "TestSound.h"
+
+// Above the other services, because the speaker must not run out of samples
+static constexpr unsigned AUDIO_PRIORITY = 8;
+
+namespace {
+class Speaker final : public AudioOutput {
+    public:
+        bool IsMono() override { return true; }  // Only the left channel is wired to the amplifier
+        bool SetSampleRate(uint32_t hz) override { return Speaker_SetSampleRate(hz); }
+        bool Write(const int32_t* samples, size_t frames) override { return Speaker_Write(samples, frames); }
+};
+}  // namespace
+
+static_assert(AudioEngine::BLOCK_FRAMES == SPEAKER_BUFFER_FRAMES, "Whole buffers are the most efficient");
+
+static Speaker s_speaker;
+static AudioEngine s_engine(s_speaker);  // Used by the audio task only
+static TestSound s_test_sound;
+
+static std::mutex s_mutex;
+static std::optional<AudioSource*> s_request;  // What to play next, null to stop. Use s_mutex
+static const AudioSource* s_wanted = nullptr;   // What was asked for last. The same
+
+// Only means that there is a request
+static EventInbox s_inbox("Audio", {EVENT_AUDIO});
+
+// Call with s_mutex held, and Wake_Task after it
+static void Set_Request(AudioSource* source) {
+    s_request = source;
+    s_wanted = source;
+}
+
+static void Wake_Task() {
+    Events_Publish({EVENT_AUDIO, {}});
+}
+
+static void Request(AudioSource* source) {
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        Set_Request(source);
+    }
+    Wake_Task();
+}
+
+void Audio_Play(AudioSource& source) {
+    Request(&source);
+}
+
+void Audio_PlayTestSound() {
+    Request(&s_test_sound);
+}
+
+void Audio_PlayFile(const char* path) {
+    AudioFile_Choose(path);
+    Request(&AudioFile_Source());
+}
+
+void Audio_Stop() {
+    Request(nullptr);
+}
+
+bool Audio_IsCurrent(const AudioSource& source) {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return s_wanted == &source;
+}
+
+bool Audio_PlayAgain(AudioSource& source) {
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        if (s_wanted != &source) {
+            return false;
+        }
+        Set_Request(&source);
+    }
+    Wake_Task();
+    return true;
+}
+
+void Audio_StopIf(const AudioSource& source) {
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        if (s_wanted != &source) {
+            return;
+        }
+        Set_Request(nullptr);
+    }
+    Wake_Task();
+}
+
+static void Audio_Run() {
+    bool busy = false;
+    while (true) {
+        Event event;
+        s_inbox.Receive(&event, busy ? 0 : EVENT_WAIT_FOREVER);
+        std::optional<AudioSource*> request;
+        {
+            std::lock_guard<std::mutex> lock(s_mutex);
+            request = std::exchange(s_request, std::nullopt);
+        }
+        if (request.has_value()) {
+            s_engine.Play(*request);
+        }
+        s_engine.SetGain(Audio_Gain(SETTING_VOLUME.Get(), SETTING_MUTED.Get()));
+        busy = s_engine.Process();  // Waits for the speaker, so this loop runs once for each block
+    }
+}
+
+bool Audio_Start() {
+    if (!Speaker_Init() || !Service_StartTask("Audio", Audio_Run, 4096, AUDIO_PRIORITY)) {
+        Message_Show("No sound", "The speaker did not start. Turn the device off and on again.");
+        return false;
+    }
+    if (!AudioFile_Init()) {  // Other sounds, such as alarms, still work
+        Message_Show("No music", "Music files cannot be played. Turn the device off and on again.");
+        return false;
+    }
+    return true;
+}

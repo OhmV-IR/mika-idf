@@ -54,6 +54,7 @@ bool SettingsStore_Write(const char* key, int32_t value) {
 }
 bool SettingsStore_Write(const char*, const std::string&) { return true; }
 bool SettingsStore_Erase() { return true; }
+bool SettingsStore_EraseFlash() { return true; }
 
 static std::atomic<uint32_t> s_duty = 0;
 static std::atomic<uint32_t> s_biggest_step = 0;
@@ -161,6 +162,23 @@ static void Waking_touch_that_is_missed_for_a_moment_is_still_the_same() {
     }
     device.Finger(false, 120ms);
     CHECK(device.Tap());
+}
+
+// The UI task is too busy to read the panel for a while, and the reads before and after that fail. The finger never left
+static void Waking_touch_that_is_missed_while_the_UI_is_busy_is_still_the_same() {
+    for (int misses = 2; misses <= 3; misses++) {
+        for (milliseconds busy : {150ms, 1000ms}) {
+            Device device;
+            device.After(400s);
+            CHECK(!device.Finger(true, 600ms));
+            device.Finger(false, 30ms);
+            device.now += busy;
+            CHECK(!device.Finger(false, (misses - 1) * 30ms));
+            CHECK(!device.Finger(true, 600ms));
+            device.Finger(false, 150ms);
+            CHECK(device.Tap());
+        }
+    }
 }
 
 static void Button_wakes_and_turns_off() {
@@ -423,6 +441,7 @@ int main() {
     RUN(Use_starts_the_time_again);
     RUN(First_touch_only_wakes);
     RUN(Waking_touch_that_is_missed_for_a_moment_is_still_the_same);
+    RUN(Waking_touch_that_is_missed_while_the_UI_is_busy_is_still_the_same);
     RUN(Button_wakes_and_turns_off);
     RUN(Finger_that_stays_when_the_screen_turns_off);
     RUN(Finger_that_is_lifted_when_the_screen_turns_off);

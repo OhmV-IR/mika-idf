@@ -1,44 +1,25 @@
+/**
+ * The speaker of the V1 board: a PCM5101A DAC on I2S, whose left output goes to an amplifier that is always on.
+ * Only for the audio task. Everything else plays sound with main/include/AudioService.h, which also limits the volume.
+ */
 #pragma once
-#include "Arduino.h"
-#include "Audio.h"
-#include "SD_Card.h"
-#include <esp_err.h>
+#include <cstddef>
+#include <cstdint>
 
-// Digital I/O used
-#define I2S_DOUT      47
-#define I2S_BCLK      48  
-#define I2S_LRC       38      // I2S_WS
+#define SPEAKER_BCK_PIN   48
+#define SPEAKER_LRCK_PIN  38
+#define SPEAKER_DATA_PIN  47
 
-#define EXAMPLE_Audio_TICK_PERIOD_MS  20
-#define Volume_MAX  21
+// One of the buffers that the hardware plays from. Writing whole buffers is the most efficient.
+constexpr size_t SPEAKER_BUFFER_FRAMES = 360;
 
-extern Audio audio;
-extern uint8_t Volume;
-extern bool audio_initialized;
+// Starts sending silence, at 48000 Hz. False if that fails, and then the functions below fail too.
+bool Speaker_Init();
 
-// Initialize audio system
-esp_err_t Audio_Init();
+// Plays what was written before, then changes the speed. The last thing written must fade to silence. On failure the
+// old speed stays.
+bool Speaker_SetSampleRate(uint32_t hz);
 
-// Check if audio is initialized
-bool Is_Audio_Initialized();
-
-// Play test music file
-void Play_Music_test();
-
-// Audio continuous operation
-void Audio_Loop();
-
-// Adjust volume (0-21)
-void Volume_adjustment(uint8_t Volume);
-
-// Play specific music file
-void Play_Music(const char* directory, const char* fileName);
-
-// Control functions
-void Music_pause(); 
-void Music_resume();    
-
-// Status functions
-uint32_t Music_Duration();  
-uint32_t Music_Elapsed();   
-uint16_t Music_Energy();
+// Adds samples to what is playing: left and right in turn, using the full range of int32_t. Waits until there is room.
+// When nothing more is written, the speaker gets silence.
+bool Speaker_Write(const int32_t* samples, size_t frames);

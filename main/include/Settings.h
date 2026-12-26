@@ -114,6 +114,7 @@ class TextSetting final : public TypedSetting<std::string> {
 // Changing a key makes devices forget the value they have stored.
 
 inline IntSetting SETTING_VOLUME("volume", 50, 0, 100);           // Percent
+inline BoolSetting SETTING_MUTED("muted", false);                 // Keeps the volume for later
 inline IntSetting SETTING_BRIGHTNESS("brightness", 100, 5, 100);  // Percent. Below 5 the screen is unreadable
 
 // Seconds without use until the screen dims, and until it turns off. Both count from the last use, so a settings page
@@ -123,8 +124,20 @@ inline IntSetting SETTING_BRIGHTNESS("brightness", 100, 5, 100);  // Percent. Be
 inline IntSetting SETTING_DIM_AFTER("dim_after", 20, 5, 600);
 inline IntSetting SETTING_OFF_AFTER("off_after", 300, 10, 3600);
 
+// How the music player goes on. Repeat is a RepeatMode of Events.h: off, all, one
+inline BoolSetting SETTING_SHUFFLE("shuffle", false);
+inline IntSetting SETTING_REPEAT("repeat", 0, 0, 2);
+
 // The saved Wi-Fi networks and their passwords. Only for WifiNetworks.cpp, everything else uses WifiService.h
 inline TextSetting SETTING_WIFI_NETWORKS("wifi_networks", "", 8 * (1 + 32 + 1 + 64));
+
+// The lowest battery warning given in this discharge, so that a restart does not repeat it. Only for PowerService.cpp
+inline IntSetting SETTING_BATTERY_WARNED("batt_warned", 0, 0, 20);
+
+// The time zone chosen by hand, empty for automatic, and the last one that was found. Only for TimeZoneService.cpp,
+// everything else uses TimeZoneService.h
+inline TextSetting SETTING_TIME_ZONE("time_zone", "", 64);
+inline TextSetting SETTING_ZONE_FOUND("zone_found", "", 64);
 
 // ---------------------------------------
 
@@ -138,3 +151,9 @@ bool Settings_Save();
 
 // Restores every default, at once. The stored values are erased 3 seconds later, or by Settings_Save.
 void Settings_Reset();
+
+// For the factory reset, as its last step: a reset that also really erases the flash, because the stored values, such as
+// passwords, can otherwise still be read from the chip. If true, no setting is saved any more, so restart now. If false,
+// settings go on working, with their defaults, and the stored values are erased later if possible.
+// If power is cut during this, each setting is as it was or has its default. Waits for flash, as Settings_Save does.
+bool Settings_EraseFlash();
