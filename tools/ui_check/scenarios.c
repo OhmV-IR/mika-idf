@@ -62,6 +62,28 @@ void ui_event_play_playlist(uint32_t playlist) { ui_sim_asked.playlist_plays++; 
 void ui_event_factory_reset(void) { ui_sim_asked.resets++; }
 void ui_event_ringing_stop(void) { ui_sim_asked.ringing_stops++; }
 void ui_event_ringing_snooze(void) { ui_sim_asked.ringing_snoozes++; }
+void ui_event_alarm_add(int hour, int minute, uint8_t days)
+{
+    ui_sim_asked.alarm_adds++;
+    ui_sim_asked.alarm_hour = hour;
+    ui_sim_asked.alarm_minute = minute;
+    ui_sim_asked.alarm_days = days;
+}
+void ui_event_alarm_change(uint32_t id, int hour, int minute, uint8_t days)
+{
+    ui_event_alarm_add(hour, minute, days);
+    ui_sim_asked.alarm_adds--;
+    ui_sim_asked.alarm_changes++;
+    ui_sim_asked.alarm_id = id;
+}
+void ui_event_alarm_turn(uint32_t id, bool on)
+{
+    ui_sim_asked.alarm_turns++;
+    ui_sim_asked.alarm_id = id;
+    ui_sim_asked.alarm_on = on;
+}
+void ui_event_alarm_delete(uint32_t id) { ui_sim_asked.alarm_deletes++; ui_sim_asked.alarm_id = id; }
+void ui_event_alarm_full(void) { ui_sim_asked.alarm_full++; }
 /* The clock, at the time of the Figma frames of ClockSettingsScreen */
 ui_date_time_t ui_sim_clock = { 2026, 12, 26, 14, 41 };
 bool ui_sim_clock_unknown;
@@ -193,8 +215,11 @@ void ui_event_timer_now(ui_timer_t * timer)
 {
     if(ui_sim_timer.state == UI_TIMER_RUNNING) {
         const uint32_t passed = LV_MIN(lv_tick_elaps(s_timer_seen), ui_sim_timer.left_ms);
-        ui_sim_timer_set(ui_sim_timer.left_ms == passed ? UI_TIMER_FINISHED : UI_TIMER_RUNNING, ui_sim_timer.seconds,
+        const ui_timer_end_t end = ui_sim_timer.end;
+        const ui_timer_state_t over = end == UI_TIMER_RINGS ? UI_TIMER_FINISHED : UI_TIMER_NONE;
+        ui_sim_timer_set(ui_sim_timer.left_ms == passed ? over : UI_TIMER_RUNNING, ui_sim_timer.seconds,
                          ui_sim_timer.left_ms - passed);
+        ui_sim_timer.end = end;
     }
     *timer = ui_sim_timer;
 }
@@ -205,6 +230,23 @@ bool ui_event_timer_start(uint32_t seconds)
     if(!ui_sim_timer_refused) ui_sim_timer_set(UI_TIMER_RUNNING, seconds, seconds * 1000);
     return !ui_sim_timer_refused;
 }
+ui_sound_t ui_sim_sound;
+ui_sound_t ui_event_sound_on(void) { return ui_sim_sound; }
+static bool sleep_timer_start(ui_timer_end_t end, uint32_t seconds, uint32_t shown, uint32_t left)
+{
+    ui_sim_asked.sleep_starts++;
+    ui_sim_asked.sleep_seconds = seconds;
+    if(ui_sim_timer_refused) return false;
+    ui_sim_timer_set(UI_TIMER_RUNNING, shown, left * 1000);
+    ui_sim_timer.end = end;
+    return true;
+}
+bool ui_event_sleep_timer_start(uint32_t seconds)
+{
+    return sleep_timer_start(UI_TIMER_STOPS_MUSIC, seconds, seconds, seconds);
+}
+/* The song of SONG in tests.c */
+bool ui_event_sleep_timer_start_for_song(void) { return sleep_timer_start(UI_TIMER_STOPS_AFTER_SONG, 0, 204, 121); }
 void ui_event_timer_pause(void)
 {
     ui_timer_t now;
@@ -213,7 +255,9 @@ void ui_event_timer_pause(void)
 }
 void ui_event_timer_resume(void)
 {
-    if(ui_sim_timer.state == UI_TIMER_PAUSED) ui_sim_timer_set(UI_TIMER_RUNNING, ui_sim_timer.seconds, ui_sim_timer.left_ms);
+    if(ui_sim_timer.state != UI_TIMER_PAUSED) return;
+    ui_sim_timer.state = UI_TIMER_RUNNING;
+    s_timer_seen = lv_tick_get();
 }
 void ui_event_timer_cancel(void) { ui_sim_timer_set(UI_TIMER_NONE, 0, 0); }
 void ui_event_set_timer_custom(int seconds)
@@ -227,6 +271,8 @@ bool ui_event_timer_active(void)
     ui_event_timer_now(&now);
     return now.state == UI_TIMER_RUNNING || now.state == UI_TIMER_PAUSED;
 }
+void ui_event_upload_on(void) { ui_sim_asked.upload_ons++; }
+void ui_event_upload_off(void) { ui_sim_asked.upload_offs++; }
 void ui_event_play_pause(void) { ui_sim_asked.plays++; }
 void ui_event_previous(void) { ui_sim_asked.previous++; }
 void ui_event_next(void) { ui_sim_asked.nexts++; }
@@ -1175,6 +1221,16 @@ static lv_obj_t * wifi_list_most(void)
  * The steps of a custom time are not in Figma. step is 0 for the hours, 1 for the minutes, 2 for the seconds */
 static lv_obj_t * timer_set(void) { return open(&ui_TimerSetScreen); }
 
+static lv_obj_t * timer_set_over(ui_sound_t sound, const ui_screen_t * screen)
+{
+    ui_sim_sound = sound;
+    return open(screen);
+}
+
+static lv_obj_t * timer_set_music(void) { return timer_set_over(UI_SOUND_MUSIC, &ui_TimerSetScreen); }
+static lv_obj_t * sleep_timer_music(void) { return timer_set_over(UI_SOUND_MUSIC, &ui_SleepTimerScreen); }
+static lv_obj_t * sleep_timer_radio(void) { return timer_set_over(UI_SOUND_RADIO, &ui_SleepTimerScreen); }
+
 static lv_obj_t * timer_custom(uint32_t seconds, int step)
 {
     ui_init();
@@ -1202,6 +1258,16 @@ static lv_obj_t * timer_finished(void) { return timer_shown(UI_TIMER_FINISHED, 6
 static lv_obj_t * timer_full(void) { return timer_shown(UI_TIMER_RUNNING, 86399, 86399); }
 static lv_obj_t * timer_last(void) { return timer_shown(UI_TIMER_RUNNING, 5400, 5); }
 
+static lv_obj_t * sleep_timer_shown(ui_timer_end_t end, uint32_t seconds, uint32_t left)
+{
+    ui_sim_timer_set(UI_TIMER_RUNNING, seconds, left * 1000);
+    ui_sim_timer.end = end;
+    return open(&ui_TimerRunningScreen);
+}
+
+static lv_obj_t * timer_sleep(void) { return sleep_timer_shown(UI_TIMER_STOPS_MUSIC, 1800, 1104); }
+static lv_obj_t * timer_sleep_song(void) { return sleep_timer_shown(UI_TIMER_STOPS_AFTER_SONG, 204, 121); }
+
 static lv_obj_t * ringing(bool alarm, bool timer)
 {
     lv_obj_t * screen = open(&EMPTY);
@@ -1218,6 +1284,67 @@ static lv_obj_t * ringing_over_most(void)
 {
     lv_obj_t * screen = wifi_list_most();
     ui_RingingScreen_show(&(ui_ringing_t){ .alarm = true, .timer = true, .hour = 23, .minute = 59, .hour_24 = true });
+    return screen;
+}
+
+/* The texts of the Figma frames */
+static lv_obj_t * upload(ui_upload_state_t state, const char * address, const char * file)
+{
+    ui_init();
+    ui_open_now(&ui_UploadScreen);
+    ui_UploadScreen_set(&(ui_upload_t){
+        .state = state, .address = address, .pin = "482913", .network = "Mika-upload", .password = "starlight",
+        .file = file, .percent = 62, .files = 2,
+    });
+    return lv_scr_act();
+}
+
+static lv_obj_t * upload_ready(void) { return upload(UI_UPLOAD_READY, "http://192.168.1.20", ""); }
+static lv_obj_t * upload_hotspot(void) { return upload(UI_UPLOAD_HOTSPOT, "http://192.168.4.1", ""); }
+static lv_obj_t * upload_uploading(void) { return upload(UI_UPLOAD_RECEIVING, "", "Paper Lanterns.mp3"); }
+static lv_obj_t * upload_no_card(void) { return upload(UI_UPLOAD_NO_CARD, "", ""); }
+static lv_obj_t * upload_unreadable(void) { return upload(UI_UPLOAD_UNREADABLE_CARD, "", ""); }
+static lv_obj_t * upload_starting(void) { return upload(UI_UPLOAD_STARTING, "", ""); }
+static lv_obj_t * upload_longest(void) { return upload(UI_UPLOAD_READY, "http://192.168.100.200", ""); }
+static lv_obj_t * upload_long_name(void)
+{
+    return upload(UI_UPLOAD_RECEIVING, "", "01 - A song with quite a long name (live at the old theatre).flac");
+}
+
+/* ---- AlarmListScreen ---- */
+static lv_obj_t * alarms(int count, bool clock_known, int next_minutes)
+{
+    /* The first five are in Figma */
+    static const ui_alarm_item_t ALARMS[UI_ALARM_MAX] = {
+        { 1, { 6, 30, 0x1F }, true },  { 2, { 9, 0, 0x60 }, true },    { 3, { 13, 15, 0x15 }, false },
+        { 4, { 14, 0, 0x7F }, true },  { 5, { 22, 30, 0 }, true },     { 6, { 22, 44, 0x3F }, true },
+        { 7, { 22, 58, 0x7E }, true }, { 8, { 23, 0, 0x01 }, false },  { 9, { 23, 8, 0x40 }, true },
+        { 10, { 23, 59, 0x5F }, true },
+    };
+    lv_obj_t * screen = open(&ui_AlarmListScreen);
+    ui_AlarmListScreen_set(ALARMS, count, clock_known, next_minutes);
+    return screen;
+}
+
+static lv_obj_t * alarms_scrolled_to(int count, lv_coord_t y)
+{
+    lv_obj_t * screen = alarms(count, true, 440);
+    lv_obj_scroll_to_y(lv_obj_get_child(screen, 0), y, LV_ANIM_OFF);
+    return screen;
+}
+
+static lv_obj_t * alarms_list(void) { return alarms(3, true, 440); }
+static lv_obj_t * alarms_scrolled(void) { return alarms_scrolled_to(5, 144); }
+static lv_obj_t * alarms_empty(void) { return alarms(0, true, -1); }
+static lv_obj_t * alarms_clock_not_set(void) { return alarms(3, false, -1); }
+/* These have no frame of their own */
+static lv_obj_t * alarms_one(void) { return alarms(1, true, 6 * 24 * 60 + 23 * 60 + 59); }
+static lv_obj_t * alarms_four(void) { return alarms(4, true, -1); }
+static lv_obj_t * alarms_ten_end(void) { return alarms_scrolled_to(UI_ALARM_MAX, 464); }
+static lv_obj_t * alarms_24_hour(void)
+{
+    lv_obj_t * screen = alarms_ten_end();
+    ui_AlarmListScreen_set_24_hour(true);
     return screen;
 }
 
@@ -1252,6 +1379,9 @@ static lv_obj_t * stations_full(void)
 
 const ui_scenario_t ui_scenarios[] = {
     { "TimerSetScreen", "default", timer_set },
+    { "TimerSetScreen", "music", timer_set_music },      /* Not in Figma, as the next two */
+    { "SleepTimerScreen", "music", sleep_timer_music },
+    { "SleepTimerScreen", "radio", sleep_timer_radio },
     { "TimerHoursScreen", "default", timer_hours_default },
     { "TimerHoursScreen", "longest", timer_hours_longest },
     { "TimerMinutesScreen", "default", timer_minutes_default },
@@ -1259,13 +1389,31 @@ const ui_scenario_t ui_scenarios[] = {
     { "TimerSecondsScreen", "shortest", timer_seconds_shortest },
     { "TimerRunningScreen", "running", timer_running },
     { "TimerRunningScreen", "paused", timer_paused },
-    { "TimerRunningScreen", "finished", timer_finished },  /* Not in Figma, as the next two */
+    { "TimerRunningScreen", "finished", timer_finished },  /* Not in Figma, as the next four */
+    { "TimerRunningScreen", "sleep", timer_sleep },
+    { "TimerRunningScreen", "sleep-song", timer_sleep_song },
     { "TimerRunningScreen", "full", timer_full },
     { "TimerRunningScreen", "last", timer_last },
+    { "AlarmListScreen", "list", alarms_list },
+    { "AlarmListScreen", "scrolled", alarms_scrolled },
+    { "AlarmListScreen", "empty", alarms_empty },
+    { "AlarmListScreen", "clock-not-set", alarms_clock_not_set },
+    { "AlarmListScreen", "one", alarms_one },
+    { "AlarmListScreen", "four", alarms_four },
+    { "AlarmListScreen", "ten_end", alarms_ten_end },
+    { "AlarmListScreen", "24_hour", alarms_24_hour },
     { "RingingScreen", "alarm", ringing_alarm },
     { "RingingScreen", "timer", ringing_timer },
     { "RingingScreen", "both", ringing_both },            /* Not in Figma */
     { "RingingScreen", "over_most", ringing_over_most },  /* Not in Figma: for the heap */
+    { "UploadScreen", "ready", upload_ready },
+    { "UploadScreen", "hotspot", upload_hotspot },
+    { "UploadScreen", "uploading", upload_uploading },
+    { "UploadScreen", "no-card", upload_no_card },
+    { "UploadScreen", "unreadable_card", upload_unreadable },  /* These have no frame of their own */
+    { "UploadScreen", "starting", upload_starting },
+    { "UploadScreen", "longest_address", upload_longest },
+    { "UploadScreen", "long_name", upload_long_name },
     { "AppMenuScreen", "page-1", menu_page_1 },
     { "AppMenuScreen", "page-2", menu_page_2 },
     { "AppMenuScreen", "present", menu_present },  /* Not in Figma: only what exists */

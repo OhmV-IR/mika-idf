@@ -59,7 +59,8 @@ bool WifiDriver_Start() {
     if (loop != ESP_ERR_INVALID_STATE && !Check(loop, "start the events")) {  // That one means that it exists
         return false;
     }
-    if (esp_netif_create_default_wifi_sta() == NULL) {
+    // The second one is for the hotspot. ESP-IDF restarts the device if there is no memory for it, so not later
+    if (esp_netif_create_default_wifi_sta() == NULL || esp_netif_create_default_wifi_ap() == NULL) {
         return false;
     }
     const wifi_init_config_t config = WIFI_INIT_CONFIG_DEFAULT();
@@ -131,6 +132,26 @@ bool WifiDriver_Connect(const WifiNetwork& network) {
 
 void WifiDriver_Disconnect() {
     Check(esp_wifi_disconnect(), "leave the network");
+}
+
+// ---- The device's own network ----
+
+bool WifiDriver_StartHotspot(const WifiNetwork& network) {
+    wifi_config_t config = {};
+    config.ap.ssid_len = static_cast<uint8_t>(std::min(network.name.size(), sizeof(config.ap.ssid)));
+    memcpy(config.ap.ssid, network.name.data(), config.ap.ssid_len);
+    memcpy(config.ap.password, network.password.data(), std::min(network.password.size(), sizeof(config.ap.password)));
+    config.ap.authmode = WIFI_AUTH_WPA2_PSK;
+    config.ap.pmf_cfg.capable = true;
+    config.ap.max_connection = 2;  // A phone and a computer. Each takes memory
+    // The part that joins networks stays on, so that going back changes nothing for it. ESP-IDF only takes the
+    // configuration once the mode is set
+    return Check(esp_wifi_set_mode(WIFI_MODE_APSTA), "turn the hotspot on") &&
+           Check(esp_wifi_set_config(WIFI_IF_AP, &config), "set up the hotspot");
+}
+
+bool WifiDriver_StopHotspot() {
+    return Check(esp_wifi_set_mode(WIFI_MODE_STA), "turn the hotspot off");
 }
 
 // ---- Is there internet? ----

@@ -7,6 +7,7 @@
 #include <mutex>
 #include <random>
 #include <string>
+#include <utility>
 
 #include "AudioFile.h"
 #include "AudioService.h"
@@ -34,7 +35,7 @@ static constexpr size_t MOST_COMMANDS = 16;
 namespace {
 
 struct Command {
-    enum Type : uint8_t { PLAY, PLAY_NEXT, RESUME, PAUSE, TOGGLE, NEXT, PREVIOUS, SEEK } type = TOGGLE;
+    enum Type : uint8_t { PLAY, PLAY_NEXT, RESUME, PAUSE, PAUSE_ALL, TOGGLE, NEXT, PREVIOUS, SEEK } type = TOGGLE;
     uint32_t first = 0;   // The playlist, song or seconds
     uint32_t second = 0;  // The song of PLAY
 };
@@ -49,6 +50,7 @@ static std::deque<Command> s_commands;
 static PlayerEvent s_status = {};
 static bool s_leaving = false;   // Player_LeaveCard was called
 static bool s_mounting = false;  // The task may be mounting a card
+static bool s_stop_after_song = false;
 
 // ---- Everything from here on is only used by the player's task, and by Player_Start before that ----
 
@@ -76,7 +78,7 @@ static bool s_restoring = false;    // Not found yet
 static bool s_play_found = false;   // Play was asked for while looking
 static bool s_fill_queue = false;   // Found while the library was being scanned, so the list may get longer
 
-static bool s_radio_paused = false;  // By the button, which then starts it again
+static bool s_radio_paused = false;  // By the button or the sleep timer. The button then starts it again
 
 static PlayerSaved s_saved;  // What the store has
 static Clock::time_point s_saved_at;
@@ -261,6 +263,12 @@ static void Card_Removed() {
     Save();
 }
 
+// Whether to stop here, which is asked for once
+static bool Take_Stop_After_Song() {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return std::exchange(s_stop_after_song, false);
+}
+
 static void Song_Ended(bool sound) {
     if (!SD_IsAvailable()) {
         Card_Removed();
@@ -274,9 +282,13 @@ static void Song_Ended(bool sound) {
         }
         return;
     }
+    const bool stop = Take_Stop_After_Song();
     if (Repeat() == REPEAT_ONE || s_queue->Next(Repeat())) {
         New_Song();
-        if (!Start_Song(0)) {
+        if (stop) {
+            s_state = PLAYER_PAUSED;
+            Save();
+        } else if (!Start_Song(0)) {
             s_state = PLAYER_STOPPED;
         }
     } else {
@@ -426,6 +438,17 @@ static void Pause() {
     Save();
 }
 
+// True if there was a radio to stop
+static bool Stop_Radio() {
+    const RadioState radio = Radio_Status().state;
+    if (radio != RADIO_CONNECTING && radio != RADIO_PLAYING) {
+        return false;
+    }
+    Radio_Stop();
+    s_radio_paused = true;
+    return true;
+}
+
 static void Next() {
     if (s_queue->Empty()) {
         return;
@@ -497,6 +520,12 @@ static void Carry_Out(const Command& command) {
         case Command::PAUSE:
             Pause();
             break;
+        case Command::PAUSE_ALL:
+            if (!Stop_Radio()) {
+                Radio_Stop();  // Or it would come back by itself after the test of an address
+            }
+            Pause();
+            break;
         case Command::TOGGLE:
             if (s_state == PLAYER_PLAYING || s_play_found) {  // Also takes back a play that is still to come
                 Pause();
@@ -518,11 +547,11 @@ static void Carry_Out(const Command& command) {
 
 // The button plays and pauses the music, unless the radio is what plays
 static void Double_Press() {
+    if (Stop_Radio()) {
+        return;
+    }
     const RadioStatus radio = Radio_Status();
-    if (radio.state == RADIO_CONNECTING || radio.state == RADIO_PLAYING) {
-        Radio_Stop();
-        s_radio_paused = true;
-    } else if (s_radio_paused && s_state != PLAYER_PLAYING) {
+    if (s_radio_paused && s_state != PLAYER_PLAYING && !radio.name.empty()) {  // No name: every station was removed
         s_radio_paused = false;
         Radio_Play(radio.station);
     } else {
@@ -665,7 +694,9 @@ static void Player_Run() {
                 command = s_commands.front();
                 s_commands.pop_front();
             }
-            s_radio_paused = false;  // The user has turned to the music
+            if (command.type != Command::PAUSE_ALL) {  // The sleep timer may end after the button stopped the radio
+                s_radio_paused = false;                // The user has turned to the music
+            }
             Carry_Out(command);
         }
         s_queue->SetShuffle(SETTING_SHUFFLE.Get());
@@ -722,6 +753,20 @@ void Player_Resume() {
 
 void Player_Pause() {
     Send({Command::PAUSE});
+}
+
+void Player_PauseAll() {
+    Send({Command::PAUSE_ALL});
+}
+
+void Player_StopAfterSong(bool stop) {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    s_stop_after_song = stop;
+}
+
+bool Player_StopsAfterSong() {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return s_stop_after_song;
 }
 
 void Player_Toggle() {

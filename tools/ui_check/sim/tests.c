@@ -3855,7 +3855,7 @@ static void A_timer_goes_on_behind_other_screens_and_its_mark_leads_back(void)
     wait(10500);
     CHECK(ui_is_open(&ui_AppMenuScreen));
     lift();
-    TAP(180, 174);
+    TAP(90, 264);
     wait(600);
     CHECK(ui_is_open(&ui_TimerRunningScreen) && ui_sim_timer.left_ms < 372000);
     SWIPE_RIGHT();
@@ -4056,6 +4056,158 @@ static void A_timer_that_rang_can_run_again(void)
     CHECK(ui_is_open(&ui_NowPlayingScreen) && !ui_has_overlay());
 }
 
+#define TAP_STOP_MUSIC()  tap_at(180, 308)
+#define TAP_END_OF_SONG() tap_at(247, 182)
+
+/* SleepTimerScreen, from the menu's Timer while this plays */
+static void open_sleep_timer(ui_sound_t sound)
+{
+    ui_sim_sound = sound;
+    open_timer(900);
+    TAP_STOP_MUSIC();
+    CHECK(ui_is_open(&ui_SleepTimerScreen));
+}
+
+static void Music_can_stop_instead_of_ringing(void)
+{
+    /* With nothing to stop, it is not offered. It comes and goes with the sound */
+    ui_sim_sound = UI_SOUND_NONE;
+    open_timer(900);
+    TAP_STOP_MUSIC();
+    CHECK(ui_is_open(&ui_TimerSetScreen));
+    ui_sim_sound = UI_SOUND_MUSIC;
+    wait(300);
+    ui_sim_sound = UI_SOUND_NONE;
+    wait(300);
+    TAP_STOP_MUSIC();
+    CHECK(ui_is_open(&ui_TimerSetScreen));
+
+    static const struct { int x, y; uint32_t seconds; } PRESETS[] = {
+        { 113, 114, 900 }, { 247, 114, 1800 }, { 113, 182, 3600 },
+    };
+    for(size_t i = 0; i < sizeof(PRESETS) / sizeof(PRESETS[0]); i++) {
+        open_sleep_timer(i == 0 ? UI_SOUND_RADIO : UI_SOUND_MUSIC);
+        tap_at(PRESETS[i].x, PRESETS[i].y);
+        CHECK(ui_sim_asked.sleep_starts == 1 && ui_sim_asked.sleep_seconds == PRESETS[i].seconds);
+        CHECK(ui_sim_asked.timer_starts == 0 && ui_is_open(&ui_TimerRunningScreen));
+    }
+    ui_sim_timer.left_ms = 1104000;
+    wait(100);
+    CHECK(running_says("18:24", "until the music stops", "Cancel", "Pause"));
+    TAP_TIMER_MAIN();
+    CHECK(running_says("18:24", "Paused", "Cancel", "Resume"));
+    TAP_TIMER_MAIN();
+    CHECK(running_says("18:24", "until the music stops", "Cancel", "Pause"));
+
+    /* Home from there, with the mark. At the end it is just gone: nothing rings, and nothing is offered again */
+    SWIPE_RIGHT();
+    CHECK(mark_text() != NULL);
+    TAP_TIMER_MARK();
+    CHECK(ui_is_open(&ui_TimerRunningScreen));
+    ui_sim_timer.left_ms = 1000;
+    wait(2000);
+    CHECK(ui_sim_timer.state == UI_TIMER_NONE && ui_is_open(&ui_NowPlayingScreen) && !mark_text());
+
+    /* A custom time, which is not the one of the timer that rings */
+    open_sleep_timer(UI_SOUND_MUSIC);
+    TAP_CUSTOM();
+    CHECK(ui_is_open(&ui_TimerHoursScreen) && timer_at_the_top("0:45:00"));
+    ui_TimerHoursScreen.swipe(LV_DIR_LEFT);
+    wait(500);
+    ui_TimerMinutesScreen.swipe(LV_DIR_LEFT);
+    wait(500);
+    ui_TimerSecondsScreen.swipe(LV_DIR_LEFT);
+    wait(500);
+    CHECK(ui_sim_asked.sleep_starts == 1 && ui_sim_asked.sleep_seconds == 2700 && ui_sim_asked.timer_custom == 0);
+    CHECK(running_says("45:00", "until the music stops", "Cancel", "Pause"));
+
+    /* Swiping right goes back to the timer, and while one runs neither screen opens */
+    open_sleep_timer(UI_SOUND_MUSIC);
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_TimerSetScreen) && ui_sim_asked.sleep_starts == 0);
+    ui_event_timer_start(60);
+    ui_open(&ui_SleepTimerScreen);
+    wait(500);
+    CHECK(ui_is_open(&ui_TimerRunningScreen));
+
+    ui_sim_timer_refused = true;
+    open_sleep_timer(UI_SOUND_MUSIC);
+    tap_at(113, 114);
+    CHECK(ui_sim_asked.sleep_starts == 1 && ui_is_open(&ui_SleepTimerScreen));
+    ui_sim_timer_refused = false;
+    ui_sim_sound = UI_SOUND_NONE;
+}
+
+/* As main/impl does it: at the end of the time the radio stops, and the home screen goes on showing the station */
+static void The_radio_can_stop_instead_of_ringing(void)
+{
+    ui_radio_t radio = { .state = UI_RADIO_LIVE, .station = "Radio Paradise", .song = "Miles Davis - So What" };
+    open_sleep_timer(UI_SOUND_RADIO);
+    tap_at(113, 114);
+    CHECK(ui_sim_asked.sleep_starts == 1 && ui_is_open(&ui_TimerRunningScreen));
+    SWIPE_RIGHT();
+    ui_NowPlayingScreen_set_radio(&radio);
+    ui_sim_timer.left_ms = 1000;
+    wait(100);
+    CHECK(mark_says("0:01") && mark_is_clear() && READS("Miles Davis - So What"));
+    wait(1500);
+    radio.state = UI_RADIO_STOPPED;
+    ui_NowPlayingScreen_set_radio(&radio);
+    ui_sim_sound = UI_SOUND_NONE;
+    wait(200);
+    CHECK(ui_is_open(&ui_NowPlayingScreen) && !ui_has_overlay() && !mark_text());
+    CHECK(READS("Radio Paradise") && !READS("Miles Davis - So What"));
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    TAP_PLAY();
+    CHECK(ui_sim_asked.plays == 1);
+
+    /* Until it plays again, there is nothing to stop */
+    ui_open(&ui_TimerSetScreen);
+    wait(500);
+    TAP_STOP_MUSIC();
+    CHECK(ui_is_open(&ui_TimerSetScreen));
+}
+
+static void Music_can_stop_at_the_end_of_the_song(void)
+{
+    /* The radio has none. The choice comes back with the music */
+    open_sleep_timer(UI_SOUND_RADIO);
+    TAP_END_OF_SONG();
+    CHECK(ui_sim_asked.sleep_starts == 0 && ui_is_open(&ui_SleepTimerScreen));
+    ui_sim_sound = UI_SOUND_MUSIC;
+    wait(300);
+    TAP_END_OF_SONG();
+    CHECK(ui_sim_asked.sleep_starts == 1 && ui_sim_asked.sleep_seconds == 0);
+    CHECK(ui_is_open(&ui_TimerRunningScreen));
+    CHECK(!strcmp(running_text(3), "until this song ends") && ring_end() > 180);
+
+    /* It cannot be paused, so Cancel is alone in the middle */
+    TAP_TIMER_MAIN();
+    CHECK(ui_sim_timer.state == UI_TIMER_RUNNING);
+    ui_sim_timer.seconds = 0;  /* A song whose length is unknown */
+    ui_sim_timer.left_ms = 60000;
+    wait(100);
+    CHECK(!strcmp(running_text(2), "--:--"));
+    SWIPE_RIGHT();
+    CHECK(mark_says("--:--"));
+    TAP_TIMER_MARK();
+    tap_at(180, 240);
+    CHECK(ui_sim_timer.state == UI_TIMER_NONE && ui_is_open(&ui_NowPlayingScreen) && !mark_text());
+
+    /* Another timer has both buttons again, also if it comes while the screen is open */
+    ui_sim_timer_set(UI_TIMER_RUNNING, 200, 100000);
+    ui_sim_timer.end = UI_TIMER_STOPS_AFTER_SONG;
+    ui_open(&ui_TimerRunningScreen);
+    wait(500);
+    ui_sim_timer_set(UI_TIMER_RUNNING, 600, 384500);
+    wait(100);
+    TAP_TIMER_MAIN();
+    CHECK(ui_sim_timer.state == UI_TIMER_PAUSED);
+    TAP_TIMER_CANCEL();
+    CHECK(ui_sim_timer.state == UI_TIMER_NONE);
+    ui_sim_sound = UI_SOUND_NONE;
+}
+
 /* ---- AppMenuScreen ---- */
 static void The_button_opens_the_menu_and_leaves_it_for_home(void)
 {
@@ -4121,9 +4273,11 @@ static void Every_menu_entry_opens_its_screen_and_swipes_back(void)
         {90, 84, &ui_PlaylistsScreen},
         {180, 84, &ui_CoverFlowScreen},
         {270, 84, &ui_RadioStationsScreen},
-        {90, 174, &ui_ToDoScreen},
-        {180, 174, &ui_TimerSetScreen},
-        {270, 174, &ui_SettingsScreen},
+        {90, 174, &ui_UploadScreen},
+        {180, 174, &ui_ToDoScreen},
+        {270, 174, &ui_AlarmListScreen},
+        {90, 264, &ui_TimerSetScreen},
+        {180, 264, &ui_SettingsScreen},
     };
     ui_AppMenu_button();
     wait(600);
@@ -4169,7 +4323,7 @@ static void The_menu_has_a_second_page_when_one_is_not_enough(void)
     ui_AppMenu_set_entries(NULL, 0);
     ui_AppMenu_button();
     wait(600);
-    SWIPE_LEFT();  /* Four features fit on one page */
+    SWIPE_LEFT();  /* The features that exist fit on one page */
     wait(600);
     CHECK(ui_is_open(&ui_AppMenuScreen));
     ui_AppMenu_button();
@@ -4704,6 +4858,7 @@ static void The_screensaver_fits_over_every_screen(void)
     static const char * const NAMES[] = {
         "SettingsScreen", "DisplaySettingsScreen", "AboutScreen", "StorageScreen", "LicencesScreen", "LicenceScreen",
         "AlarmHourScreen", "AlarmMinuteScreen", "AlarmRepeatScreen", "WifiStatusScreen", "LowBatteryScreen",
+        "UploadScreen",
     };
     for(size_t i = 0; i < sizeof(NAMES) / sizeof(NAMES[0]); i++) {
         CHECK(ui_show_screen(NAMES[i]));
@@ -4816,6 +4971,446 @@ static void Wifi_changes_look_like_opening(void)
             CHECK(memcmp(fresh, s_shown, sizeof(fresh)) == 0);
         }
     }
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* ---- UploadScreen ---- */
+static void set_upload(ui_upload_state_t state, int percent, int files)
+{
+    ui_UploadScreen_set(&(ui_upload_t){
+        .state = state, .address = "http://192.168.1.20", .pin = "482913", .network = "Mika-upload",
+        .password = "starlight", .file = state == UI_UPLOAD_RECEIVING ? "Song.mp3" : "", .percent = percent, .files = files,
+    });
+}
+
+static void open_upload(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_sim_asked.upload_ons = ui_sim_asked.upload_offs = 0;
+    ui_open_now(&ui_UploadScreen);
+    wait(100);
+}
+
+static void Uploads_are_on_while_the_screen_is_open(void)
+{
+    open_upload();
+    CHECK(ui_sim_asked.upload_ons == 1 && ui_sim_asked.upload_offs == 0);
+    SWIPE_DOWN();  /* Quick settings cover it, and it stays open below them */
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_sim_asked.upload_offs == 0);
+    ui_back();
+    wait(600);
+    ui_open(&ui_Screensaver);
+    wait(600);
+    ui_close_screensaver();
+    wait(600);
+    CHECK(ui_is_open(&ui_UploadScreen) && ui_sim_asked.upload_ons == 1 && ui_sim_asked.upload_offs == 0);
+
+    /* Every way out: a swipe, the button, another screen on top */
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_WelcomeScreen) && ui_sim_asked.upload_offs == 1);
+    open_upload();
+    ui_AppMenu_button();
+    wait(600);
+    CHECK(ui_is_open(&ui_AppMenuScreen) && ui_sim_asked.upload_offs == 1);
+    open_upload();
+    ui_open(&ui_ClockScreen);
+    wait(600);
+    CHECK(ui_sim_asked.upload_ons == 1 && ui_sim_asked.upload_offs == 1);
+    ui_back();  /* It opens again, so they are on again */
+    wait(600);
+    CHECK(ui_is_open(&ui_UploadScreen) && ui_sim_asked.upload_ons == 2 && ui_sim_asked.upload_offs == 1);
+    ui_open_now(&ui_WelcomeScreen);
+    ui_screen_forget_history();  /* The button put the home screen in it */
+}
+
+static void Upload_screen_goes_back_when_uploads_end(void)
+{
+    open_upload();
+    set_upload(UI_UPLOAD_HOTSPOT, 0, 0);
+    ui_UploadScreen_stopped();
+    wait(600);
+    CHECK(ui_is_open(&ui_WelcomeScreen) && ui_sim_asked.upload_offs == 1);
+
+    open_upload();  /* Not while an overlay is on top, which going back would close instead */
+    ui_open(&ui_QuickSettingsScreen);
+    wait(600);
+    ui_UploadScreen_stopped();
+    wait(600);
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&ui_UploadScreen));
+    ui_back();
+    wait(1000);
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+    ui_UploadScreen_stopped();  /* Too late, and not remembered for the next time */
+    open_upload();
+    wait(1000);
+    CHECK(ui_is_open(&ui_UploadScreen));
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* Whatever it showed before, a state looks as if the screen had opened with it */
+static void Upload_changes_look_like_opening(void)
+{
+    static lv_color_t fresh[H][W];
+    static const ui_upload_state_t STATES[] = {UI_UPLOAD_READY, UI_UPLOAD_HOTSPOT, UI_UPLOAD_RECEIVING, UI_UPLOAD_NO_CARD};
+    for(int from = 0; from < 4; from++) {
+        for(int to = 0; to < 4; to++) {
+            open_upload();
+            set_upload(STATES[to], 40, 1);
+            wait(300);
+            memcpy(fresh, s_shown, sizeof(fresh));
+            open_upload();
+            set_upload(STATES[from], 90, 3);
+            wait(300);
+            set_upload(STATES[to], 40, 1);
+            wait(4000);
+            CHECK(memcmp(fresh, s_shown, sizeof(fresh)) == 0);
+        }
+    }
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void Upload_progress_stays_between_two_files(void)
+{
+    static lv_color_t ready[H][W], between[H][W];
+    open_upload();
+    set_upload(UI_UPLOAD_READY, 0, 0);
+    wait(300);
+    memcpy(ready, s_shown, sizeof(ready));
+    set_upload(UI_UPLOAD_RECEIVING, 99, 0);
+    wait(5000);  /* However long it takes */
+    set_upload(UI_UPLOAD_READY, 100, 1);
+    wait(300);
+    memcpy(between, s_shown, sizeof(between));
+    CHECK(memcmp(ready, between, sizeof(ready)) != 0);
+    wait(1500);
+    CHECK(memcmp(s_shown, between, sizeof(between)) == 0);
+    set_upload(UI_UPLOAD_RECEIVING, 10, 1);  /* The next one */
+    wait(3000);
+    set_upload(UI_UPLOAD_READY, 100, 2);
+    wait(1500);
+    CHECK(memcmp(ready, s_shown, sizeof(ready)) != 0);
+    wait(2000);
+    CHECK(memcmp(ready, s_shown, sizeof(ready)) == 0);
+
+    set_upload(UI_UPLOAD_RECEIVING, 10, 2);  /* A card that is taken out shows at once */
+    set_upload(UI_UPLOAD_NO_CARD, 10, 2);
+    wait(300);
+    memcpy(between, s_shown, sizeof(between));
+    wait(4000);
+    CHECK(memcmp(s_shown, between, sizeof(between)) == 0);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* A timer that runs out, and rings, while a file arrives */
+static void Ringing_leaves_uploads_on(void)
+{
+    static lv_color_t later[H][W];
+    open_upload();
+    set_upload(UI_UPLOAD_RECEIVING, 60, 0);
+    wait(100);
+    memcpy(later, s_shown, sizeof(later));
+
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_screen_forget_history();
+    ui_sim_timer_set(UI_TIMER_RUNNING, 600, 2000);
+    ui_sim_asked.upload_ons = ui_sim_asked.upload_offs = 0;
+    ui_open(&ui_UploadScreen);
+    wait(600);
+    set_upload(UI_UPLOAD_RECEIVING, 20, 0);
+    wait(2000);
+    ui_timer_t timer;
+    ui_event_timer_now(&timer);
+    CHECK(timer.state == UI_TIMER_FINISHED);
+    ui_RingingScreen_show(&A_TIMER);
+    wait(700);
+    SWIPE_RIGHT();
+    set_upload(UI_UPLOAD_RECEIVING, 60, 0);  /* It goes on below */
+    wait(700);
+    CHECK(ui_is_open(&ui_RingingScreen) && ui_is_open(&ui_UploadScreen));
+    ui_RingingScreen_show(&NOTHING);
+    wait(100);
+    CHECK(ui_sim_asked.upload_ons == 1 && ui_sim_asked.upload_offs == 0);
+    CHECK(memcmp(later, s_shown, sizeof(later)) == 0);
+
+    /* Uploads end while it rings: the screen goes back below it, to now playing with the mark of the timer */
+    ui_RingingScreen_show(&A_TIMER);
+    lv_obj_t * ringing = lv_obj_get_child(lv_layer_top(), -1);
+    ui_UploadScreen_stopped();
+    wait(1000);
+    CHECK(ui_is_open(&ui_NowPlayingScreen) && ui_sim_asked.upload_offs == 1);
+    CHECK(ui_is_open(&ui_RingingScreen) && lv_obj_get_child(lv_layer_top(), -1) == ringing);
+    ui_RingingScreen_show(&NOTHING);
+    wait(200);
+    CHECK(mark_says("0:00"));
+    ui_event_timer_cancel();
+
+    /* Below quick settings, only once those close. The heap also holds the QR code with all that can cover it */
+    open_upload();
+    set_upload(UI_UPLOAD_HOTSPOT, 0, 0);
+    ui_open_now(&ui_QuickSettingsScreen);
+    open_message(&QUESTION);
+    ui_open(&ui_Screensaver);
+    ui_RingingScreen_show(&AN_ALARM);
+    ui_UploadScreen_stopped();
+    wait(1000);
+    ui_RingingScreen_show(&NOTHING);
+    ui_close_screensaver();
+    ui_close_message();
+    wait(1000);
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&ui_UploadScreen) && ui_sim_asked.upload_offs == 0);
+    ui_back();
+    wait(1000);
+    CHECK(ui_is_open(&ui_WelcomeScreen) && !ui_has_overlay() && ui_sim_asked.upload_offs == 1);
+    ui_screen_forget_history();  /* Now playing is in it */
+}
+
+/* ---- AlarmListScreen ---- */
+#define ALARM_Y(row)      (100 + 64 * (row))  /* The middle of a row, while the list is not scrolled */
+#define TAP_ALARM(row)    tap_at(110, ALARM_Y(row))
+#define TAP_SWITCH(row)   tap_at(268, ALARM_Y(row))
+#define TAP_ADD_ALARM()   tap_at(180, 276)    /* Also "Add alarm" below three alarms */
+#define ALARM_SCROLL()    lv_obj_get_scroll_y(lv_obj_get_child(lv_scr_act(), 0))
+
+/* Alarm i has the number 100 + i, and is at 6:0i, once. Those with an even number are on */
+static ui_alarm_item_t s_items[UI_ALARM_MAX];
+
+static void set_alarms(int count)
+{
+    for(int i = 0; i < count; i++) {
+        s_items[i] = (ui_alarm_item_t){ .id = (uint32_t)(100 + i), .at = { .hour = 6, .minute = i }, .on = i % 2 == 0 };
+    }
+    ui_AlarmListScreen_set(s_items, count, true, 440);
+    wait(50);
+}
+
+static void open_alarm_list(int count)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_AlarmListScreen);
+    set_alarms(count);
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+}
+
+static void hold_at(int x, int y)
+{
+    press(x, y);
+    wait(600);
+    lift();
+}
+
+static void An_alarm_is_added_with_its_time_and_days(void)
+{
+    open_alarm_list(0);
+    CHECK(READS("No alarms yet."));
+    for(int count = 0; count <= 3; count += 3) {
+        open_alarm_list(count);
+        TAP_ADD_ALARM();
+        CHECK(ui_is_open(&ui_AlarmHourScreen));
+        tap(240, 185);  /* From 7 to 8 */
+        wait(1000);
+        tap_the_box();
+        CHECK(ui_is_open(&ui_AlarmMinuteScreen));
+        tap(240, 185);
+        wait(1000);
+        tap_the_box();
+        CHECK(ui_is_open(&ui_AlarmRepeatScreen) && ticked_days() == 0 && ui_sim_asked.alarm_adds == 0);
+        TAP_PM();
+        TAP_DAY(6);
+        TAP_DONE();
+        wait(500);
+        CHECK(ui_is_open(&ui_AlarmListScreen) && ui_sim_asked.alarm_adds == 1 && ui_sim_asked.alarm_changes == 0);
+        CHECK(ui_sim_asked.alarm_hour == 20 && ui_sim_asked.alarm_minute == 1 && ui_sim_asked.alarm_days == 0x40);
+        SWIPE_RIGHT();  /* The steps are gone */
+        CHECK(ui_is_open(&ui_WelcomeScreen));
+    }
+
+    /* Going back out of the steps adds nothing */
+    open_alarm_list(0);
+    TAP_ADD_ALARM();
+    swipe(80, 80, 280, 80);
+    CHECK(ui_is_open(&ui_AlarmListScreen) && ui_sim_asked.alarm_adds == 0);
+}
+
+static void A_tap_on_an_alarm_changes_it(void)
+{
+    open_alarm_list(3);
+    s_items[1].at = (ui_alarm_t){ .hour = 21, .minute = 15, .days = 0x03 };
+    ui_AlarmListScreen_set(s_items, 3, true, 440);
+    TAP_ALARM(1);
+    CHECK(ui_is_open(&ui_AlarmHourScreen));
+    tap_the_box();
+    CHECK(strcmp(time_at_the_top(), "9:15") == 0);
+    tap_the_box();
+    CHECK(strcmp(chosen_half(), "PM") == 0 && ticked_days() == 0x03);
+    TAP_DAY(0);
+    TAP_DONE();
+    wait(500);
+    CHECK(ui_is_open(&ui_AlarmListScreen) && ui_sim_asked.alarm_changes == 1 && ui_sim_asked.alarm_adds == 0);
+    CHECK(ui_sim_asked.alarm_id == 101 && ui_sim_asked.alarm_hour == 21 && ui_sim_asked.alarm_minute == 15 &&
+          ui_sim_asked.alarm_days == 0x02);
+    CHECK(ui_sim_asked.alarm_turns == 0 && ui_sim_asked.alarm_deletes == 0);
+}
+
+/* It takes touches in the last 96 px of the row, over its full height */
+static void The_switch_turns_an_alarm_on_or_off(void)
+{
+    open_alarm_list(3);
+    TAP_SWITCH(0);
+    CHECK(ui_sim_asked.alarm_turns == 1 && ui_sim_asked.alarm_id == 100 && !ui_sim_asked.alarm_on);
+    TAP_SWITCH(1);
+    CHECK(ui_sim_asked.alarm_turns == 2 && ui_sim_asked.alarm_id == 101 && ui_sim_asked.alarm_on);
+    static const lv_point_t CORNERS[] = {{222, 74}, {313, 74}, {222, 125}, {313, 125}};
+    for(int i = 0; i < 4; i++) tap_at(CORNERS[i].x, CORNERS[i].y);
+    CHECK(ui_sim_asked.alarm_turns == 6 && ui_is_open(&ui_AlarmListScreen));
+    tap_at(217, 100);  /* Beside it */
+    CHECK(ui_sim_asked.alarm_turns == 6 && ui_is_open(&ui_AlarmHourScreen));
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void Holding_an_alarm_asks_to_delete_it(void)
+{
+    open_alarm_list(3);
+    hold_at(110, ALARM_Y(2));
+    CHECK(ui_sim_asked.alarm_deletes == 1 && ui_sim_asked.alarm_id == 102);
+    hold_at(268, ALARM_Y(1));  /* Also on the switch, which stays as it is */
+    CHECK(ui_sim_asked.alarm_deletes == 2 && ui_sim_asked.alarm_id == 101);
+    CHECK(ui_sim_asked.alarm_turns == 0 && ui_is_open(&ui_AlarmListScreen));
+    set_alarms(2);
+    CHECK(lv_obj_get_child_cnt(lv_obj_get_child(lv_scr_act(), 0)) == 4 + 2);
+    set_alarms(0);
+    CHECK(READS("No alarms yet."));
+}
+
+static void An_unknown_clock_is_explained_and_leads_to_the_clock_settings(void)
+{
+    open_alarm_list(2);
+    ui_AlarmListScreen_set(s_items, 2, false, -1);
+    CHECK(READS("The clock is not\nset, so alarms\ncannot ring.") && !READS("Add alarm"));
+    tap_at(180, 256);
+    CHECK(ui_is_open(&ui_ClockSettingsScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_AlarmListScreen));
+
+    /* The time arrives under a finger on the button, where the switch of the third alarm comes to be */
+    ui_AlarmListScreen_set(s_items, 2, false, -1);
+    wait(100);
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    press(260, 245);
+    set_alarms(3);
+    lift();
+    CHECK(READS("Next in 7 h 20 min"));
+    CHECK(ui_sim_asked.alarm_turns == 0 && ui_is_open(&ui_AlarmListScreen));
+}
+
+static void The_time_until_the_next_alarm_is_in_words(void)
+{
+    static const struct { int minutes; const char * text; } CASES[] = {
+        {-1, "No alarm is on"},           {1, "Next in 1 min"},           {59, "Next in 59 min"},
+        {60, "Next in 1 h"},              {61, "Next in 1 h 1 min"},      {1439, "Next in 23 h 59 min"},
+        {1440, "Next in 1 day"},          {1500, "Next in 1 day 1 h"},    {2880, "Next in 2 days"},
+        {10079, "Next in 6 days 23 h"},
+    };
+    open_alarm_list(1);
+    for(size_t i = 0; i < sizeof(CASES) / sizeof(CASES[0]); i++) {
+        ui_AlarmListScreen_set(s_items, 1, true, CASES[i].minutes);
+        CHECK(READS(CASES[i].text));
+    }
+}
+
+static void A_long_alarm_list_scrolls_by_whole_rows(void)
+{
+    const int end = 16 + 7 * 64;
+    open_alarm_list(UI_ALARM_MAX);
+    swipe(110, 280, 110, 150);
+    wait(1000);
+    const int scrolled = ALARM_SCROLL();
+    CHECK(scrolled > 0 && scrolled % 64 == 16);
+    CHECK(ui_is_open(&ui_AlarmListScreen) && ui_sim_asked.alarm_deletes == 0);
+    set_alarms(UI_ALARM_MAX);  /* A change leaves the list where it is */
+    CHECK(ALARM_SCROLL() == scrolled);
+    tap_at(268, 84);  /* The switch of the row at the top */
+    CHECK(ui_sim_asked.alarm_turns == 1 && ui_sim_asked.alarm_id == (uint32_t)(100 + scrolled / 64));
+
+    for(int i = 0; i < 8; i++) swipe(110, 280, 110, 100);
+    wait(1000);
+    CHECK(ALARM_SCROLL() == end);
+    tap_at(180, 280);  /* "Add alarm", with no room for another */
+    CHECK(ui_sim_asked.alarm_full == 1 && ui_is_open(&ui_AlarmListScreen));
+
+    set_alarms(5);  /* And never past its end */
+    CHECK(ALARM_SCROLL() == 16 + 2 * 64);
+    for(int i = 0; i < 3; i++) swipe(110, 100, 110, 280);
+    wait(1000);
+    CHECK(ALARM_SCROLL() == 0);
+
+    open_alarm_list(3);  /* A list that fits leaves a pull down to quick settings */
+    swipe(110, 100, 110, 290);
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_sim_asked.alarm_turns == 0);
+    ui_back();
+    wait(500);
+}
+
+static void The_alarm_list_comes_back_to_the_same_place(void)
+{
+    /* The list comes with the screen, as ui_event_opened() brings it */
+    open_alarm_list(UI_ALARM_MAX);
+    for(int i = 0; i < 2; i++) swipe(110, 280, 110, 150);
+    wait(1000);
+    const int scrolled = ALARM_SCROLL();
+    CHECK(scrolled > 64);
+    tap_at(110, 84);
+    CHECK(ui_is_open(&ui_AlarmHourScreen));
+    swipe(80, 80, 280, 80);
+    CHECK(ui_is_open(&ui_AlarmListScreen));
+    set_alarms(UI_ALARM_MAX);
+    CHECK(ALARM_SCROLL() == scrolled);
+
+    /* What was changed is brought into view, wherever it now is */
+    tap_at(110, 84);
+    tap_the_box();
+    tap_the_box();
+    TAP_DONE();
+    wait(500);
+    CHECK(ui_sim_asked.alarm_changes == 1);
+    for(int i = 0; i < UI_ALARM_MAX; i++) s_items[i].at.minute = 30 + i;
+    s_items[0].at = (ui_alarm_t){ .hour = 6, .minute = ui_sim_asked.alarm_minute };
+    ui_AlarmListScreen_set(s_items, UI_ALARM_MAX, true, 440);
+    CHECK(ALARM_SCROLL() == 16);
+    ui_AlarmListScreen_set(s_items, UI_ALARM_MAX, true, 439);  /* Once */
+    CHECK(ALARM_SCROLL() == 16);
+
+    open_alarm_list(UI_ALARM_MAX);  /* Opened anew, it starts at the top */
+    CHECK(ALARM_SCROLL() == 0);
+}
+
+static void The_longest_alarm_list_fits_in_memory(void)
+{
+    open_alarm_list(UI_ALARM_MAX);
+    lv_mem_monitor_t before, after;
+    lv_mem_monitor(&before);
+    for(int i = 0; i < 20; i++) {
+        set_alarms(i % 2 ? 3 : 0);
+        ui_AlarmListScreen_set(s_items, UI_ALARM_MAX, i % 3 != 0, 440);
+        set_alarms(UI_ALARM_MAX);
+    }
+    lv_mem_monitor(&after);
+    CHECK(after.used_cnt == before.used_cnt);
+
+    open_message(&QUESTION);
+    ui_open(&ui_QuickSettingsScreen);
+    ui_open(&ui_Screensaver);
+    ui_RingingScreen_show(&(ui_ringing_t){ .alarm = true, .hour = 6, .minute = 30 });
+    wait(500);
+    lv_mem_monitor(&after);
+    printf("  10 alarms and all that can cover them leave %.1f KB of %.0f free\n", after.free_size / 1024.0,
+           after.total_size / 1024.0);
+    CHECK(after.free_size > 4096);
+    ui_RingingScreen_show(&(ui_ringing_t){ 0 });
+    ui_close_screensaver();
+    ui_close_message();
+    ui_back();
+    wait(500);
     ui_open_now(&ui_WelcomeScreen);
 }
 
@@ -6040,6 +6635,11 @@ int main(void)
     RUN(Wifi_cancel_and_retry);
     RUN(Wifi_goes_back_by_itself);
     RUN(Wifi_changes_look_like_opening);
+    RUN(Uploads_are_on_while_the_screen_is_open);
+    RUN(Upload_screen_goes_back_when_uploads_end);
+    RUN(Upload_changes_look_like_opening);
+    RUN(Upload_progress_stays_between_two_files);
+    RUN(Ringing_leaves_uploads_on);
     RUN(Wifi_list_scans_and_shows_what_it_found);
     RUN(Wifi_list_joins_what_is_tapped);
     RUN(Wifi_bin_forgets_a_saved_network);
@@ -6052,6 +6652,15 @@ int main(void)
     RUN(Every_mix_of_days_can_be_chosen);
     RUN(The_alarm_hour_has_24_hours);
     RUN(The_24_hour_display_has_no_AM_or_PM);
+    RUN(An_alarm_is_added_with_its_time_and_days);
+    RUN(A_tap_on_an_alarm_changes_it);
+    RUN(The_switch_turns_an_alarm_on_or_off);
+    RUN(Holding_an_alarm_asks_to_delete_it);
+    RUN(An_unknown_clock_is_explained_and_leads_to_the_clock_settings);
+    RUN(The_time_until_the_next_alarm_is_in_words);
+    RUN(A_long_alarm_list_scrolls_by_whole_rows);
+    RUN(The_alarm_list_comes_back_to_the_same_place);
+    RUN(The_longest_alarm_list_fits_in_memory);
     RUN(The_time_is_set_with_pickers_and_AM_or_PM);
     RUN(The_date_is_set_with_pickers_and_has_only_days_that_exist);
     RUN(An_unknown_clock_is_asked_for_the_date_and_the_time);
@@ -6063,6 +6672,9 @@ int main(void)
     RUN(The_running_timer_moves_smoothly);
     RUN(A_timer_goes_on_behind_other_screens_and_its_mark_leads_back);
     RUN(A_timer_that_rang_can_run_again);
+    RUN(Music_can_stop_instead_of_ringing);
+    RUN(The_radio_can_stop_instead_of_ringing);
+    RUN(Music_can_stop_at_the_end_of_the_song);
     RUN(The_timer_mark_is_there_with_the_radio_too);
     RUN(A_timer_rings_over_the_radio);
     RUN(A_tap_ticks_and_unticks_a_line);

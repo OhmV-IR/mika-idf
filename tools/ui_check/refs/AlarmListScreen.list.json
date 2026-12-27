@@ -1,0 +1,94 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "List",
+      "type": "frame",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Title",
+      "type": "text",
+      "box": [
+        60.0,
+        14.0,
+        240.0,
+        34.0
+      ]
+    },
+    {
+      "name": "NextAlarm",
+      "type": "text",
+      "box": [
+        60.0,
+        47.0,
+        240.0,
+        18.0
+      ]
+    },
+    {
+      "name": "AlarmRow",
+      "type": "instance",
+      "box": [
+        44.0,
+        72.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "AlarmRow #2",
+      "type": "instance",
+      "box": [
+        44.0,
+        136.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "AlarmRow #3",
+      "type": "instance",
+      "box": [
+        44.0,
+        200.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "AddButton",
+      "type": "frame",
+      "box": [
+        105.0,
+        264.0,
+        150.0,
+        48.0
+      ]
+    },
+    {
+      "name": "AddLabel",
+      "type": "text",
+      "box": [
+        105.0,
+        276.0,
+        150.0,
+        24.0
+      ]
+    }
+  ]
+}

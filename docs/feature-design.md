@@ -391,10 +391,10 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 | Resume | Remembers song, position, shuffle and repeat after a restart, and starts paused |
 | End of list | Stops unless repeat is on |
 | Sound | Bass, mid and treble, plus a volume cap to protect the speaker |
-| Sleep timer | Stops the music when the timer ends |
+| Sleep timer | The timer can stop the music instead of ringing, after a time or at the end of the song. See the timer below |
 
 - The player is `main/include/PlayerService.h`: it publishes `EVENT_PLAYER` and takes commands from any task. The sound
-  settings and the sleep timer are not part of it.
+  settings are not part of it, and of the sleep timer only stopping after a song.
 - A song that cannot be played is skipped with a message, and after 5 in a row the music stops. When the card is removed
   it stops with a message, and a card that is put in is mounted and scanned again, once nothing has a file open any
   more.
@@ -440,8 +440,13 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 - A request without the right PIN is given up after 10 seconds, so a slow client cannot keep the server from others for
   long, and turning uploads off does not wait for any client.
 - The library hears of changes 2 seconds after the last one, see `Library_Rescan`.
-- The device can create its own hotspot when there is no Wi-Fi.
-- Before the upload screen exists, `wifi upload on` in `idf.py monitor` turns it on, see Wi-Fi.
+- `UploadScreen`, in the app menu, turns it on when it opens and off when it closes. After 10 minutes without use it turns
+  itself off, and the screen goes back. The display stays on meanwhile, for reading the address and PIN. `wifi upload on`
+  in `idf.py monitor` also turns it on, see Wi-Fi.
+- Without Wi-Fi, the device makes its own network, `Mika-upload` (WPA2, a new password each time, at most two devices). It
+  first looks for the saved networks. The network belongs to the upload service, so whatever ends uploads ends it too, and
+  then the device searches again at once. While it is on, the device joins nothing by itself. It has no internet, so a
+  phone may warn about that. The QR code then joins the network, and the address is typed.
 - To try the page on a PC, with a folder for the card: see `tests/upload_host.cpp`.
 - **Limits:** plain HTTP, so anyone who can listen on the network can read the PIN and the files. FAT cannot move a file in
   one step: a power cut in the moment of renaming can leave a song or folder under both its old and new name, and deleting
@@ -460,6 +465,16 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 - **Timer:** countdown with quick presets (1, 5, 10, 25 minutes) and custom time, pause and cancel. It keeps running
   while other screens are open and shares the alarm's ringing screen. A mark on now playing leads back to it. For at least
   10 minutes after it rang, that mark and `TimerRunningScreen` offer to run it again.
+- **Sleep timer:** the same timer with another end, so there is one or the other. While music or the radio plays,
+  `TimerSetScreen` has a button "Stop music" to `SleepTimerScreen`: 15, 30 or 60 minutes, a custom time, or the end of the
+  song that plays. The sound fades out over the last 20 seconds, so it is silent when the time is up, and then pauses. The
+  next time it is as loud as before: the fade is not in the volume setting, so nothing can keep the quiet one. A double
+  press then goes on with the same music or station. Nothing rings and the screen stays dark.
+- For the end of the song, that is whichever song plays by then, and the player waits at the start of the next one. It can
+  be cancelled but not paused. The radio has no songs that end, and starting it cancels this. A song whose length is not
+  known stops at its end without fading.
+- An alarm is as loud as ever during the fade and after it. If the sleep timer ends while something rings, the music stays
+  off afterwards.
 - **Limits:** alarms and timers cannot ring when the slide switch is off or the battery is flat.
 
 `main/include/AlarmService.h` describes how screens set alarms and the timer, and stop or snooze what rings.
@@ -476,6 +491,9 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 - `RingingScreen` covers everything while something rings, also a message, and leaves what it covers as it was. It has
   Snooze and Stop for an alarm and Stop for the timer; when both ring, the alarm's two buttons with the title "Alarm and
   timer". The screen is as bright as the brightness setting. `Update_Ringing` in `UiTask.cpp` opens and closes it.
+- `AlarmListScreen`, in the app menu, shows the alarms by the time of day and how long until the next one, also a snoozed
+  one. A tap changes an alarm, which also turns it on, holding it asks whether to delete it, and its switch turns it on or
+  off. `AlarmList.cpp` gives the screen its alarms and carries out what it asks for.
 
 ### Screensaver
 
@@ -484,7 +502,7 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 - It is `ui_Screensaver`, which covers what was open without closing it, so waking shows that as it was, also a list's
   scroll position. A message stays above it. `UiTask.cpp` opens it when the display dims and closes it when it wakes.
 - It does not appear while the screen is kept awake with `Display_KeepAwake`. An open keyboard does that, for up to 15
-  minutes, and so does a file that arrives by upload. A ringing alarm or timer does it too, with `AWAKE_RINGING`, and
+  minutes, and so does the upload page while it is on. A ringing alarm or timer does it too, with `AWAKE_RINGING`, and
   calls `Display_Wake`. One that is already there when a hold starts stays until something wakes the screen.
 
 ## Epic 3: Secondary features

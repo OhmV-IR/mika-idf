@@ -24,6 +24,7 @@ static const ui_screen_t * const SCREENS[] = {
     &ui_TimezoneCitiesScreen,
     &ui_WifiStatusScreen,
     &ui_AlarmRepeatScreen,
+    &ui_AlarmListScreen,
     &ui_AmPmScreen,
     &ui_DateYearScreen,
     &ui_DateMonthScreen,
@@ -35,11 +36,13 @@ static const ui_screen_t * const SCREENS[] = {
     &ui_AppMenuScreen,
     &ui_AppMenuPage2,
     &ui_TimerSetScreen,
+    &ui_SleepTimerScreen,
     &ui_TimerHoursScreen,
     &ui_TimerMinutesScreen,
     &ui_TimerSecondsScreen,
     &ui_TimerRunningScreen,
     &ui_RingingScreen,
+    &ui_UploadScreen,
     &ui_RadioStationsScreen,
 };
 #define SCREEN_COUNT (sizeof(SCREENS) / sizeof(SCREENS[0]))

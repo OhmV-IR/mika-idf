@@ -38,6 +38,15 @@ void ui_event_wifi_forget(const char * name, bool password);
 void ui_event_ringing_stop(void);
 void ui_event_ringing_snooze(void);
 
+/* What AlarmListScreen asks for. In AlarmList.cpp. Every change comes back through ui_AlarmListScreen_set.
+ * hour is from 0 to 23, and days are UI_ALARM_DAY bits. A changed alarm is on. delete asks the user first, and does so
+ * after a yes. The last one is for when the user wants to add to a list that is full. */
+void ui_event_alarm_add(int hour, int minute, uint8_t days);
+void ui_event_alarm_change(uint32_t id, int hour, int minute, uint8_t days);
+void ui_event_alarm_turn(uint32_t id, bool on);
+void ui_event_alarm_delete(uint32_t id);
+void ui_event_alarm_full(void);
+
 /* The user changed a setting. In ui_events.cpp, as are the others below. */
 void ui_event_set_volume(int percent);
 void ui_event_set_muted(bool muted);
@@ -112,6 +121,18 @@ bool ui_event_timer_start(uint32_t seconds);
 void ui_event_set_timer_custom(int seconds);
 bool ui_event_timer_active(void);
 
+/* The same screen's sleep timer: the same timer, but at its end the music or the radio fades out and stops, and nothing
+ * rings. for_song is for the end of the song that plays, and returns false if none does. */
+typedef enum {
+    UI_SOUND_NONE,
+    UI_SOUND_MUSIC,
+    UI_SOUND_RADIO,
+} ui_sound_t;
+
+ui_sound_t ui_event_sound_on(void);  /* What plays now */
+bool ui_event_sleep_timer_start(uint32_t seconds);
+bool ui_event_sleep_timer_start_for_song(void);
+
 /* The timer, for TimerRunningScreen and the mark on other screens, which ask often. It counts whatever is open. */
 typedef enum {
     UI_TIMER_NONE,
@@ -120,16 +141,27 @@ typedef enum {
     UI_TIMER_FINISHED,  /* It rings, or rang in the last minutes, and can be started again */
 } ui_timer_state_t;
 
+typedef enum {
+    UI_TIMER_RINGS,
+    UI_TIMER_STOPS_MUSIC,
+    UI_TIMER_STOPS_AFTER_SONG,  /* It follows the song, and cannot be paused */
+} ui_timer_end_t;
+
 typedef struct {
     ui_timer_state_t state;
-    uint32_t seconds;  /* How long it was set to */
+    uint32_t seconds;  /* How long it was set to, or the song is. 0 if the song's length is unknown */
     uint32_t left_ms;
+    ui_timer_end_t end;
 } ui_timer_t;
 
 void ui_event_timer_now(ui_timer_t * timer);
 void ui_event_timer_pause(void);
 void ui_event_timer_resume(void);
 void ui_event_timer_cancel(void);  /* Also forgets one that finished */
+
+/* UploadScreen opens and closes: turn the upload page on and off. The device's own Wi-Fi goes with it. */
+void ui_event_upload_on(void);
+void ui_event_upload_off(void);
 
 /* The controls of NowPlayingScreen. The first three steer the radio while that is what the screen shows, and otherwise
  * the music. In NowPlaying.cpp. */

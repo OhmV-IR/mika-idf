@@ -57,7 +57,8 @@ add_executable(upload_tests upload_tests.cpp "${MAIN}/impl/UploadFiles.cpp" "${M
     "${MAIN}/impl/Events.cpp" fakes/radio_list.cpp)
 target_include_directories(upload_tests PRIVATE "${MAIN}/include" fakes/library)
 target_link_libraries(upload_tests PRIVATE Threads::Threads)
-target_compile_definitions(upload_tests PRIVATE LIBRARY_SAMPLES="${CMAKE_CURRENT_LIST_DIR}/library_samples")
+target_compile_definitions(upload_tests PRIVATE LIBRARY_SAMPLES="${CMAKE_CURRENT_LIST_DIR}/library_samples"
+    UPLOAD_IDLE_SECONDS=5)
 target_compile_options(upload_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4$<SEMICOLON>/utf-8,-Wall>
     $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
 add_test(NAME upload_tests COMMAND upload_tests)
@@ -244,8 +245,16 @@ add_test(NAME alarm_tests COMMAND alarm_tests)
 add_test(NAME alarm_restart_tests COMMAND alarm_tests restart)
 add_test(NAME alarm_restart_24_hour_tests COMMAND alarm_tests restart_24_hour)
 add_test(NAME alarm_unreadable_tests COMMAND alarm_tests unreadable)
+add_test(NAME alarm_sleep_tests COMMAND alarm_tests sleep)
 set_tests_properties(alarm_tests alarm_restart_tests alarm_restart_24_hour_tests alarm_unreadable_tests
-    PROPERTIES TIMEOUT 120)
+    alarm_sleep_tests PROPERTIES TIMEOUT 120)
+
+# What AlarmListScreen shows and asks for, with a pretend alarm service, clock, messages and screen
+add_executable(alarm_list_tests alarm_list_tests.cpp "${MAIN}/impl/AlarmList.cpp")
+target_include_directories(alarm_list_tests PRIVATE "${MAIN}/include" fakes)
+target_compile_options(alarm_list_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>)
+add_test(NAME alarm_list_tests COMMAND alarm_list_tests)
+set_tests_properties(alarm_list_tests PROPERTIES TIMEOUT 60)
 
 # The calculations behind jumping in a file, which Audio.cpp uses
 add_executable(audio_seek_tests audio_seek_tests.cpp)

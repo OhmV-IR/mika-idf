@@ -23,6 +23,9 @@ lv_obj_t * ui_TimerMark_create(lv_obj_t * parent);
 /* Such as "6:24" or "1:06:24". Rounded up, so that "0:00" is the end */
 void ui_format_time_left(char * text, size_t size, uint32_t ms);
 
+/* What is left of this timer, in the same way, or "--:--" while the length of the song that it waits for is unknown */
+void ui_format_timer(char * text, size_t size, const ui_timer_t * timer);
+
 /* How much of a ring is left, in degrees. 0 only at the end */
 int ui_timer_angle(const ui_timer_t * timer);
 
