@@ -1243,7 +1243,21 @@ static lv_obj_t * relax_breathe_until(uint32_t ms)
 static lv_obj_t * relax_breathe_in(void) { return relax_breathe_until(10000 + 4000 - 20); }
 static lv_obj_t * relax_breathe_out(void) { return relax_breathe_until(2 * 10000 - 20); }
 static lv_obj_t * relax_spiral(void) { return open(&ui_RelaxSpiralScreen); }
-static lv_obj_t * relax_five_things(void) { return open(&ui_RelaxFiveThingsScreen); }
+/* As it fades in. Its active phase begins once it can be seen, so keep it in the dark */
+static lv_obj_t * relax_five_things(void)
+{
+    ui_Relax_set_dark(true);
+    return open(&ui_RelaxFiveThingsScreen);
+}
+static lv_obj_t * relax_five_things_after(int taps)
+{
+    lv_obj_t * screen = relax_active(&ui_RelaxFiveThingsScreen);
+    for(int i = 1; i < taps; i++) tap(180, 100);  /* relax_active did the first one */
+    for(int i = 0; i < 50; i++) { lv_tick_inc(10); lv_timer_handler(); }  /* The ring fills */
+    return screen;
+}
+static lv_obj_t * relax_five_things_counting(void) { return relax_five_things_after(2); }
+static lv_obj_t * relax_five_things_done(void) { return relax_five_things_after(5); }
 static lv_obj_t * relax_colors(void) { return open(&ui_RelaxColorsScreen); }
 static lv_obj_t * relax_colors_looking(void) { return relax_active(&ui_RelaxColorsScreen); }
 static lv_obj_t * relax_squiggle(void) { return open(&ui_RelaxSquiggleScreen); }
@@ -1327,6 +1341,8 @@ const ui_scenario_t ui_scenarios[] = {
     { "RelaxBreatheScreen", "out", relax_breathe_out },
     { "RelaxSpiralScreen", "default", relax_spiral },
     { "RelaxFiveThingsScreen", "default", relax_five_things },
+    { "RelaxFiveThingsScreen", "counting", relax_five_things_counting },
+    { "RelaxFiveThingsScreen", "done", relax_five_things_done },
     { "RelaxColorsScreen", "prompt", relax_colors },
     { "RelaxColorsScreen", "looking", relax_colors_looking },
     { "RelaxNumbersScreen", "default", relax_numbers },

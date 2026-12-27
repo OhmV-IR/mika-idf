@@ -1,0 +1,34 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "DotPattern",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Instruction",
+      "type": "text",
+      "box": [
+        31.5,
+        145.12,
+        306.0,
+        140.62
+      ]
+    }
+  ]
+}

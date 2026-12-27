@@ -6463,6 +6463,137 @@ static void The_squiggle_without_memory_still_has_its_dot(void)
     end_session();
 }
 
+/* ---- RelaxFiveThingsScreen ---- */
+/* How many parts of the ring are full, from the first one on. -1 if a later one is, or if one is only partly full */
+static int things_found(void)
+{
+    static const lv_point_t PART[5][3] = {  /* Near its start, in its middle and near its end */
+        {{200, 14}, {278, 44}, {331, 109}}, {{343, 148}, {338, 231}, {293, 302}}, {{260, 326}, {180, 347}, {99, 326}},
+        {{66, 302}, {21, 231}, {16, 148}}, {{28, 109}, {81, 44}, {159, 14}},
+    };
+    int found = 0;
+    for(int i = 0; i < 5; i++) {
+        int blue = 0;
+        for(int p = 0; p < 3; p++) blue += s_shown[PART[i][p].y][PART[i][p].x].full == ui_colors.text_blue.full;
+        if((blue != 0 && blue != 3) || (blue == 3 && found != i)) return -1;
+        if(blue == 3) found++;
+    }
+    return found;
+}
+
+static void name_a_thing(int x, int y)
+{
+    s_finger.point.x = (lv_coord_t)x;
+    s_finger.point.y = (lv_coord_t)y;
+    s_finger.state = LV_INDEV_STATE_PRESSED;
+    wait(60);
+    s_finger.state = LV_INDEV_STATE_RELEASED;
+    wait(60);
+}
+
+static void open_five_things(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&LIST);
+    ui_open_now(&ui_RelaxFiveThingsScreen);
+}
+
+static void Each_thing_fills_a_fifth_of_the_ring_and_the_fifth_moves_on(void)
+{
+    open_five_things();
+    CHECK(READS("Name 5 things\nyou can see") && !READS("Tap for each one"));
+    wait(600);  /* The text stays, so there is nothing to wait for or to tap away */
+    CHECK(things_found() == 0 && READS("Name 5 things\nyou can see") && READS("Tap for each one"));
+    for(int i = 1; i <= 4; i++) {
+        name_a_thing(60 * i, 170);  /* Anywhere */
+        wait(150);
+        CHECK(things_found() == -1);  /* It fills gently */
+        wait(300);
+        CHECK(things_found() == i && READS("Tap for each one"));
+    }
+    name_a_thing(180, 312);  /* Also between the controls */
+    wait(500);
+    CHECK(things_found() == 5 && READS("You found\nall 5! :D"));
+    CHECK(!READS("Name 5 things\nyou can see") && !READS("Tap for each one"));
+    static lv_color_t bit_by_bit[H][W];  /* As the sweeps left it. Drawing all of it again changes nothing */
+    memcpy(bit_by_bit, s_shown, sizeof(bit_by_bit));
+    lv_obj_invalidate(lv_scr_act());
+    lv_refr_now(NULL);
+    CHECK(memcmp(bit_by_bit, s_shown, sizeof(bit_by_bit)) == 0);
+    name_a_thing(180, 100);  /* One more does nothing */
+    wait(1700);
+    CHECK(ui_is_open(&ui_RelaxFiveThingsScreen) && things_found() == 5);
+    wait(FADE_WAIT);
+    CHECK(ui_is_open(&ui_RelaxColorsScreen) && ui_Relax_is_running());
+
+    /* Another session starts with an empty ring, also after one that was left halfway. Fast taps all count */
+    for(int round = 0; round < 2; round++) {
+        open_five_things();
+        wait(600);
+        CHECK(things_found() == 0);
+        for(int i = 0; i < 3; i++) name_a_thing(180, 100);
+        wait(500);
+        CHECK(things_found() == 3);
+        if(round == 0) TAP_LEAVE();
+        else TAP_SKIP();
+        wait(FADE_WAIT);
+        CHECK(ui_is_open(round == 0 ? &LIST : &ui_RelaxColorsScreen));
+    }
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void Finding_five_things_has_no_time_limit_and_ignores_swipes(void)
+{
+    open_five_things();
+    wait(5000);
+    CHECK(things_found() == 0 && READS("Tap for each one"));
+    for(int i = 1; i <= 4; i++) {
+        wait(4 * 60 * 1000 + 30 * 1000);
+        CHECK(ui_is_open(&ui_RelaxFiveThingsScreen) && things_found() == i - 1);
+        tap_at(180, 100);
+        wait(500);
+    }
+    SWIPE_LEFT();
+    SWIPE_DOWN();
+    CHECK(ui_is_open(&ui_QuickSettingsScreen));
+    SWIPE_UP();
+    CHECK(!ui_has_overlay() && ui_is_open(&ui_RelaxFiveThingsScreen) && things_found() == 4);
+
+    /* Sliding off the cross or the arrow cancels it, and is not a thing either. The next tap is */
+    open_five_things();
+    wait(600);
+    for(int i = 0; i < 2; i++) {
+        press(152 + 56 * i, 312);
+        slide_slowly(152 + 56 * i, 270);
+        lift();
+        wait(500);
+        CHECK(ui_is_open(&ui_RelaxFiveThingsScreen) && things_found() == i);
+        name_a_thing(152 + 56 * i, 270);
+        wait(500);
+        CHECK(things_found() == i + 1);
+    }
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&LIST) && !ui_Relax_is_running());
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* Closing it at any moment, also while the ring fills or the new text appears */
+static void Leaving_five_things_loses_no_memory(void)
+{
+    lv_mem_monitor_t before = {0}, after;
+    for(int i = 0; i <= 30; i++) {
+        open_five_things();
+        wait(i % 4 < 2 ? 600 : 100);  /* Or while the ring appears */
+        for(int t = 0; t < i % 6; t++) name_a_thing(180, 100);
+        wait(TICK_MS * (i % 5));
+        ui_open_now(&ui_WelcomeScreen);
+        wait(600);
+        if(i == 0) lv_mem_monitor(&before);
+    }
+    lv_mem_monitor(&after);
+    CHECK(after.used_cnt == before.used_cnt);
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -6661,6 +6792,9 @@ int main(void)
     RUN(The_dot_stands_still_while_it_is_covered);
     RUN(Nothing_of_the_trail_is_left_out_or_behind);
     RUN(The_squiggle_without_memory_still_has_its_dot);
+    RUN(Each_thing_fills_a_fifth_of_the_ring_and_the_fifth_moves_on);
+    RUN(Finding_five_things_has_no_time_limit_and_ignores_swipes);
+    RUN(Leaving_five_things_loses_no_memory);
     RUN(Opening_and_closing_200_times_loses_no_memory);
     RUN(Only_one_screen_and_overlay_ever_existed);
     RUN(Only_leaks_count_as_leaks);  /* Last, because it leaks */
