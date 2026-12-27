@@ -133,6 +133,7 @@ static void wait(uint32_t ms)
     for(uint32_t t = 0; t < ms; t += TICK_MS) {
         lv_tick_inc(TICK_MS);
         ui_MessageDialog_set_light(s_light);
+        ui_MessagesScreen_set_awake(s_light == UI_LIGHT_ON);
         lv_timer_handler();
         /* LVGL also counts the stage, which only holds pictures, and its two layers */
         const uint32_t screens = lv_disp_get_default()->screen_cnt - 3;
@@ -3668,6 +3669,7 @@ static void New_messages_keep_their_mark_until_the_screen_closes(void)
     CHECK(ui_sim_asked.messages_read == 0 && MAIL_COUNT(5));  /* The title, two texts and two pictures */
 
     ui_MessagesScreen_set(TWO_MAILS, 2);
+    wait(100);
     CHECK(ui_sim_asked.messages_read == 1);
     CHECK(MAIL_COUNT(6));  /* The title, the mark, a text, the button, a text and the space at the end */
     lv_obj_t * text = lv_obj_get_child(MAILS(), 2);
@@ -3681,6 +3683,7 @@ static void New_messages_keep_their_mark_until_the_screen_closes(void)
     /* Another one comes while the screen is open */
     const ui_mail_t three[] = { { 3, "It is late", true, false }, read[0], read[1] };
     ui_MessagesScreen_set(three, 3);
+    wait(100);
     CHECK(ui_sim_asked.messages_read == 2 && MAIL_COUNT(8) && strcmp(mail_text(2), "It is late") == 0);
 
     /* Opened again, only those that are unread are new */
@@ -3688,7 +3691,39 @@ static void New_messages_keep_their_mark_until_the_screen_closes(void)
     CHECK(ui_sim_asked.messages_read == 0 && MAIL_COUNT(5));
     ui_open_now(&ui_WelcomeScreen);
     ui_MessagesScreen_set(TWO_MAILS, 2);  /* Closed */
+    wait(100);
     CHECK(ui_sim_asked.messages_read == 0);
+}
+
+static void A_message_is_read_once_it_can_be_seen(void)
+{
+    static const ui_light_t DARK[] = { UI_LIGHT_DIMMED, UI_LIGHT_OFF };
+    for(int i = 0; i < 2; i++) {
+        open_messages(NULL, 0);
+        set_light(DARK[i]);
+        ui_MessagesScreen_set(TWO_MAILS, 2);
+        wait(500);
+        CHECK(ui_sim_asked.messages_read == 0);
+        set_light(UI_LIGHT_ON);
+        wait(500);
+        CHECK(ui_sim_asked.messages_read == 1 && MAIL_COUNT(6));  /* Once, and it still has its mark */
+    }
+
+    static const ui_screen_t * const COVERS[] = { &ui_QuickSettingsScreen, &ui_MessageDialog, &ui_Screensaver };
+    for(int i = 0; i < 3; i++) {
+        open_messages(NULL, 0);
+        if(COVERS[i] == &ui_MessageDialog) open_message(&QUESTION);
+        else ui_open(COVERS[i]);
+        ui_MessagesScreen_set(TWO_MAILS, 2);
+        wait(500);
+        CHECK(ui_is_open(COVERS[i]) && ui_sim_asked.messages_read == 0);
+        if(COVERS[i] == &ui_MessageDialog) ui_close_message();
+        else if(COVERS[i] == &ui_Screensaver) ui_close_screensaver();
+        else ui_back();
+        wait(500);
+        CHECK(ui_sim_asked.messages_read == 1 && MAIL_COUNT(6));
+    }
+    ui_open_now(&ui_WelcomeScreen);
 }
 
 static void The_button_of_a_message_opens_the_colours(void)
@@ -5460,6 +5495,7 @@ int main(void)
     RUN(The_menu_has_a_second_page_when_one_is_not_enough);
     RUN(Unread_messages_show_at_home_and_in_the_menu);
     RUN(New_messages_keep_their_mark_until_the_screen_closes);
+    RUN(A_message_is_read_once_it_can_be_seen);
     RUN(The_button_of_a_message_opens_the_colours);
     RUN(Many_messages_scroll_and_fit_in_memory);
     RUN(The_messages_page_changes_its_settings);

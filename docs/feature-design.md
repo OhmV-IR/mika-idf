@@ -514,7 +514,8 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 
 - Built in only: nobody can send one. All wording is in one file, which is easy to edit.
 - They make no sound and do not wake the screen. A small mark on `NowPlayingScreen` and on the entry in the app menu
-  shows how many are unread. Opening `MessagesScreen` marks them read.
+  shows how many are unread. Opening `MessagesScreen` marks them read. One that comes while it is open
+  counts as read only once the display is awake and nothing covers the screen.
 - The newest 10 are kept, also after a restart, newest first. Each comes at most once for each occasion.
 
 | When | Text |

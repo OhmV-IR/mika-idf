@@ -329,7 +329,8 @@ static void Show_Low_Battery() {
     }
 }
 
-// Tells the message how bright the screen is. Not done when EVENT_SCREEN arrives, because a full inbox may have dropped it
+// Tells the message and MessagesScreen how bright the screen is. Not done when EVENT_SCREEN arrives, because a full inbox
+// may have dropped it
 static void Update_Light() {
     Event event;
     if (!Events_Latest(EVENT_SCREEN, &event)) {
@@ -346,6 +347,7 @@ static void Update_Light() {
             ui_MessageDialog_set_light(UI_LIGHT_OFF);
             break;
     }
+    ui_MessagesScreen_set_awake(event.screen == SCREEN_ACTIVE);
 }
 
 // The screensaver covers what is open when the display dims, and goes when it wakes. Only a change does either, so that a

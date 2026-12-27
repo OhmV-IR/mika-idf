@@ -24,9 +24,13 @@ typedef struct {
 
 extern const ui_screen_t ui_MessagesScreen;
 
-/* Does nothing while the screen is closed. If any of them is unread, it calls ui_event_messages_read, because the user
- * sees them now. */
+/* Does nothing while the screen is closed. */
 void ui_MessagesScreen_set(const ui_mail_t * mails, int count);
+
+/* If the display is awake, so neither dimmed nor off. UiTask.cpp tells before LVGL runs, also while the screen is closed.
+ * Once it is awake and nothing covers the screen, the user sees the messages. If any was unread, this then calls
+ * ui_event_messages_read. */
+void ui_MessagesScreen_set_awake(bool awake);
 
 #ifdef __cplusplus
 }

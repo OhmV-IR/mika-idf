@@ -186,6 +186,8 @@ void ui_MessagesScreen_set(const ui_mail_t* mails, int count) {
                          mails[i].text + ";";
     }
 }
+static bool s_mails_awake;
+void ui_MessagesScreen_set_awake(bool awake) { s_mails_awake = awake; }
 void ui_NowPlayingScreen_set_unread(int count) { s_home_unread = count; }
 void ui_AppMenu_set_unread(int count) { s_menu_unread = count; }
 static bool s_messages_on, s_ask_mood, s_messages_24_hour;
@@ -575,12 +577,13 @@ static void Quick_settings_shows_the_settings_and_the_connection() {
 static void Turning_off_without_dimming_opens_no_screensaver() {
     Display_Wake();
     Ui_Loop();
-    CHECK(!s_screensaver);
+    CHECK(!s_screensaver && s_mails_awake);
     Display_TurnOff();  // Turned off without dimming, such as by a long press: nothing to cover
     Ui_Loop();
-    CHECK(!s_screensaver);
+    CHECK(!s_screensaver && !s_mails_awake);
     Display_Wake();
     Ui_Loop();
+    CHECK(s_mails_awake);
 }
 
 static void Run_For(std::chrono::milliseconds time) {
@@ -601,7 +604,7 @@ static void The_screensaver_appears_when_idle_and_goes_on_a_touch() {
     Run_For(4s);
     CHECK(!s_screensaver);
     Run_For(1500ms);
-    CHECK(s_screensaver && Screen() == SCREEN_DIMMED);
+    CHECK(s_screensaver && Screen() == SCREEN_DIMMED && !s_mails_awake);
 
     // Closed by something else, such as ui_show_screen: it stays closed until the screen dims again
     ui_close_screensaver();

@@ -27,6 +27,7 @@ typedef struct {
 static lv_obj_t * s_list;
 static shown_t s_shown[UI_MAILS_MAX];
 static int s_count;
+static bool s_unread;     /* Any of them, and the user has not seen it yet */
 static lv_coord_t s_end;  /* Of the last message, from the top of the list */
 
 static void on_colours(lv_event_t * e)
@@ -211,7 +212,14 @@ void ui_MessagesScreen_set(const ui_mail_t * mails, int count)
         s_count = count;
         show(mails);
     }
-    if(unread) ui_event_messages_read();
+    s_unread = unread;
+}
+
+void ui_MessagesScreen_set_awake(bool awake)
+{
+    if(!awake || !ui_is_open(&ui_MessagesScreen) || !s_unread || ui_is_covered()) return;
+    s_unread = false;
+    ui_event_messages_read();
 }
 
 static void create(lv_obj_t * screen)
@@ -222,6 +230,7 @@ static void create(lv_obj_t * screen)
     lv_obj_set_size(s_list, LV_HOR_RES, LV_VER_RES);
     lv_obj_set_scroll_dir(s_list, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(s_list, LV_SCROLLBAR_MODE_OFF);
+    s_unread = false;
     s_count = 0;  /* ui_event_opened() brings the messages */
     s_end = 0;
     show(NULL);
