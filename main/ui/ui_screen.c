@@ -152,6 +152,7 @@ static void slide_to(void * var, int32_t progress)
 static void end_slide(void)
 {
     if(s_sliding) tell_slide(false);
+    if(s_sliding && s_slide == SLIDE_FADE) ui_ignore_touch();  /* One that began on the picture of the old screen */
     s_sliding = false;
     if(s_overlay.root) lv_obj_clear_flag(s_overlay.root, LV_OBJ_FLAG_HIDDEN);
     lv_scr_load(s_screen.root);
@@ -373,6 +374,11 @@ void ui_screen_forget_history(void)
 bool ui_has_overlay(void)
 {
     return s_overlay.root != NULL;
+}
+
+bool ui_is_covered(void)
+{
+    return s_overlay.root || s_message.root || s_screensaver.root;
 }
 
 bool ui_is_open(const ui_screen_t * screen)

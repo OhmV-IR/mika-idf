@@ -1,0 +1,44 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "ScreenTitle",
+      "type": "text-path",
+      "box": [
+        97.88,
+        15.75,
+        164.25,
+        100.12
+      ]
+    },
+    {
+      "name": "Message1",
+      "type": "text",
+      "box": [
+        31.5,
+        69.75,
+        298.12,
+        115.88
+      ]
+    },
+    {
+      "name": "Message2",
+      "type": "text",
+      "box": [
+        43.88,
+        230.62,
+        273.38,
+        93.38
+      ]
+    }
+  ]
+}

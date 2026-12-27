@@ -4,6 +4,8 @@
 #include "Events.h"
 #include "Messages.h"
 #include "LibraryService.h"
+#include "MailboxService.h"
+#include "MoodService.h"
 #include "PlayerService.h"
 #include "Settings.h"
 #include "TodoService.h"
@@ -110,4 +112,28 @@ void ui_event_todo_tick(uint32_t id, bool ticked) {
 
 void ui_event_todo_full(void) {
     Message_Show("List is full", "Hold an item and clear its text to delete it, then add another.");
+}
+
+void ui_event_messages_read(void) {
+    Mailbox_MarkRead();
+}
+
+void ui_event_set_messages(bool on) {
+    SETTING_MESSAGES.Set(on);
+}
+
+void ui_event_set_ask_mood(bool on) {
+    SETTING_ASK_MOOD.Set(on);
+}
+
+void ui_event_set_bedtime(int minute) {
+    SETTING_BEDTIME.Set(minute);
+}
+
+void ui_event_clear_moods(void) {
+    // TODO: ticket 1257 keeps the moods. Ask with Message_Ask, as in MessageDialog:clear-moods in Figma, and erase them
+}
+
+void ui_event_mood_skip(void) {
+    Mood_Skip();
 }

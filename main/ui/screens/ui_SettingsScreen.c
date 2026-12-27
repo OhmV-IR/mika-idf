@@ -1,12 +1,13 @@
 #include "../ui.h"
 
-/* Every settings page: add yours here. The design has them in the order Wi-Fi, Display, Sound, Clock, Storage, About, and
- * the icons of all six are in ui.h. */
+/* Every settings page: add yours here. The design has them in the order Wi-Fi, Display, Sound, Clock, Messages, Storage,
+ * About. */
 static const ui_settings_page_t PAGES[] = {
     { "Wi-Fi",   "WifiRow",    &ui_img_wifi,    &ui_WifiListScreen },
     { "Display", "DisplayRow", &ui_img_display, &ui_DisplaySettingsScreen },
     { "Sound",   "SoundRow",   &ui_img_sound,   &ui_SoundSettingsScreen },
     { "Clock",   "ClockRow",   &ui_img_clock,   &ui_ClockSettingsScreen },
+    { "Messages", "MessagesRow", &ui_img_messages, &ui_MessagesSettingsScreen },
     { "Storage", "StorageRow", &ui_img_storage, &ui_StorageScreen },
     { "About",   "AboutRow",   &ui_img_about,   &ui_AboutScreen },
 };

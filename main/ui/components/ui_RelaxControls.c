@@ -5,17 +5,28 @@
 #define BUTTON 44  /* px */
 #define ICON   24
 
+/* LVGL clicks a button also when the finger has left it */
+static void on_lifted(lv_event_t * e)
+{
+    lv_point_t finger;
+    lv_indev_get_point(lv_event_get_indev(e), &finger);
+    if(!lv_obj_hit_test(lv_event_get_target(e), &finger)) lv_event_stop_processing(e);
+}
+
 static lv_obj_t * add_button(lv_obj_t * controls, lv_coord_t x, const lv_img_dsc_t * image, lv_event_cb_t clicked)
 {
     lv_obj_t * button = lv_obj_create(controls);
     lv_obj_remove_style_all(button);
-    lv_obj_clear_flag(button, LV_OBJ_FLAG_SCROLLABLE);
+    /* A line that begins on a button does nothing at all. The button keeps the finger, or the activity would take it for
+     * a tap, and no swipe goes back */
+    lv_obj_clear_flag(button, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_GESTURE_BUBBLE);
     lv_obj_set_style_radius(button, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(button, ui_colors.accent_mid, 0);
     lv_obj_set_style_bg_color(button, ui_colors.accent, LV_STATE_PRESSED);
     lv_obj_set_style_bg_opa(button, LV_OPA_COVER, 0);
     lv_obj_set_pos(button, x, 0);
     lv_obj_set_size(button, BUTTON, BUTTON);
+    lv_obj_add_event_cb(button, on_lifted, LV_EVENT_CLICKED, NULL);  /* Before the next, which it can stop */
     lv_obj_add_event_cb(button, clicked, LV_EVENT_CLICKED, NULL);
 
     lv_obj_t * icon = lv_img_create(button);
