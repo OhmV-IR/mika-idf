@@ -49,6 +49,10 @@ void ui_open_now(const ui_screen_t * screen);
 /* Opens a screen so that going back from it leads to below, whatever was open before. Slides it in. */
 void ui_open_over(const ui_screen_t * screen, const ui_screen_t * below);
 
+/* Opens a screen in place of the present one, so that going back from it leads to where that one would have gone. Fades
+ * from one to the other. A finger that is on the screen now does nothing to the new one until it is lifted. */
+void ui_replace(const ui_screen_t * screen);
+
 /* A finger that is on the screen now presses and swipes nothing until it is lifted. For a screen change that a button
  * makes, which can come while a finger rests on the glass. */
 void ui_ignore_touch(void);

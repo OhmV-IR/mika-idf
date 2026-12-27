@@ -385,6 +385,27 @@
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58774:919"
       }
+    },
+    "RelaxStartScreen": {
+      "default": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "129:260"
+      }
+    },
+    "RelaxEndScreen": {
+      "default": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58775:1125"
+      }
+    },
+    "RelaxControls": {
+      "default": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58773:871"
+      }
     }
   }
 }

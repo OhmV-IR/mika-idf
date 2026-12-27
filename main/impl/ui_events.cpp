@@ -114,6 +114,22 @@ void ui_event_todo_full(void) {
     Message_Show("List is full", "Hold an item and clear its text to delete it, then add another.");
 }
 
+void ui_event_messages_read(void) {
+    Mailbox_MarkRead();
+}
+
+void ui_event_set_messages(bool on) {
+    SETTING_MESSAGES.Set(on);
+}
+
+void ui_event_set_ask_mood(bool on) {
+    SETTING_ASK_MOOD.Set(on);
+}
+
+void ui_event_set_bedtime(int minute) {
+    SETTING_BEDTIME.Set(minute);
+}
+
 void ui_event_mood_skip(void) {
     Mood_Skip();
 }
@@ -129,20 +145,4 @@ bool ui_event_mood_choose(ui_mood_t mood) {
         default:
             return false;
     }
-}
-
-void ui_event_messages_read(void) {
-    Mailbox_MarkRead();
-}
-
-void ui_event_set_messages(bool on) {
-    SETTING_MESSAGES.Set(on);
-}
-
-void ui_event_set_ask_mood(bool on) {
-    SETTING_ASK_MOOD.Set(on);
-}
-
-void ui_event_set_bedtime(int minute) {
-    SETTING_BEDTIME.Set(minute);
 }

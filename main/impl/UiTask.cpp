@@ -25,8 +25,7 @@
 // List every event the screens show
 static EventInbox s_inbox("UI", {EVENT_ANSWER, EVENT_BATTERY, EVENT_BUTTON, EVENT_CLOCK, EVENT_CLOCK_CHANGE,
                                  EVENT_COVER, EVENT_LIBRARY, EVENT_MAILBOX, EVENT_MESSAGE, EVENT_MOOD, EVENT_PLAYER,
-                                 EVENT_SETTING,
-                                 EVENT_STORAGE, EVENT_TODO, EVENT_WIFI, EVENT_WIFI_LIST});
+                                 EVENT_SETTING, EVENT_STORAGE, EVENT_TODO, EVENT_WIFI, EVENT_WIFI_LIST});
 
 // The open question about forgetting a network. 0 if there is none
 static uint32_t s_forget_question = 0;
@@ -393,8 +392,8 @@ static void Show_Low_Battery() {
     }
 }
 
-// Tells the message and MessagesScreen how bright the screen is. Not done when EVENT_SCREEN arrives, because a full inbox
-// may have dropped it
+// Tells the message and MessagesScreen how bright the screen is, and the relax session whether it is off. Not done when
+// EVENT_SCREEN arrives, because a full inbox may have dropped it
 static void Update_Light() {
     Event event;
     if (!Events_Latest(EVENT_SCREEN, &event)) {
@@ -411,6 +410,7 @@ static void Update_Light() {
             ui_MessageDialog_set_light(UI_LIGHT_OFF);
             break;
     }
+    ui_Relax_set_dark(event.screen == SCREEN_OFF);
     ui_MessagesScreen_set_awake(event.screen == SCREEN_ACTIVE);
 }
 
@@ -421,7 +421,8 @@ static void Ask_Mood() {
         return;
     }
     const bool busy =
-        ui_is_open(&ui_KeyboardScreen) || ui_is_open(&ui_MessageDialog) || ui_is_open(&ui_LowBatteryScreen);
+        ui_is_open(&ui_KeyboardScreen) || ui_is_open(&ui_MessageDialog) || ui_is_open(&ui_LowBatteryScreen) ||
+        ui_Relax_is_running();
     if (Mood_Ask(busy) && !ui_is_open(&ui_MoodIntroScreen)) {
         ui_open(&ui_MoodAskedScreen);
     }
@@ -452,6 +453,25 @@ static void Stay_Awake_While_Typing() {
     if (ui_is_open(&ui_KeyboardScreen) != typing) {
         typing = !typing;
         Display_KeepAwake(AWAKE_TYPING, std::chrono::minutes(typing ? 15 : 0));
+    }
+}
+
+// Nor during a relax session, which ends by itself when nobody touches it. There is no limit to one that is in use, so
+// the time is short and starts again now and then
+static void Stay_Awake_While_Relaxing() {
+    static constexpr std::chrono::seconds HOLD(10);
+    static bool relaxing = false;
+    static std::chrono::steady_clock::time_point held;
+    const auto now = std::chrono::steady_clock::now();
+    if (ui_Relax_is_running()) {
+        if (!relaxing || now - held > HOLD / 2) {
+            relaxing = true;
+            held = now;
+            Display_KeepAwake(AWAKE_RELAXING, HOLD);
+        }
+    } else if (relaxing) {
+        relaxing = false;
+        Display_KeepAwake(AWAKE_RELAXING, std::chrono::seconds(0));
     }
 }
 
@@ -502,6 +522,7 @@ void Ui_Loop() {
     Update_Light();
     Lvgl_Loop();
     Stay_Awake_While_Typing();  // After LVGL, which opens and closes the keyboard
+    Stay_Awake_While_Relaxing();
 
 #if CONFIG_UI_SCREENSHOT
     UsbCommands_RunOnUi();

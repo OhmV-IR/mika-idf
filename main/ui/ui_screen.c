@@ -8,6 +8,7 @@
 #include "ui_theme.h"
 
 #define SLIDE_MS       250
+#define FADE_MS        600
 #define TOP_EDGE       50   /* px. A pull down that starts here opens the overlay, even over a scrolling list */
 #define PULL_DISTANCE  50   /* px */
 #define HISTORY_LENGTH 16
@@ -25,8 +26,9 @@ static int s_history_count;
 
 /* ---- Sliding ----
  * Two screens must not exist at once, so what slides is a picture of each. Drawing two pictures also takes the same
- * short time for every screen. While they slide, the stage is LVGL's active screen and ignores touches. */
-typedef enum { SLIDE_FORWARD, SLIDE_BACK, SLIDE_OVERLAY_IN, SLIDE_OVERLAY_OUT } slide_t;
+ * short time for every screen. While they slide, the stage is LVGL's active screen and ignores touches.
+ * SLIDE_FADE moves nothing: picture 1 appears over picture 0. */
+typedef enum { SLIDE_FORWARD, SLIDE_BACK, SLIDE_OVERLAY_IN, SLIDE_OVERLAY_OUT, SLIDE_FADE } slide_t;
 
 /* Where each picture starts and ends, counted in screens. Picture 1 is on top. */
 static const struct {
@@ -36,11 +38,13 @@ static const struct {
     [SLIDE_BACK]        = {{{0, 0, 1, 0}, {-1, 0, 0, 0}}},
     [SLIDE_OVERLAY_IN]  = {{{0, 0, 0, 0}, {0, -1, 0, 0}}},
     [SLIDE_OVERLAY_OUT] = {{{0, 0, 0, 0}, {0, 0, 0, -1}}},
+    [SLIDE_FADE]        = {{{0, 0, 0, 0}, {0, 0, 0, 0}}},
 };
 
 static lv_obj_t * s_stage;
 static lv_color_t * s_pixels[2];  /* The pictures */
 static lv_area_t s_place[2];      /* Where they are now */
+static lv_opa_t s_opa;            /* Of picture 1 */
 static uint32_t s_pixels_size;
 static slide_t s_slide;
 static bool s_sliding;
@@ -118,7 +122,9 @@ static void draw_pictures(lv_event_t * e)
     lv_draw_ctx_t * ctx = lv_event_get_draw_ctx(e);
     lv_draw_img_dsc_t dsc;
     lv_draw_img_dsc_init(&dsc);
-    for(int i = _lv_area_is_in(ctx->clip_area, &s_place[1], 0) ? 1 : 0; i < 2; i++) {
+    const bool only_top = s_opa == LV_OPA_COVER && _lv_area_is_in(ctx->clip_area, &s_place[1], 0);
+    for(int i = only_top ? 1 : 0; i < 2; i++) {
+        if(i == 1) dsc.opa = s_opa;
         lv_draw_img_decoded(ctx, &dsc, &s_place[i], (const uint8_t *)s_pixels[i], LV_IMG_CF_TRUE_COLOR);
     }
 }
@@ -137,11 +143,16 @@ static void slide_to(void * var, int32_t progress)
         lv_area_set(&s_place[i], x, y, (lv_coord_t)(x + w - 1), (lv_coord_t)(y + h - 1));
         lv_obj_invalidate_area(s_stage, &s_place[i]);
     }
+
+    const lv_opa_t opa = s_slide == SLIDE_FADE ? (lv_opa_t)(progress * LV_OPA_COVER / end) : LV_OPA_COVER;
+    if(opa != s_opa) lv_obj_invalidate(s_stage);
+    s_opa = opa;
 }
 
 static void end_slide(void)
 {
     if(s_sliding) tell_slide(false);
+    if(s_sliding && s_slide == SLIDE_FADE) ui_ignore_touch();  /* One that began on the picture of the old screen */
     s_sliding = false;
     if(s_overlay.root) lv_obj_clear_flag(s_overlay.root, LV_OBJ_FLAG_HIDDEN);
     lv_scr_load(s_screen.root);
@@ -167,8 +178,8 @@ static void start_slide(slide_t slide)
     lv_anim_set_var(&a, &s_slide);
     lv_anim_set_exec_cb(&a, slide_to);
     lv_anim_set_values(&a, 0, LV_HOR_RES);
-    lv_anim_set_time(&a, SLIDE_MS);
-    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_set_time(&a, slide == SLIDE_FADE ? FADE_MS : SLIDE_MS);
+    lv_anim_set_path_cb(&a, slide == SLIDE_FADE ? lv_anim_path_linear : lv_anim_path_ease_out);
     lv_anim_set_ready_cb(&a, on_slide_ready);
     lv_anim_start(&a);
 }
@@ -337,6 +348,16 @@ void ui_open_over(const ui_screen_t * screen, const ui_screen_t * below)
     s_history[0] = below;
     s_history_count = 1;
     switch_screen(screen, SLIDE_FORWARD, true);
+}
+
+void ui_replace(const ui_screen_t * screen)
+{
+    if(!s_screen.root) return;
+    for(int i = 0; i < s_history_count; i++) {
+        if(s_history[i] == screen) s_history_count = i;
+    }
+    ui_ignore_touch();  /* This is not always the answer to a tap, so a finger may rest on the glass */
+    switch_screen(screen, SLIDE_FADE, true);
 }
 
 void ui_forget(const ui_screen_t * screen)

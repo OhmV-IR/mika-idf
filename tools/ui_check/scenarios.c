@@ -967,7 +967,7 @@ static const ui_menu_entry_t PLANNED[] = {
     { "Settings", "SettingsEntry", &ui_img_menu_settings, &ui_SettingsScreen },
     { "Mood", "MoodEntry", &ui_img_menu_mood, &ui_MoodIntroScreen },
     { "Messages", "MessagesEntry", &ui_img_menu_messages, &ui_MessagesScreen },
-    { "Relax", "RelaxEntry", &ui_img_menu_relax, &ui_ClockScreen },
+    { "Relax", "RelaxEntry", &ui_img_menu_relax, &ui_RelaxStartScreen },
     { "Colours", "ColoursEntry", &ui_img_menu_colours, &ui_ClockScreen },
 };
 
@@ -986,6 +986,78 @@ static lv_obj_t * menu_unread(void)
     return screen;
 }
 static lv_obj_t * menu_present(void) { return menu(&ui_AppMenuScreen, NULL, 0); }  /* The features that exist */
+
+/* ---- MessagesScreen ---- */
+static lv_obj_t * messages(const ui_mail_t * mails, int count)
+{
+    lv_obj_t * screen = open(&ui_MessagesScreen);
+    ui_MessagesScreen_set(mails, count);
+    return screen;
+}
+
+/* The words of the frame, which are older than those of the device */
+static lv_obj_t * messages_messages(void)
+{
+    return messages((const ui_mail_t[]){
+        { 2, "Congrats you have done all your to do list tasks every day this week you can now change the color of ... "
+             "great job. :D", false, false },
+        { 1, "It is 8:30 you should get ready so you can have a productive day tomorrow. :)", false, false },
+    }, 2);
+}
+
+static lv_obj_t * messages_empty(void) { return messages(NULL, 0); }
+
+static const char * bedtime_text(void)
+{
+    static char text[128];
+    lv_snprintf(text, sizeof(text), UI_MESSAGE_BEDTIME, "8:30");
+    return text;
+}
+
+static lv_obj_t * messages_unread(void)
+{
+    return messages((const ui_mail_t[]){
+        { 2, UI_MESSAGE_COLOURS, true, true }, { 1, bedtime_text(), false, false },
+    }, 2);
+}
+
+/* Every message there is, all new, and most a second time. Only the ones above are in Figma */
+static lv_obj_t * messages_most(int scroll)
+{
+    lv_obj_t * screen = messages((const ui_mail_t[UI_MAILS_MAX]){
+        { 10, UI_MESSAGE_TODO_DONE, true, false }, { 9, bedtime_text(), true, false },
+        { 8, UI_MESSAGE_THURSDAY, true, false }, { 7, UI_MESSAGE_SEVEN_AGAIN, true, false },
+        { 6, UI_MESSAGE_COLOURS, true, true }, { 5, UI_MESSAGE_SEVEN_AGAIN, true, false },
+        { 4, bedtime_text(), true, false }, { 3, UI_MESSAGE_THURSDAY, true, false },
+        { 2, UI_MESSAGE_COLOURS, true, true }, { 1, UI_MESSAGE_TODO_DONE, true, false },
+    }, UI_MAILS_MAX);
+    lv_obj_scroll_by_bounded(lv_obj_get_child(screen, 0), 0, (lv_coord_t)-scroll, LV_ANIM_OFF);
+    return screen;
+}
+
+static lv_obj_t * messages_most_top(void) { return messages_most(0); }
+static lv_obj_t * messages_most_middle(void) { return messages_most(280); }
+static lv_obj_t * messages_most_end(void) { return messages_most(5000); }
+static lv_obj_t * messages_one(void)
+{
+    return messages((const ui_mail_t[]){{ 1, UI_MESSAGE_TODO_DONE, false, false }}, 1);
+}
+
+static lv_obj_t * messages_settings(bool hour_24)
+{
+    lv_obj_t * screen = open(&ui_MessagesSettingsScreen);
+    ui_sim_show_messages_settings(hour_24);
+    return screen;
+}
+
+static lv_obj_t * messages_settings_default(void) { return messages_settings(false); }
+
+static lv_obj_t * messages_settings_off(void)
+{
+    ui_event_set_messages(false);
+    ui_event_set_ask_mood(false);
+    return messages_settings(true);
+}
 
 /* ---- MoodIntroScreen ---- */
 static lv_obj_t * mood_intro(void) { return open(&ui_MoodIntroScreen); }
@@ -1067,78 +1139,6 @@ static lv_obj_t * mood_chart_nothing(void)
 #undef SAD
 #undef NEUTRAL
 #undef HAPPY
-
-/* ---- MessagesScreen ---- */
-static lv_obj_t * messages(const ui_mail_t * mails, int count)
-{
-    lv_obj_t * screen = open(&ui_MessagesScreen);
-    ui_MessagesScreen_set(mails, count);
-    return screen;
-}
-
-/* The words of the frame, which are older than those of the device */
-static lv_obj_t * messages_messages(void)
-{
-    return messages((const ui_mail_t[]){
-        { 2, "Congrats you have done all your to do list tasks every day this week you can now change the color of ... "
-             "great job. :D", false, false },
-        { 1, "It is 8:30 you should get ready so you can have a productive day tomorrow. :)", false, false },
-    }, 2);
-}
-
-static lv_obj_t * messages_empty(void) { return messages(NULL, 0); }
-
-static const char * bedtime_text(void)
-{
-    static char text[128];
-    lv_snprintf(text, sizeof(text), UI_MESSAGE_BEDTIME, "8:30");
-    return text;
-}
-
-static lv_obj_t * messages_unread(void)
-{
-    return messages((const ui_mail_t[]){
-        { 2, UI_MESSAGE_COLOURS, true, true }, { 1, bedtime_text(), false, false },
-    }, 2);
-}
-
-/* Every message there is, all new, and most a second time. Only the ones above are in Figma */
-static lv_obj_t * messages_most(int scroll)
-{
-    lv_obj_t * screen = messages((const ui_mail_t[UI_MAILS_MAX]){
-        { 10, UI_MESSAGE_TODO_DONE, true, false }, { 9, bedtime_text(), true, false },
-        { 8, UI_MESSAGE_THURSDAY, true, false }, { 7, UI_MESSAGE_SEVEN_AGAIN, true, false },
-        { 6, UI_MESSAGE_COLOURS, true, true }, { 5, UI_MESSAGE_SEVEN_AGAIN, true, false },
-        { 4, bedtime_text(), true, false }, { 3, UI_MESSAGE_THURSDAY, true, false },
-        { 2, UI_MESSAGE_COLOURS, true, true }, { 1, UI_MESSAGE_TODO_DONE, true, false },
-    }, UI_MAILS_MAX);
-    lv_obj_scroll_by_bounded(lv_obj_get_child(screen, 0), 0, (lv_coord_t)-scroll, LV_ANIM_OFF);
-    return screen;
-}
-
-static lv_obj_t * messages_most_top(void) { return messages_most(0); }
-static lv_obj_t * messages_most_middle(void) { return messages_most(280); }
-static lv_obj_t * messages_most_end(void) { return messages_most(5000); }
-static lv_obj_t * messages_one(void)
-{
-    return messages((const ui_mail_t[]){{ 1, UI_MESSAGE_TODO_DONE, false, false }}, 1);
-}
-
-static lv_obj_t * messages_settings(bool hour_24)
-{
-    lv_obj_t * screen = open(&ui_MessagesSettingsScreen);
-    ui_sim_show_messages_settings(hour_24);
-    return screen;
-}
-
-static lv_obj_t * messages_settings_default(void) { return messages_settings(false); }
-
-static lv_obj_t * messages_settings_off(void)
-{
-    ui_event_set_messages(false);
-    ui_event_set_ask_mood(false);
-    return messages_settings(true);
-}
 
 /* ---- PlaylistsScreen ----
  * The first is in Figma, with its three names */
@@ -1267,6 +1267,32 @@ static lv_obj_t * wifi_list_most(void)
     return screen;
 }
 
+/* ---- Relax ---- */
+static lv_obj_t * relax_start(void) { return open(&ui_RelaxStartScreen); }
+static lv_obj_t * relax_end(void) { return open(&ui_RelaxEndScreen); }
+
+/* An activity in its active phase: the instruction has faded, and the controls are there */
+static lv_obj_t * relax_active(const ui_screen_t * activity)
+{
+    lv_obj_t * screen = open(activity);
+    tap(180, 180);
+    for(int i = 0; i < 100; i++) { lv_tick_inc(10); lv_timer_handler(); }
+    return screen;
+}
+
+static lv_obj_t * relax_breathe(void) { return open(&ui_RelaxBreatheScreen); }
+static lv_obj_t * relax_spiral(void) { return open(&ui_RelaxSpiralScreen); }
+static lv_obj_t * relax_five_things(void) { return open(&ui_RelaxFiveThingsScreen); }
+static lv_obj_t * relax_colors(void) { return open(&ui_RelaxColorsScreen); }
+static lv_obj_t * relax_numbers(void) { return open(&ui_RelaxNumbersScreen); }
+static lv_obj_t * relax_squiggle(void) { return open(&ui_RelaxSquiggleScreen); }
+
+/* Only the controls, on the empty active phase of a screen that no list has. The reference is
+ * RelaxNumbersScreen:finding with the numbers painted in the background colour */
+static void create_only_controls(lv_obj_t * screen) { ui_Relax_begin(screen, &(ui_relax_activity_t){ .waits = true }); }
+static const ui_screen_t ONLY_CONTROLS = { .name = "RelaxControls", .create = create_only_controls };
+static lv_obj_t * relax_controls(void) { return relax_active(&ONLY_CONTROLS); }
+
 const ui_scenario_t ui_scenarios[] = {
     { "AppMenuScreen", "page-1", menu_page_1 },
     { "AppMenuScreen", "page-2", menu_page_2 },
@@ -1305,6 +1331,15 @@ const ui_scenario_t ui_scenarios[] = {
     { "PlaylistsScreen", "end", playlists_end },
     { "PlaylistsScreen", "empty", playlists_empty },
     { "PlaylistsScreen", "scanning", playlists_scanning },
+    { "RelaxStartScreen", "default", relax_start },
+    { "RelaxBreatheScreen", "default", relax_breathe },
+    { "RelaxSpiralScreen", "default", relax_spiral },
+    { "RelaxFiveThingsScreen", "default", relax_five_things },
+    { "RelaxColorsScreen", "prompt", relax_colors },
+    { "RelaxNumbersScreen", "default", relax_numbers },
+    { "RelaxSquiggleScreen", "default", relax_squiggle },
+    { "RelaxControls", "default", relax_controls },
+    { "RelaxEndScreen", "default", relax_end },
     { "WelcomeScreen", "default", welcome },
     { "NowPlayingScreen", "playing", now_playing_playing },
     { "NowPlayingScreen", "unread", now_playing_unread },

@@ -18,6 +18,7 @@ enum AwakeReason : uint8_t {
     AWAKE_RINGING,
     AWAKE_TYPING,
     AWAKE_UPLOADING,
+    AWAKE_RELAXING,
     AWAKE_REASON_COUNT
 };
 
