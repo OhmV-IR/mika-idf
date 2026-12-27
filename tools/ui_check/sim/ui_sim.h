@@ -65,8 +65,9 @@ typedef struct {
 extern ui_sim_asked_t ui_sim_asked;
 
 /* The timer that scenarios.c pretends there is */
-extern bool ui_sim_timer_active;    /* One runs or is paused */
+extern ui_timer_t ui_sim_timer;     /* Counts with LVGL's clock while it runs, and is then right after ui_event_timer_now */
 extern bool ui_sim_timer_refused;   /* None can be started */
+void ui_sim_timer_set(ui_timer_state_t state, uint32_t seconds, uint32_t left_ms);
 
 /* The clock that scenarios.c pretends there is */
 extern ui_date_time_t ui_sim_clock;

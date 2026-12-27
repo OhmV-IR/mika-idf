@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-typedef struct {
+typedef struct ui_screen {
     const char * name;                /* The Figma frame, such as "ClockScreen" */
 
     /* Adds the content to an empty 360 x 360 object with the background colour. */
@@ -33,6 +33,9 @@ typedef struct {
      * A widget keeps drags for itself, in every direction, with
      * lv_obj_clear_flag(widget, LV_OBJ_FLAG_GESTURE_BUBBLE); */
     bool (*swipe)(lv_dir_t direction);
+
+    /* Optional: another screen to open in its place now, or NULL for this one. ui_open_over does not ask. */
+    const struct ui_screen * (*instead)(void);
 
     bool overlay;                     /* Shown on top of the current screen, and closed by swiping up */
     bool message;                     /* On top of the screen and the overlay, one at a time. Only for ui_MessageDialog

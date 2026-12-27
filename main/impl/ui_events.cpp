@@ -1,6 +1,8 @@
 // What screens ask for, see main/ui/ui_events.h. Runs on the UI task, so nothing here may wait.
 #include "ui_events.h"
 
+#include <chrono>
+
 #include "AlarmService.h"
 #include "Events.h"
 #include "Messages.h"
@@ -124,4 +126,38 @@ void ui_event_set_timer_custom(int seconds) {
 bool ui_event_timer_active(void) {
     const TimerState state = Timer_Status().state;
     return state == TIMER_RUNNING || state == TIMER_PAUSED;
+}
+
+void ui_event_timer_now(ui_timer_t* timer) {
+    std::chrono::milliseconds left = {};
+    const TimerEvent now = Timer_Status(&left);
+    switch (now.state) {
+        case TIMER_IDLE:
+            *timer = {UI_TIMER_NONE, 0, 0};
+            return;
+        case TIMER_RUNNING:
+            timer->state = UI_TIMER_RUNNING;
+            break;
+        case TIMER_PAUSED:
+            timer->state = UI_TIMER_PAUSED;
+            break;
+        case TIMER_RINGING:
+        case TIMER_FINISHED:
+            timer->state = UI_TIMER_FINISHED;
+            break;
+    }
+    timer->seconds = now.seconds;
+    timer->left_ms = static_cast<uint32_t>(left.count());
+}
+
+void ui_event_timer_pause(void) {
+    Timer_Pause();
+}
+
+void ui_event_timer_resume(void) {
+    Timer_Resume();
+}
+
+void ui_event_timer_cancel(void) {
+    Timer_Cancel();
 }

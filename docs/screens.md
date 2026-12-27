@@ -43,7 +43,7 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | `AlarmListScreen` | 2 | 58760:777, 58760:799, 58760:806, 58764:842 | All alarms: time, repeat days and an on / off switch, how long until the next one, and an add button, which is the last item of the list. The title and countdown scroll with the rows. The switch takes touches over the full row height in the row's last 96 px. States: `list`, `scrolled`, `empty`, `clock-not-set` (no alarms can be added; the button opens the clock settings). Rows are `AlarmRow` (58760:776), whose description says how it behaves |
 | `RingingScreen` | 2 | 58760:814, 58760:823 | An alarm or timer going off. States: `alarm` (large Snooze above Stop) and `timer` (Stop). Any press of the device button snoozes an alarm, so that a sleepy press cannot switch it off for good, and stops a finished timer. When both ring, it shows the `alarm` layout titled "Alarm and timer", which is not in Figma. Swipes do nothing: no back and no quick settings. Only Stop, Snooze or the device button ends it, or else it stops by itself after 10 minutes |
 | `TimerSetScreen` | 2 | 58753:644 | Start a timer of 1, 5, 10 or 25 minutes. `Custom` asks for a time from 5 seconds to 24 hours with the shared number picker, so for hours, minutes and seconds; those steps are not drawn. In LVGL they are `TimerHoursScreen`, `TimerMinutesScreen` and `TimerSecondsScreen`, laid out like the date screens. Going on with 24 hours starts the timer at once |
-| `TimerRunningScreen` | 2 | 58753:658, 58753:669 | Time left, with a ring around the edge that drains, pause and cancel. States: `running`, `paused` |
+| `TimerRunningScreen` | 2 | 58753:658, 58753:669 | Time left, with a ring around the edge that drains, pause and cancel. States: `running`, `paused`. Built without a frame: `finished`, after it rang: "0:00", an empty ring, and Close and Again in place of the two buttons. `TimerSetScreen` opens this instead while a timer runs or is paused |
 | `ColorPickerScreen` | 3 | 129:261 | Colour gradient for choosing a colour *(purpose assumed)* |
 | `MessagesScreen` | 3 | 129:257, 129:258 | Encouragement and reminders. States: `messages`, `empty` |
 | `MoodIntroScreen` | 3 | 129:263 | "It will only take 1 minute" prompt |
@@ -77,7 +77,8 @@ they get their own screens.
 - Put a rotated or flipped layer in an upright frame that has the real name, or its position is imported wrongly.
 - Shared components, below the screens on the page: `CheckRow` (58698:324) for lists with ticks, `Keyboard` (58698:452) and
   `VerticalSlider` (58698:526).
-- While a timer runs, other screens show `TimerMark` (58753:680): a small ring and the time left.
+- While there is a timer, `NowPlayingScreen` shows `TimerMark` (58753:680): a small ring and the time left. A tap opens
+  `TimerRunningScreen`. In LVGL: `ui_TimerMark.h`. Figma does not say where it goes: it is right of the cover.
 - Settings pages are lists of `SettingsRow` (58716:282), which has the styles `open`, `switch`, `slider` and `value`. Its
   description in Figma gives the sizes and says how rows move at the round edge. In LVGL: `ui_SettingsList.h`.
 - The radio, playing and stop icons are the components `Icon/radio` (58756:646), `Icon/playing` (58756:649) and `Icon/stop`

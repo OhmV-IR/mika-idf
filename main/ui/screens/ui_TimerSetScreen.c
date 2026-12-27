@@ -3,25 +3,10 @@
 
 static uint32_t s_custom = 15 * 60;
 
-/* ---- The running timer ----
- * TimerRunningScreen is opened here and nowhere else. This runs after a start, with started true, and when
- * TimerSetScreen opens while a timer runs or is paused, with started false. */
-static void show_running_timer(bool started)
-{
-    /* TODO(ticket 1246): open TimerRunningScreen, in both cases. Until there is one, a start goes home, and the screen
-     * that opens during a timer stays, so that another can be started */
-    if(started) ui_open(&ui_NowPlayingScreen);
-}
-
-static void on_opened_during_timer(void * unused)
-{
-    LV_UNUSED(unused);
-    show_running_timer(false);
-}
-
+/* Going back from the running timer leads home, and not to the screens that asked for the time */
 static void start(uint32_t seconds)
 {
-    if(ui_event_timer_start(seconds)) show_running_timer(true);
+    if(ui_event_timer_start(seconds)) ui_open_over(&ui_TimerRunningScreen, &ui_NowPlayingScreen);
 }
 
 /* ---- Buttons ---- */
@@ -117,14 +102,12 @@ static void create(lv_obj_t * screen)
     lv_img_set_src(mascot, &ui_img_mascot_settings);
     lv_obj_set_pos(mascot, 158, 292);
     UI_NAME(mascot, "Mascot");
-
-    /* Not from here, because the screen manager is still opening this screen */
-    if(ui_event_timer_active()) lv_async_call(on_opened_during_timer, NULL);
 }
 
-static void destroy(void)
+/* A timer that runs or is paused is shown first. Another can be started after cancelling it */
+static const ui_screen_t * instead(void)
 {
-    lv_async_call_cancel(on_opened_during_timer, NULL);
+    return ui_event_timer_active() ? &ui_TimerRunningScreen : NULL;
 }
 
 void ui_TimerSetScreen_set_custom(uint32_t seconds)
@@ -135,5 +118,5 @@ void ui_TimerSetScreen_set_custom(uint32_t seconds)
 const ui_screen_t ui_TimerSetScreen = {
     .name = "TimerSetScreen",
     .create = create,
-    .destroy = destroy,
+    .instead = instead,
 };

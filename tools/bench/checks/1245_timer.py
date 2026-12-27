@@ -10,7 +10,8 @@ def stay_awake(board):
 
 
 def open_timer(board):
-    """From home, by the BOOT button and the menu"""
+    """From home, by the BOOT button and the menu. Without a timer, or that would open"""
+    board.command("timer 0")
     board.show("NowPlayingScreen")
     board.press("single")
     board.watch(0.8)
@@ -28,7 +29,7 @@ def quick(board, presets, layer=None):
         board.tap(layer or button)
         started = board.wait_event(f"timer running {seconds} {seconds}", 3)
         screen = board.open()["screen"]
-        board.expect(screen == "NowPlayingScreen", f"After the start {screen} was open")
+        board.expect(screen == "TimerRunningScreen", f"After the start {screen} was open")
         counted = board.wait_event(f"timer running {seconds} {seconds - 3}", 6) - started
         board.expect(2 <= counted <= 4.5, f"3 seconds of the timer took {counted:.1f} s")
     board.note(f"{len(presets)} quick choices each started with one tap and counted down")
@@ -37,14 +38,14 @@ def quick(board, presets, layer=None):
 @check("Each quick choice starts its timer with one tap, from the menu", must_fail=lambda board: quick(board, PRESETS, "Title"))
 def quick_choices(board):
     quick(board, PRESETS)
-    open_timer(board)  # Also while a timer runs, until there is a screen for that
+    open_timer(board)
     board.shot("TimerSetScreen")
-    board.restart()  # Ends the timer
 
 
 def custom(board, seconds, steps):
     """Goes through the custom screens with a tap on the box, as often as steps"""
     stay_awake(board)
+    board.command("timer 0")
     board.show("TimerSetScreen")
     board.watch(0.5)
     board.tap("CustomButton")
@@ -64,6 +65,7 @@ def custom_time(board):
     board.set("timer_custom", 4679)  # 1:17:59
     custom(board, 4679, 3)
 
+    board.command("timer 0")
     board.show("TimerSetScreen")
     board.watch(0.5)
     board.tap("CustomButton")
@@ -81,4 +83,4 @@ def custom_time(board):
     board.restart()
     custom(board, 8279, 3)
     board.note("2:17:59 set on the pickers, and offered again after a restart")
-    board.restart()  # Ends the timer
+    board.command("timer 0")

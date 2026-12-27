@@ -38,6 +38,7 @@ static const ui_screen_t * const SCREENS[] = {
     &ui_TimerHoursScreen,
     &ui_TimerMinutesScreen,
     &ui_TimerSecondsScreen,
+    &ui_TimerRunningScreen,
     &ui_RingingScreen,
 };
 #define SCREEN_COUNT (sizeof(SCREENS) / sizeof(SCREENS[0]))
