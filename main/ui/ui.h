@@ -30,6 +30,7 @@ extern "C" {
 #include "screens/ui_AppMenuScreen.h"
 #include "screens/ui_ClockScreen.h"
 #include "screens/ui_ClockSettingsScreen.h"
+#include "screens/ui_ColorPickerScreen.h"
 #include "screens/ui_CoverFlowScreen.h"
 #include "screens/ui_DateScreens.h"
 #include "screens/ui_DisplaySettingsScreen.h"
@@ -37,6 +38,8 @@ extern "C" {
 #include "screens/ui_KeyboardTestScreen.h"
 #include "screens/ui_LicencesScreen.h"
 #include "screens/ui_MessageDialog.h"
+#include "screens/ui_MessagesScreen.h"
+#include "screens/ui_MessagesSettingsScreen.h"
 #include "screens/ui_MoodChartScreen.h"
 #include "screens/ui_MoodIntroScreen.h"
 #include "screens/ui_MoodPickerScreen.h"
@@ -69,6 +72,7 @@ LV_IMG_DECLARE(ui_img_hello_bubble);
 LV_IMG_DECLARE(ui_img_mascot_stars);
 LV_IMG_DECLARE(ui_img_mascot_playlists);
 LV_IMG_DECLARE(ui_img_bubble_playlists);
+LV_IMG_DECLARE(ui_img_bubble_messages);
 LV_IMG_DECLARE(ui_img_mascot_star);
 LV_IMG_DECLARE(ui_img_speech_bubble_wide);
 
@@ -98,6 +102,7 @@ LV_IMG_DECLARE(ui_img_menu_songs);
 LV_IMG_DECLARE(ui_img_menu_timer);
 LV_IMG_DECLARE(ui_img_menu_todo);
 LV_IMG_DECLARE(ui_img_menu_upload);
+LV_IMG_DECLARE(ui_img_messages);
 LV_IMG_DECLARE(ui_img_pause);
 LV_IMG_DECLARE(ui_img_play);
 LV_IMG_DECLARE(ui_img_repeat);
@@ -114,6 +119,7 @@ LV_IMG_DECLARE(ui_img_sound);
 LV_IMG_DECLARE(ui_img_storage);
 LV_IMG_DECLARE(ui_img_tick);
 LV_IMG_DECLARE(ui_img_todo_weee);
+LV_IMG_DECLARE(ui_img_unread);
 LV_IMG_DECLARE(ui_img_volume_off);
 LV_IMG_DECLARE(ui_img_volume_up);
 LV_IMG_DECLARE(ui_img_wifi);

@@ -25,7 +25,7 @@
       "type": "text",
       "box": [
         60.0,
-        -113.0,
+        -177.0,
         240.0,
         34.0
       ]
@@ -35,7 +35,7 @@
       "type": "instance",
       "box": [
         108.0,
-        -72.0,
+        -136.0,
         272.0,
         56.0
       ]
@@ -45,13 +45,23 @@
       "type": "instance",
       "box": [
         108.0,
-        -8.0,
+        -72.0,
         272.0,
         56.0
       ]
     },
     {
       "name": "SoundRow",
+      "type": "instance",
+      "box": [
+        108.0,
+        -8.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "ClockRow",
       "type": "instance",
       "box": [
         44.0,
@@ -61,7 +71,7 @@
       ]
     },
     {
-      "name": "ClockRow",
+      "name": "MessagesRow",
       "type": "instance",
       "box": [
         44.0,
