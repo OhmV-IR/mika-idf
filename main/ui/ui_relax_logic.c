@@ -5,9 +5,12 @@ int ui_relax_after(int index, int count)
     return index + 1 < count ? index + 1 : UI_RELAX_END;
 }
 
-void ui_relax_logic_open(ui_relax_logic_t * logic, int index, int count, bool waits)
+void ui_relax_logic_open(ui_relax_logic_t * logic, int index, int count, bool instructs, bool waits)
 {
     *logic = (ui_relax_logic_t){ .next = ui_relax_after(index, count), .waits = waits };
+    if(instructs) return;
+    logic->phase = UI_RELAX_FADING;
+    logic->time = UI_RELAX_FADE_MS;
 }
 
 void ui_relax_logic_tap(ui_relax_logic_t * logic)

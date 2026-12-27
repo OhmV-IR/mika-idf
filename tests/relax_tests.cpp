@@ -29,9 +29,9 @@ static int Until(ui_relax_logic_t* logic, ui_relax_step_t step, uint32_t most, b
     return -1;
 }
 
-static ui_relax_logic_t Opened(bool waits, int index = 0, int count = 1) {
+static ui_relax_logic_t Opened(bool waits, int index = 0, int count = 1, bool instructs = true) {
     ui_relax_logic_t logic;
-    ui_relax_logic_open(&logic, index, count, waits);
+    ui_relax_logic_open(&logic, index, count, instructs, waits);
     return logic;
 }
 
@@ -75,6 +75,13 @@ static void The_instruction_stays_4_seconds_or_until_a_tap() {
     CHECK(Until(&logic, UI_RELAX_FADE, 1000) == TICK);
     ui_relax_logic_tap(&logic);  // A second one shortens nothing
     CHECK(Until(&logic, UI_RELAX_BEGIN, 1000) == UI_RELAX_FADE_MS);
+}
+
+static void Without_an_instruction_it_begins_as_soon_as_it_is_seen() {
+    ui_relax_logic_t logic = Opened(true, 0, 1, false);
+    CHECK(Until(&logic, UI_RELAX_BEGIN, 1000, true) == -1);
+    CHECK(Until(&logic, UI_RELAX_BEGIN, 1000) == TICK);
+    CHECK(ui_relax_logic_finish(&logic, false));
 }
 
 static void An_activity_finishes_once_and_only_in_its_active_phase() {
@@ -147,6 +154,7 @@ int main() {
 #define RUN(test) (printf("%s\n", #test), test())
     RUN(Any_number_of_activities_come_in_order_and_then_the_end);
     RUN(The_instruction_stays_4_seconds_or_until_a_tap);
+    RUN(Without_an_instruction_it_begins_as_soon_as_it_is_seen);
     RUN(An_activity_finishes_once_and_only_in_its_active_phase);
     RUN(Leaving_and_skipping_work_in_every_phase);
     RUN(It_ends_after_5_minutes_without_a_touch);
