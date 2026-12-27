@@ -155,8 +155,8 @@ static void add_nothing(void)
     LV_UNUSED(bubble);
 }
 
-/* Makes the list again. s_shown and s_count say which messages are new */
-static void show(const ui_mail_t * mails)
+/* Makes the list again. s_shown says which messages are new */
+static void show(const ui_mail_t * mails, int count)
 {
     const lv_coord_t scrolled = lv_obj_get_scroll_y(s_list), end = s_end;
     lv_obj_clean(s_list);
@@ -164,15 +164,15 @@ static void show(const ui_mail_t * mails)
     /* Figma 110:282 and 112:289 */
     lv_obj_t * title = ui_CurvedTitle_create(s_list, &(ui_curved_title_t){
         .text = "Messages", .style = &ui_style_text_title, .size = 28.125f,
-        .x = 97.875f, .y = s_count ? 15.75f : 19.125f, .width = 164.25f, .height = 100.125f,
+        .x = 97.875f, .y = count ? 15.75f : 19.125f, .width = 164.25f, .height = 100.125f,
     });
     UI_NAME(title, "ScreenTitle");
     LV_UNUSED(title);
 
     s_end = 0;
-    if(!s_count) add_nothing();
-    lv_coord_t y = s_count && s_shown[0].is_new ? FIRST_NEW_Y : FIRST_READ_Y;
-    for(int i = 0; i < s_count; i++) y = add_mail(i, &mails[i], y);
+    if(!count) add_nothing();
+    lv_coord_t y = count && s_shown[0].is_new ? FIRST_NEW_Y : FIRST_READ_Y;
+    for(int i = 0; i < count; i++) y = add_mail(i, &mails[i], y);
 
     /* A list that fits does not scroll, so that a pull down on it still opens quick settings */
     if(s_end > LIST_BOTTOM) {
@@ -210,7 +210,7 @@ void ui_MessagesScreen_set(const ui_mail_t * mails, int count)
     if(changed) {
         for(int i = 0; i < count; i++) s_shown[i] = shown[i];
         s_count = count;
-        show(mails);
+        show(mails, count);
     }
     s_unread = unread;
 }
@@ -233,7 +233,7 @@ static void create(lv_obj_t * screen)
     s_unread = false;
     s_count = 0;  /* ui_event_opened() brings the messages */
     s_end = 0;
-    show(NULL);
+    show(NULL, 0);
 }
 
 const ui_screen_t ui_MessagesScreen = {
