@@ -5595,12 +5595,17 @@ static void The_relax_controls_work_above_an_activity_that_keeps_all_drags(void)
     CHECK(ui_is_open(&RELAX[1]));
     tap_at(180, 180);
     wait(FADE_WAIT);
-    /* A line that begins on a button clicks nothing, and the activity gets the rest of it */
-    press(152, 312);
-    slide_slowly(60, 200);
-    lift();
-    wait(500);
-    CHECK(ui_is_open(&RELAX[1]) && s_relax.touches == 1 && s_relax.moves > 1);
+    /* A line that begins on a button does nothing, neither there nor in the activity, also to the right */
+    static const int ENDS[][2] = {{60, 200}, {152, 270}, {300, 312}};
+    for(int i = 0; i < 6; i++) {
+        press(i < 3 ? 152 : 208, 312);
+        if(i % 2) slide_slowly(ENDS[i % 3][0], ENDS[i % 3][1]);
+        else s_finger.point = (lv_point_t){ (lv_coord_t)ENDS[i % 3][0], (lv_coord_t)ENDS[i % 3][1] };  /* Fast */
+        wait(100);
+        lift();
+        wait(FADE_WAIT);
+        CHECK(ui_is_open(&RELAX[1]) && s_relax.touches == 0 && s_relax.moves == 0);
+    }
     TAP_LEAVE();
     wait(500);
     CHECK(ui_is_open(&LIST) && !ui_Relax_is_running());
