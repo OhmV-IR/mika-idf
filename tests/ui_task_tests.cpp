@@ -199,6 +199,8 @@ void ui_AppMenu_button() { s_menu_presses++; }
 // The relax session
 static bool s_relaxing;
 bool ui_Relax_is_running() { return s_relaxing; }
+static bool s_relax_dark;
+void ui_Relax_set_dark(bool dark) { s_relax_dark = dark; }
 
 // The playlists screen, and the library it shows
 const ui_screen_t ui_PlaylistsScreen = {"PlaylistsScreen"};
@@ -317,7 +319,7 @@ static void A_message_wakes_the_screen() {
     }
 }
 
-static void The_dialog_knows_the_light_although_the_inbox_is_full() {
+static void The_dialog_and_relax_know_the_light_although_the_inbox_is_full() {
     Display_Wake();
     Ui_Loop();
     CHECK(s_light_in_lvgl == UI_LIGHT_ON);
@@ -327,10 +329,10 @@ static void The_dialog_knows_the_light_although_the_inbox_is_full() {
         Events_Publish(clock);
     }
     Ui_Loop();
-    CHECK(s_light_in_lvgl == UI_LIGHT_OFF);
+    CHECK(s_light_in_lvgl == UI_LIGHT_OFF && s_relax_dark);
     Display_Wake();
     Ui_Loop();
-    CHECK(s_light_in_lvgl == UI_LIGHT_ON);
+    CHECK(s_light_in_lvgl == UI_LIGHT_ON && !s_relax_dark);
 }
 
 static void A_finger_that_is_kept_from_LVGL_is_not_lifted() {
@@ -844,7 +846,7 @@ int main() {
 #define RUN(test) (printf("%s\n", #test), test())
     RUN(Startup_problems_show_after_the_welcome_screen);
     RUN(A_message_wakes_the_screen);
-    RUN(The_dialog_knows_the_light_although_the_inbox_is_full);
+    RUN(The_dialog_and_relax_know_the_light_although_the_inbox_is_full);
     RUN(A_finger_that_is_kept_from_LVGL_is_not_lifted);
     RUN(Quick_settings_shows_the_settings_and_the_connection);
     RUN(The_status_screen_follows_what_the_user_chose);

@@ -540,12 +540,14 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 - The screen does not dim during a session. After 5 minutes without a touch on an activity that waits for one, the session
   ends by itself, so that a forgotten one cannot drain the battery.
 - After the last activity, `RelaxEndScreen` offers to go again. Leaving early goes straight back to where it was opened.
-- While an alarm, a message or quick settings covers an activity, the session stands still. The 5 minutes do not.
+- While an alarm, a message or quick settings covers an activity, or the screen is turned off, the session stands still. The
+  5 minutes do not.
 
 `main/ui/ui_relax.h` is the session, and shows what an activity looks like in code. **Adding an activity:**
 
 1. Write it as a screen, as in "Adding a screen". At the end of `create`, call `ui_Relax_begin` with what must fade, the
-   function that starts the active phase, and whether it waits for touches. Do not add `RelaxControls`.
+   function that starts the active phase, and whether it waits for touches. Do not add `RelaxControls`. What moves or ends
+   by itself takes its time from `tick`, which stands still with the session. LVGL's timers and animations do not.
 2. When it is done, show the reaction, if it has one, and call `ui_Relax_finish`. The next activity opens by itself.
 3. Add the screen to `ui.h`, to `SCREENS`, and to `ACTIVITIES` in `main/ui/ui_relax.c`, which is the order. All six are
    there already. Those that say so at the top of their file are placeholders, whose file only needs to be replaced.

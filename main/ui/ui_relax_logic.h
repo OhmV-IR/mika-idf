@@ -51,8 +51,9 @@ bool ui_relax_logic_finish(ui_relax_logic_t * logic, bool reaction);  /* False, 
 void ui_relax_logic_skip(ui_relax_logic_t * logic);
 void ui_relax_logic_leave(ui_relax_logic_t * logic);
 
-/* ms went by. hidden: something covers the activity, such as an alarm or quick settings. It then stands still, but a
- * session that nobody touches still ends. touched: the user touched the display in that time.
+/* ms went by. hidden: the activity cannot be seen, because something such as an alarm or quick settings covers it, or
+ * because the display is off. It then stands still, but a session that nobody touches still ends. touched: the user
+ * touched the display in that time.
  * UI_RELAX_NEXT and UI_RELAX_LEAVE are returned again until another activity opens. */
 ui_relax_step_t ui_relax_logic_pass(ui_relax_logic_t * logic, uint32_t ms, bool hidden, bool touched);
 

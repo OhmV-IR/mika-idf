@@ -355,6 +355,7 @@ void ui_replace(const ui_screen_t * screen)
     for(int i = 0; i < s_history_count; i++) {
         if(s_history[i] == screen) s_history_count = i;
     }
+    ui_ignore_touch();  /* This is not always the answer to a tap, so a finger may rest on the glass */
     switch_screen(screen, SLIDE_FADE, true);
 }
 

@@ -38,6 +38,8 @@ static struct {
     uint32_t ticked;      /* When the timer last ran */
 } s_open;
 
+static bool s_dark;  /* The display is off */
+
 static void open_activity(int index)
 {
     ui_replace(index == UI_RELAX_END ? &ui_RelaxEndScreen : s_activities[index]);
@@ -51,6 +53,11 @@ void ui_Relax_start(void)
 bool ui_Relax_is_running(void)
 {
     return s_open.screen && ui_relax_logic_is_running(&s_open.logic);
+}
+
+void ui_Relax_set_dark(bool dark)
+{
+    s_dark = dark;
 }
 
 /* ---- What the user does. on_tick carries it out ---- */
@@ -90,6 +97,7 @@ void ui_Relax_finish(bool reaction)
     s_open.controls = NULL;
     lv_obj_clear_flag(s_open.cover, LV_OBJ_FLAG_HIDDEN);
     lv_obj_move_foreground(s_open.cover);
+    ui_ignore_touch();  /* The cover only stops new touches */
 }
 
 static void on_tick(lv_timer_t * timer)
@@ -99,10 +107,11 @@ static void on_tick(lv_timer_t * timer)
     s_open.ticked = lv_tick_get();
 
     /* Overlays, messages and the screensaver are on the top layer. While a screen slides or fades in, another is active */
-    const bool hidden = lv_obj_get_child_cnt(lv_layer_top()) > 0 || lv_scr_act() != s_open.screen;
+    const bool hidden = s_dark || lv_obj_get_child_cnt(lv_layer_top()) > 0 || lv_scr_act() != s_open.screen;
     const bool touched = lv_disp_get_inactive_time(NULL) <= passed;
     switch(ui_relax_logic_pass(&s_open.logic, passed, hidden, touched)) {
         case UI_RELAX_STAY:
+            if(!hidden && s_open.logic.phase == UI_RELAX_ACTIVE && s_open.activity.tick) s_open.activity.tick(passed);
             break;
         case UI_RELAX_FADE:
             if(s_open.activity.instruction) lv_obj_fade_out(s_open.activity.instruction, UI_RELAX_FADE_MS, 0);

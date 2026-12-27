@@ -23,6 +23,23 @@
  *       ui_Relax_finish(true);
  *   }
  *
+ * One that moves or ends by itself, such as RelaxColorsScreen, also gives .tick = tick, and takes its time only from that:
+ *
+ *   static uint32_t s_time;            // ms in the active phase. Set it to 0 in start: "Again" opens the activity again
+ *
+ *   static void tick(uint32_t ms)      // Not called while quick settings, an alarm or a message covers it
+ *   {
+ *       s_time += ms;
+ *       ...show what belongs to s_time
+ *       if(s_time >= 30 * 1000) ui_Relax_finish(false);
+ *   }
+ *
+ * An lv_timer or lv_anim goes on while something covers the activity, so the user would miss a part of it, and it could
+ * end unseen. Use those only for something short, such as a reaction.
+ *
+ * An activity that makes its own lv_timer must delete it in destroy of its ui_screen_t, and so too an lv_anim whose var is
+ * not a widget. LVGL does not delete these with the screen, and they would go on with widgets that are gone.
+ *
  *   const ui_screen_t ui_RelaxFiveThingsScreen = { .name = "RelaxFiveThingsScreen", .create = create };
  *
  * Call these from the UI task only.
@@ -45,17 +62,27 @@ typedef struct {
      * A widget that is added later would cover them, so make it here and hide it. */
     void (*start)(void);
 
+    /* Optional: ms of the active phase went by, which is about 20 but can be more. So add them up, and don't count calls.
+     * Called only in the active phase, after start, and not while the activity cannot be seen: while an overlay such as
+     * quick settings, an alarm, a message or the screensaver covers it or slides, or while the display is off. That time
+     * is not passed on later either, so an activity that only moves here stands still and then goes on where it was.
+     * It can call ui_Relax_finish, and is not called again after that. */
+    void (*tick)(uint32_t ms);
+
     /* True if the activity only goes on when the user touches it. After 5 minutes without a touch the session then ends.
-     * False if it runs by itself. It must then call ui_Relax_finish at some time. */
+     * False if it runs by itself. It must then call ui_Relax_finish at some time, from tick. While it cannot be seen, the
+     * 5 minutes count for both. */
     bool waits;
 } ui_relax_activity_t;
 
-/* Call it once at the end of the create function of an activity. Nothing needs to be undone when the screen closes. */
+/* Call it once at the end of the create function of an activity. What this makes is gone with the screen, however that
+ * closes. What the activity makes itself, apart from widgets, is for its destroy function: see above. */
 void ui_Relax_begin(lv_obj_t * screen, const ui_relax_activity_t * activity);
 
 /* The activity is done. With a reaction, which the activity shows itself, the controls go, touches do nothing any more,
- * and the next activity comes after 2.5 seconds. Without, it comes at once. The screen still exists when this returns, so
- * it can be called from an event or a timer. While an alarm or a message covers the activity, the session waits.
+ * and the next activity comes after 2.5 seconds. A finger that is down then sends the activity only LV_EVENT_PRESS_LOST,
+ * when it is lifted. Without a reaction, the next activity comes at once. The screen still exists when this returns, so
+ * it can be called from an event or a timer. While something covers the activity, the session waits.
  * Does nothing before the active phase, or a second time. */
 void ui_Relax_finish(bool reaction);
 
@@ -64,6 +91,10 @@ void ui_Relax_start(void);
 
 /* True from the first activity to the end of the last one. The display must not dim then. See UiTask.cpp. */
 bool ui_Relax_is_running(void);
+
+/* Whether the display is off, which the user can do at any time. The session then stands still, as when it is covered.
+ * For UiTask.cpp. */
+void ui_Relax_set_dark(bool dark);
 
 #ifdef UI_SIM
 /* For tests: these activities in place of the real ones, any number of them. NULL undoes it. They must stay in memory. */

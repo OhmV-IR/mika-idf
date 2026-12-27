@@ -132,6 +132,7 @@ static void wait(uint32_t ms)
     for(uint32_t t = 0; t < ms; t += TICK_MS) {
         lv_tick_inc(TICK_MS);
         ui_MessageDialog_set_light(s_light);
+        ui_Relax_set_dark(s_light == UI_LIGHT_OFF);
         lv_timer_handler();
         /* LVGL also counts the stage, which only holds pictures, and its two layers */
         const uint32_t screens = lv_disp_get_default()->screen_cnt - 3;
@@ -5082,28 +5083,39 @@ static void The_clock_page_leads_to_the_time_zone_and_switches_to_24_hours(void)
 
 static struct {
     bool waits, no_instruction;
-    int starts, touches;
+    int starts, touches, moves;
+    uint32_t time, lasts;  /* ms in the active phase, and when to finish, or 0 */
     lv_obj_t * instruction, * area;
 } s_relax;
 
 static void start_relaxing(void) { s_relax.starts++; }
 static void touch_relax(lv_event_t * e) { (void)e; s_relax.touches++; }
+static void move_on_relax(lv_event_t * e) { (void)e; s_relax.moves++; }
+
+static void tick_relax(uint32_t ms)
+{
+    CHECK(s_relax.starts == 1);
+    s_relax.time += ms;
+    if(s_relax.lasts && s_relax.time >= s_relax.lasts) ui_Relax_finish(false);
+}
 
 /* An activity that keeps all drags for itself, on the whole screen, as RelaxSpiralScreen does */
 static void create_relax(lv_obj_t * screen)
 {
-    s_relax.starts = s_relax.touches = 0;
+    s_relax.starts = s_relax.touches = s_relax.moves = 0;
+    s_relax.time = 0;
     s_relax.area = lv_obj_create(screen);
     lv_obj_remove_style_all(s_relax.area);
     lv_obj_set_size(s_relax.area, W, H);
     lv_obj_clear_flag(s_relax.area, LV_OBJ_FLAG_GESTURE_BUBBLE | LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_event_cb(s_relax.area, touch_relax, LV_EVENT_PRESSED, NULL);
+    lv_obj_add_event_cb(s_relax.area, move_on_relax, LV_EVENT_PRESSING, NULL);
     s_relax.instruction = lv_label_create(screen);
     lv_label_set_text(s_relax.instruction, "Trace");
     lv_obj_center(s_relax.instruction);
     ui_Relax_begin(screen, &(ui_relax_activity_t){
         .instruction = s_relax.no_instruction ? NULL : s_relax.instruction,
-        .start = start_relaxing, .waits = s_relax.waits,
+        .start = start_relaxing, .tick = tick_relax, .waits = s_relax.waits,
     });
 }
 
@@ -5276,11 +5288,76 @@ static void A_relax_reaction_stays_for_a_moment_and_takes_no_touches(void)
     TAP_SKIP();
     tap_at(100, 100);
     ui_Relax_finish(false);  /* Only the first one counts */
+    const uint32_t time = s_relax.time;
     wait(400);
     CHECK(ui_is_open(&RELAX[0]) && s_relax.touches == 0 && ui_Relax_is_running());
+    CHECK(s_relax.time == time);  /* The active phase is over */
     wait(2500);
     CHECK(ui_is_open(&RELAX[1]));
+
+    /* Nor from the finger that ended the activity and is still down */
+    start_session(2, false);
+    tap_at(180, 180);
+    wait(FADE_WAIT);
+    press(100, 100);
+    CHECK(s_relax.moves > 0);
+    ui_Relax_finish(true);
+    s_relax.moves = 0;
+    slide_slowly(150, 150);
+    CHECK(s_relax.moves == 0);
+    lift();
+    CHECK(ui_is_open(&RELAX[0]) && s_relax.touches == 1);
     end_session();
+}
+
+static void cover_relax(int with, bool covered)
+{
+    static const ui_screen_t * const OVERLAYS[] = { &ui_QuickSettingsScreen, &ALARM };
+    if(with < 2 && covered) ui_open(OVERLAYS[with]);
+    if(with < 2 && !covered) ui_back();
+    if(with == 2 && covered) ui_MessageDialog_open(&QUESTION);
+    if(with == 2 && !covered) ui_MessageDialog_close();
+    if(with == 3 && covered) ui_open(&ui_Screensaver);
+    if(with == 3 && !covered) ui_close_screensaver();
+    if(with == 3) set_light(covered ? UI_LIGHT_DIMMED : UI_LIGHT_ON);
+    if(with == 4) set_light(covered ? UI_LIGHT_OFF : UI_LIGHT_ON);
+}
+
+static void An_activity_that_runs_by_itself_stands_still_while_it_is_covered(void)
+{
+    s_relax.lasts = 30 * 1000;
+    for(int with = 0; with < 5; with++) {
+        start_session(2, false);
+        CHECK(s_relax.time == 0);  /* Not during the instruction */
+        tap_at(180, 180);
+        wait(FADE_WAIT);
+        wait(10 * 1000);
+        const uint32_t before = s_relax.time;
+        CHECK(before > 10 * 1000 && before < 12 * 1000);
+
+        cover_relax(with, true);
+        wait(60 * 1000);
+        CHECK(s_relax.time == before && ui_is_open(&RELAX[0]) && ui_Relax_is_running());
+
+        /* It goes on where it was, without the time that it missed */
+        cover_relax(with, false);
+        wait(1000);
+        CHECK(s_relax.time > before && s_relax.time <= before + 1000);
+        wait(30 * 1000 - (s_relax.time + 500));
+        CHECK(ui_is_open(&RELAX[0]));
+        wait(1000);
+        CHECK(ui_is_open(&RELAX[1]) && ui_Relax_is_running());
+
+        /* The 5 minutes go on */
+        cover_relax(with, true);
+        wait(5 * 60 * 1000 + 1000);
+        CHECK(!ui_Relax_is_running());
+        cover_relax(with, false);
+        wait(1000);
+        CHECK(ui_is_open(&LIST));
+        end_session();
+    }
+    s_relax.lasts = 0;
 }
 
 static void A_covered_relax_session_waits(void)
@@ -5372,6 +5449,33 @@ static void Replacing_a_screen_fades_and_is_forgotten_by_back(void)
     ui_back();
     wait(500);
     CHECK(ui_is_open(&ui_WelcomeScreen));
+}
+
+static void A_resting_finger_presses_nothing_on_a_screen_that_replaces_another(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    wait(100);
+    s_clicks = 0;
+    press(100, 100);
+    ui_replace(&BUTTON);
+    wait(1000);
+    CHECK(ui_is_open(&BUTTON) && !lv_obj_has_state(lv_obj_get_child(lv_scr_act(), 0), LV_STATE_PRESSED));
+    lift();
+    CHECK(s_clicks == 0);
+    tap_at(100, 100);
+    CHECK(s_clicks == 1);
+
+    /* So a finger that is still on an activity does not end the next instruction */
+    start_session(2, true);
+    tap_at(180, 180);
+    wait(FADE_WAIT);
+    press(100, 100);
+    ui_Relax_finish(false);
+    wait(FADE_WAIT);
+    lift();
+    wait(1000);
+    CHECK(ui_is_open(&RELAX[1]) && s_relax.starts == 0);
+    end_session();
 }
 
 static void Relax_sessions_lose_no_memory(void)
@@ -5558,8 +5662,10 @@ int main(void)
     RUN(The_relax_controls_work_above_an_activity_that_keeps_all_drags);
     RUN(A_relax_reaction_stays_for_a_moment_and_takes_no_touches);
     RUN(A_covered_relax_session_waits);
+    RUN(An_activity_that_runs_by_itself_stands_still_while_it_is_covered);
     RUN(A_forgotten_relax_session_ends);
     RUN(Replacing_a_screen_fades_and_is_forgotten_by_back);
+    RUN(A_resting_finger_presses_nothing_on_a_screen_that_replaces_another);
     RUN(Relax_sessions_lose_no_memory);
     RUN(Opening_and_closing_200_times_loses_no_memory);
     RUN(Only_one_screen_and_overlay_ever_existed);

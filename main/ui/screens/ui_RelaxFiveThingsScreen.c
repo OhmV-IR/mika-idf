@@ -15,7 +15,8 @@ static void create(lv_obj_t * screen)
     lv_obj_set_size(text, 306, 141);
     UI_NAME(text, "Instruction");
 
-    ui_Relax_begin(screen, &(ui_relax_activity_t){ .instruction = text, .waits = true });
+    /* The text stays during the active phase, so nothing fades */
+    ui_Relax_begin(screen, &(ui_relax_activity_t){ .instruction = NULL, .waits = true });
 }
 
 const ui_screen_t ui_RelaxFiveThingsScreen = {
