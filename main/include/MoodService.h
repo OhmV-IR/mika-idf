@@ -19,7 +19,7 @@ bool Mood_Start();
 // time. When it is false, nothing is remembered, so the next wake can ask.
 bool Mood_Ask(bool ui_busy);
 
-// The user does not want to be asked today
+// The user put off the question that Mood_Ask opened. Skips the day it was asked, also if it is after midnight by now
 void Mood_Skip();
 
 // If any day has a mood, so that there is something to see in the chart. None has until ticket 1256 saves them

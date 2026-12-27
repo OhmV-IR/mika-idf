@@ -7,11 +7,17 @@
 static constexpr std::string_view HEADER = "mood 1";
 
 bool MoodLog::Ask(const std::optional<Now>& now, bool busy) {
-    return !busy && now && now->hour >= ASK_FROM_HOUR && Skip(now);
+    if (busy || !now || now->hour < ASK_FROM_HOUR || asked == now->day) {
+        return false;
+    }
+    // Ticket 1256: also return false here if today has a mood already, such as one saved before 18:00 from the app menu
+    asked = now->day;
+    return true;
 }
 
 bool MoodLog::Skip(const std::optional<Now>& now) {
-    if (!now || asked == now->day) {
+    // The day of the question counts since it opened. It is not in the future, unless the clock was put back since
+    if (!now || (asked && *asked <= now->day)) {
         return false;
     }
     asked = now->day;

@@ -499,8 +499,8 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 
 - Asks once a day: the first time the screen wakes after 18:00 local time, `MoodIntroScreen` opens. It never interrupts
   typing, uploading or ringing, and never asks while the time is unknown. When it could not ask, it tries at the next wake.
-- "Not today", or a swipe right, skips the day. It does not ask again until the next day. "Ask my mood" on
-  `MessagesSettingsScreen` turns the question off, and the app menu still opens it.
+- "Not today", or a swipe right, skips the day it asked, also after midnight. The next evening it asks again. "Ask my mood"
+  on `MessagesSettingsScreen` turns the question off, and the app menu still opens it.
 - The switching on of the device is no wake, but a dimmed screen that lights up is. While uploads are on, they count as
   uploading. A message or the low battery screen is not interrupted either, nor are the mood screens themselves.
 - `main/include/MoodService.h` decides this and keeps the day that was asked or skipped, in `mood.txt`. When the question

@@ -26,7 +26,10 @@ class MoodLog {
         // True if the device must ask now. Today then counts as asked, and there is something new to save
         bool Ask(const std::optional<Now>& now, bool busy);
 
-        // Today must not be asked (again). True if there is something new to save
+        // The user put off the question that Ask opened. That skips the day it was asked, not today: Monday's question can
+        // be put off after midnight, and Tuesday evening asks again. So usually nothing changes. Only if the clock was put
+        // back to an earlier day since, or nothing was ever asked, today counts instead. True if there is something new to
+        // save
         bool Skip(const std::optional<Now>& now);
 
         std::string Format() const;

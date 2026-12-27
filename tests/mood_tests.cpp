@@ -143,13 +143,42 @@ static void Busy_or_without_the_time_it_asks_at_a_later_wake() {
     CHECK(other.Ask(At(TODAY, 20), false));
 }
 
-static void Skipping_lasts_until_the_next_day() {
+static void Skipping_is_for_the_day_of_the_question() {
+    const sys_days later = TOMORROW + days(1);
     MoodLog log;
-    CHECK(log.Skip(At(TODAY, 10)));  // Such as on a question that was left open yesterday
-    CHECK(!log.Skip(At(TODAY, 10)));
-    CHECK(!log.Ask(At(TODAY, 18), false));
+    CHECK(log.Ask(At(TODAY, 23), false));
+    CHECK(!log.Skip(At(TODAY, 23)));  // It counts as asked already, so nothing is new
+    CHECK(!log.Ask(At(TODAY, 23), false));
+
+    // After midnight, and the next evening it asks again
+    CHECK(!log.Skip(At(TOMORROW, 0)) && !log.Skip(At(TOMORROW, 17)));
     CHECK(log.Ask(At(TOMORROW, 18), false));
-    CHECK(!log.Skip(At(TOMORROW, 18)));  // It counts as asked already, so nothing is new
+
+    // Left open until the next evening, when a wake makes it the question of that day
+    CHECK(log.Ask(At(later, 19), false) && !log.Skip(At(later, 20)));
+    CHECK(!log.Ask(At(later, 21), false) && log.Ask(At(later + days(1), 18), false));
+}
+
+static void Skipping_with_another_clock_than_when_it_asked() {
+    // Unknown by now: the day of the question still counts
+    MoodLog log;
+    CHECK(log.Ask(At(TODAY, 20), false) && !log.Skip(std::nullopt));
+    CHECK(!log.Ask(At(TODAY, 21), false) && log.Ask(At(TOMORROW, 18), false));
+
+    // It was years ahead, and is put right while the question is open: the user meant today
+    MoodLog ahead;
+    CHECK(ahead.Ask(At(Date(2030, 6, 1), 20), false));
+    CHECK(ahead.Skip(At(TODAY, 17)) && !ahead.Skip(At(TODAY, 17)));
+    CHECK(!ahead.Ask(At(TODAY, 18), false) && ahead.Ask(At(TOMORROW, 18), false));
+
+    // It was behind: that looks the same as a question that was left open, so it rather asks once more
+    MoodLog behind;
+    CHECK(behind.Ask(At(Date(2020, 1, 1), 20), false) && !behind.Skip(At(TODAY, 17)));
+    CHECK(behind.Ask(At(TODAY, 18), false));
+
+    // Nothing was ever asked
+    MoodLog fresh;
+    CHECK(fresh.Skip(At(TODAY, 10)) && !fresh.Ask(At(TODAY, 18), false) && fresh.Ask(At(TOMORROW, 18), false));
 }
 
 static void A_clock_that_jumps_neither_repeats_nor_silences_it() {
@@ -252,22 +281,31 @@ static void The_service_asks_and_remembers() {
     Wait();
     CHECK(Saved() == "mood 1\nasked 2026-12-31\n" && Saves() == 1 && s_news.Receive(&event, 0));
     Mood_Skip();  // Nothing new
+    Set_Time(TOMORROW, 0, 5);
+    Mood_Skip();  // Nor after midnight, so it asks again in the evening
     Wait();
     CHECK(Saves() == 1);
 
     // A save that fails still counts until a restart, and is not tried over and over
     s_save_fails = true;
-    Set_Time(TOMORROW, 9);
-    Mood_Skip();
+    Set_Time(TOMORROW, 18);
+    CHECK(Mood_Ask(false));
     Wait();
     CHECK(Saves() == 2);
-    Set_Time(TOMORROW, 18);
     CHECK(!Mood_Ask(false));
     s_save_fails = false;
     Set_Time(Date(2027, 1, 2), 18);
     CHECK(Mood_Ask(false));
     Wait();
     CHECK(Saved() == "mood 1\nasked 2027-01-02\n");
+
+    // The clock was put back while the question was open
+    Set_Time(TODAY, 12);
+    Mood_Skip();
+    Wait();
+    CHECK(Saved() == "mood 1\nasked 2026-12-31\n");
+    Set_Time(TODAY, 18);
+    CHECK(!Mood_Ask(false));
 }
 
 static void Asked_before_a_restart() {
@@ -303,7 +341,8 @@ int main(int argc, char** argv) {
     } else {
         It_asks_once_a_day_from_18_00();
         Busy_or_without_the_time_it_asks_at_a_later_wake();
-        Skipping_lasts_until_the_next_day();
+        Skipping_is_for_the_day_of_the_question();
+        Skipping_with_another_clock_than_when_it_asked();
         A_clock_that_jumps_neither_repeats_nor_silences_it();
         The_log_is_saved_and_loaded();
         The_service_asks_and_remembers();
