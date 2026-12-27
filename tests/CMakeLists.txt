@@ -1,7 +1,7 @@
 # Tests that run on the PC. Not part of the firmware build. From this folder:
 #   cmake --workflow --preset test
 cmake_minimum_required(VERSION 3.25)
-project(mika_tests CXX)
+project(mika_tests C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -238,6 +238,13 @@ add_test(NAME alarm_restart_24_hour_tests COMMAND alarm_tests restart_24_hour)
 add_test(NAME alarm_unreadable_tests COMMAND alarm_tests unreadable)
 set_tests_properties(alarm_tests alarm_restart_tests alarm_restart_24_hour_tests alarm_unreadable_tests
     PROPERTIES TIMEOUT 120)
+
+# The relax session, without its screens
+add_executable(relax_tests relax_tests.cpp "${MAIN}/ui/ui_relax_logic.c")
+target_include_directories(relax_tests PRIVATE "${MAIN}/ui")
+target_compile_options(relax_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>)
+add_test(NAME relax_tests COMMAND relax_tests)
+set_tests_properties(relax_tests PROPERTIES TIMEOUT 60)
 
 # The calculations behind jumping in a file, which Audio.cpp uses
 add_executable(audio_seek_tests audio_seek_tests.cpp)

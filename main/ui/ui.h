@@ -11,12 +11,14 @@ extern "C" {
 #include "lvgl.h"
 
 #include "ui_events.h"
+#include "ui_relax.h"
 #include "ui_screen.h"
 #include "ui_theme.h"
 #include "components/ui_comp.h"
 #include "components/ui_CheckRow.h"
 #include "components/ui_CurvedTitle.h"
 #include "components/ui_NumberPicker.h"
+#include "components/ui_RelaxControls.h"
 #include "components/ui_WifiSignal.h"
 #include "components/ui_SettingsList.h"
 #include "components/ui_WifiRow.h"
@@ -40,6 +42,14 @@ extern "C" {
 #include "screens/ui_NowPlayingScreen.h"
 #include "screens/ui_PlaylistsScreen.h"
 #include "screens/ui_QuickSettingsScreen.h"
+#include "screens/ui_RelaxStartScreen.h"
+#include "screens/ui_RelaxBreatheScreen.h"
+#include "screens/ui_RelaxSpiralScreen.h"
+#include "screens/ui_RelaxFiveThingsScreen.h"
+#include "screens/ui_RelaxColorsScreen.h"
+#include "screens/ui_RelaxNumbersScreen.h"
+#include "screens/ui_RelaxSquiggleScreen.h"
+#include "screens/ui_RelaxEndScreen.h"
 #include "screens/ui_SettingsScreen.h"
 #include "screens/ui_SettingsTestScreen.h"
 #include "screens/ui_SoundSettingsScreen.h"
@@ -100,6 +110,8 @@ LV_IMG_DECLARE(ui_img_play);
 LV_IMG_DECLARE(ui_img_repeat);
 LV_IMG_DECLARE(ui_img_lock);
 LV_IMG_DECLARE(ui_img_quick_wifi);
+LV_IMG_DECLARE(ui_img_relax_leave);
+LV_IMG_DECLARE(ui_img_relax_skip);
 LV_IMG_DECLARE(ui_img_return);
 LV_IMG_DECLARE(ui_img_save);
 LV_IMG_DECLARE(ui_img_shift);

@@ -13,6 +13,7 @@ static const ui_menu_entry_t ENTRIES[] = {
     {"Cover flow", "CoverFlowEntry", &ui_img_menu_cover_flow, &ui_CoverFlowScreen},
     {"To-do", "ToDoEntry", &ui_img_menu_todo, &ui_ToDoScreen},
     {"Settings", "SettingsEntry", &ui_img_menu_settings, &ui_SettingsScreen},
+    {"Relax", "RelaxEntry", &ui_img_menu_relax, &ui_RelaxStartScreen},
 };
 #define ENTRY_COUNT ((int)(sizeof(ENTRIES) / sizeof(ENTRIES[0])))
 _Static_assert(sizeof(ENTRIES) / sizeof(ENTRIES[0]) <= PER_PAGE * PAGES, "Another page is needed");

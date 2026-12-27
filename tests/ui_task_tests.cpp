@@ -196,6 +196,10 @@ void ui_close_screensaver() { s_screensaver = false; }
 static int s_menu_presses;
 void ui_AppMenu_button() { s_menu_presses++; }
 
+// The relax session
+static bool s_relaxing;
+bool ui_Relax_is_running() { return s_relaxing; }
+
 // The playlists screen, and the library it shows
 const ui_screen_t ui_PlaylistsScreen = {"PlaylistsScreen"};
 static bool s_playlists_open;
@@ -595,6 +599,24 @@ static void The_screensaver_does_not_appear_while_typing() {
     Run_For(100ms);
 }
 
+static void The_screensaver_does_not_appear_during_a_relax_session() {
+    SETTING_DIM_AFTER.Set(5);
+    SETTING_OFF_AFTER.Set(600);
+    Display_Wake();
+    s_relaxing = true;
+    Run_For(17s);  // Longer than one hold and the time to dim together, so it is renewed
+    CHECK(!s_screensaver && Screen() == SCREEN_ACTIVE);
+
+    // The idle time starts again when the session ends
+    s_relaxing = false;
+    Run_For(4s);
+    CHECK(!s_screensaver);
+    Run_For(1500ms);
+    CHECK(s_screensaver);
+    Display_Wake();
+    Run_For(100ms);
+}
+
 static void The_home_screen_follows_the_music_the_battery_and_the_connection() {
     for (const EventType type : {EVENT_PLAYER, EVENT_LIBRARY, EVENT_COVER}) {
         const int shows = s_music_shows;
@@ -839,6 +861,7 @@ int main() {
     RUN(A_low_battery_warning_wakes_the_screen_and_shows_once);
     RUN(The_screensaver_appears_when_idle_and_goes_on_a_touch);
     RUN(The_screensaver_does_not_appear_while_typing);
+    RUN(The_screensaver_does_not_appear_during_a_relax_session);
     RUN(Only_a_single_press_is_for_the_menu);
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures);
     fflush(stdout);

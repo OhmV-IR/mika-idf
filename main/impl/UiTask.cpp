@@ -352,6 +352,25 @@ static void Stay_Awake_While_Typing() {
     }
 }
 
+// Nor during a relax session, which ends by itself when nobody touches it. There is no limit to one that is in use, so
+// the time is short and starts again now and then
+static void Stay_Awake_While_Relaxing() {
+    static constexpr std::chrono::seconds HOLD(10);
+    static bool relaxing = false;
+    static std::chrono::steady_clock::time_point held;
+    const auto now = std::chrono::steady_clock::now();
+    if (ui_Relax_is_running()) {
+        if (!relaxing || now - held > HOLD / 2) {
+            relaxing = true;
+            held = now;
+            Display_KeepAwake(AWAKE_RELAXING, HOLD);
+        }
+    } else if (relaxing) {
+        relaxing = false;
+        Display_KeepAwake(AWAKE_RELAXING, std::chrono::seconds(0));
+    }
+}
+
 // Tells the idle timer about touches, and keeps those from LVGL that must do nothing, such as one that wakes the screen
 static void Read_Touch(lv_indev_drv_t* driver, lv_indev_data_t* data) {
     Lvgl_Touchpad_Read(driver, data);
@@ -399,6 +418,7 @@ void Ui_Loop() {
     Update_Light();
     Lvgl_Loop();
     Stay_Awake_While_Typing();  // After LVGL, which opens and closes the keyboard
+    Stay_Awake_While_Relaxing();
 
 #if CONFIG_UI_SCREENSHOT
     UsbCommands_RunOnUi();

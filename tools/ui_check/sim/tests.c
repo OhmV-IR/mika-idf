@@ -3548,6 +3548,7 @@ static void Every_menu_entry_opens_its_screen_and_swipes_back(void)
         {180, 84, &ui_CoverFlowScreen},
         {270, 84, &ui_ToDoScreen},
         {90, 174, &ui_SettingsScreen},
+        {180, 174, &ui_RelaxStartScreen},
     };
     ui_AppMenu_button();
     wait(600);
@@ -3593,7 +3594,7 @@ static void The_menu_has_a_second_page_when_one_is_not_enough(void)
     ui_AppMenu_set_entries(NULL, 0);
     ui_AppMenu_button();
     wait(600);
-    SWIPE_LEFT();  /* Four features fit on one page */
+    SWIPE_LEFT();  /* The features that exist fit on one page */
     wait(600);
     CHECK(ui_is_open(&ui_AppMenuScreen));
     ui_AppMenu_button();
@@ -5076,6 +5077,320 @@ static void The_clock_page_leads_to_the_time_zone_and_switches_to_24_hours(void)
     ui_open_now(&ui_WelcomeScreen);
 }
 
+/* ---- The relax session ---- */
+#define RELAX_SCREENS 9
+
+static struct {
+    bool waits, no_instruction;
+    int starts, touches;
+    lv_obj_t * instruction, * area;
+} s_relax;
+
+static void start_relaxing(void) { s_relax.starts++; }
+static void touch_relax(lv_event_t * e) { (void)e; s_relax.touches++; }
+
+/* An activity that keeps all drags for itself, on the whole screen, as RelaxSpiralScreen does */
+static void create_relax(lv_obj_t * screen)
+{
+    s_relax.starts = s_relax.touches = 0;
+    s_relax.area = lv_obj_create(screen);
+    lv_obj_remove_style_all(s_relax.area);
+    lv_obj_set_size(s_relax.area, W, H);
+    lv_obj_clear_flag(s_relax.area, LV_OBJ_FLAG_GESTURE_BUBBLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_event_cb(s_relax.area, touch_relax, LV_EVENT_PRESSED, NULL);
+    s_relax.instruction = lv_label_create(screen);
+    lv_label_set_text(s_relax.instruction, "Trace");
+    lv_obj_center(s_relax.instruction);
+    ui_Relax_begin(screen, &(ui_relax_activity_t){
+        .instruction = s_relax.no_instruction ? NULL : s_relax.instruction,
+        .start = start_relaxing, .waits = s_relax.waits,
+    });
+}
+
+static const ui_screen_t RELAX[RELAX_SCREENS] = {
+    { .name = "Relax1", .create = create_relax }, { .name = "Relax2", .create = create_relax },
+    { .name = "Relax3", .create = create_relax }, { .name = "Relax4", .create = create_relax },
+    { .name = "Relax5", .create = create_relax }, { .name = "Relax6", .create = create_relax },
+    { .name = "Relax7", .create = create_relax }, { .name = "Relax8", .create = create_relax },
+    { .name = "Relax9", .create = create_relax },
+};
+static const ui_screen_t * RELAX_LIST[RELAX_SCREENS];
+
+#define TAP_LEAVE() tap_at(152, 312)
+#define TAP_SKIP()  tap_at(208, 312)
+#define FADE_WAIT   1200  /* From one activity to the next, or from the instruction to the active phase */
+
+/* From LIST, with so many activities. Ends on the first one, or on the end screen */
+static void start_session(int count, bool waits)
+{
+    for(int i = 0; i < RELAX_SCREENS; i++) RELAX_LIST[i] = &RELAX[i];
+    ui_Relax_set_activities(RELAX_LIST, count);
+    s_relax.waits = waits;
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&LIST);
+    ui_open_now(&ui_RelaxStartScreen);
+    CHECK(!ui_Relax_is_running());
+    tap_at(180, 180);
+    wait(FADE_WAIT);
+}
+
+static void end_session(void)
+{
+    ui_Relax_set_activities(NULL, 0);
+    ui_open_now(&ui_WelcomeScreen);
+    CHECK(!ui_Relax_is_running());
+}
+
+static void The_relax_session_opens_from_the_menu_and_goes_through_all_activities(void)
+{
+    static const ui_screen_t * const ORDER[] = {
+        &ui_RelaxBreatheScreen, &ui_RelaxSpiralScreen, &ui_RelaxFiveThingsScreen,
+        &ui_RelaxColorsScreen, &ui_RelaxNumbersScreen, &ui_RelaxSquiggleScreen,
+    };
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_AppMenu_button();
+    wait(600);
+    TAP(180, 174);
+    CHECK(ui_is_open(&ui_RelaxStartScreen) && !ui_Relax_is_running());
+    tap_at(180, 40);  /* Anywhere, also on the title */
+    for(int round = 0; round < 2; round++) {
+        wait(FADE_WAIT);
+        for(int i = 0; i < 6; i++) {
+            CHECK(ui_is_open(ORDER[i]) && ui_Relax_is_running());
+            tap_at(180, 180);  /* Ends the instruction */
+            wait(FADE_WAIT);
+            CHECK(ui_is_open(ORDER[i]));
+            TAP_SKIP();
+            wait(FADE_WAIT);
+        }
+        CHECK(ui_is_open(&ui_RelaxEndScreen) && !ui_Relax_is_running());
+        if(round == 0) tap_at(113, 276);  /* Again */
+    }
+    tap_at(247, 276);  /* Done */
+    wait(500);
+    CHECK(ui_is_open(&ui_AppMenuScreen));  /* Where it was opened, and not its start screen */
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+}
+
+static void A_relax_session_works_with_any_number_of_activities(void)
+{
+    static const int COUNTS[] = {0, 1, 2, RELAX_SCREENS};
+    for(int c = 0; c < 4; c++) {
+        start_session(COUNTS[c], true);
+        for(int round = 0; round < 2; round++) {
+            for(int i = 0; i < COUNTS[c]; i++) {
+                CHECK(ui_is_open(&RELAX[i]) && ui_Relax_is_running());
+                tap_at(180, 180);
+                wait(FADE_WAIT);
+                ui_Relax_finish(false);
+                wait(FADE_WAIT);
+            }
+            CHECK(ui_is_open(&ui_RelaxEndScreen) && !ui_Relax_is_running());
+            if(round == 0) tap_at(113, 276);
+            wait(FADE_WAIT);
+        }
+        tap_at(247, 276);
+        wait(500);
+        CHECK(ui_is_open(&LIST));
+    }
+    end_session();
+}
+
+static void The_relax_instruction_fades_after_4_seconds_or_a_tap(void)
+{
+    for(int tapped = 0; tapped < 2; tapped++) {
+        start_session(2, true);
+        CHECK(s_relax.starts == 0 && s_relax.touches == 0 && !lv_obj_has_flag(s_relax.instruction, LV_OBJ_FLAG_HIDDEN));
+        ui_Relax_finish(false);  /* Too early to count */
+        /* The controls are not there yet, so this only ends the instruction */
+        if(tapped) TAP_SKIP();
+        else wait(2500);
+        CHECK(tapped || (s_relax.starts == 0 && lv_obj_get_style_opa(s_relax.instruction, 0) == LV_OPA_COVER));
+        wait(tapped ? 300 : 1600);
+        CHECK(ui_is_open(&RELAX[0]) && s_relax.starts == 1 && s_relax.touches == 0);
+        CHECK(lv_obj_has_flag(s_relax.instruction, LV_OBJ_FLAG_HIDDEN));
+        tap_at(100, 100);
+        CHECK(s_relax.touches == 1);
+        end_session();
+    }
+
+    /* An activity can keep all it shows */
+    s_relax.no_instruction = true;
+    start_session(2, true);
+    wait(4500);
+    CHECK(s_relax.starts == 1 && !lv_obj_has_flag(s_relax.instruction, LV_OBJ_FLAG_HIDDEN));
+    s_relax.no_instruction = false;
+
+    /* A finger that has been down since the instruction touches nothing below it */
+    start_session(2, true);
+    press(100, 100);
+    wait(5000);
+    slide_slowly(150, 150);
+    CHECK(s_relax.starts == 1 && s_relax.touches == 0);
+    lift();
+    CHECK(s_relax.touches == 0);
+    end_session();
+}
+
+static void The_relax_controls_work_above_an_activity_that_keeps_all_drags(void)
+{
+    start_session(3, true);
+    tap_at(180, 180);
+    wait(FADE_WAIT);
+    SWIPE_RIGHT();  /* The activity has it */
+    SWIPE_DOWN();
+    CHECK(ui_is_open(&RELAX[0]) && !ui_has_overlay() && s_relax.touches == 2);
+    tap_at(180, 312);  /* Between the buttons, too */
+    CHECK(ui_is_open(&RELAX[0]) && s_relax.touches == 3);
+    TAP_SKIP();
+    wait(FADE_WAIT);
+    CHECK(ui_is_open(&RELAX[1]));
+    tap_at(180, 180);
+    wait(FADE_WAIT);
+    TAP_LEAVE();
+    wait(500);
+    CHECK(ui_is_open(&LIST) && !ui_Relax_is_running());
+
+    /* During the instruction, a swipe leaves too */
+    start_session(3, true);
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&LIST) && !ui_Relax_is_running());
+
+    /* And the button of the device, at any time */
+    start_session(3, true);
+    ui_AppMenu_button();
+    wait(600);
+    CHECK(ui_is_open(&ui_AppMenuScreen) && !ui_Relax_is_running());
+    end_session();
+}
+
+static void A_relax_reaction_stays_for_a_moment_and_takes_no_touches(void)
+{
+    start_session(2, false);
+    tap_at(180, 180);
+    wait(FADE_WAIT);
+    const uint32_t widgets = lv_obj_get_child_cnt(lv_scr_act());
+    ui_Relax_finish(true);
+    CHECK(lv_obj_get_child_cnt(lv_scr_act()) == widgets - 1);  /* The controls are gone */
+    TAP_SKIP();
+    tap_at(100, 100);
+    ui_Relax_finish(false);  /* Only the first one counts */
+    wait(400);
+    CHECK(ui_is_open(&RELAX[0]) && s_relax.touches == 0 && ui_Relax_is_running());
+    wait(2500);
+    CHECK(ui_is_open(&RELAX[1]));
+    end_session();
+}
+
+static void A_covered_relax_session_waits(void)
+{
+    for(int message = 0; message < 2; message++) {
+        start_session(2, false);
+        if(message) ui_MessageDialog_open(&QUESTION);
+        else ui_open(&ALARM);
+        wait(10 * 1000);
+        CHECK(s_relax.starts == 0);
+        if(message) ui_MessageDialog_close();
+        else ui_back();
+        wait(500);
+        CHECK(ui_is_open(&RELAX[0]) && s_relax.starts == 0);
+        tap_at(180, 180);
+        wait(FADE_WAIT);
+
+        /* An activity that ends below an alarm must not close it */
+        if(message) ui_MessageDialog_open(&QUESTION);
+        else ui_open(&ALARM);
+        wait(600);
+        ui_Relax_finish(false);
+        wait(5000);
+        CHECK(ui_is_open(&RELAX[0]) && ui_is_open(message ? &ui_MessageDialog : &ALARM) && ui_Relax_is_running());
+        if(message) ui_MessageDialog_close();
+        else ui_back();
+        wait(FADE_WAIT + 300);
+        CHECK(ui_is_open(&RELAX[1]));
+    }
+    end_session();
+}
+
+static void A_forgotten_relax_session_ends(void)
+{
+    /* One that waits for touches */
+    start_session(2, true);
+    wait(4 * 60 * 1000);
+    tap_at(100, 100);  /* The 5 minutes start again */
+    wait(4 * 60 * 1000 + 50 * 1000);
+    CHECK(ui_is_open(&RELAX[0]) && ui_Relax_is_running());
+    wait(12 * 1000);
+    CHECK(ui_is_open(&LIST) && !ui_Relax_is_running());
+
+    /* Not one that runs by itself, unless something is open above it */
+    start_session(2, false);
+    wait(20 * 60 * 1000);
+    CHECK(ui_is_open(&RELAX[0]) && ui_Relax_is_running());
+    ui_open(&ui_QuickSettingsScreen);
+    wait(4 * 60 * 1000);
+    CHECK(ui_Relax_is_running());
+    wait(61 * 1000);
+    CHECK(!ui_Relax_is_running() && ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&RELAX[0]));
+    ui_back();
+    wait(1000);
+    CHECK(ui_is_open(&LIST));
+    end_session();
+}
+
+static void create_dark(lv_obj_t * screen) { lv_obj_set_style_bg_color(screen, lv_color_black(), 0); }
+static const ui_screen_t DARK = { .name = "Dark", .create = create_dark };
+
+static void Replacing_a_screen_fades_and_is_forgotten_by_back(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&LIST);
+    ui_open_now(&ui_RelaxEndScreen);
+    wait(100);
+    const lv_color_t before = s_shown[200][10];
+    ui_replace(&DARK);
+    int last = lv_color_brightness(before), steps = 0;
+    for(int t = 0; t < 700; t += TICK_MS) {
+        wait(TICK_MS);
+        const int now = lv_color_brightness(s_shown[200][10]);
+        CHECK(now <= last && last - now < 40);  /* No jump */
+        steps += now != last;
+        last = now;
+    }
+    CHECK(last == 0 && steps > 10 && ui_is_open(&DARK));
+
+    /* A slide after a fade that was cut short shows its pictures as they are */
+    ui_replace(&ui_RelaxEndScreen);
+    wait(200);
+    ui_open(&DARK);
+    wait(TICK_MS * 3);
+    CHECK(lv_color_brightness(s_shown[200][2]) == lv_color_brightness(before));
+    wait(500);
+    ui_replace(&LIST);  /* It is in the history, which then ends before it */
+    wait(700);
+    ui_back();
+    wait(500);
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+}
+
+static void Relax_sessions_lose_no_memory(void)
+{
+    lv_mem_monitor_t before = {0}, after;
+    for(int i = 0; i <= 30; i++) {
+        start_session(2, true);
+        tap_at(180, 180);
+        wait(FADE_WAIT);
+        if(i % 3 == 0) ui_Relax_finish(true);
+        if(i % 3 == 1) TAP_LEAVE();
+        end_session();
+        wait(100);
+        if(i == 0) lv_mem_monitor(&before);
+    }
+    lv_mem_monitor(&after);
+    CHECK(after.used_cnt == before.used_cnt);
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -5237,6 +5552,15 @@ int main(void)
     RUN(The_button_under_a_resting_finger_presses_nothing);
     RUN(Every_menu_entry_opens_its_screen_and_swipes_back);
     RUN(The_menu_has_a_second_page_when_one_is_not_enough);
+    RUN(The_relax_session_opens_from_the_menu_and_goes_through_all_activities);
+    RUN(A_relax_session_works_with_any_number_of_activities);
+    RUN(The_relax_instruction_fades_after_4_seconds_or_a_tap);
+    RUN(The_relax_controls_work_above_an_activity_that_keeps_all_drags);
+    RUN(A_relax_reaction_stays_for_a_moment_and_takes_no_touches);
+    RUN(A_covered_relax_session_waits);
+    RUN(A_forgotten_relax_session_ends);
+    RUN(Replacing_a_screen_fades_and_is_forgotten_by_back);
+    RUN(Relax_sessions_lose_no_memory);
     RUN(Opening_and_closing_200_times_loses_no_memory);
     RUN(Only_one_screen_and_overlay_ever_existed);
     RUN(Only_leaks_count_as_leaks);  /* Last, because it leaks */

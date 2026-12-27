@@ -1046,6 +1046,32 @@ static lv_obj_t * wifi_list_most(void)
     return screen;
 }
 
+/* ---- Relax ---- */
+static lv_obj_t * relax_start(void) { return open(&ui_RelaxStartScreen); }
+static lv_obj_t * relax_end(void) { return open(&ui_RelaxEndScreen); }
+
+/* An activity in its active phase: the instruction has faded, and the controls are there */
+static lv_obj_t * relax_active(const ui_screen_t * activity)
+{
+    lv_obj_t * screen = open(activity);
+    tap(180, 180);
+    for(int i = 0; i < 100; i++) { lv_tick_inc(10); lv_timer_handler(); }
+    return screen;
+}
+
+static lv_obj_t * relax_breathe(void) { return open(&ui_RelaxBreatheScreen); }
+static lv_obj_t * relax_spiral(void) { return open(&ui_RelaxSpiralScreen); }
+static lv_obj_t * relax_five_things(void) { return open(&ui_RelaxFiveThingsScreen); }
+static lv_obj_t * relax_colors(void) { return open(&ui_RelaxColorsScreen); }
+static lv_obj_t * relax_numbers(void) { return open(&ui_RelaxNumbersScreen); }
+static lv_obj_t * relax_squiggle(void) { return open(&ui_RelaxSquiggleScreen); }
+
+/* Only the controls, on the empty active phase of a screen that no list has. The reference is
+ * RelaxNumbersScreen:finding with the numbers painted in the background colour */
+static void create_only_controls(lv_obj_t * screen) { ui_Relax_begin(screen, &(ui_relax_activity_t){ .waits = true }); }
+static const ui_screen_t ONLY_CONTROLS = { .name = "RelaxControls", .create = create_only_controls };
+static lv_obj_t * relax_controls(void) { return relax_active(&ONLY_CONTROLS); }
+
 const ui_scenario_t ui_scenarios[] = {
     { "AppMenuScreen", "page-1", menu_page_1 },
     { "AppMenuScreen", "page-2", menu_page_2 },
@@ -1059,6 +1085,15 @@ const ui_scenario_t ui_scenarios[] = {
     { "PlaylistsScreen", "end", playlists_end },
     { "PlaylistsScreen", "empty", playlists_empty },
     { "PlaylistsScreen", "scanning", playlists_scanning },
+    { "RelaxStartScreen", "default", relax_start },
+    { "RelaxBreatheScreen", "default", relax_breathe },
+    { "RelaxSpiralScreen", "default", relax_spiral },
+    { "RelaxFiveThingsScreen", "default", relax_five_things },
+    { "RelaxColorsScreen", "prompt", relax_colors },
+    { "RelaxNumbersScreen", "default", relax_numbers },
+    { "RelaxSquiggleScreen", "default", relax_squiggle },
+    { "RelaxControls", "default", relax_controls },
+    { "RelaxEndScreen", "default", relax_end },
     { "WelcomeScreen", "default", welcome },
     { "NowPlayingScreen", "playing", now_playing_playing },
     { "NowPlayingScreen", "paused", now_playing_paused },

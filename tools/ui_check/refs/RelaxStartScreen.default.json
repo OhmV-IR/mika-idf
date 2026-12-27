@@ -1,0 +1,44 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Glow",
+      "type": "vector",
+      "box": [
+        -19.12,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "ReadyText",
+      "type": "text",
+      "box": [
+        92.25,
+        133.88,
+        167.62,
+        118.12
+      ]
+    },
+    {
+      "name": "StartText",
+      "type": "text-path",
+      "box": [
+        77.62,
+        16.88,
+        196.88,
+        128.25
+      ]
+    }
+  ]
+}

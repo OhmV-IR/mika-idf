@@ -108,6 +108,7 @@ extern const ui_screen_t ui_Screensaver;
 void ui_open(const ui_screen_t* screen);
 void ui_close_screensaver();
 void ui_AppMenu_button();
+bool ui_Relax_is_running();
 
 extern const ui_screen_t ui_NowPlayingScreen;
 #define UI_NOW_PLAYING_COVER 64
