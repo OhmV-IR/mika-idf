@@ -1,0 +1,84 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Title",
+      "type": "text",
+      "box": [
+        60.0,
+        40.0,
+        240.0,
+        34.0
+      ]
+    },
+    {
+      "name": "Mascot",
+      "type": "frame",
+      "box": [
+        122.0,
+        80.0,
+        116.36,
+        96.77
+      ]
+    },
+    {
+      "name": "MascotImage",
+      "type": "rounded-rectangle",
+      "box": [
+        122.0,
+        93.02,
+        116.36,
+        96.77
+      ]
+    },
+    {
+      "name": "FileName",
+      "type": "text",
+      "box": [
+        40.0,
+        180.0,
+        280.0,
+        23.0
+      ]
+    },
+    {
+      "name": "ProgressBar",
+      "type": "frame",
+      "box": [
+        60.0,
+        213.0,
+        240.0,
+        14.0
+      ]
+    },
+    {
+      "name": "Percent",
+      "type": "text",
+      "box": [
+        80.0,
+        236.0,
+        200.0,
+        27.0
+      ]
+    },
+    {
+      "name": "AddedCount",
+      "type": "text",
+      "box": [
+        70.0,
+        272.0,
+        220.0,
+        20.0
+      ]
+    }
+  ]
+}

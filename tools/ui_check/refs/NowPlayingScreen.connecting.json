@@ -1,0 +1,134 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "StationName",
+      "type": "text",
+      "box": [
+        100.0,
+        24.0,
+        160.0,
+        20.0
+      ]
+    },
+    {
+      "name": "SongTitle",
+      "type": "text",
+      "box": [
+        36.0,
+        121.0,
+        288.0,
+        20.0
+      ]
+    },
+    {
+      "name": "PreviousButton",
+      "type": "instance",
+      "box": [
+        105.0,
+        153.0,
+        27.0,
+        27.0
+      ]
+    },
+    {
+      "name": "NextButton",
+      "type": "instance",
+      "box": [
+        219.0,
+        153.0,
+        27.0,
+        27.0
+      ]
+    },
+    {
+      "name": "Mascot",
+      "type": "frame",
+      "box": [
+        250.88,
+        222.75,
+        61.37,
+        93.1
+      ]
+    },
+    {
+      "name": "SpeechText",
+      "type": "text",
+      "box": [
+        160.88,
+        282.38,
+        105.75,
+        40.5
+      ]
+    },
+    {
+      "name": "SpeechBubble",
+      "type": "frame",
+      "box": [
+        159.75,
+        259.88,
+        103.81,
+        70.47
+      ]
+    },
+    {
+      "name": "StationArt",
+      "type": "frame",
+      "box": [
+        148.0,
+        53.0,
+        64.0,
+        64.0
+      ]
+    },
+    {
+      "name": "RadioIcon",
+      "type": "instance",
+      "box": [
+        160.0,
+        65.0,
+        40.0,
+        40.0
+      ]
+    },
+    {
+      "name": "StopButton",
+      "type": "frame",
+      "box": [
+        162.0,
+        153.0,
+        27.0,
+        27.0
+      ]
+    },
+    {
+      "name": "StopIcon",
+      "type": "instance",
+      "box": [
+        162.0,
+        153.0,
+        27.0,
+        27.0
+      ]
+    },
+    {
+      "name": "ConnectingDots",
+      "type": "frame",
+      "box": [
+        153.0,
+        204.0,
+        54.0,
+        10.0
+      ]
+    }
+  ]
+}

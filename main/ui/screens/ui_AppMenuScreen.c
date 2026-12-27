@@ -10,8 +10,13 @@
 /* Every feature that exists, in the order of the design */
 static const ui_menu_entry_t ENTRIES[] = {
     {"Playlists", "PlaylistsEntry", &ui_img_menu_playlists, &ui_PlaylistsScreen},
+    {"Songs", "SongsEntry", &ui_img_menu_songs, &ui_LibraryScreen},
     {"Cover flow", "CoverFlowEntry", &ui_img_menu_cover_flow, &ui_CoverFlowScreen},
+    {"Radio", "RadioEntry", &ui_img_menu_radio, &ui_RadioStationsScreen},
+    {"Upload", "UploadEntry", &ui_img_menu_upload, &ui_UploadScreen},
     {"To-do", "ToDoEntry", &ui_img_menu_todo, &ui_ToDoScreen},
+    {"Alarm", "AlarmEntry", &ui_img_menu_alarm, &ui_AlarmListScreen},
+    {"Timer", "TimerEntry", &ui_img_menu_timer, &ui_TimerSetScreen},
     {"Settings", "SettingsEntry", &ui_img_menu_settings, &ui_SettingsScreen},
     {"Mood", "MoodEntry", &ui_img_menu_mood, &ui_MoodIntroScreen},
     {"Messages", "MessagesEntry", &ui_img_menu_messages, &ui_MessagesScreen},

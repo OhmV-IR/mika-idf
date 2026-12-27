@@ -25,6 +25,21 @@ void ui_event_set_time(const ui_date_time_t* time);
 void ui_event_set_date(int year, int month, int day);
 void ui_event_set_hour_24(bool on);
 
+#define UI_ALL_SONGS 0
+#define UI_SONG_LETTERS 28
+typedef struct {
+    uint32_t id;
+    const char* title;
+    const char* artist;
+} ui_song_t;
+int ui_event_songs(uint32_t playlist);
+bool ui_event_song(int song, ui_song_t* info);
+int ui_event_song_position(uint32_t id);
+int ui_event_song_letter(int letter);
+void ui_event_song_play(uint32_t playlist, uint32_t id);
+void ui_event_song_play_next(uint32_t id);
+void ui_event_songs_closed(void);
+
 void ui_event_set_brightness(int percent);
 void ui_event_set_dim_after(int seconds);
 void ui_event_set_off_after(int seconds);
@@ -40,6 +55,28 @@ void ui_event_todo_add(const char* text);
 void ui_event_todo_edit(uint32_t id, const char* text);
 void ui_event_todo_tick(uint32_t id, bool ticked);
 void ui_event_todo_full(void);
+bool ui_event_timer_start(uint32_t seconds);
+void ui_event_set_timer_custom(int seconds);
+bool ui_event_timer_active(void);
+typedef enum { UI_TIMER_NONE, UI_TIMER_RUNNING, UI_TIMER_PAUSED, UI_TIMER_FINISHED } ui_timer_state_t;
+typedef enum { UI_TIMER_RINGS, UI_TIMER_STOPS_MUSIC, UI_TIMER_STOPS_AFTER_SONG } ui_timer_end_t;
+typedef struct {
+    ui_timer_state_t state;
+    uint32_t seconds;
+    uint32_t left_ms;
+    ui_timer_end_t end;
+} ui_timer_t;
+typedef enum { UI_SOUND_NONE, UI_SOUND_MUSIC, UI_SOUND_RADIO } ui_sound_t;
+ui_sound_t ui_event_sound_on(void);
+bool ui_event_sleep_timer_start(uint32_t seconds);
+bool ui_event_sleep_timer_start_for_song(void);
+void ui_event_timer_now(ui_timer_t* timer);
+void ui_event_timer_pause(void);
+void ui_event_timer_resume(void);
+void ui_event_timer_cancel(void);
+void ui_event_upload_on(void);
+void ui_event_upload_off(void);
+
 void ui_event_mood_skip(void);
 typedef enum { UI_MOOD_NONE, UI_MOOD_SAD, UI_MOOD_NEUTRAL, UI_MOOD_HAPPY } ui_mood_t;
 bool ui_event_mood_choose(ui_mood_t mood);

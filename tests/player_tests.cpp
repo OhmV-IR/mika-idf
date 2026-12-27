@@ -202,6 +202,7 @@ RadioStatus Radio_Status() {
 void Radio_Play(size_t station) {
     std::lock_guard<std::mutex> lock(s_mutex);
     s_radio.state = RADIO_PLAYING;
+    s_radio.name = "FIP";
     s_radio.station = station;
     s_wanted = &s_other_source;
     s_radio_plays++;
@@ -209,6 +210,10 @@ void Radio_Play(size_t station) {
 void Radio_Stop() {
     std::lock_guard<std::mutex> lock(s_mutex);
     s_radio.state = RADIO_STOPPED;
+}
+static void Remove_Stations() {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    s_radio = {};
 }
 
 bool SD_IsAvailable() {
@@ -684,6 +689,104 @@ static void Test_Other_Sound() {
     CHECK(Is(PLAYER_PAUSED, 2));
 }
 
+// As End_Song, when nothing plays after it
+static void End_Song_And_Stop() {
+    Sound(100);
+    std::lock_guard<std::mutex> lock(s_mutex);
+    s_file.ended = true;
+}
+
+static void Test_Stop_After_Song() {
+    printf("It pauses after the song, once, at the start of the next one\n");
+    CHECK(!Player_StopsAfterSong());
+    Player_Play(1, 1);
+    CHECK(Is(PLAYER_PLAYING, 1));
+    Player_StopAfterSong(true);
+    Player_Next();  // Whichever song plays then
+    CHECK(Is(PLAYER_PLAYING, 2) && Player_StopsAfterSong());
+    Player_Pause();
+    CHECK(Is(PLAYER_PAUSED, 2));
+    Player_Resume();
+    CHECK(Is(PLAYER_PLAYING, 2) && Player_StopsAfterSong());
+    const int plays = Plays();
+    End_Song_And_Stop();
+    CHECK(Is(PLAYER_PAUSED, 3));
+    CHECK(!Player_StopsAfterSong() && Player_Status().position == 0 && Saved().song == LONG_PATH);
+    Sleep(300);
+    CHECK(Plays() == plays);
+    Player_Resume();
+    CHECK(Is(PLAYER_PLAYING, 3) && Start_Ms() == 0);
+    End_Song();
+    CHECK(Is(PLAYER_PLAYING, 4));
+
+    Player_StopAfterSong(true);
+    Player_StopAfterSong(false);  // Never mind
+    End_Song();
+    CHECK(Is(PLAYER_PLAYING, 5));
+
+    Player_SetRepeat(REPEAT_ONE);
+    Player_StopAfterSong(true);
+    End_Song_And_Stop();
+    CHECK(Is(PLAYER_PAUSED, 5) && At(0));
+    Player_SetRepeat(REPEAT_OFF);
+    Player_Resume();
+    CHECK(Is(PLAYER_PLAYING, 5));
+    Player_StopAfterSong(true);
+    End_Song();  // The last one
+    CHECK(Is(PLAYER_STOPPED, 1) && !Player_StopsAfterSong());
+
+    // As LibraryScreen starts songs. It holds for another one that is chosen meanwhile, and "Play next" waits after it
+    Player_Play(LIBRARY_ALL_SONGS, 4);
+    CHECK(Is(PLAYER_PLAYING, 4));
+    Player_StopAfterSong(true);
+    Player_Play(LIBRARY_ALL_SONGS, 2);
+    Player_PlayNext(7);
+    CHECK(Is(PLAYER_PLAYING, 2) && Player_StopsAfterSong());
+    End_Song_And_Stop();
+    CHECK(Is(PLAYER_PAUSED, 7) && At(0) && !Player_StopsAfterSong());
+}
+
+static void Test_Pause_All() {
+    printf("Pausing whatever plays, which a double press starts again\n");
+    Player_Play(1, 2);
+    CHECK(Is(PLAYER_PLAYING, 2));
+    Player_PauseAll();
+    CHECK(Is(PLAYER_PAUSED, 2) && Paused());
+    Player_PauseAll();  // Nothing plays
+    Sleep(200);
+    CHECK(Player_Status().state == PLAYER_PAUSED && Radio_Status().state == RADIO_STOPPED);
+    Double_Press();
+    CHECK(Is(PLAYER_PLAYING, 2) && !Paused());
+
+    Radio_Play(1);
+    CHECK(Is(PLAYER_PAUSED, 2));
+    const int radio_plays = s_radio_plays;
+    Player_PauseAll();
+    CHECK(Wait_For([] { return Radio_Status().state == RADIO_STOPPED; }));
+    Double_Press();
+    CHECK(Wait_For([radio_plays] { return s_radio_plays == radio_plays + 1; }));
+    Double_Press();  // The user stops it, and then the sleep timer ends
+    CHECK(Wait_For([] { return Radio_Status().state == RADIO_STOPPED; }));
+    Player_PauseAll();
+    Sleep(200);
+    const int plays = Plays();
+    Double_Press();
+    CHECK(Wait_For([radio_plays] { return s_radio_plays == radio_plays + 2; }) && Plays() == plays);
+    Player_PauseAll();
+    CHECK(Wait_For([] { return Radio_Status().state == RADIO_STOPPED; }));
+    Player_Resume();  // The music was asked for, so a double press is about that again
+    CHECK(Is(PLAYER_PLAYING, 2));
+    Double_Press();
+    CHECK(Is(PLAYER_PAUSED, 2));
+
+    Radio_Play(1);
+    Player_PauseAll();
+    CHECK(Wait_For([] { return Radio_Status().state == RADIO_STOPPED; }));
+    Remove_Stations();  // So there is only the music to go on with
+    Double_Press();
+    CHECK(Is(PLAYER_PLAYING, 2) && s_radio_plays == radio_plays + 3);
+}
+
 static void Test_Button() {
     printf("A double press plays and pauses\n");
     Player_Play(1, 2);
@@ -692,6 +795,11 @@ static void Test_Button() {
     CHECK(Is(PLAYER_PAUSED, 2) && Paused());
     Double_Press();
     CHECK(Is(PLAYER_PLAYING, 2));
+    Event ringing = {EVENT_BUTTON, {}};
+    ringing.button = {BUTTON_BOOT, PRESS_DOUBLE, true};  // Only ends what rings
+    Events_Publish(ringing);
+    Sleep(500);
+    CHECK(Is(PLAYER_PLAYING, 2) && !Paused());
     Event single = {EVENT_BUTTON, {}};
     single.button = {BUTTON_BOOT, PRESS_SINGLE};
     Events_Publish(single);
@@ -1039,6 +1147,8 @@ int main(int argc, char** argv) {
         Test_Saves_While_Playing();
         Test_Other_Sound();
         Test_Button();
+        Test_Stop_After_Song();
+        Test_Pause_All();
         Test_Card();
         Test_Card_In_Use();
         Test_Commands();

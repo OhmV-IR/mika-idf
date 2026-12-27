@@ -37,8 +37,22 @@ typedef struct {
     uint32_t seconds;       /* Its length, 0 if unknown */
 } ui_now_playing_t;
 
-/* These do nothing while the screen is closed. percent is 0 to 100, or negative if unknown */
+typedef enum {
+    UI_RADIO_STOPPED,     /* Also after it gave up on a station */
+    UI_RADIO_CONNECTING,  /* Also after a dropout */
+    UI_RADIO_LIVE,
+} ui_radio_state_t;
+
+typedef struct {
+    ui_radio_state_t state;
+    const char * station;
+    const char * song;      /* "" if the station does not send it. Only shown while it is live */
+} ui_radio_t;
+
+/* These do nothing while the screen is closed. The first two decide whether the screen shows the music or the radio.
+ * percent is 0 to 100, or negative if unknown */
 void ui_NowPlayingScreen_set(const ui_now_playing_t * now);
+void ui_NowPlayingScreen_set_radio(const ui_radio_t * radio);
 void ui_NowPlayingScreen_set_battery(int percent);
 void ui_NowPlayingScreen_set_wifi(ui_wifi_t wifi);
 void ui_NowPlayingScreen_set_unread(int count); /* Messages of the device. A mark that opens them shows while there are any */

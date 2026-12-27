@@ -20,6 +20,7 @@ extern "C" {
 #include "components/ui_NumberPicker.h"
 #include "components/ui_RelaxControls.h"
 #include "components/ui_Spiral.h"
+#include "components/ui_TimerMark.h"
 #include "components/ui_WifiSignal.h"
 #include "components/ui_SettingsList.h"
 #include "components/ui_WifiRow.h"
@@ -27,6 +28,7 @@ extern "C" {
 /* Screens. Also add each one to SCREENS in ui.c, or to PAGES in ui_SettingsScreen.c */
 #include "screens/ui_AboutScreen.h"
 #include "screens/ui_AlarmHourScreen.h"
+#include "screens/ui_AlarmListScreen.h"
 #include "screens/ui_AlarmMinuteScreen.h"
 #include "screens/ui_AlarmRepeatScreen.h"
 #include "screens/ui_AmPmScreen.h"
@@ -39,6 +41,7 @@ extern "C" {
 #include "screens/ui_DisplaySettingsScreen.h"
 #include "screens/ui_KeyboardScreen.h"
 #include "screens/ui_KeyboardTestScreen.h"
+#include "screens/ui_LibraryScreen.h"
 #include "screens/ui_LicencesScreen.h"
 #include "screens/ui_MessageDialog.h"
 #include "screens/ui_MessagesScreen.h"
@@ -57,12 +60,18 @@ extern "C" {
 #include "screens/ui_RelaxNumbersScreen.h"
 #include "screens/ui_RelaxSquiggleScreen.h"
 #include "screens/ui_RelaxEndScreen.h"
+#include "screens/ui_RadioStationsScreen.h"
+#include "screens/ui_RingingScreen.h"
 #include "screens/ui_SettingsScreen.h"
 #include "screens/ui_SettingsTestScreen.h"
 #include "screens/ui_SoundSettingsScreen.h"
 #include "screens/ui_StorageScreen.h"
+#include "screens/ui_TimerCustomScreens.h"
+#include "screens/ui_TimerRunningScreen.h"
+#include "screens/ui_TimerSetScreen.h"
 #include "screens/ui_TimezoneScreen.h"
 #include "screens/ui_ToDoScreen.h"
+#include "screens/ui_UploadScreen.h"
 #include "screens/ui_WelcomeScreen.h"
 #include "screens/ui_LowBatteryScreen.h"
 #include "screens/ui_WifiListScreen.h"
@@ -78,6 +87,8 @@ LV_IMG_DECLARE(ui_img_mascot4);
 LV_IMG_DECLARE(ui_img_mascot5);
 LV_IMG_DECLARE(ui_img_mascot_small);
 LV_IMG_DECLARE(ui_img_mascot_settings);
+LV_IMG_DECLARE(ui_img_mascot_alarm);
+LV_IMG_DECLARE(ui_img_mascot_timer);
 LV_IMG_DECLARE(ui_img_mascot_tiny);
 LV_IMG_DECLARE(ui_img_speech_bubble);
 LV_IMG_DECLARE(ui_img_speech_bubble_mood);
@@ -131,7 +142,10 @@ LV_IMG_DECLARE(ui_img_mood_happy_33);
 LV_IMG_DECLARE(ui_img_mood_happy_54);
 LV_IMG_DECLARE(ui_img_mood_happy_78);
 LV_IMG_DECLARE(ui_img_pause);
+LV_IMG_DECLARE(ui_img_playing);
 LV_IMG_DECLARE(ui_img_play);
+LV_IMG_DECLARE(ui_img_radio);
+LV_IMG_DECLARE(ui_img_radio_large);
 LV_IMG_DECLARE(ui_img_repeat);
 LV_IMG_DECLARE(ui_img_lock);
 LV_IMG_DECLARE(ui_img_quick_wifi);
@@ -139,12 +153,14 @@ LV_IMG_DECLARE(ui_img_relax_leave);
 LV_IMG_DECLARE(ui_img_relax_skip);
 LV_IMG_DECLARE(ui_img_return);
 LV_IMG_DECLARE(ui_img_save);
+LV_IMG_DECLARE(ui_img_sd_card);
 LV_IMG_DECLARE(ui_img_shift);
 LV_IMG_DECLARE(ui_img_show);
 LV_IMG_DECLARE(ui_img_shuffle);
 LV_IMG_DECLARE(ui_img_skip_next);
 LV_IMG_DECLARE(ui_img_skip_previous);
 LV_IMG_DECLARE(ui_img_sound);
+LV_IMG_DECLARE(ui_img_stop);
 LV_IMG_DECLARE(ui_img_storage);
 LV_IMG_DECLARE(ui_img_tick);
 LV_IMG_DECLARE(ui_img_todo_weee);
@@ -154,6 +170,7 @@ LV_IMG_DECLARE(ui_img_volume_up);
 LV_IMG_DECLARE(ui_img_wifi);
 LV_IMG_DECLARE(ui_img_wifi_dot);
 LV_IMG_DECLARE(ui_img_wifi_inner_arc);
+LV_IMG_DECLARE(ui_img_wifi_large);
 LV_IMG_DECLARE(ui_img_wifi_outer_arc);
 LV_IMG_DECLARE(ui_img_wifi_small_dot);
 LV_IMG_DECLARE(ui_img_wifi_small_inner_arc);

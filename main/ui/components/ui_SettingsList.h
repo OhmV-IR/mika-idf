@@ -11,7 +11,8 @@
  * Rows move to the right near the top and bottom, to keep their text inside the round glass.
  * Everything is deleted with the screen.
  *
- * WifiListScreen has the same list without the mascot, with rows of its own that come and go.
+ * WifiListScreen has the same list without the mascot, with rows of its own that come and go. RadioStationsScreen has it
+ * with rows that draw themselves.
  */
 #pragma once
 
@@ -60,17 +61,21 @@ typedef struct {
 /* A slider from 0 to 100%. It keeps the pointer, so make slider a static constant. Set its value afterwards. */
 lv_obj_t * ui_SettingsList_add_slider(lv_obj_t * list, const ui_slider_t * slider);
 
-/* ---- Rows of a name over a line of text, as on TimezoneScreen ----
+/* ---- Rows of a name over a line of text, as on TimezoneScreen and RadioStationsScreen ----
  * Such a row is one object that draws itself and keeps no texts, so that a list can have hundreds of them. */
 typedef struct {
     const char * name;   /* Only read while the row is drawn */
-    char text[48];       /* Below the name. Both are one line, and end in dots if they do not fit */
+    char text[48];       /* Below the name. Both are one line, and end in dots if they do not fit. If this is empty, the
+                          * name is in the middle */
     bool tick, chevron;  /* On the right */
+    const lv_img_dsc_t * icon;  /* On the left. NULL for none */
+    lv_color_t icon_color;
 } ui_detail_t;
 
 typedef struct {
     void (*describe)(int i, ui_detail_t * detail);  /* Fills in row i. Asked each time it is drawn, so keep it quick */
     void (*tapped)(int i);                          /* May open another screen */
+    void (*held)(int i);                            /* The finger stayed on it, which then is no tap. May be NULL */
 } ui_details_t;
 
 /* Adds count rows, numbered from 0, and returns the first. The others follow it among the children of the list. It keeps

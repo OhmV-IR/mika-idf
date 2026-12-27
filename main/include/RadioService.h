@@ -18,6 +18,7 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -27,6 +28,10 @@
 bool Radio_Start();
 
 std::vector<RadioStation> Radio_Stations();
+
+// Calls this for each of them, in their order, without a copy of the list, which takes up to about 10 KB of internal
+// memory. It must be quick and call nothing of the radio.
+void Radio_EachStation(const std::function<void(const RadioStation&)>& read);
 
 // Plays this station of Radio_Stations. Does nothing if there is no such station.
 void Radio_Play(size_t station);
@@ -47,6 +52,9 @@ struct RadioStatus {
 };
 
 RadioStatus Radio_Status();
+
+// There is a network that a station can be played over
+bool Radio_HasWifi();
 
 // ---- Changing the list ----
 
@@ -78,3 +86,7 @@ enum RadioSave : uint8_t {
 // list, under its name or a new one, or if it is the only one that changed, and otherwise stops. With a new address it
 // connects again. Returns once the list is stored, which takes a moment, so do not call it from the UI task.
 RadioSave Radio_SaveStations(const std::vector<RadioStation>& stations);
+
+// Removes this station, if it is still in the list. The same as saving the list without it, but it returns at once: the
+// list changes a moment later. If that fails, the user is told, and the station stays.
+void Radio_RemoveStation(const RadioStation& station);

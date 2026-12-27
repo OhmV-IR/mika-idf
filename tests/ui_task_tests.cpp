@@ -1,5 +1,6 @@
 // Tests how the UI task joins messages, the idle timer and the touch panel, with a pretend LVGL and dialog. The real
 // dialog is tested by tools/ui_check/sim/tests.c. See CMakeLists.txt for how to run them.
+#include "AlarmList.h"
 #include "ClockService.h"
 #include "DisplayService.h"
 #include "Display_ST77916.h"
@@ -13,8 +14,10 @@
 #include "Services.h"
 #include "Settings.h"
 #include "SettingsStore.h"
+#include "StationList.h"
 #include "TodoService.h"
 #include "UiTask.h"
+#include "UploadService.h"
 #include "WifiService.h"
 #include "esp_app_desc.h"
 #include "ui.h"
@@ -74,12 +77,15 @@ void ui_startup_done() { s_startups_done++; }
 void lv_refr_now(lv_disp_t*) { s_pictures += s_ui_made; }  // Only counts once there is something to draw
 void ui_ClockScreen_set_time(int, int) {}
 
-static bool s_clock_24_hour, s_alarm_24_hour, s_repeat_24_hour, s_clock_page_24_hour;
+static bool s_clock_24_hour, s_alarm_24_hour, s_repeat_24_hour, s_alarm_list_24_hour, s_clock_page_24_hour;
 static int s_zone_refreshes, s_clock_page_refreshes;
 void ui_ClockScreen_set_24_hour(bool on) { s_clock_24_hour = on; }
 void ui_AlarmHourScreen_set_24_hour(bool on) { s_alarm_24_hour = on; }
 void ui_AlarmRepeatScreen_set_24_hour(bool on) { s_repeat_24_hour = on; }
+void ui_AlarmListScreen_set_24_hour(bool on) { s_alarm_list_24_hour = on; }
 void ui_ClockSettingsScreen_set_24_hour(bool on) { s_clock_page_24_hour = on; }
+static uint32_t s_timer_custom;
+void ui_TimerSetScreen_set_custom(uint32_t seconds) { s_timer_custom = seconds; }
 void ui_TimezoneScreen_refresh() { s_zone_refreshes++; }
 void ui_ClockSettingsScreen_refresh() { s_clock_page_refreshes++; }
 static int s_album_updates, s_cover_updates, s_song_updates;
@@ -152,6 +158,19 @@ static ui_wifi_t s_home_wifi;
 void ui_NowPlayingScreen_set_battery(int percent) { s_home_battery = percent; }
 void ui_NowPlayingScreen_set_wifi(ui_wifi_t wifi) { s_home_wifi = wifi; }
 void NowPlaying_Show() { s_music_shows++; }
+
+// What the alarm list hears of. AlarmList.cpp has tests of its own
+static int s_alarm_shows;
+static MessageAnswer s_alarm_answer;
+void AlarmList_Show() { s_alarm_shows++; }
+void AlarmList_Answer(const MessageAnswer& answer) { s_alarm_answer = answer; }
+
+// The radio stations screen. StationList.cpp has tests of its own too
+static int s_station_shows;
+static std::vector<MessageAnswer> s_station_answers;
+void StationList_Show() { s_station_shows++; }
+void StationList_Answer(const MessageAnswer& answer) { s_station_answers.push_back(answer); }
+
 void Lvgl_Touchpad_Read(lv_indev_drv_t*, lv_indev_data_t* data) {
     data->state = s_pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
@@ -171,6 +190,24 @@ void ui_ToDoScreen_set(const ui_todo_t* items, int count) {
         s_todos_shown += std::to_string(items[i].id) + (items[i].ticked ? "+" : "-") + items[i].text + ";";
     }
 }
+
+// The upload screen, and the service behind it
+const ui_screen_t ui_UploadScreen = {"UploadScreen"};
+static bool s_upload_open;
+static int s_upload_sets, s_upload_stops;
+static ui_upload_state_t s_upload_state;
+static std::string s_upload_texts;
+static int s_upload_percent;
+static UploadInfo s_upload;
+UploadInfo Upload_Info() { return s_upload; }
+void ui_UploadScreen_set(const ui_upload_t* upload) {
+    s_upload_sets++;
+    s_upload_state = upload->state;
+    s_upload_texts = std::string(upload->address) + " " + upload->pin + " " + upload->network + " " + upload->password +
+                     " " + upload->file + " " + std::to_string(upload->files);
+    s_upload_percent = upload->percent;
+}
+void ui_UploadScreen_stopped() { s_upload_stops++; }
 
 // The messages of the device, and the screens that show them
 static std::vector<MailboxItem> s_mails;
@@ -197,7 +234,13 @@ static int s_theme = -2, s_picker_refreshes;
 void ui_theme_set(int hue) { s_theme = hue; }
 void ui_ColorPickerScreen_refresh() { s_picker_refreshes++; }
 static bool s_mails_awake;
-void ui_MessagesScreen_set_awake(bool awake) { s_mails_awake = awake; }
+static bool s_alarm_shown, s_alarm_shown_first;  // Before the messages count as seen
+void ui_MessagesScreen_set_awake(bool awake) {
+    if (awake && !s_mails_awake) {
+        s_alarm_shown_first = s_alarm_shown;
+    }
+    s_mails_awake = awake;
+}
 void ui_NowPlayingScreen_set_unread(int count) { s_home_unread = count; }
 void ui_AppMenu_set_unread(int count) { s_menu_unread = count; }
 static bool s_messages_on, s_ask_mood, s_messages_24_hour;
@@ -283,6 +326,17 @@ void ui_close_screensaver() { s_screensaver = false; }
 static int s_menu_presses;
 void ui_AppMenu_button() { s_menu_presses++; }
 
+// The ringing screen, and the alarm service behind it
+static ui_ringing_t s_ringing;
+static int s_ringing_shows, s_stops, s_snoozes;
+void ui_RingingScreen_show(const ui_ringing_t* ringing) {
+    s_ringing = *ringing;
+    s_ringing_shows++;
+    s_alarm_shown = ringing->alarm;
+}
+void Ringing_Stop() { s_stops++; }
+void Ringing_Snooze() { s_snoozes++; }
+
 // The relax session
 static bool s_relaxing;
 bool ui_Relax_is_running() { return s_relaxing; }
@@ -314,12 +368,23 @@ void ui_PlaylistsScreen_set(const ui_playlist_t* playlists, uint32_t count, bool
 }
 void ui_PlaylistsScreen_set_playing(uint32_t playlist) { s_playing = playlist; }
 
+// The library screen, which asks for the songs itself
+const ui_screen_t ui_LibraryScreen = {"LibraryScreen"};
+static int s_song_updates_of_library;
+static bool s_songs_scanning;
+static uint32_t s_song_marked;
+void ui_LibraryScreen_update(bool scanning) {
+    s_song_updates_of_library++;
+    s_songs_scanning = scanning;
+}
+void ui_LibraryScreen_set_playing(uint32_t song) { s_song_marked = song; }
+
 bool ui_is_open(const ui_screen_t* screen) {
     return (screen == &ui_MessageDialog && s_open) || (screen == &ui_LowBatteryScreen && s_low_battery) ||
            (screen == &ui_PlaylistsScreen && s_playlists_open) || (screen == &ui_WifiListScreen && s_list_open) ||
            (screen == &ui_ToDoScreen && s_todo_open) || (screen == &ui_Screensaver && s_screensaver) ||
-           (screen == &ui_KeyboardScreen && s_keyboard) || (screen == &ui_MessagesScreen && s_mails_open) ||
-           (s_mood_open != nullptr && screen == s_mood_open);
+           (screen == &ui_KeyboardScreen && s_keyboard) || (screen == &ui_UploadScreen && s_upload_open) ||
+           (screen == &ui_MessagesScreen && s_mails_open) || (s_mood_open != nullptr && screen == s_mood_open);
 }
 bool ui_LowBatteryScreen_open(int percent, bool shutting_down, void (*closed)()) {
     if (s_open && !shutting_down) {
@@ -596,9 +661,26 @@ static void The_playlists_screen_shows_the_library_and_the_one_in_use() {
     s_playlists_open = false;
 }
 
+static void The_library_screen_hears_of_the_library_and_the_player() {
+    Publish_Library(true, 1);
+    CHECK(s_songs_scanning);
+    const int updates = s_song_updates_of_library;
+    Publish_Library(false, 2);
+    CHECK(s_song_updates_of_library == updates + 1 && !s_songs_scanning);
+
+    Publish_Playing(LIBRARY_ALL_SONGS, 8);
+    CHECK(s_song_marked == 8);
+    Event event = {EVENT_PLAYER, {}};  // After the last song: still the song of the queue, but it does not play
+    event.player.state = PLAYER_STOPPED;
+    event.player.song = 8;
+    Events_Publish(event);
+    Ui_Loop();
+    CHECK(s_song_marked == LIBRARY_NO_SONG);
+}
+
 static void Publish_Wifi(WifiState state, WifiFailure failure, bool asked) {
     Event event = {EVENT_WIFI, {}};
-    event.wifi = {state, failure, asked, "Home"};
+    event.wifi = {state, failure, asked, false, "Home"};
     Events_Publish(event);
     Ui_Loop();
 }
@@ -740,6 +822,21 @@ static void The_screensaver_does_not_appear_while_typing() {
     Run_For(100ms);
 }
 
+static void The_radio_stations_follow_the_radio_and_the_connection() {
+    for (const EventType type : {EVENT_RADIO, EVENT_WIFI}) {
+        const int shows = s_station_shows;
+        Events_Publish({type, {}});
+        Ui_Loop();
+        CHECK(s_station_shows == shows + 1);
+    }
+    s_station_answers.clear();
+    const uint32_t question = Message_Ask("Remove station?", "", "Remove");
+    Ui_Loop();
+    Close(true);
+    Ui_Loop();
+    CHECK(s_station_answers.size() == 1 && s_station_answers[0].question == question && s_station_answers[0].confirmed);
+}
+
 static void The_screensaver_does_not_appear_during_a_relax_session() {
     SETTING_DIM_AFTER.Set(5);
     SETTING_OFF_AFTER.Set(600);
@@ -759,7 +856,7 @@ static void The_screensaver_does_not_appear_during_a_relax_session() {
 }
 
 static void The_home_screen_follows_the_music_the_battery_and_the_connection() {
-    for (const EventType type : {EVENT_PLAYER, EVENT_LIBRARY, EVENT_COVER}) {
+    for (const EventType type : {EVENT_PLAYER, EVENT_LIBRARY, EVENT_COVER, EVENT_RADIO}) {
         const int shows = s_music_shows;
         Events_Publish({type, {}});
         Ui_Loop();
@@ -865,6 +962,7 @@ static void Times_follow_the_12_or_24_hour_setting_and_the_minute() {
     SETTING_HOUR_24.Set(true);
     Ui_Loop();
     CHECK(s_clock_24_hour && s_alarm_24_hour && s_repeat_24_hour && s_clock_page_24_hour && s_zone_refreshes == 1);
+    CHECK(s_alarm_list_24_hour);
 
     // A screen that opens gets it too
     s_clock_24_hour = s_alarm_24_hour = s_repeat_24_hour = s_clock_page_24_hour = false;
@@ -885,6 +983,14 @@ static void Times_follow_the_12_or_24_hour_setting_and_the_minute() {
     SETTING_HOUR_24.Set(false);
     Ui_Loop();
     CHECK(!s_clock_24_hour && !s_alarm_24_hour && !s_repeat_24_hour && !s_clock_page_24_hour);
+}
+
+static void The_timer_screen_gets_the_last_custom_time() {
+    ui_event_opened();
+    CHECK(s_timer_custom == 15 * 60);
+    SETTING_TIMER_CUSTOM.Set(4679);
+    Ui_Loop();
+    CHECK(s_timer_custom == 4679);
 }
 
 // With the shortest times: dimmed after 5 seconds and off after 10
@@ -976,6 +1082,228 @@ static void Only_a_single_press_is_for_the_menu() {
     CHECK(s_menu_presses == before + 1);
     Ui_Loop();  // Once for each press
     CHECK(s_menu_presses == before + 1);
+}
+
+static void Publish_Alarm(bool alarm, bool timer, uint32_t list = 0) {
+    Event event = {EVENT_ALARM, {}};
+    event.alarm = {alarm, timer, 6, 30, list};
+    Events_Publish(event);
+}
+
+static void The_alarm_list_hears_of_the_alarms_the_minute_and_the_answers() {
+    s_alarm_shows = 0;
+    ui_event_opened();  // Also before the alarm service has said anything
+    CHECK(s_alarm_shows > 0);
+    Ui_Loop();
+
+    s_alarm_shows = 0;
+    Publish_Alarm(false, false, 7);
+    Ui_Loop();
+    CHECK(s_alarm_shows == 1);
+    Event change = {EVENT_CLOCK_CHANGE, {}};  // The first time, or another minute
+    change.clock_change = {true, true, true};
+    Events_Publish(change);
+    Ui_Loop();
+    CHECK(s_alarm_shows == 2);
+
+    Event answer = {EVENT_ANSWER, {}};
+    answer.answer = {12345, true};
+    Events_Publish(answer);
+    Ui_Loop();
+    CHECK(s_alarm_answer.question == 12345 && s_alarm_answer.confirmed);
+}
+
+static void The_ringing_screen_follows_what_rings() {
+    SETTING_HOUR_24.Set(false);
+    Ui_Loop();
+    const int before = s_ringing_shows;
+    Publish_Alarm(false, false, 1);  // Only the list of alarms changed
+    Ui_Loop();
+    CHECK(s_ringing_shows == before);
+
+    Publish_Alarm(true, false, 1);
+    Ui_Loop();
+    CHECK(s_ringing_shows == before + 1 && s_ringing.alarm && !s_ringing.timer);
+    CHECK(s_ringing.hour == 6 && s_ringing.minute == 30 && !s_ringing.hour_24);
+    Publish_Alarm(true, false, 2);  // The same again, to the eye
+    Ui_Loop();
+    Ui_Loop();
+    CHECK(s_ringing_shows == before + 1);
+
+    SETTING_HOUR_24.Set(true);
+    Ui_Loop();
+    CHECK(s_ringing_shows == before + 2 && s_ringing.hour_24);
+
+    // The timer joins, and says for how long it was set, also with a full inbox
+    Event timer = {EVENT_TIMER, {}};
+    timer.timer = {TIMER_RINGING, 600, 0};
+    Events_Publish(timer);
+    Publish_Alarm(true, true, 2);
+    Event clock = {EVENT_CLOCK, {}};
+    for (size_t i = 0; i < 2 * EventInbox::CAPACITY; i++) {
+        Events_Publish(clock);
+    }
+    Ui_Loop();
+    CHECK(s_ringing_shows == before + 3 && s_ringing.alarm && s_ringing.timer && s_ringing.timer_seconds == 600);
+
+    ui_event_ringing_stop();
+    ui_event_ringing_snooze();
+    CHECK(s_stops == 1 && s_snoozes == 1);
+
+    Publish_Alarm(false, false, 2);
+    Ui_Loop();
+    CHECK(s_ringing_shows == before + 4 && !s_ringing.alarm && !s_ringing.timer);
+    SETTING_HOUR_24.Set(false);
+    Ui_Loop();
+    CHECK(s_ringing_shows == before + 4);  // Nothing is shown, so nothing changes
+}
+
+static void An_alarm_that_wakes_the_screen_shows_before_messages_count_as_seen() {
+    Display_TurnOff();
+    Ui_Loop();
+    CHECK(!s_mails_awake);
+    s_alarm_shown_first = false;
+    Publish_Alarm(true, false);  // In this order, as the alarm service does
+    Display_Wake();
+    Ui_Loop();
+    CHECK(s_mails_awake && s_alarm_shown_first);
+    Publish_Alarm(false, false);
+    Ui_Loop();
+    CHECK(!s_alarm_shown);
+}
+
+static void Any_press_while_something_rings_snoozes_and_is_not_for_the_menu() {
+    const int menu = s_menu_presses;
+    const int snoozes = s_snoozes;
+    for (const PressKind kind : {PRESS_SINGLE, PRESS_DOUBLE, PRESS_LONG}) {
+        Event event = {EVENT_BUTTON, {}};
+        event.button = {BUTTON_BOOT, kind, true};
+        Events_Publish(event);
+    }
+    Ui_Loop();
+    CHECK(s_snoozes == snoozes + 3 && s_menu_presses == menu);
+}
+
+static void Publish_Upload() {
+    Event event = {EVENT_UPLOAD, {}};
+    event.upload = s_upload.status;
+    Events_Publish(event);
+    Ui_Loop();
+}
+
+static void Put_Card(CardState card) {
+    Event event = {EVENT_PLAYER, {}};
+    event.player.card = card;
+    Events_Publish(event);
+    Ui_Loop();
+}
+
+static void The_upload_screen_follows_uploads_and_the_card() {
+    Put_Card(STORAGE_CARD_READY);
+    s_upload = {};
+    s_upload.status.state = UPLOAD_STARTING;
+    Publish_Upload();
+    CHECK(s_upload_sets == 0);  // Not open
+    s_upload_open = true;
+    ui_event_opened();
+    CHECK(s_upload_sets > 0 && s_upload_state == UI_UPLOAD_STARTING);
+
+    s_upload.status.state = UPLOAD_ON;
+    s_upload.pin = "123456";
+    Publish_Upload();
+    CHECK(s_upload_state == UI_UPLOAD_STARTING);  // No address yet
+    s_upload.address = "http://10.0.0.5";
+    Publish_Upload();
+    CHECK(s_upload_state == UI_UPLOAD_READY && s_upload_texts == "http://10.0.0.5 123456    0");
+    s_upload.hotspot = true;
+    s_upload.network = "Mine";
+    s_upload.password = "secret";
+    Publish_Upload();
+    CHECK(s_upload_state == UI_UPLOAD_HOTSPOT && s_upload_texts == "http://10.0.0.5 123456 Mine secret  0");
+
+    s_upload.file = "song.flac";
+    s_upload.status.receiving = true;
+    s_upload.status.received = 3000000000U;
+    s_upload.status.size = 4000000000U;
+    s_upload.status.files = 2;
+    Publish_Upload();
+    CHECK(s_upload_state == UI_UPLOAD_RECEIVING && s_upload_percent == 75);
+    CHECK(s_upload_texts == "http://10.0.0.5 123456 Mine secret song.flac 2");
+    s_upload.status.receiving = false;
+
+    Put_Card(STORAGE_CARD_NONE);
+    CHECK(s_upload_state == UI_UPLOAD_NO_CARD);
+    Put_Card(STORAGE_CARD_UNREADABLE);
+    CHECK(s_upload_state == UI_UPLOAD_UNREADABLE_CARD);
+    Put_Card(STORAGE_CARD_READY);
+    CHECK(s_upload_state == UI_UPLOAD_HOTSPOT);
+}
+
+static void The_upload_screen_closes_when_uploads_end() {
+    CHECK(s_upload_stops == 0);
+    s_upload = {};  // UPLOAD_OFF
+    Event off = {EVENT_UPLOAD, {}};
+    Events_Publish(off);
+    Event clock = {EVENT_CLOCK, {}};
+    for (size_t i = 0; i < 2 * EventInbox::CAPACITY; i++) {  // Pushes it out of the inbox
+        Events_Publish(clock);
+    }
+    Ui_Loop();
+    Ui_Loop();
+    CHECK(s_upload_stops == 1 && !s_open);
+
+    s_upload_open = false;
+    Ui_Loop();
+    s_upload.status.state = UPLOAD_STARTING;
+    Publish_Upload();
+    s_upload_open = true;
+    Ui_Loop();
+    CHECK(s_upload_stops == 1);
+    s_upload.status.state = UPLOAD_SERVER_FAILED;
+    Publish_Upload();
+    Ui_Loop();
+    CHECK(s_upload_stops == 2 && s_open && s_title == "Upload failed");
+    Close(false);
+    Ui_Loop();
+    CHECK(!s_open);  // Once is enough
+    s_upload_open = false;
+    Ui_Loop();
+}
+
+static void Ringing_does_not_disturb_the_upload_screen() {
+    s_upload = {};
+    s_upload.status.state = UPLOAD_ON;
+    s_upload.status.receiving = true;
+    s_upload.status.received = 10;
+    s_upload.status.size = 100;
+    Publish_Upload();
+    s_upload_open = true;
+    ui_event_opened();
+    CHECK(s_upload_state == UI_UPLOAD_RECEIVING && s_upload_percent == 10);
+
+    const int stops = s_upload_stops;
+    const int menu = s_menu_presses;
+    Publish_Alarm(true, false);
+    Ui_Loop();
+    CHECK(s_ringing.alarm);
+    s_upload.status.received = 50;
+    Publish_Upload();
+    CHECK(s_upload_percent == 50);  // Below the ringing screen
+    Event button = {EVENT_BUTTON, {}};
+    button.button = {BUTTON_BOOT, PRESS_SINGLE, true};
+    Events_Publish(button);
+    Ui_Loop();
+    CHECK(s_menu_presses == menu && s_upload_stops == stops);  // The menu would end the upload
+
+    const int shows = s_ringing_shows;
+    s_upload = {};  // UPLOAD_OFF
+    Publish_Upload();
+    Ui_Loop();
+    CHECK(s_upload_stops == stops + 1 && s_ringing_shows == shows && s_ringing.alarm);
+    Publish_Alarm(false, false);
+    s_upload_open = false;
+    Ui_Loop();
+    CHECK(!s_ringing.alarm);
 }
 
 // Turns the screen off and on, as a touch or the button does
@@ -1156,12 +1484,15 @@ int main() {
     RUN(Quick_settings_shows_the_settings_and_the_connection);
     RUN(The_status_screen_follows_what_the_user_chose);
     RUN(The_playlists_screen_shows_the_library_and_the_one_in_use);
+    RUN(The_library_screen_hears_of_the_library_and_the_player);
     RUN(A_screen_that_opens_shows_the_present_values);
     RUN(Times_follow_the_12_or_24_hour_setting_and_the_minute);
+    RUN(The_timer_screen_gets_the_last_custom_time);
     RUN(The_to_do_screen_shows_the_list_and_its_changes);
     RUN(Messages_and_how_many_are_unread_are_shown);
     RUN(The_colour_of_the_user_is_shown);
     RUN(The_home_screen_follows_the_music_the_battery_and_the_connection);
+    RUN(The_radio_stations_follow_the_radio_and_the_connection);
     RUN(The_cover_flow_hears_of_the_library_covers_and_player);
     RUN(The_list_screen_gets_the_networks);
     RUN(A_network_is_forgotten_only_after_a_yes);
@@ -1172,6 +1503,13 @@ int main() {
     RUN(The_screensaver_does_not_appear_while_typing);
     RUN(The_screensaver_does_not_appear_during_a_relax_session);
     RUN(Only_a_single_press_is_for_the_menu);
+    RUN(The_alarm_list_hears_of_the_alarms_the_minute_and_the_answers);
+    RUN(The_ringing_screen_follows_what_rings);
+    RUN(An_alarm_that_wakes_the_screen_shows_before_messages_count_as_seen);
+    RUN(Any_press_while_something_rings_snoozes_and_is_not_for_the_menu);
+    RUN(The_upload_screen_follows_uploads_and_the_card);
+    RUN(The_upload_screen_closes_when_uploads_end);
+    RUN(Ringing_does_not_disturb_the_upload_screen);
     RUN(The_mood_question_opens_when_the_screen_wakes);
     RUN(The_mood_question_does_not_interrupt);
     RUN(The_mood_intro_gets_its_button_when_there_is_history);

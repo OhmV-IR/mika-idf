@@ -91,17 +91,6 @@ static lv_obj_t * add_mascot(const lv_img_dsc_t * image, lv_coord_t x, lv_coord_
     return mascot;
 }
 
-static void add_message(const char * text, lv_coord_t y, lv_coord_t lines)
-{
-    lv_obj_t * message = lv_label_create(s_screen);
-    lv_obj_add_style(message, &ui_style_text_body, 0);
-    lv_obj_set_style_text_align(message, LV_TEXT_ALIGN_CENTER, 0);
-    lv_label_set_text_static(message, text);
-    lv_obj_set_pos(message, 40, y);
-    lv_obj_set_size(message, 280, (lv_coord_t)(lines * ui_font_mogra_23.line_height));
-    UI_NAME(message, "Message");
-}
-
 static void show_view(view_t view);
 
 static void on_scan_again(lv_event_t * e)
@@ -111,28 +100,6 @@ static void on_scan_again(lv_event_t * e)
     s_scanning = true;
     s_asked_at = lv_tick_get();
     ui_event_wifi_scan();
-}
-
-static void add_scan_button(void)
-{
-    lv_obj_t * button = lv_obj_create(s_screen);
-    lv_obj_remove_style_all(button);
-    lv_obj_clear_flag(button, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_bg_color(button, ui_colors.text_blue, 0);
-    lv_obj_set_style_bg_color(button, ui_colors.accent, LV_STATE_PRESSED);
-    lv_obj_set_style_bg_opa(button, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(button, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_pos(button, 105, 252);
-    lv_obj_set_size(button, 150, 48);
-    lv_obj_add_event_cb(button, on_scan_again, LV_EVENT_CLICKED, NULL);
-    UI_NAME(button, "MainButton");
-
-    lv_obj_t * label = lv_label_create(button);
-    lv_obj_add_style(label, &ui_style_text_key, 0);
-    lv_obj_set_style_text_color(label, ui_colors.background, 0);
-    lv_label_set_text_static(label, "Scan again");
-    lv_obj_center(label);
-    UI_NAME(label, "MainLabel");
 }
 
 static void show_view(view_t view)
@@ -160,13 +127,13 @@ static void show_view(view_t view)
         s_since = lv_tick_get();
         UI_NAME(s_signal, "WifiSymbol");
         add_mascot(&ui_img_mascot2, 28, 104);
-        add_message("Looking for\nnetworks...", 224, 2);
+        ui_add_message(s_screen, "Looking for\nnetworks...", 224);
     }
     else {
         /* Figma 58730:534, 58730:535, 58730:536 */
         add_mascot(&ui_img_mascot4, 135, 50);
-        add_message("I found no networks.\nI can only use\n2.4 GHz Wi-Fi.", 156, 3);
-        add_scan_button();
+        ui_add_message(s_screen, "I found no networks.\nI can only use\n2.4 GHz Wi-Fi.", 156);
+        ui_add_main_button(s_screen, "Scan again", 252, on_scan_again);
     }
 }
 

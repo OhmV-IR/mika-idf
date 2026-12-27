@@ -205,6 +205,41 @@ static void Test_Position_And_Pause() {
     source.Stop();
 }
 
+static void Test_Fading_Out() {
+    printf("Files and streams fade out over the time given, and stay silent until the fade is ended\n");
+    AudioSource& file = AudioFile_Source();
+    AudioSource& stream = AudioFile_Stream();
+    CHECK(file.Fade() == 1 && stream.Fade() == 1);
+    AudioFile_FadeOut(std::chrono::milliseconds(1000));
+    CHECK(file.Fade() > 0.8f && stream.Fade() > 0.8f);
+    const auto start = std::chrono::steady_clock::now();
+    float before = 1;
+    bool half = false;
+    while (before > 0) {
+        const float now = file.Fade();
+        const std::chrono::duration<float> passed = std::chrono::steady_clock::now() - start;
+        CHECK(now <= before && passed.count() < 1.5f);
+        if (passed.count() >= 1.5f) {
+            break;
+        }
+        if (!half && now <= 0.25f) {  // A quarter of the voltage is half the volume
+            half = true;
+            CHECK(passed.count() > 0.4f && passed.count() < 0.8f);
+        }
+        before = now;
+        Sleep(1);
+    }
+    CHECK(half && std::chrono::steady_clock::now() - start > std::chrono::milliseconds(900));
+    Sleep(100);
+    CHECK(file.Fade() == 0 && stream.Fade() == 0);
+    AudioFile_EndFade();
+    CHECK(file.Fade() == 1 && stream.Fade() == 1);
+    AudioFile_FadeOut(std::chrono::milliseconds(0));  // At once
+    Sleep(5);
+    CHECK(file.Fade() == 0);
+    AudioFile_EndFade();
+}
+
 static void Test_Streams() {
     AudioSource& source = AudioFile_Stream();
 
@@ -365,6 +400,7 @@ int main(int argc, char**) {
     AudioFile_Source().Stop();
 
     Test_Position_And_Pause();
+    Test_Fading_Out();
     Test_Streams();
     Test_Leaving_The_Card();
 

@@ -1,4 +1,4 @@
-// For development, until the radio has a screen: commands such as "radio play 1", typed where the Wi-Fi commands are.
+// For development: commands such as "radio play 1", typed where the Wi-Fi commands are.
 #pragma once
 #include <string>
 

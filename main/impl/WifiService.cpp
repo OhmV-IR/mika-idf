@@ -31,6 +31,7 @@ static bool s_running = false;
 static std::optional<Request> s_request;  // The newest one. It replaces one that the Wi-Fi task has not seen yet
 static std::optional<WifiNetwork> s_last_joined;  // The network of the last request to join, for Wifi_Retry
 static bool s_last_was_saved = false;             // At that request or later
+static std::optional<WifiNetwork> s_hotspot_request;  // The newest one. Without a name, to close it
 static bool s_scan_requested = false;
 static bool s_task_woken = false;            // For the requests above, or because a network was forgotten
 static std::vector<std::string> s_saved;     // The names that were saved when Take_Forgotten was last called
@@ -166,6 +167,22 @@ void Wifi_ForgetAll() {
     }
 }
 
+static void Request_Hotspot(const WifiNetwork& network) {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    if (s_running) {
+        Wake_Task();
+        s_hotspot_request = network;
+    }
+}
+
+void Wifi_OfferHotspot(const std::string& name, const std::string& password) {
+    Request_Hotspot({name, password});
+}
+
+void Wifi_CloseHotspot() {
+    Request_Hotspot({});
+}
+
 void Wifi_Scan() {
     std::lock_guard<std::mutex> lock(s_mutex);
     Publish_List(s_running);
@@ -186,7 +203,7 @@ static void Log(const WifiStatus& status) {
     static const char* const FAILURES[] = {"wrong password", "not found", "no internet"};
     switch (status.state) {
         case WIFI_DISCONNECTED:
-            printf("Wi-Fi: not connected\n");
+            printf(status.hotspot ? "Wi-Fi: the hotspot is on\n" : "Wi-Fi: not connected\n");
             break;
         case WIFI_CONNECTING:
             printf("Wi-Fi: joining %s\n", status.name);
@@ -224,6 +241,7 @@ static void Handle_Forgotten() {
 static void Handle_Requests() {
     std::vector<std::string> forgotten;
     std::optional<Request> request;
+    std::optional<WifiNetwork> hotspot;
     bool all = false;
     bool scan = false;
     {
@@ -231,10 +249,14 @@ static void Handle_Requests() {
         forgotten = Take_Forgotten();  // Together with the request, which may be to join one of them again
         all = SavedNetworks_TakeForgotAll();
         request.swap(s_request);
+        hotspot.swap(s_hotspot_request);
         std::swap(scan, s_scan_requested);
         s_task_woken = false;
     }
     Forget(forgotten, all);
+    if (hotspot) {
+        s_logic.Hotspot(*hotspot, steady_clock::now());
+    }
     if (request) {
         if (request->cancel) {
             s_logic.Cancel(steady_clock::now());

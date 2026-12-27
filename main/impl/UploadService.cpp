@@ -11,6 +11,7 @@
 #include "UploadApi.h"
 #include "UploadFiles.h"
 #include "UploadServer.h"
+#include "WifiService.h"
 
 // Uses only standard C++, so tests/ can run it on a PC.
 
@@ -20,7 +21,11 @@ using std::chrono::steady_clock;
 static constexpr uint32_t TICK_MS = 500;                // While on, or a change has yet to reach the library
 static constexpr milliseconds RESCAN_AFTER(2000);       // Without changes, so that several files are scanned once
 static constexpr milliseconds PROGRESS_EVERY(250);
-static constexpr std::chrono::seconds AWAKE_AFTER_PIECE(30);  // Also bridges the time between the files of a batch
+
+static const char* const HOTSPOT_NAME = "Mika-upload";
+static constexpr size_t HOTSPOT_PASSWORD_LENGTH = 9;
+// Without those that look alike
+static constexpr std::string_view HOTSPOT_LETTERS = "abcdefghjkmnpqrstuvwxyz23456789";
 
 static EventInbox s_inbox("Upload", {EVENT_UPLOAD_WORK, EVENT_WIFI});
 
@@ -35,6 +40,8 @@ static UploadStatus s_status = {};
 static std::string s_pin;
 static std::string s_address;
 static std::string s_file;
+static std::string s_password;  // Of the hotspot
+static bool s_hotspot = false;
 static bool s_changed = false;  // The library has yet to hear of a change
 static steady_clock::time_point s_changed_at;
 static steady_clock::time_point s_used_at;
@@ -49,6 +56,12 @@ static void Publish() {
     s_published_at = steady_clock::now();
 }
 
+// Something used the page, or uploads were turned on. The display stays on for as long as uploads do. Call with s_mutex held
+static void Set_Used() {
+    s_used_at = steady_clock::now();
+    Display_KeepAwake(AWAKE_UPLOADING, UPLOAD_IDLE_LIMIT);
+}
+
 static void Wake_Task() {
     Events_Publish({EVENT_UPLOAD_WORK, {}});
 }
@@ -61,7 +74,9 @@ class Watcher : public UploadWatcher {
     public:
         void Used() override {
             std::lock_guard<std::mutex> lock(s_mutex);
-            s_used_at = steady_clock::now();
+            if (s_wanted != 0) {
+                Set_Used();
+            }
         }
         void Receiving(std::string_view name, uint64_t received, uint64_t size) override {
             std::lock_guard<std::mutex> lock(s_mutex);
@@ -76,8 +91,9 @@ class Watcher : public UploadWatcher {
             s_status.size = static_cast<uint32_t>(size);
             if (first || s_used_at - s_published_at >= PROGRESS_EVERY) {
                 Publish();
-                // So that the screensaver does not appear while a file arrives
-                Display_KeepAwake(AWAKE_UPLOADING, AWAKE_AFTER_PIECE);
+                if (s_wanted != 0) {
+                    Set_Used();
+                }
             }
         }
         void Received(bool stored) override {
@@ -105,6 +121,14 @@ static Watcher s_watcher;
 
 // ---- The upload task ----
 
+static std::string New_Password() {
+    std::string password;
+    for (size_t i = 0; i < HOTSPOT_PASSWORD_LENGTH; i++) {
+        password += HOTSPOT_LETTERS[UploadServer_Random() % HOTSPOT_LETTERS.size()];
+    }
+    return password;
+}
+
 // True if the server runs, also if uploads were turned off meanwhile
 static bool Start_Session(uint32_t session) {
     char pin[8];
@@ -112,7 +136,11 @@ static bool Start_Session(uint32_t session) {
     const bool added = UploadFiles_CleanUp();  // The card may have been put in after the start
     UploadApi_Start(pin, &s_watcher);
     const bool started = UploadServer_Start();
-    const std::string address = started ? UploadServer_Address() : std::string();
+    const std::string address = started ? UploadServer_Address(false) : std::string();
+    const std::string password = New_Password();
+    if (started) {
+        Wifi_OfferHotspot(HOTSPOT_NAME, password);  // Does nothing while it is on a network. Stop_Session takes it back
+    }
     std::lock_guard<std::mutex> lock(s_mutex);
     if (added) {
         s_changed = true;
@@ -124,11 +152,14 @@ static bool Start_Session(uint32_t session) {
     if (started) {
         s_pin = pin;
         s_address = address;
+        s_password = password;
+        s_hotspot = false;
         s_status.state = UPLOAD_ON;
         printf("Upload: on\n");
     } else {
         s_wanted = 0;
         s_status.state = UPLOAD_SERVER_FAILED;
+        Display_KeepAwake(AWAKE_UPLOADING, std::chrono::seconds(0));
         printf("Upload: the web server could not start\n");
     }
     Publish();
@@ -137,16 +168,44 @@ static bool Start_Session(uint32_t session) {
 
 static void Stop_Session() {
     UploadServer_Stop();
+    Wifi_CloseHotspot();  // After the server, whose last answers may still be on their way
     printf("Upload: off\n");
 }
 
 // The network may have come or gone
 static void Update_Address() {
-    const std::string address = UploadServer_Address();
+    Event wifi;
+    const bool hotspot = Events_Latest(EVENT_WIFI, &wifi) && wifi.wifi.hotspot;
+    const std::string address = UploadServer_Address(hotspot);
     std::lock_guard<std::mutex> lock(s_mutex);
-    if (s_status.state == UPLOAD_ON && address != s_address) {
+    if (s_status.state == UPLOAD_ON && (address != s_address || hotspot != s_hotspot)) {
         s_address = address;
+        s_hotspot = hotspot;
         Publish();
+    }
+}
+
+// Call with s_mutex held
+static void Turn_Off() {
+    if (s_wanted == 0 && s_status.state == UPLOAD_OFF) {
+        return;
+    }
+    s_wanted = 0;
+    s_status.state = UPLOAD_OFF;
+    s_pin.clear();
+    s_address.clear();
+    s_password.clear();
+    s_hotspot = false;
+    Display_KeepAwake(AWAKE_UPLOADING, std::chrono::seconds(0));
+    Wake_Task();
+    Publish();
+}
+
+static void Turn_Off_If_Idle() {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    if (s_status.state == UPLOAD_ON && !s_status.receiving && steady_clock::now() - s_used_at >= UPLOAD_IDLE_LIMIT) {
+        printf("Upload: not used for a while\n");
+        Turn_Off();
     }
 }
 
@@ -165,6 +224,7 @@ static void Upload_Run() {
             const bool received = s_inbox.Receive(&event, running != 0 || changed ? TICK_MS : EVENT_WAIT_FOREVER);
             if (running != 0 && (!received || event.type == EVENT_WIFI)) {
                 Update_Address();
+                Turn_Off_If_Idle();
             }
         }
         {
@@ -225,8 +285,10 @@ void Upload_TurnOn() {
     s_status.state = s_task ? UPLOAD_STARTING : UPLOAD_SERVER_FAILED;
     s_pin.clear();
     s_address.clear();
-    s_used_at = steady_clock::now();
+    s_password.clear();
+    s_hotspot = false;
     if (s_task) {
+        Set_Used();
         s_wanted = ++s_sessions;
         Wake_Task();
     }
@@ -235,15 +297,7 @@ void Upload_TurnOn() {
 
 void Upload_TurnOff() {
     std::lock_guard<std::mutex> lock(s_mutex);
-    if (s_wanted == 0 && s_status.state == UPLOAD_OFF) {
-        return;
-    }
-    s_wanted = 0;
-    s_status.state = UPLOAD_OFF;
-    s_pin.clear();
-    s_address.clear();
-    Wake_Task();
-    Publish();
+    Turn_Off();
 }
 
 void Upload_LeaveCard() {
@@ -261,7 +315,7 @@ bool Upload_HasLeftCard() {
 
 UploadInfo Upload_Info() {
     std::lock_guard<std::mutex> lock(s_mutex);
-    return {s_status, s_pin, s_address, s_file};
+    return {s_status, s_pin, s_address, s_file, s_hotspot, s_hotspot ? HOTSPOT_NAME : "", s_hotspot ? s_password : ""};
 }
 
 uint32_t Upload_IdleSeconds() {

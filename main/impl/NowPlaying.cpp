@@ -6,6 +6,7 @@
 #include "Events.h"
 #include "LibraryService.h"
 #include "PlayerService.h"
+#include "RadioService.h"
 #include "ui.h"  // LVGL UI (main/ui)
 
 static_assert(UI_NOW_PLAYING_COVER == COVER_SMALL);
@@ -28,14 +29,40 @@ static ui_music_t Music(CardState card) {
     return event.library.scanning ? UI_MUSIC_SEARCHING : UI_MUSIC_NO_SONGS;
 }
 
+static bool Is_On(const RadioStatus& radio) {
+    return radio.state == RADIO_CONNECTING || radio.state == RADIO_PLAYING;
+}
+
+static bool s_is_radio = false;  // The radio played last, and not music. The screen shows it, also once it is stopped
+
+static void Show_Radio(const RadioStatus& radio) {
+    ui_radio_t shown = {};
+    shown.state = radio.state == RADIO_PLAYING ? UI_RADIO_LIVE : Is_On(radio) ? UI_RADIO_CONNECTING : UI_RADIO_STOPPED;
+    shown.station = radio.name.c_str();
+    shown.song = radio.title.c_str();
+    ui_NowPlayingScreen_set_radio(&shown);
+}
+
 void NowPlaying_Show() {
     static CoverPtr s_cover;  // The screen draws these pixels, so they are kept as long as it shows them
+    const PlayerEvent player = Player_Status();
+    const RadioStatus radio = Radio_Status();
+    // For a moment after one of them starts, the other still thinks that it plays
+    if (Is_On(radio)) {
+        s_is_radio = true;
+    } else if (player.state == PLAYER_PLAYING || radio.name.empty()) {  // No name: every station was removed
+        s_is_radio = false;
+    }
     if (!ui_is_open(&ui_NowPlayingScreen)) {
         s_cover.reset();
         return;
     }
+    if (s_is_radio) {
+        Show_Radio(radio);
+        s_cover.reset();
+        return;
+    }
 
-    const PlayerEvent player = Player_Status();
     ui_now_playing_t shown = {};
     shown.music = Music(player.card);
     shown.playing = player.state == PLAYER_PLAYING;
@@ -60,15 +87,32 @@ void NowPlaying_Show() {
 }
 
 void ui_event_play_pause(void) {
-    Player_Toggle();
+    if (!s_is_radio) {
+        Player_Toggle();
+        return;
+    }
+    const RadioStatus radio = Radio_Status();
+    if (Is_On(radio)) {
+        Radio_Stop();
+    } else {
+        Radio_Play(radio.station);
+    }
 }
 
 void ui_event_previous(void) {
-    Player_Previous();
+    if (s_is_radio) {
+        Radio_Previous();
+    } else {
+        Player_Previous();
+    }
 }
 
 void ui_event_next(void) {
-    Player_Next();
+    if (s_is_radio) {
+        Radio_Next();
+    } else {
+        Player_Next();
+    }
 }
 
 void ui_event_set_shuffle(bool shuffle) {

@@ -18,7 +18,7 @@ typedef struct {
     lv_obj_t * root;
 } slot_t;
 
-static slot_t s_screen, s_overlay, s_message, s_screensaver;
+static slot_t s_screen, s_overlay, s_message, s_screensaver, s_ringing;
 static const ui_screen_t * s_swipe_down;
 
 static const ui_screen_t * s_history[HISTORY_LENGTH];  /* The screens ui_back() returns to, newest last */
@@ -207,6 +207,7 @@ static void create(slot_t * slot, const ui_screen_t * type, lv_obj_t * parent)
     slot->type = type;
     slot->root = root;
     type->create(root);
+    if(parent && s_ringing.root) lv_obj_move_foreground(s_ringing.root);  /* Nothing opens over it */
     ui_event_opened();
 }
 
@@ -238,9 +239,15 @@ static void switch_screen(const ui_screen_t * type, slide_t slide, bool animate)
 }
 
 /* A finger that is on the screen now must not press or swipe something that only just appeared under it */
-void ui_ignore_touch(void)
+static void drop_touch(void)
 {
     for(lv_indev_t * indev = lv_indev_get_next(NULL); indev; indev = lv_indev_get_next(indev)) lv_indev_wait_release(indev);
+}
+
+/* What changes below the ringing screen appears under no finger, and a press on its Stop or Snooze must not be lost */
+void ui_ignore_touch(void)
+{
+    if(!s_ringing.root) drop_touch();
 }
 
 static void open_overlay(const ui_screen_t * type, bool animate)
@@ -264,8 +271,7 @@ static void close_overlay(bool animate)
     if(animate) start_slide(SLIDE_OVERLAY_OUT);
 }
 
-/* A message neither slides nor stops a slide below it, so it can come at any moment. An overlay that opens later,
- * such as an alarm, is above it. */
+/* A message neither slides nor stops a slide below it, so it can come at any moment. */
 static void open_message(const ui_screen_t * type)
 {
     if(!s_screen.root || s_message.root) return;
@@ -296,9 +302,30 @@ void ui_close_screensaver(void)
     destroy(&s_screensaver);
 }
 
+/* As the screensaver, it touches nothing below it. create() keeps it above all that opens later */
+static void open_ringing(const ui_screen_t * type)
+{
+    if(!s_screen.root || s_ringing.root) return;
+    drop_touch();
+    create(&s_ringing, type, lv_layer_top());
+}
+
+void ui_close_ringing(void)
+{
+    if(!s_ringing.root) return;
+    drop_touch();
+    destroy(&s_ringing);
+}
+
 /* ---- Opening and going back ---- */
 static void open(const ui_screen_t * type, bool animate)
 {
+    const ui_screen_t * const other = type->instead ? type->instead() : NULL;
+    if(other) type = other;
+    if(type->ringing) {
+        open_ringing(type);
+        return;
+    }
     if(type->screensaver) {
         open_screensaver(type);
         return;
@@ -387,20 +414,20 @@ bool ui_has_overlay(void)
 
 bool ui_is_covered(void)
 {
-    return s_overlay.root || s_message.root || s_screensaver.root;
+    return s_overlay.root || s_message.root || s_screensaver.root || s_ringing.root;
 }
 
 bool ui_is_open(const ui_screen_t * screen)
 {
     return screen == s_screen.type || screen == s_overlay.type || screen == s_message.type ||
-           screen == s_screensaver.type;
+           screen == s_screensaver.type || screen == s_ringing.type;
 }
 
 #if CONFIG_BENCH
-void ui_bench_open(const char * names[3])
+void ui_bench_open(const char * names[4])
 {
-    const slot_t * const slots[] = {&s_screen, &s_overlay, &s_message};
-    for(int i = 0; i < 3; i++) names[i] = slots[i]->type ? slots[i]->type->name : NULL;
+    const slot_t * const slots[] = {&s_screen, &s_overlay, &s_message, &s_ringing};
+    for(int i = 0; i < 4; i++) names[i] = slots[i]->type ? slots[i]->type->name : NULL;
 }
 #endif
 
@@ -411,7 +438,7 @@ static void on_gesture(lv_event_t * e)
     const lv_dir_t direction = lv_indev_get_gesture_dir(lv_indev_get_act());
     lv_indev_wait_release(lv_indev_get_act());  /* Or letting go would press whatever is under the finger */
     if(slot == &s_screen && s_overlay.root) return;  /* An overlay opened by itself during the touch */
-    if(slot == &s_screensaver) return;               /* A swipe on it does not act on what it covers */
+    if(slot == &s_screensaver || slot == &s_ringing) return;  /* A swipe on them does not act on what they cover */
 
     if(slot == &s_screen && direction == LV_DIR_BOTTOM) {
         ui_open(s_swipe_down);

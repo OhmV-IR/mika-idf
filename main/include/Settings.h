@@ -162,6 +162,9 @@ inline IntSetting SETTING_BEDTIME("bedtime", 20 * 60 + 30, 0, 24 * 60 - 1);  // 
 // to-do list has unlocked that, see Mailbox_ColoursUnlocked
 inline IntSetting SETTING_THEME("theme", -1, -1, 359);
 
+// The last custom time of the timer, in seconds, which TimerSetScreen offers again
+inline IntSetting SETTING_TIMER_CUSTOM("timer_custom", 15 * 60, 5, 24 * 60 * 60);
+
 // ---------------------------------------
 
 // Loads the settings. Start it before the services that use them. If it fails, settings still work until the restart.

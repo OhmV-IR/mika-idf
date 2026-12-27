@@ -3,6 +3,7 @@
  * AudioService.cpp, streams only for RadioService.cpp. There is one decoder, so starting one source ends the other.
  */
 #pragma once
+#include <chrono>
 #include <cstdint>
 #include <string>
 
@@ -15,6 +16,11 @@ bool AudioFile_Init();
 // Returns at once. Sound that is decoded already can still be played, so a fade out stays clean.
 void AudioFile_LeaveCard();
 bool AudioFile_HasLeftCard();  // True once no file is open. Also if AudioFile_Init was not called
+
+// For the sleep timer: files and streams get quieter from now on, are silent after this time, and stay silent until
+// AudioFile_EndFade. No setting changes, and other sounds, such as an alarm, are as loud as ever. Safe from any task
+void AudioFile_FadeOut(std::chrono::milliseconds over);
+void AudioFile_EndFade();  // They are as loud as the volume says again
 
 // The source for files. Its Start plays the file that was chosen last.
 AudioSource& AudioFile_Source();

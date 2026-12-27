@@ -33,6 +33,20 @@ bool ui_event_wifi_join_saved(const char * name);
  * In UiTask.cpp. */
 void ui_event_wifi_forget(const char * name, bool password);
 
+/* The buttons of RingingScreen. In UiTask.cpp. Stop ends all that rings. Snooze has ringing alarms come back later, and
+ * stops a ringing timer. */
+void ui_event_ringing_stop(void);
+void ui_event_ringing_snooze(void);
+
+/* What AlarmListScreen asks for. In AlarmList.cpp. Every change comes back through ui_AlarmListScreen_set.
+ * hour is from 0 to 23, and days are UI_ALARM_DAY bits. A changed alarm is on. delete asks the user first, and does so
+ * after a yes. The last one is for when the user wants to add to a list that is full. */
+void ui_event_alarm_add(int hour, int minute, uint8_t days);
+void ui_event_alarm_change(uint32_t id, int hour, int minute, uint8_t days);
+void ui_event_alarm_turn(uint32_t id, bool on);
+void ui_event_alarm_delete(uint32_t id);
+void ui_event_alarm_full(void);
+
 /* The user changed a setting. In ui_events.cpp, as are the others below. */
 void ui_event_set_volume(int percent);
 void ui_event_set_muted(bool muted);
@@ -101,6 +115,54 @@ void ui_event_todo_edit(uint32_t id, const char * text);
 void ui_event_todo_tick(uint32_t id, bool ticked);
 void ui_event_todo_full(void);
 
+/* TimerSetScreen. A new timer replaces the one there was. False if it could not be started. The custom time is the one
+ * to offer next time, and active is true while a timer runs or is paused. */
+bool ui_event_timer_start(uint32_t seconds);
+void ui_event_set_timer_custom(int seconds);
+bool ui_event_timer_active(void);
+
+/* The same screen's sleep timer: the same timer, but at its end the music or the radio fades out and stops, and nothing
+ * rings. for_song is for the end of the song that plays, and returns false if none does. */
+typedef enum {
+    UI_SOUND_NONE,
+    UI_SOUND_MUSIC,
+    UI_SOUND_RADIO,
+} ui_sound_t;
+
+ui_sound_t ui_event_sound_on(void);  /* What plays now */
+bool ui_event_sleep_timer_start(uint32_t seconds);
+bool ui_event_sleep_timer_start_for_song(void);
+
+/* The timer, for TimerRunningScreen and the mark on other screens, which ask often. It counts whatever is open. */
+typedef enum {
+    UI_TIMER_NONE,
+    UI_TIMER_RUNNING,
+    UI_TIMER_PAUSED,
+    UI_TIMER_FINISHED,  /* It rings, or rang in the last minutes, and can be started again */
+} ui_timer_state_t;
+
+typedef enum {
+    UI_TIMER_RINGS,
+    UI_TIMER_STOPS_MUSIC,
+    UI_TIMER_STOPS_AFTER_SONG,  /* It follows the song, and cannot be paused */
+} ui_timer_end_t;
+
+typedef struct {
+    ui_timer_state_t state;
+    uint32_t seconds;  /* How long it was set to, or the song is. 0 if the song's length is unknown */
+    uint32_t left_ms;
+    ui_timer_end_t end;
+} ui_timer_t;
+
+void ui_event_timer_now(ui_timer_t * timer);
+void ui_event_timer_pause(void);
+void ui_event_timer_resume(void);
+void ui_event_timer_cancel(void);  /* Also forgets one that finished */
+
+/* UploadScreen opens and closes: turn the upload page on and off. The device's own Wi-Fi goes with it. */
+void ui_event_upload_on(void);
+void ui_event_upload_off(void);
+
 /* MessagesScreen and MessagesSettingsScreen. The first is for when the user sees messages that were unread. The bedtime is
  * in minutes since midnight. clear_moods asks the user, and erases every mood after a yes. It is in UiTask.cpp. */
 void ui_event_messages_read(void);
@@ -137,7 +199,8 @@ bool ui_event_mood_week(int weeks_ago, ui_mood_week_t * week);
 bool ui_event_colours_unlocked(int * days);
 void ui_event_set_theme(int hue);
 
-/* The controls of NowPlayingScreen, which steer the music. In NowPlaying.cpp. */
+/* The controls of NowPlayingScreen. The first three steer the radio while that is what the screen shows, and otherwise
+ * the music. In NowPlaying.cpp. */
 typedef enum { UI_REPEAT_OFF, UI_REPEAT_ALL, UI_REPEAT_ONE } ui_repeat_t;
 
 void ui_event_play_pause(void);
@@ -161,6 +224,30 @@ const uint16_t * ui_event_album_cover(int album, int slot, int size);
 
 void ui_event_album_play(int album);
 void ui_event_albums_closed(void);            /* Lets go of the albums and all covers */
+
+/* LibraryScreen, in SongList.cpp. It lists the songs of the card, all of them by title or a folder's in track order, and
+ * numbers them from 0. */
+#define UI_ALL_SONGS 0     /* The playlist with every song */
+#define UI_SONG_LETTERS 28 /* What "Jump to" offers: '#' for digits and symbols, 'A' to 'Z', and all sorted after Z */
+
+typedef struct {
+    uint32_t id;         /* Stays with the song while the device runs. Never 0 */
+    const char * title;  /* Both until the next ui_event_song or ui_event_songs */
+    const char * artist; /* "" if unknown */
+} ui_song_t;
+
+int ui_event_songs(uint32_t playlist);               /* Lists them again, which sorts. Returns how many there are */
+bool ui_event_song(int song, ui_song_t * info);      /* False if it is gone */
+int ui_event_song_position(uint32_t id);             /* Its number in the list, or -1 */
+int ui_event_song_letter(int letter);                /* The first song of a letter, or -1. Only for all songs */
+void ui_event_song_play(uint32_t playlist, uint32_t id);  /* The playlist, from this song */
+void ui_event_song_play_next(uint32_t id);
+void ui_event_songs_closed(void);                    /* Lets go of the list */
+
+/* RadioStationsScreen, in StationList.cpp. Stations are counted from 0, in the order that ui_RadioStationsScreen_set got
+ * them. play returns false if the station was removed since. remove asks the user first, and does it after a yes. */
+bool ui_event_radio_play(int station);
+void ui_event_radio_remove(int station);
 
 /* Example: void ui_event_play_pause(lv_event_t * e); */
 

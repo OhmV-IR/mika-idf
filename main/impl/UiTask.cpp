@@ -4,6 +4,8 @@
 #include <cstdio>
 #include <vector>
 
+#include "AlarmList.h"
+#include "AlarmService.h"
 #include "ClockService.h"
 #include "DisplayService.h"
 #include "Display_ST77916.h"
@@ -15,7 +17,9 @@
 #include "MoodService.h"
 #include "NowPlaying.h"
 #include "Settings.h"
+#include "StationList.h"
 #include "TodoService.h"
+#include "UploadService.h"
 #include "UsbCommands.h"
 #include "WifiService.h"
 
@@ -23,9 +27,10 @@
 #include "ui.h"  // LVGL UI (main/ui)
 
 // List every event the screens show
-static EventInbox s_inbox("UI", {EVENT_ANSWER, EVENT_BATTERY, EVENT_BUTTON, EVENT_CLOCK, EVENT_CLOCK_CHANGE,
-                                 EVENT_COVER, EVENT_LIBRARY, EVENT_MAILBOX, EVENT_MESSAGE, EVENT_MOOD, EVENT_PLAYER,
-                                 EVENT_SETTING, EVENT_STORAGE, EVENT_TODO, EVENT_WIFI, EVENT_WIFI_LIST});
+static EventInbox s_inbox("UI", {EVENT_ALARM, EVENT_ANSWER, EVENT_BATTERY, EVENT_BUTTON, EVENT_CLOCK,
+                                 EVENT_CLOCK_CHANGE, EVENT_COVER, EVENT_LIBRARY, EVENT_MAILBOX, EVENT_MESSAGE, EVENT_MOOD,
+                                 EVENT_PLAYER, EVENT_RADIO, EVENT_SETTING, EVENT_STORAGE, EVENT_TODO, EVENT_UPLOAD,
+                                 EVENT_WIFI, EVENT_WIFI_LIST});
 
 // The open question about forgetting a network. 0 if there is none
 static uint32_t s_forget_question = 0;
@@ -68,6 +73,14 @@ void ui_event_wifi_forget(const char* name, bool password) {
     snprintf(text, sizeof(text), password ? "I will forget the password of %s." : "I will forget the network %s.",
              s_forget_name);
     s_forget_question = Message_Ask("Forget network?", text, "Forget");
+}
+
+void ui_event_ringing_stop(void) {
+    Ringing_Stop();
+}
+
+void ui_event_ringing_snooze(void) {
+    Ringing_Snooze();
 }
 
 // The same for clearing the moods
@@ -144,11 +157,18 @@ static void Show_Settings() {
     ui_ClockScreen_set_24_hour(hour_24);
     ui_AlarmHourScreen_set_24_hour(hour_24);
     ui_AlarmRepeatScreen_set_24_hour(hour_24);
+    ui_AlarmListScreen_set_24_hour(hour_24);
     ui_ClockSettingsScreen_set_24_hour(hour_24);  // Also for the time zone on it
     ui_TimezoneScreen_refresh();                  // Also for the choice and the zone that was found
     ui_SoundSettingsScreen_set_tone(SETTING_BASS.Get(), SETTING_MID.Get(), SETTING_TREBLE.Get());
     ui_SoundSettingsScreen_set_volume_limit(SETTING_VOLUME_LIMIT.Get());
+    ui_TimerSetScreen_set_custom(SETTING_TIMER_CUSTOM.Get());
     ui_MessagesSettingsScreen_set(SETTING_MESSAGES.Get(), SETTING_ASK_MOOD.Get(), SETTING_BEDTIME.Get(), hour_24);
+}
+
+static bool Scanning() {
+    Event event;
+    return Events_Latest(EVENT_LIBRARY, &event) && event.library.scanning;
 }
 
 // Only while the screen is open, because listing them sorts
@@ -163,9 +183,7 @@ static void Show_Playlists() {
             shown.push_back({playlist.id, playlist.name.c_str()});
         }
     }
-    Event event;
-    const bool scanning = Events_Latest(EVENT_LIBRARY, &event) && event.library.scanning;
-    ui_PlaylistsScreen_set(shown.data(), static_cast<uint32_t>(shown.size()), scanning);
+    ui_PlaylistsScreen_set(shown.data(), static_cast<uint32_t>(shown.size()), Scanning());
 }
 
 static_assert(UI_TODO_MAX == MOST_TODOS && UI_TODO_LENGTH == LONGEST_TODO, "The screen must take the whole list");
@@ -181,6 +199,37 @@ static void Show_Todos() {
         shown[count++] = {todo.id, todo.text.c_str(), todo.ticked};
     }
     ui_ToDoScreen_set(shown, count);
+}
+
+static ui_upload_state_t Upload_Shown(const UploadInfo& info) {
+    if (info.status.receiving) {
+        return UI_UPLOAD_RECEIVING;
+    }
+    Event player;  // It watches the card
+    if (Events_Latest(EVENT_PLAYER, &player) && player.player.card != STORAGE_CARD_READY) {
+        return player.player.card == STORAGE_CARD_NONE ? UI_UPLOAD_NO_CARD : UI_UPLOAD_UNREADABLE_CARD;
+    }
+    if (info.address.empty()) {
+        return UI_UPLOAD_STARTING;
+    }
+    return info.hotspot ? UI_UPLOAD_HOTSPOT : UI_UPLOAD_READY;
+}
+
+static void Show_Upload() {
+    if (!ui_is_open(&ui_UploadScreen)) {
+        return;
+    }
+    const UploadInfo info = Upload_Info();
+    ui_upload_t shown = {};
+    shown.state = Upload_Shown(info);
+    shown.address = info.address.c_str();
+    shown.pin = info.pin.c_str();
+    shown.network = info.network.c_str();
+    shown.password = info.password.c_str();
+    shown.file = info.file.c_str();
+    shown.percent = info.status.size > 0 ? static_cast<int>(100ULL * info.status.received / info.status.size) : 0;
+    shown.files = static_cast<int>(info.status.files);
+    ui_UploadScreen_set(&shown);
 }
 
 static ui_mood_t Mood_Shown(std::optional<Mood> mood) {
@@ -253,8 +302,12 @@ static void Show(const Event& event) {
             // These show times without seconds, so once a minute is enough
             ui_TimezoneScreen_refresh();
             ui_ClockSettingsScreen_refresh();
+            AlarmList_Show();
             ui_ColorPickerScreen_refresh();
             Show_Mood();  // The date can be known now, or it can be another day
+            break;
+        case EVENT_ALARM:
+            AlarmList_Show();
             break;
         case EVENT_BATTERY:
             ui_AboutScreen_set_battery(event.battery.percent);
@@ -262,12 +315,19 @@ static void Show(const Event& event) {
             break;
         case EVENT_LIBRARY:
             Show_Playlists();
+            ui_LibraryScreen_update(event.library.scanning);
             ui_CoverFlowScreen_update_albums(event.library.scanning);
             NowPlaying_Show();
             break;
         case EVENT_PLAYER:  // Without a song, no playlist is in use
             ui_PlaylistsScreen_set_playing(event.player.song != LIBRARY_NO_SONG ? event.player.playlist : UI_NO_PLAYLIST);
+            ui_LibraryScreen_set_playing(event.player.state != PLAYER_STOPPED ? event.player.song : LIBRARY_NO_SONG);
             ui_CoverFlowScreen_update_song();
+            NowPlaying_Show();
+            Show_Upload();  // For the card
+            break;
+        case EVENT_RADIO:
+            StationList_Show();
             NowPlaying_Show();
             break;
         case EVENT_MOOD:
@@ -287,10 +347,14 @@ static void Show(const Event& event) {
             Show_Mailbox();
             ui_ColorPickerScreen_refresh();  // Whether it is unlocked
             break;
+        case EVENT_UPLOAD:
+            Show_Upload();
+            break;
         case EVENT_WIFI:
             Show_Wifi(event.wifi);
             ui_QuickSettingsScreen_set_wifi(Wifi_Shown(event.wifi));
             ui_NowPlayingScreen_set_wifi(Wifi_Shown(event.wifi));
+            StationList_Show();
             break;
         case EVENT_COVER:
             ui_CoverFlowScreen_update_covers();
@@ -315,6 +379,10 @@ void ui_event_opened(void) {
     }
     if (!Events_Latest(EVENT_LIBRARY, &event)) {
         Show_Playlists();  // The same for the library
+        ui_LibraryScreen_update(false);
+    }
+    if (!Events_Latest(EVENT_ALARM, &event)) {
+        AlarmList_Show();  // And for the alarms
     }
     for (int type = 0; type < EVENT_TYPE_COUNT; type++) {
         if (Events_Latest((EventType)type, &event)) {
@@ -336,11 +404,17 @@ static void OnEvent(const Event& event) {
 
     if (event.type == EVENT_ANSWER) {
         Answer(event.answer);
+        AlarmList_Answer(event.answer);
+        StationList_Answer(event.answer);
     }
 
-    // The player takes the double press, and InputService the long one
-    if (event.type == EVENT_BUTTON && event.button.kind == PRESS_SINGLE) {
-        ui_AppMenu_button();
+    // Any press ends what rings. Otherwise the player takes the double press, and InputService the long one
+    if (event.type == EVENT_BUTTON) {
+        if (event.button.ringing) {
+            Ringing_Snooze();
+        } else if (event.button.kind == PRESS_SINGLE) {
+            ui_AppMenu_button();
+        }
     }
 
     // Log the battery once a minute, to follow it without a screen
@@ -432,6 +506,36 @@ static void Ask_Mood() {
     }
 }
 
+// Shows the ringing screen while something rings. Not done when EVENT_ALARM arrives, because a full inbox may have
+// dropped it. Only a change opens or closes it, so that a tool can show it by name for a picture
+static void Update_Ringing() {
+    static AlarmEvent shown = {};
+    static bool shown_hour_24 = false;
+    Event event;
+    AlarmEvent now = {};
+    if (Events_Latest(EVENT_ALARM, &event) && (event.alarm.alarm || event.alarm.timer)) {
+        now = event.alarm;
+        now.list = 0;  // Which alarms there are does not change what is shown
+    }
+    const bool hour_24 = SETTING_HOUR_24.Get();
+    if (now == shown && (hour_24 == shown_hour_24 || !(now.alarm || now.timer))) {
+        return;
+    }
+    shown = now;
+    shown_hour_24 = hour_24;
+
+    ui_ringing_t ringing = {};
+    ringing.alarm = now.alarm;
+    ringing.timer = now.timer;
+    ringing.hour = now.hour;
+    ringing.minute = now.minute;
+    ringing.hour_24 = hour_24;
+    if (now.timer && Events_Latest(EVENT_TIMER, &event)) {
+        ringing.timer_seconds = event.timer.seconds;
+    }
+    ui_RingingScreen_show(&ringing);
+}
+
 // The screensaver covers what is open when the display dims, and goes when it wakes. Only a change does either, so that a
 // screen that is shown by name while dimmed, such as for a screenshot, stays in view. Also not done when EVENT_SCREEN
 // arrives, as above
@@ -448,6 +552,22 @@ static void Update_Screensaver() {
     } else if (seen == SCREEN_DIMMED) {
         ui_open(&ui_Screensaver);
     }
+}
+
+// UploadScreen closes when uploads end without it: after a while without use, or because they could not start. Not done
+// when EVENT_UPLOAD arrives, as above
+static void Close_Upload_Screen() {
+    static bool closing = false;
+    Event event = {EVENT_UPLOAD, {}};
+    const bool ended = ui_is_open(&ui_UploadScreen) && Events_Latest(EVENT_UPLOAD, &event) &&
+                       (event.upload.state == UPLOAD_OFF || event.upload.state == UPLOAD_SERVER_FAILED);
+    if (ended && !closing) {
+        if (event.upload.state == UPLOAD_SERVER_FAILED) {
+            Message_Show("Upload failed", "I could not turn on the upload page. Please try again.");
+        }
+        ui_UploadScreen_stopped();
+    }
+    closing = ended;
 }
 
 // The screen must not dim, and so the screensaver not appear, while the user types. An open keyboard counts as typing.
@@ -523,7 +643,9 @@ void Ui_Loop() {
     }
     Show_Low_Battery();
     Update_Screensaver();
+    Update_Ringing();
     Update_Light();
+    Close_Upload_Screen();
     Lvgl_Loop();
     Stay_Awake_While_Typing();  // After LVGL, which opens and closes the keyboard
     Stay_Awake_While_Relaxing();

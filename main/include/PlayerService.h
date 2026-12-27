@@ -40,6 +40,13 @@ void Player_Resume();
 void Player_Pause();
 void Player_Toggle();  // Plays or pauses
 
+// For the sleep timer. The first pauses the music, or stops the radio if that is what plays. A double press then goes on
+// with the same. The second pauses at the end of the song that plays, whichever that is by then, and at the start of the
+// one after it. It does so once, after which Player_StopsAfterSong is false again
+void Player_PauseAll();
+void Player_StopAfterSong(bool stop);
+bool Player_StopsAfterSong();
+
 void Player_Next();
 void Player_Previous();  // After 3 seconds of a song, to its start. Before that, to the song before it
 void Player_Seek(uint32_t seconds);

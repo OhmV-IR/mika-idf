@@ -103,12 +103,26 @@ struct AlarmEvent {
     bool operator==(const AlarmEvent&) const = default;
 };
 
-enum TimerState : uint8_t { TIMER_IDLE, TIMER_RUNNING, TIMER_PAUSED, TIMER_RINGING };
+enum TimerState : uint8_t {
+    TIMER_IDLE,
+    TIMER_RUNNING,
+    TIMER_PAUSED,
+    TIMER_RINGING,
+    TIMER_FINISHED,  // It rang, and is offered again for a while. See TIMER_OFFERED_FOR
+};
+
+// What the timer does at its end. The last two make it a sleep timer, which fades the music out before and never rings
+enum TimerEnd : uint8_t {
+    TIMER_RINGS,
+    TIMER_STOPS_MUSIC,
+    TIMER_STOPS_AFTER_SONG,  // It has no time of its own, but that of the song that plays
+};
 
 struct TimerEvent {
     TimerState state;
-    uint32_t seconds;  // How long it was set to. Stays after it ends, to start it again
+    uint32_t seconds;  // How long it was set to, or the song is, 0 if unknown. Stays after it rang, to start it again
     uint32_t left;     // Seconds, rounded up
+    TimerEnd end;
     bool operator==(const TimerEvent&) const = default;
 };
 
@@ -128,6 +142,7 @@ enum PressKind : uint8_t { PRESS_SINGLE, PRESS_DOUBLE, PRESS_LONG, PRESS_KIND_CO
 struct ButtonPress {
     Button button;
     PressKind kind;
+    bool ringing;  // An alarm or the timer was ringing when it was pressed. Then it only ends that, see AlarmService.h
 };
 
 struct StorageState {
@@ -143,7 +158,8 @@ enum WifiFailure : uint8_t { WIFI_WRONG_PASSWORD, WIFI_NOT_FOUND, WIFI_NO_INTERN
 struct WifiStatus {
     WifiState state;
     WifiFailure failure;  // Only if the state is WIFI_FAILED
-    bool asked;           // The user is joining this network. False if the device reconnects by itself
+    bool asked : 1;       // The user is joining this network. False if the device reconnects by itself
+    bool hotspot : 1;     // The device's own network is on, so it is not on another. See Wifi_OfferHotspot
     char name[33];        // Empty if disconnected
     bool operator==(const WifiStatus&) const = default;
 };
@@ -199,6 +215,9 @@ struct Event {
         TimerEvent timer;
     };
 };
+// Every inbox holds many events, in internal memory, and the newest of each type is kept there too. So with 4 bytes more in
+// this one, there would be about 1 KB less for everything else
+static_assert(sizeof(WifiStatus) <= sizeof(struct tm), "The time must stay the biggest payload");
 
 // Sends the event to every inbox that asked for its type. Never waits for a receiver.
 // Safe from any task, but not from an interrupt or the constructor of a global variable.

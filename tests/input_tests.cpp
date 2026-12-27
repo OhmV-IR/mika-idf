@@ -325,6 +325,52 @@ static void Double_press_on_a_dark_screen() {
     CHECK(Nothing_more(buttons));
 }
 
+static void Publish_Ringing(bool alarm, bool timer) {
+    Event event = {EVENT_ALARM, {}};
+    event.alarm.alarm = alarm;
+    event.alarm.timer = timer;
+    Events_Publish(event);
+}
+
+static bool Got_Ringing(EventInbox& inbox, PressKind kind, bool ringing) {
+    Event event;
+    return inbox.Receive(&event, 2000) && event.type == EVENT_BUTTON && event.button.kind == kind &&
+           event.button.ringing == ringing;
+}
+
+static void A_press_while_something_rings_says_so_and_does_nothing_else() {
+    Display_Wake();
+    EventInbox buttons("test", {EVENT_BUTTON});
+    EventInbox screen("test", {EVENT_SCREEN});
+    for (const bool alarm : {true, false}) {
+        Publish_Ringing(alarm, !alarm);
+        Button_is(true, 100ms);
+        Button_is(false, 0ms);
+        CHECK(Got_Ringing(buttons, PRESS_SINGLE, true));
+        Button_is(true, 900ms);  // A long press does not turn the screen off
+        Button_is(false, 0ms);
+        CHECK(Got_Ringing(buttons, PRESS_LONG, true));
+        CHECK(Nothing_more(screen));
+    }
+
+    // It also counts on a dark screen, which it wakes
+    Display_TurnOff();
+    CHECK(Got(screen, SCREEN_OFF));
+    Button_is(true, 100ms);
+    Button_is(false, 0ms);
+    CHECK(Got(screen, SCREEN_ACTIVE));
+    CHECK(Got_Ringing(buttons, PRESS_SINGLE, true));
+
+    // As it was when the button went down, also if the ringing ended since
+    Button_is(true, 100ms);
+    Publish_Ringing(false, false);
+    Button_is(false, 0ms);
+    CHECK(Got_Ringing(buttons, PRESS_SINGLE, true));
+    Button_is(true, 100ms);
+    Button_is(false, 0ms);
+    CHECK(Got_Ringing(buttons, PRESS_SINGLE, false));
+}
+
 int main() {
     g_started = true;  // See refusing_mutex.h
 #define RUN(test) (printf("%s\n", #test), test())
@@ -340,6 +386,7 @@ int main() {
     SETTING_DIM_AFTER.Set(5);  // The shortest
     RUN(Press_that_wakes_does_nothing_else);
     RUN(Double_press_on_a_dark_screen);
+    RUN(A_press_while_something_rings_says_so_and_does_nothing_else);
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures);
     fflush(stdout);
     std::_Exit(s_failures ? 1 : 0);  // The services' tasks are still running

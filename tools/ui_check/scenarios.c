@@ -77,6 +77,30 @@ bool ui_event_mood_week(int weeks_ago, ui_mood_week_t * week)
     return true;
 }
 void ui_event_factory_reset(void) { ui_sim_asked.resets++; }
+void ui_event_ringing_stop(void) { ui_sim_asked.ringing_stops++; }
+void ui_event_ringing_snooze(void) { ui_sim_asked.ringing_snoozes++; }
+void ui_event_alarm_add(int hour, int minute, uint8_t days)
+{
+    ui_sim_asked.alarm_adds++;
+    ui_sim_asked.alarm_hour = hour;
+    ui_sim_asked.alarm_minute = minute;
+    ui_sim_asked.alarm_days = days;
+}
+void ui_event_alarm_change(uint32_t id, int hour, int minute, uint8_t days)
+{
+    ui_event_alarm_add(hour, minute, days);
+    ui_sim_asked.alarm_adds--;
+    ui_sim_asked.alarm_changes++;
+    ui_sim_asked.alarm_id = id;
+}
+void ui_event_alarm_turn(uint32_t id, bool on)
+{
+    ui_sim_asked.alarm_turns++;
+    ui_sim_asked.alarm_id = id;
+    ui_sim_asked.alarm_on = on;
+}
+void ui_event_alarm_delete(uint32_t id) { ui_sim_asked.alarm_deletes++; ui_sim_asked.alarm_id = id; }
+void ui_event_alarm_full(void) { ui_sim_asked.alarm_full++; }
 /* The clock, at the time of the Figma frames of ClockSettingsScreen */
 ui_date_time_t ui_sim_clock = { 2026, 12, 26, 14, 41 };
 bool ui_sim_clock_unknown;
@@ -196,6 +220,76 @@ void ui_event_todo_tick(uint32_t id, bool ticked)
     ui_sim_asked.todo_ticked = ticked;
 }
 void ui_event_todo_full(void) { ui_sim_asked.todo_full++; }
+bool ui_sim_timer_refused;
+ui_timer_t ui_sim_timer;
+static uint32_t s_timer_seen;  /* When left_ms of a running timer was right */
+void ui_sim_timer_set(ui_timer_state_t state, uint32_t seconds, uint32_t left_ms)
+{
+    ui_sim_timer = (ui_timer_t){ .state = state, .seconds = seconds, .left_ms = left_ms };
+    s_timer_seen = lv_tick_get();
+}
+void ui_event_timer_now(ui_timer_t * timer)
+{
+    if(ui_sim_timer.state == UI_TIMER_RUNNING) {
+        const uint32_t passed = LV_MIN(lv_tick_elaps(s_timer_seen), ui_sim_timer.left_ms);
+        const ui_timer_end_t end = ui_sim_timer.end;
+        const ui_timer_state_t over = end == UI_TIMER_RINGS ? UI_TIMER_FINISHED : UI_TIMER_NONE;
+        ui_sim_timer_set(ui_sim_timer.left_ms == passed ? over : UI_TIMER_RUNNING, ui_sim_timer.seconds,
+                         ui_sim_timer.left_ms - passed);
+        ui_sim_timer.end = end;
+    }
+    *timer = ui_sim_timer;
+}
+bool ui_event_timer_start(uint32_t seconds)
+{
+    ui_sim_asked.timer_starts++;
+    ui_sim_asked.timer_seconds = seconds;
+    if(!ui_sim_timer_refused) ui_sim_timer_set(UI_TIMER_RUNNING, seconds, seconds * 1000);
+    return !ui_sim_timer_refused;
+}
+ui_sound_t ui_sim_sound;
+ui_sound_t ui_event_sound_on(void) { return ui_sim_sound; }
+static bool sleep_timer_start(ui_timer_end_t end, uint32_t seconds, uint32_t shown, uint32_t left)
+{
+    ui_sim_asked.sleep_starts++;
+    ui_sim_asked.sleep_seconds = seconds;
+    if(ui_sim_timer_refused) return false;
+    ui_sim_timer_set(UI_TIMER_RUNNING, shown, left * 1000);
+    ui_sim_timer.end = end;
+    return true;
+}
+bool ui_event_sleep_timer_start(uint32_t seconds)
+{
+    return sleep_timer_start(UI_TIMER_STOPS_MUSIC, seconds, seconds, seconds);
+}
+/* The song of SONG in tests.c */
+bool ui_event_sleep_timer_start_for_song(void) { return sleep_timer_start(UI_TIMER_STOPS_AFTER_SONG, 0, 204, 121); }
+void ui_event_timer_pause(void)
+{
+    ui_timer_t now;
+    ui_event_timer_now(&now);
+    if(now.state == UI_TIMER_RUNNING) ui_sim_timer.state = UI_TIMER_PAUSED;
+}
+void ui_event_timer_resume(void)
+{
+    if(ui_sim_timer.state != UI_TIMER_PAUSED) return;
+    ui_sim_timer.state = UI_TIMER_RUNNING;
+    s_timer_seen = lv_tick_get();
+}
+void ui_event_timer_cancel(void) { ui_sim_timer_set(UI_TIMER_NONE, 0, 0); }
+void ui_event_set_timer_custom(int seconds)
+{
+    ui_sim_asked.timer_custom = seconds;
+    ui_TimerSetScreen_set_custom((uint32_t)seconds);  /* As main/impl does, by way of the setting */
+}
+bool ui_event_timer_active(void)
+{
+    ui_timer_t now;
+    ui_event_timer_now(&now);
+    return now.state == UI_TIMER_RUNNING || now.state == UI_TIMER_PAUSED;
+}
+void ui_event_upload_on(void) { ui_sim_asked.upload_ons++; }
+void ui_event_upload_off(void) { ui_sim_asked.upload_offs++; }
 void ui_event_messages_read(void) { ui_sim_asked.messages_read++; }
 /* The settings page is told about a change, as main/impl does by way of the settings */
 static struct { bool messages, ask_mood, hour_24; int bedtime; } s_mail = { true, true, false, 20 * 60 + 30 };
@@ -229,6 +323,13 @@ void ui_event_next(void) { ui_sim_asked.nexts++; }
 void ui_event_set_shuffle(bool shuffle) { ui_sim_asked.shuffles++; ui_sim_asked.shuffle = shuffle; }
 void ui_event_set_repeat(ui_repeat_t repeat) { ui_sim_asked.repeats++; ui_sim_asked.repeat = repeat; }
 void ui_event_seek(uint32_t seconds) { ui_sim_asked.seeks++; ui_sim_asked.seek = seconds; }
+bool ui_event_radio_play(int station)
+{
+    ui_sim_asked.station_plays++;
+    ui_sim_asked.station = station;
+    return !ui_sim_asked.station_gone;
+}
+void ui_event_radio_remove(int station) { ui_sim_asked.station_removes++; ui_sim_asked.station = station; }
 void ui_event_test_save(void) {}
 void ui_event_test_look(void) {}
 
@@ -279,6 +380,62 @@ void ui_event_album_play(int album) { ui_sim_albums.played = album; }
 void ui_event_albums_closed(void) { memset(ui_sim_albums.held, 0, sizeof(ui_sim_albums.held)); }
 
 static int s_hue = UI_THEME_ORIGINAL;  /* Of the examples in another colour */
+
+/* ---- The songs of LibraryScreen ----
+ * A song's number stays with it: the last of ui_sim_songs.count has count - added, and those added at the top follow.
+ * As in the firmware, what changes is seen once the screen has the songs listed again. */
+ui_sim_songs_t ui_sim_songs;
+static int s_listed_count, s_listed_added;
+
+static uint32_t song_id(int song)
+{
+    return (uint32_t)(song < s_listed_added ? s_listed_count - song : song - s_listed_added + 1);
+}
+
+int ui_event_songs(uint32_t playlist)
+{
+    ui_sim_songs.listings++;
+    ui_sim_songs.listed = playlist;
+    s_listed_count = ui_sim_songs.count;
+    s_listed_added = ui_sim_songs.added;
+    return s_listed_count;
+}
+
+bool ui_event_song(int song, ui_song_t * info)
+{
+    static char title[24];
+    if(song < 0 || song >= s_listed_count) return false;
+    lv_snprintf(title, sizeof(title), "Song %u", (unsigned)song_id(song));
+    info->id = song_id(song);
+    info->title = ui_sim_songs.songs ? ui_sim_songs.songs[song].title : title;
+    info->artist = ui_sim_songs.songs ? ui_sim_songs.songs[song].artist : "Artist";
+    return true;
+}
+
+int ui_event_song_position(uint32_t id)
+{
+    for(int i = 0; i < s_listed_count; i++) {
+        if(song_id(i) == id) return i;
+    }
+    return -1;
+}
+
+int ui_event_song_letter(int letter) { return ui_sim_songs.letters ? ui_sim_songs.letters[letter] : -1; }
+
+void ui_event_song_play(uint32_t playlist, uint32_t id)
+{
+    ui_sim_songs.plays++;
+    ui_sim_songs.playlist = playlist;
+    ui_sim_songs.id = id;
+}
+
+void ui_event_song_play_next(uint32_t id)
+{
+    ui_sim_songs.nexts++;
+    ui_sim_songs.id = id;
+}
+
+void ui_event_songs_closed(void) {}
 
 static lv_obj_t * open(const ui_screen_t * screen)
 {
@@ -379,6 +536,23 @@ static lv_obj_t * now_playing_without(ui_music_t music)
     return now_playing(now, 60, UI_QUICK_WIFI_FAILED);
 }
 
+/* With the mark of a timer: beside the cover, and above the title of a problem */
+static lv_obj_t * now_playing_timer(void)
+{
+    ui_sim_timer_set(UI_TIMER_RUNNING, 600, 384 * 1000);
+    return now_playing_playing();
+}
+static lv_obj_t * now_playing_long_timer(void)
+{
+    ui_sim_timer_set(UI_TIMER_PAUSED, 86399, 86399 * 1000);
+    return now_playing_long();
+}
+static lv_obj_t * now_playing_no_card_timer(void)
+{
+    ui_sim_timer_set(UI_TIMER_RUNNING, 600, 384 * 1000);
+    return now_playing_without(UI_MUSIC_NO_CARD);
+}
+
 static lv_obj_t * now_playing_no_card(void) { return now_playing_without(UI_MUSIC_NO_CARD); }
 static lv_obj_t * now_playing_unreadable(void) { return now_playing_without(UI_MUSIC_UNREADABLE); }
 static lv_obj_t * now_playing_unreadable_unread(void)
@@ -389,6 +563,72 @@ static lv_obj_t * now_playing_unreadable_unread(void)
 }
 static lv_obj_t * now_playing_searching(void) { return now_playing_without(UI_MUSIC_SEARCHING); }
 static lv_obj_t * now_playing_no_songs(void) { return now_playing_without(UI_MUSIC_NO_SONGS); }
+
+/* ---- The radio on NowPlayingScreen ---- */
+static lv_obj_t * now_playing_radio(ui_radio_state_t state, const char * station, const char * song)
+{
+    lv_obj_t * screen = open(&ui_NowPlayingScreen);
+    ui_NowPlayingScreen_set_radio(&(ui_radio_t){ .state = state, .station = station, .song = song });
+    ui_NowPlayingScreen_set_battery(80);
+    ui_NowPlayingScreen_set_wifi(UI_QUICK_WIFI_CONNECTED);
+    return screen;
+}
+
+static lv_obj_t * now_playing_live(void) { return now_playing_radio(UI_RADIO_LIVE, "Radio Paradise", "Miles Davis - So What"); }
+
+static lv_obj_t * now_playing_connecting(void)
+{
+    lv_obj_t * screen = now_playing_radio(UI_RADIO_CONNECTING, "Radio Paradise", "");
+    /* So that the picture is taken when the dot in the middle is lit, as in Figma */
+    for(int i = 0; i < 70; i++) { lv_tick_inc(10); lv_timer_handler(); }
+    return screen;
+}
+
+static lv_obj_t * now_playing_stopped(void) { return now_playing_radio(UI_RADIO_STOPPED, "Radio Paradise", ""); }
+
+/* Only the three above are in Figma */
+static lv_obj_t * now_playing_live_no_song(void) { return now_playing_radio(UI_RADIO_LIVE, "FIP", ""); }
+static lv_obj_t * now_playing_live_long(void)
+{
+    return now_playing_radio(UI_RADIO_LIVE, "Radio Suisse Classique, the station with a long name",
+                             "Orchestre de la Suisse Romande - Symphony No. 9 in D minor, Op. 125");
+}
+
+/* With the mark of a timer */
+static lv_obj_t * now_playing_live_timer(void)
+{
+    ui_sim_timer_set(UI_TIMER_RUNNING, 600, 384 * 1000);
+    return now_playing_live();
+}
+static lv_obj_t * now_playing_connecting_timer(void)
+{
+    ui_sim_timer_set(UI_TIMER_RUNNING, 600, 384 * 1000);
+    return now_playing_connecting();
+}
+static lv_obj_t * now_playing_stopped_timer(void)
+{
+    ui_sim_timer_set(UI_TIMER_RUNNING, 600, 384 * 1000);
+    return now_playing_stopped();
+}
+static lv_obj_t * now_playing_live_long_timer(void)
+{
+    ui_sim_timer_set(UI_TIMER_PAUSED, 86399, 86399 * 1000);
+    return now_playing_live_long();
+}
+
+/* With both marks */
+static lv_obj_t * with_unread(lv_obj_t * screen)
+{
+    ui_NowPlayingScreen_set_unread(10);
+    return screen;
+}
+static lv_obj_t * now_playing_marks(void) { return with_unread(now_playing_timer()); }
+static lv_obj_t * now_playing_long_marks(void) { return with_unread(now_playing_long_timer()); }
+static lv_obj_t * now_playing_no_card_marks(void) { return with_unread(now_playing_no_card_timer()); }
+static lv_obj_t * now_playing_live_marks(void) { return with_unread(now_playing_live_long_timer()); }
+static lv_obj_t * now_playing_connecting_marks(void) { return with_unread(now_playing_connecting_timer()); }
+static lv_obj_t * now_playing_stopped_marks(void) { return with_unread(now_playing_stopped_timer()); }
+
 static lv_obj_t * cover_flow(int count, int playing, bool loading)
 {
     load_art();
@@ -965,32 +1205,9 @@ static lv_obj_t * todo_long_end(void)
     return screen;
 }
 
-/* ---- AppMenuScreen ----
- * Figma shows every feature that is planned, on two pages */
-static const ui_menu_entry_t PLANNED[] = {
-    { "Playlists", "PlaylistsEntry", &ui_img_menu_playlists, &ui_PlaylistsScreen },
-    { "Songs", "SongsEntry", &ui_img_menu_songs, &ui_ClockScreen },
-    { "Cover flow", "CoverFlowEntry", &ui_img_menu_cover_flow, &ui_CoverFlowScreen },
-    { "Radio", "RadioEntry", &ui_img_menu_radio, &ui_ClockScreen },
-    { "Upload", "UploadEntry", &ui_img_menu_upload, &ui_ClockScreen },
-    { "To-do", "ToDoEntry", &ui_img_menu_todo, &ui_ToDoScreen },
-    { "Alarm", "AlarmEntry", &ui_img_menu_alarm, &ui_ClockScreen },
-    { "Timer", "TimerEntry", &ui_img_menu_timer, &ui_ClockScreen },
-    { "Settings", "SettingsEntry", &ui_img_menu_settings, &ui_SettingsScreen },
-    { "Mood", "MoodEntry", &ui_img_menu_mood, &ui_MoodIntroScreen },
-    { "Messages", "MessagesEntry", &ui_img_menu_messages, &ui_MessagesScreen },
-    { "Relax", "RelaxEntry", &ui_img_menu_relax, &ui_RelaxStartScreen },
-    { "Colours", "ColoursEntry", &ui_img_menu_colours, &ui_ColorPickerScreen },
-};
-
-static lv_obj_t * menu(const ui_screen_t * page, const ui_menu_entry_t * entries, int count)
-{
-    ui_AppMenu_set_entries(entries, count);
-    return open(page);
-}
-
-static lv_obj_t * menu_page_1(void) { return menu(&ui_AppMenuScreen, PLANNED, 13); }
-static lv_obj_t * menu_page_2(void) { return menu(&ui_AppMenuPage2, PLANNED, 13); }
+/* ---- AppMenuScreen ---- */
+static lv_obj_t * menu_page_1(void) { return open(&ui_AppMenuScreen); }
+static lv_obj_t * menu_page_2(void) { return open(&ui_AppMenuPage2); }
 static lv_obj_t * menu_unread(void)
 {
     lv_obj_t * screen = menu_page_2();
@@ -1002,7 +1219,6 @@ static lv_obj_t * menu_rose(void)
     s_hue = 338;
     return menu_page_2();
 }
-static lv_obj_t * menu_present(void) { return menu(&ui_AppMenuScreen, NULL, 0); }  /* The features that exist */
 
 /* ---- MessagesScreen ---- */
 static lv_obj_t * messages(const ui_mail_t * mails, int count)
@@ -1311,6 +1527,232 @@ static lv_obj_t * wifi_list_most(void)
     return screen;
 }
 
+/* ---- The timer ----
+ * The steps of a custom time are not in Figma. step is 0 for the hours, 1 for the minutes, 2 for the seconds */
+static lv_obj_t * timer_set(void) { return open(&ui_TimerSetScreen); }
+
+static lv_obj_t * timer_set_over(ui_sound_t sound, const ui_screen_t * screen)
+{
+    ui_sim_sound = sound;
+    return open(screen);
+}
+
+static lv_obj_t * timer_set_music(void) { return timer_set_over(UI_SOUND_MUSIC, &ui_TimerSetScreen); }
+static lv_obj_t * sleep_timer_music(void) { return timer_set_over(UI_SOUND_MUSIC, &ui_SleepTimerScreen); }
+static lv_obj_t * sleep_timer_radio(void) { return timer_set_over(UI_SOUND_RADIO, &ui_SleepTimerScreen); }
+
+static lv_obj_t * timer_custom(uint32_t seconds, int step)
+{
+    ui_init();
+    ui_TimerCustom_open(seconds, NULL);
+    if(step > 0) ui_TimerHoursScreen.swipe(LV_DIR_LEFT);
+    if(step > 1) ui_TimerMinutesScreen.swipe(LV_DIR_LEFT);
+    return finish_sliding();
+}
+
+static lv_obj_t * timer_hours_default(void) { return timer_custom(15 * 60, 0); }
+static lv_obj_t * timer_hours_longest(void) { return timer_custom(24 * 60 * 60, 0); }
+static lv_obj_t * timer_minutes_default(void) { return timer_custom(15 * 60, 1); }
+static lv_obj_t * timer_seconds_default(void) { return timer_custom(15 * 60, 2); }
+static lv_obj_t * timer_seconds_shortest(void) { return timer_custom(5, 2); }
+
+static lv_obj_t * timer_shown(ui_timer_state_t state, uint32_t seconds, uint32_t left)
+{
+    ui_sim_timer_set(state, seconds, left * 1000);
+    return open(&ui_TimerRunningScreen);
+}
+
+static lv_obj_t * timer_running(void) { return timer_shown(UI_TIMER_RUNNING, 600, 384); }
+static lv_obj_t * timer_paused(void) { return timer_shown(UI_TIMER_PAUSED, 600, 384); }
+static lv_obj_t * timer_finished(void) { return timer_shown(UI_TIMER_FINISHED, 600, 0); }
+static lv_obj_t * timer_full(void) { return timer_shown(UI_TIMER_RUNNING, 86399, 86399); }
+static lv_obj_t * timer_last(void) { return timer_shown(UI_TIMER_RUNNING, 5400, 5); }
+
+static lv_obj_t * sleep_timer_shown(ui_timer_end_t end, uint32_t seconds, uint32_t left)
+{
+    ui_sim_timer_set(UI_TIMER_RUNNING, seconds, left * 1000);
+    ui_sim_timer.end = end;
+    return open(&ui_TimerRunningScreen);
+}
+
+static lv_obj_t * timer_sleep(void) { return sleep_timer_shown(UI_TIMER_STOPS_MUSIC, 1800, 1104); }
+static lv_obj_t * timer_sleep_song(void) { return sleep_timer_shown(UI_TIMER_STOPS_AFTER_SONG, 204, 121); }
+
+static lv_obj_t * ringing(bool alarm, bool timer)
+{
+    lv_obj_t * screen = open(&EMPTY);
+    ui_RingingScreen_show(&(ui_ringing_t){ .alarm = alarm, .timer = timer, .hour = 6, .minute = 30, .timer_seconds = 600 });
+    return screen;
+}
+
+static lv_obj_t * ringing_alarm(void) { return ringing(true, false); }
+static lv_obj_t * ringing_timer(void) { return ringing(false, true); }
+static lv_obj_t * ringing_both(void) { return ringing(true, true); }
+
+/* Over the most there can be */
+static lv_obj_t * ringing_over_most(void)
+{
+    lv_obj_t * screen = wifi_list_most();
+    ui_RingingScreen_show(&(ui_ringing_t){ .alarm = true, .timer = true, .hour = 23, .minute = 59, .hour_24 = true });
+    return screen;
+}
+
+/* The texts of the Figma frames */
+static lv_obj_t * upload(ui_upload_state_t state, const char * address, const char * file)
+{
+    ui_init();
+    ui_open_now(&ui_UploadScreen);
+    ui_UploadScreen_set(&(ui_upload_t){
+        .state = state, .address = address, .pin = "482913", .network = "Mika-upload", .password = "starlight",
+        .file = file, .percent = 62, .files = 2,
+    });
+    return lv_scr_act();
+}
+
+static lv_obj_t * upload_ready(void) { return upload(UI_UPLOAD_READY, "http://192.168.1.20", ""); }
+static lv_obj_t * upload_hotspot(void) { return upload(UI_UPLOAD_HOTSPOT, "http://192.168.4.1", ""); }
+static lv_obj_t * upload_uploading(void) { return upload(UI_UPLOAD_RECEIVING, "", "Paper Lanterns.mp3"); }
+static lv_obj_t * upload_no_card(void) { return upload(UI_UPLOAD_NO_CARD, "", ""); }
+static lv_obj_t * upload_unreadable(void) { return upload(UI_UPLOAD_UNREADABLE_CARD, "", ""); }
+static lv_obj_t * upload_starting(void) { return upload(UI_UPLOAD_STARTING, "", ""); }
+static lv_obj_t * upload_longest(void) { return upload(UI_UPLOAD_READY, "http://192.168.100.200", ""); }
+static lv_obj_t * upload_long_name(void)
+{
+    return upload(UI_UPLOAD_RECEIVING, "", "01 - A song with quite a long name (live at the old theatre).flac");
+}
+
+/* ---- AlarmListScreen ---- */
+static lv_obj_t * alarms(int count, bool clock_known, int next_minutes)
+{
+    /* The first five are in Figma */
+    static const ui_alarm_item_t ALARMS[UI_ALARM_MAX] = {
+        { 1, { 6, 30, 0x1F }, true },  { 2, { 9, 0, 0x60 }, true },    { 3, { 13, 15, 0x15 }, false },
+        { 4, { 14, 0, 0x7F }, true },  { 5, { 22, 30, 0 }, true },     { 6, { 22, 44, 0x3F }, true },
+        { 7, { 22, 58, 0x7E }, true }, { 8, { 23, 0, 0x01 }, false },  { 9, { 23, 8, 0x40 }, true },
+        { 10, { 23, 59, 0x5F }, true },
+    };
+    lv_obj_t * screen = open(&ui_AlarmListScreen);
+    ui_AlarmListScreen_set(ALARMS, count, clock_known, next_minutes);
+    return screen;
+}
+
+static lv_obj_t * alarms_scrolled_to(int count, lv_coord_t y)
+{
+    lv_obj_t * screen = alarms(count, true, 440);
+    lv_obj_scroll_to_y(lv_obj_get_child(screen, 0), y, LV_ANIM_OFF);
+    return screen;
+}
+
+static lv_obj_t * alarms_list(void) { return alarms(3, true, 440); }
+static lv_obj_t * alarms_scrolled(void) { return alarms_scrolled_to(5, 144); }
+static lv_obj_t * alarms_empty(void) { return alarms(0, true, -1); }
+static lv_obj_t * alarms_clock_not_set(void) { return alarms(3, false, -1); }
+/* These have no frame of their own */
+static lv_obj_t * alarms_one(void) { return alarms(1, true, 6 * 24 * 60 + 23 * 60 + 59); }
+static lv_obj_t * alarms_four(void) { return alarms(4, true, -1); }
+static lv_obj_t * alarms_ten_end(void) { return alarms_scrolled_to(UI_ALARM_MAX, 464); }
+static lv_obj_t * alarms_24_hour(void)
+{
+    lv_obj_t * screen = alarms_ten_end();
+    ui_AlarmListScreen_set_24_hour(true);
+    return screen;
+}
+
+/* ---- LibraryScreen ----
+ * The songs of the Figma frames. The second one of each plays. */
+static const ui_sim_song_t ALL_SONGS[] = {
+    {"Africa", "Toto"}, {"Autumn Leaves", "Bill Evans"}, {"Better Together", "Jack Johnson"},
+    {"Blue in Green", "Miles Davis"}, {"Bohemian Rhapsody", "Queen"},
+};
+static const ui_sim_song_t FOLDER_SONGS[] = {
+    {"Highway", "Sam Fender"}, {"Fast Car", "Tracy Chapman"}, {"Dreams", "Fleetwood Mac"},
+    {"Ho Hey", "The Lumineers"}, {"Riptide", "Vance Joy"},
+};
+/* As the letters frame has them: none for '#', J, Q, U, X and Z, and the list is at A */
+static const int LETTERS[UI_SONG_LETTERS] = {
+    -1, 0, 1, 1, 1, 1, 1, 1, 1, 1, -1, 1, 1, 1, 1, 1, 1, -1, 1, 1, 1, -1, 1, 1, -1, 1, -1, 1,
+};
+
+static lv_obj_t * library(const ui_sim_song_t * songs, int count, bool scanning)
+{
+    ui_sim_songs = (ui_sim_songs_t) {.count = count, .songs = songs, .letters = LETTERS};
+    lv_obj_t * screen = open(&ui_LibraryScreen);
+    ui_LibraryScreen_set_playing(2);
+    ui_LibraryScreen_update(scanning);
+    return screen;
+}
+
+static lv_obj_t * library_list(void) { return library(ALL_SONGS, 5, false); }
+static lv_obj_t * library_scanning_list(void) { return library(ALL_SONGS, 5, true); }
+static lv_obj_t * library_scanning(void) { return library(NULL, 0, true); }
+static lv_obj_t * library_empty(void) { return library(NULL, 0, false); }
+
+/* The list is the first object of the screen */
+static lv_obj_t * library_scrolled(void)
+{
+    lv_obj_t * screen = library_list();
+    lv_obj_scroll_to_y(lv_obj_get_child(screen, 0), 64, LV_ANIM_OFF);
+    return screen;
+}
+
+static lv_obj_t * library_folder(void)
+{
+    ui_sim_songs = (ui_sim_songs_t) {.count = 5, .songs = FOLDER_SONGS};
+    open(&ui_ClockScreen);
+    ui_LibraryScreen_open_folder(3, "Songs for the road trip");
+    ui_open_now(&ui_LibraryFolderScreen);  /* Or it would still be sliding in */
+    ui_LibraryScreen_set_playing(2);
+    ui_LibraryScreen_update(false);
+    return lv_scr_act();
+}
+
+/* The A-Z button is the last object of the screen */
+static lv_obj_t * library_letters(void)
+{
+    lv_obj_t * screen = library_list();
+    lv_event_send(lv_obj_get_child(screen, -1), LV_EVENT_CLICKED, NULL);
+    return screen;
+}
+
+/* A long press on the third song. The list has its end and the title before the rows */
+static lv_obj_t * library_actions(void)
+{
+    lv_obj_t * screen = library_list();
+    lv_obj_t * row = lv_obj_get_child(lv_obj_get_child(screen, 0), 4);
+    lv_event_send(row, LV_EVENT_PRESSED, NULL);
+    lv_event_send(row, LV_EVENT_LONG_PRESSED, NULL);
+    return screen;
+}
+
+/* ---- RadioStationsScreen ---- */
+static lv_obj_t * stations(const char * const * names, int count, bool wifi, int playing, bool connecting)
+{
+    lv_obj_t * screen = open(&ui_RadioStationsScreen);
+    ui_RadioStationsScreen_set(names, count, wifi);
+    ui_RadioStationsScreen_set_playing(playing, connecting);
+    return screen;
+}
+
+static const char * const FIVE[] = { "Groove Salad", "Radio Paradise", "Swiss Jazz", "FIP", "Drone Zone" };
+
+static lv_obj_t * stations_list(void) { return stations(FIVE, 5, true, 1, false); }
+static lv_obj_t * stations_empty(void) { return stations(NULL, 0, true, -1, false); }
+static lv_obj_t * stations_no_wifi(void) { return stations(FIVE, 5, false, -1, false); }
+
+/* As many stations as there can be, with names as long as they can be. Not in Figma */
+static lv_obj_t * stations_full(void)
+{
+    static char names[UI_STATIONS_MAX][UI_STATION_NAME_LENGTH + 1];
+    static const char * list[UI_STATIONS_MAX];
+    for(int i = 0; i < UI_STATIONS_MAX; i++) {
+        lv_snprintf(names[i], sizeof(names[i]), "%02d The station with a name that is as long as a name can be.....", i);
+        list[i] = names[i];
+    }
+    lv_obj_t * screen = stations(list, UI_STATIONS_MAX, true, UI_STATIONS_MAX - 2, true);
+    ui_SettingsList_scroll_to(lv_obj_get_child(screen, 0), LV_COORD_MAX);
+    return screen;
+}
+
 /* ---- Relax ---- */
 static lv_obj_t * relax_start(void) { return open(&ui_RelaxStartScreen); }
 static lv_obj_t * relax_end(void) { return open(&ui_RelaxEndScreen); }
@@ -1427,6 +1869,42 @@ static const ui_screen_t ONLY_CONTROLS = { .name = "RelaxControls", .create = cr
 static lv_obj_t * relax_controls(void) { return relax_active(&ONLY_CONTROLS); }
 
 const ui_scenario_t ui_scenarios[] = {
+    { "TimerSetScreen", "default", timer_set },
+    { "TimerSetScreen", "music", timer_set_music },      /* Not in Figma, as the next two */
+    { "SleepTimerScreen", "music", sleep_timer_music },
+    { "SleepTimerScreen", "radio", sleep_timer_radio },
+    { "TimerHoursScreen", "default", timer_hours_default },
+    { "TimerHoursScreen", "longest", timer_hours_longest },
+    { "TimerMinutesScreen", "default", timer_minutes_default },
+    { "TimerSecondsScreen", "default", timer_seconds_default },
+    { "TimerSecondsScreen", "shortest", timer_seconds_shortest },
+    { "TimerRunningScreen", "running", timer_running },
+    { "TimerRunningScreen", "paused", timer_paused },
+    { "TimerRunningScreen", "finished", timer_finished },  /* Not in Figma, as the next four */
+    { "TimerRunningScreen", "sleep", timer_sleep },
+    { "TimerRunningScreen", "sleep-song", timer_sleep_song },
+    { "TimerRunningScreen", "full", timer_full },
+    { "TimerRunningScreen", "last", timer_last },
+    { "AlarmListScreen", "list", alarms_list },
+    { "AlarmListScreen", "scrolled", alarms_scrolled },
+    { "AlarmListScreen", "empty", alarms_empty },
+    { "AlarmListScreen", "clock-not-set", alarms_clock_not_set },
+    { "AlarmListScreen", "one", alarms_one },
+    { "AlarmListScreen", "four", alarms_four },
+    { "AlarmListScreen", "ten_end", alarms_ten_end },
+    { "AlarmListScreen", "24_hour", alarms_24_hour },
+    { "RingingScreen", "alarm", ringing_alarm },
+    { "RingingScreen", "timer", ringing_timer },
+    { "RingingScreen", "both", ringing_both },            /* Not in Figma */
+    { "RingingScreen", "over_most", ringing_over_most },  /* Not in Figma: for the heap */
+    { "UploadScreen", "ready", upload_ready },
+    { "UploadScreen", "hotspot", upload_hotspot },
+    { "UploadScreen", "uploading", upload_uploading },
+    { "UploadScreen", "no-card", upload_no_card },
+    { "UploadScreen", "unreadable_card", upload_unreadable },  /* These have no frame of their own */
+    { "UploadScreen", "starting", upload_starting },
+    { "UploadScreen", "longest_address", upload_longest },
+    { "UploadScreen", "long_name", upload_long_name },
     { "AppMenuScreen", "page-1", menu_page_1 },
     { "AppMenuScreen", "page-2", menu_page_2 },
     { "AppMenuScreen", "unread", menu_unread },
@@ -1436,7 +1914,6 @@ const ui_scenario_t ui_scenarios[] = {
     { "ColorPickerScreen", "locked", colours_locked },
     { "ColorPickerScreen", "choosing_yellow", colours_choosing_yellow },  /* Not in Figma, as is the next */
     { "ColorPickerScreen", "choosing_edge", colours_choosing_edge },
-    { "AppMenuScreen", "present", menu_present },  /* Not in Figma: only what exists */
     { "MoodIntroScreen", "default", mood_intro },
     { "MoodIntroScreen", "asked", mood_asked },
     { "MoodIntroScreen", "from-menu", mood_from_menu },
@@ -1471,6 +1948,14 @@ const ui_scenario_t ui_scenarios[] = {
     { "PlaylistsScreen", "end", playlists_end },
     { "PlaylistsScreen", "empty", playlists_empty },
     { "PlaylistsScreen", "scanning", playlists_scanning },
+    { "LibraryScreen", "list", library_list },
+    { "LibraryScreen", "scrolled", library_scrolled },
+    { "LibraryScreen", "folder", library_folder },
+    { "LibraryScreen", "scanning-list", library_scanning_list },
+    { "LibraryScreen", "scanning", library_scanning },
+    { "LibraryScreen", "empty", library_empty },
+    { "LibraryScreen", "letters", library_letters },
+    { "LibraryScreen", "actions", library_actions },
     { "RelaxStartScreen", "default", relax_start },
     { "RelaxBreatheScreen", "default", relax_breathe },
     { "RelaxBreatheScreen", "in", relax_breathe_in },
@@ -1502,6 +1987,28 @@ const ui_scenario_t ui_scenarios[] = {
     { "NowPlayingScreen", "unreadable-card", now_playing_unreadable },
     { "NowPlayingScreen", "searching", now_playing_searching },
     { "NowPlayingScreen", "no-songs", now_playing_no_songs },
+    { "NowPlayingScreen", "timer", now_playing_timer },
+    { "NowPlayingScreen", "timer-long-texts", now_playing_long_timer },
+    { "NowPlayingScreen", "timer-no-card", now_playing_no_card_timer },
+    { "NowPlayingScreen", "live", now_playing_live },
+    { "NowPlayingScreen", "connecting", now_playing_connecting },
+    { "NowPlayingScreen", "stopped", now_playing_stopped },
+    { "NowPlayingScreen", "live-no-song", now_playing_live_no_song },
+    { "NowPlayingScreen", "live-long-texts", now_playing_live_long },
+    { "NowPlayingScreen", "live-timer", now_playing_live_timer },
+    { "NowPlayingScreen", "connecting-timer", now_playing_connecting_timer },
+    { "NowPlayingScreen", "stopped-timer", now_playing_stopped_timer },
+    { "NowPlayingScreen", "live-timer-long-texts", now_playing_live_long_timer },
+    { "NowPlayingScreen", "marks", now_playing_marks },
+    { "NowPlayingScreen", "marks-long-texts", now_playing_long_marks },
+    { "NowPlayingScreen", "marks-no-card", now_playing_no_card_marks },
+    { "NowPlayingScreen", "marks-live", now_playing_live_marks },
+    { "NowPlayingScreen", "marks-connecting", now_playing_connecting_marks },
+    { "NowPlayingScreen", "marks-stopped", now_playing_stopped_marks },
+    { "RadioStationsScreen", "list", stations_list },
+    { "RadioStationsScreen", "empty", stations_empty },
+    { "RadioStationsScreen", "no-wifi", stations_no_wifi },
+    { "RadioStationsScreen", "full", stations_full },
     { "CoverFlowScreen", "default", cover_flow_default },
     { "CoverFlowScreen", "loading", cover_flow_loading },
     { "CoverFlowScreen", "first", cover_flow_first },

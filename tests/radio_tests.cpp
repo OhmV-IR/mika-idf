@@ -379,6 +379,9 @@ static void Test_Service_Start() {
     CHECK(Radio_Start());
     CHECK(Wait_For([] { return !Radio_Stations().empty(); }));
     CHECK(Radio_Stations() == RadioStations_Builtin());
+    std::vector<RadioStation> each;
+    Radio_EachStation([&each](const RadioStation& station) { each.push_back(station); });
+    CHECK(each == RadioStations_Builtin());
     CHECK(s_largest_stack >= 8192);  // Saving needs it, see Storage.h
     CHECK(s_files["radio.txt"] == RadioStations_Format(RadioStations_Builtin()));
     CHECK(Radio_Status().state == RADIO_STOPPED);
@@ -672,6 +675,33 @@ static void Test_Service_Changes_The_List() {
     attempts = Attempts();
     CHECK(Radio_SaveStations({{"Same", b.url}}) == RADIO_SAVED);
     CHECK(Radio_Status().state == RADIO_STOPPED && Wanted() == nullptr && Attempts() == attempts);
+
+    printf("One station can be removed without waiting\n");
+    static EventInbox messages("messages", {EVENT_MESSAGE});
+    CHECK(Radio_SaveStations({a, {"Same", b.url}}) == RADIO_SAVED);
+    Radio_Play(1);
+    while (inbox.Receive(&event, 0)) {
+    }
+    Radio_RemoveStation({"Same", a.url});  // There is no such station
+    Radio_RemoveStation(a);
+    CHECK(Wait_For([] { return Radio_Stations().size() == 1; }));
+    CHECK((Radio_Stations() == std::vector<RadioStation>{{"Same", b.url}}) && inbox.Receive(&event, 1000));
+    CHECK(s_files["radio.txt"] == RadioStations_Format({{"Same", b.url}}));
+    CHECK(Radio_Status().state == RADIO_CONNECTING && Radio_Status().station == 0);  // Another one plays on
+    CHECK(!messages.Receive(&event, 0));
+
+    s_save_fails = true;
+    Radio_RemoveStation({"Same", b.url});
+    CHECK(messages.Receive(&event, 3000));  // The user is told
+    Message message;
+    CHECK(Messages_Next(&message) && std::string(message.title) == "Not removed" && !message.question);
+    Messages_Closed(message.number, false);
+    CHECK(Radio_Stations().size() == 1 && Radio_Status().state == RADIO_CONNECTING);
+    s_save_fails = false;
+    Radio_RemoveStation({"Same", b.url});
+    CHECK(Wait_For([] { return Radio_Stations().empty(); }));
+    CHECK(Radio_Status().state == RADIO_STOPPED && Wanted() == nullptr);
+    CHECK(Radio_SaveStations({a}) == RADIO_SAVED);
 
     printf("All can be removed\n");
     CHECK(Radio_SaveStations({}) == RADIO_SAVED);

@@ -1,0 +1,64 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Title",
+      "type": "text",
+      "box": [
+        60.0,
+        44.0,
+        240.0,
+        34.0
+      ]
+    },
+    {
+      "name": "Mascot",
+      "type": "rounded-rectangle",
+      "box": [
+        72.0,
+        86.0,
+        90.0,
+        101.25
+      ]
+    },
+    {
+      "name": "SdCardIcon",
+      "type": "instance",
+      "box": [
+        190.0,
+        94.0,
+        84.0,
+        84.0
+      ]
+    },
+    {
+      "name": "NoCardMark",
+      "type": "frame",
+      "box": [
+        254.0,
+        148.0,
+        36.0,
+        36.0
+      ]
+    },
+    {
+      "name": "Message",
+      "type": "text",
+      "box": [
+        40.0,
+        208.0,
+        280.0,
+        54.0
+      ]
+    }
+  ]
+}

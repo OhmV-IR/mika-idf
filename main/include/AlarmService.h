@@ -13,7 +13,7 @@
  *
  * While something rings, the service plays its sound (AlarmSound.h), wakes the screen and keeps it on, and pauses the
  * music or the radio, which it starts again afterwards. It stops by itself after 10 minutes. Snoozed alarms ring again
- * after 9 minutes. Showing it, and reacting to touch and button, is up to the screens: the device button is meant to call
+ * after 9 minutes. RingingScreen shows it (see Update_Ringing in UiTask.cpp), and any press of the device button calls
  * Ringing_Snooze, which snoozes an alarm and stops the timer.
  *
  * Alarms are kept over restarts and need the time of day, see ClockService.h. One whose time passed while the device was
@@ -23,7 +23,9 @@
  * All functions are quick and safe from any task, but not from an interrupt or the constructor of a global variable.
  */
 #pragma once
+#include <chrono>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "AlarmLogic.h"
@@ -41,12 +43,27 @@ AlarmResult Alarm_Change(uint32_t id, int hour, int minute, uint8_t days);
 AlarmResult Alarm_Turn(uint32_t id, bool on);
 AlarmResult Alarm_Delete(uint32_t id);
 
+// How long until the next alarm rings, also a snoozed one. False if none is on or the time is unknown
+bool Alarm_Next(uint32_t* seconds);
+
+// Such as "7:05 AM", or "7:05" with the 24 hour display
+std::string Alarm_TimeText(int hour, int minute);
+
 // From 1 second to 24 hours, and false outside that. Replaces the timer there was
 bool Timer_Start(uint32_t seconds);
+
+// Sleep timers, which are the same timer with another end: see TimerEnd. They fade the music or the radio out over their
+// last 20 seconds, stop it, and leave the volume as it was. They do not ring, but alarms do, as loud as ever.
+// The first is for a time, as Timer_Start. The second is for the end of the song that plays, whichever that is by then:
+// false if no song plays. That one follows the song, so it cannot be paused, and it ends if the radio is played instead
+bool SleepTimer_Start(uint32_t seconds);
+bool SleepTimer_StartForSong();
+
 void Timer_Pause();
 void Timer_Resume();
-void Timer_Cancel();
-TimerEvent Timer_Status();
+void Timer_Cancel();  // Also ends the offer to start one that rang again, which is TIMER_FINISHED
+// `left`, if given, gets what is left more precisely than whole seconds
+TimerEvent Timer_Status(std::chrono::milliseconds* left = nullptr);
 
 void Ringing_Stop();    // All that rings
 void Ringing_Snooze();  // Ringing alarms come back later. A ringing timer just stops

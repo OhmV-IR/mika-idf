@@ -24,6 +24,7 @@ static const ui_screen_t * const SCREENS[] = {
     &ui_TimezoneCitiesScreen,
     &ui_WifiStatusScreen,
     &ui_AlarmRepeatScreen,
+    &ui_AlarmListScreen,
     &ui_AmPmScreen,
     &ui_DateYearScreen,
     &ui_DateMonthScreen,
@@ -31,9 +32,20 @@ static const ui_screen_t * const SCREENS[] = {
     &ui_LowBatteryScreen,
     &ui_ToDoScreen,
     &ui_PlaylistsScreen,
+    &ui_LibraryScreen,
+    &ui_LibraryFolderScreen,
     &ui_CoverFlowScreen,
     &ui_AppMenuScreen,
     &ui_AppMenuPage2,
+    &ui_TimerSetScreen,
+    &ui_SleepTimerScreen,
+    &ui_TimerHoursScreen,
+    &ui_TimerMinutesScreen,
+    &ui_TimerSecondsScreen,
+    &ui_TimerRunningScreen,
+    &ui_RingingScreen,
+    &ui_UploadScreen,
+    &ui_RadioStationsScreen,
     &ui_MoodIntroScreen,
     &ui_MoodAskedScreen,
     &ui_MoodPickerScreen,
@@ -84,7 +96,8 @@ bool ui_show_screen(const char * name)
     const ui_screen_t * screen;
     for(size_t i = 0; (screen = screen_at(i)) != NULL; i++) {
         if(strcmp(screen->name, name) == 0) {
-            ui_close_screensaver();  /* Or it would hide what was asked for */
+            ui_close_screensaver();  /* Or it would hide what was asked for, as would this */
+            ui_close_ringing();
             ui_open_now(screen);
             return true;
         }
@@ -109,7 +122,8 @@ bool ui_test_open_close(int times, const ui_screen_t * extra, void (*wait)(uint3
             /* Whichever screen is open, this closes it and opens another */
             ui_open(screen);
             wait(WAIT_FOR_SLIDE_MS);
-            ui_close_screensaver();  /* Or it would stay over the next ones, and never be opened again */
+            ui_close_screensaver();  /* Or it would stay over the next ones, and never be opened again. The same here */
+            ui_close_ringing();
         }
         if(extra) {
             ui_open(extra);

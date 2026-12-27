@@ -1,4 +1,5 @@
-// Stands in for LVGL and main/ui in ui_task_tests.cpp: only what UiTask.cpp uses
+// Stands in for LVGL and main/ui for the tests: only what UiTask.cpp, NowPlaying.cpp, AlarmList.cpp and
+// StationList.cpp use
 #pragma once
 #include <cstdint>
 
@@ -59,6 +60,28 @@ extern const ui_screen_t ui_WifiListScreen;
 void ui_WifiListScreen_set(const ui_wifi_network_t* networks, int count, bool scanning);
 void ui_event_wifi_forget(const char* name, bool password);
 
+enum ui_upload_state_t {
+    UI_UPLOAD_STARTING,
+    UI_UPLOAD_READY,
+    UI_UPLOAD_HOTSPOT,
+    UI_UPLOAD_RECEIVING,
+    UI_UPLOAD_NO_CARD,
+    UI_UPLOAD_UNREADABLE_CARD,
+};
+struct ui_upload_t {
+    ui_upload_state_t state;
+    const char* address;
+    const char* pin;
+    const char* network;
+    const char* password;
+    const char* file;
+    int percent;
+    int files;
+};
+extern const ui_screen_t ui_UploadScreen;
+void ui_UploadScreen_set(const ui_upload_t* upload);
+void ui_UploadScreen_stopped();
+
 extern const ui_screen_t ui_MessageDialog;
 void ui_init();
 void ui_startup_done();
@@ -70,9 +93,11 @@ void ui_ClockScreen_set_time(int hour, int minute);
 void ui_ClockScreen_set_24_hour(bool on);
 void ui_AlarmHourScreen_set_24_hour(bool on);
 void ui_AlarmRepeatScreen_set_24_hour(bool on);
+void ui_AlarmListScreen_set_24_hour(bool on);
 void ui_ClockSettingsScreen_set_24_hour(bool on);
 void ui_ClockSettingsScreen_refresh();
 void ui_TimezoneScreen_refresh();
+void ui_TimerSetScreen_set_custom(uint32_t seconds);
 void ui_CoverFlowScreen_update_albums(bool scanning);
 void ui_CoverFlowScreen_update_covers();
 void ui_CoverFlowScreen_update_song();
@@ -165,6 +190,13 @@ struct ui_now_playing_t {
     uint32_t seconds;
 };
 void ui_NowPlayingScreen_set(const ui_now_playing_t* now);
+enum ui_radio_state_t { UI_RADIO_STOPPED, UI_RADIO_CONNECTING, UI_RADIO_LIVE };
+struct ui_radio_t {
+    ui_radio_state_t state;
+    const char* station;
+    const char* song;
+};
+void ui_NowPlayingScreen_set_radio(const ui_radio_t* radio);
 void ui_event_play_pause();
 void ui_event_previous();
 void ui_event_next();
@@ -182,6 +214,46 @@ struct ui_playlist_t {
 extern const ui_screen_t ui_PlaylistsScreen;
 void ui_PlaylistsScreen_set(const ui_playlist_t* playlists, uint32_t count, bool scanning);
 void ui_PlaylistsScreen_set_playing(uint32_t playlist);
+
+#define UI_ALARM_MAX 10
+struct ui_alarm_t {
+    int hour, minute;
+    uint8_t days;
+};
+struct ui_alarm_item_t {
+    uint32_t id;
+    ui_alarm_t at;
+    bool on;
+};
+extern const ui_screen_t ui_AlarmListScreen;
+void ui_AlarmListScreen_set(const ui_alarm_item_t* alarms, int count, bool clock_known, int next_minutes);
+void ui_event_alarm_add(int hour, int minute, uint8_t days);
+void ui_event_alarm_change(uint32_t id, int hour, int minute, uint8_t days);
+void ui_event_alarm_turn(uint32_t id, bool on);
+void ui_event_alarm_delete(uint32_t id);
+void ui_event_alarm_full();
+
+struct ui_ringing_t {
+    bool alarm, timer;
+    uint8_t hour, minute;
+    bool hour_24;
+    uint32_t timer_seconds;
+};
+void ui_RingingScreen_show(const ui_ringing_t* ringing);
+void ui_event_ringing_stop();
+void ui_event_ringing_snooze();
+
+extern const ui_screen_t ui_LibraryScreen;
+void ui_LibraryScreen_update(bool scanning);
+void ui_LibraryScreen_set_playing(uint32_t song);
+
+#define UI_STATIONS_MAX 32
+#define UI_STATION_NAME_LENGTH 64
+extern const ui_screen_t ui_RadioStationsScreen;
+void ui_RadioStationsScreen_set(const char* const* names, int count, bool wifi);
+void ui_RadioStationsScreen_set_playing(int station, bool connecting);
+bool ui_event_radio_play(int station);
+void ui_event_radio_remove(int station);
 
 extern const ui_screen_t ui_LowBatteryScreen;
 bool ui_LowBatteryScreen_open(int percent, bool shutting_down, void (*closed)());

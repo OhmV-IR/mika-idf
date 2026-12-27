@@ -251,7 +251,17 @@ const ui_licence_t ui_licences[] = {
     "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n"
     "\n"
     "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN\n"
-    "THE SOFTWARE." },
+    "THE SOFTWARE.\n"
+    "\n"
+    "LVGL contains the QR Code generator library by Project Nayuki:\n"
+    "\n"
+    "Copyright (c) Project Nayuki. (MIT License) https://www.nayuki.io/page/qr-code-generator-library\n"
+    "\n"
+    "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n"
+    "- The above copyright notice and this permission notice shall be included in\n"
+    "all copies or substantial portions of the Software.\n"
+    "- The Software is provided \"as is\", without warranty of any kind, express or implied, including but not limited to the warranties of merchantability,\n"
+    "fitness for a particular purpose and noninfringement. In no event shall the authors or copyright holders be liable for any claim, damages or other liability, whether in an action of contract, tort or otherwise, arising from, out of or in connection with the Software or the use or other dealings in the Software." },
 { "ESP32-audioI2S",
     "Plays the music. By Wolle (schreibfaul1).\n"
     "\n"

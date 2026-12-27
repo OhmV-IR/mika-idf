@@ -57,7 +57,8 @@ add_executable(upload_tests upload_tests.cpp "${MAIN}/impl/UploadFiles.cpp" "${M
     "${MAIN}/impl/Events.cpp" fakes/radio_list.cpp)
 target_include_directories(upload_tests PRIVATE "${MAIN}/include" fakes/library)
 target_link_libraries(upload_tests PRIVATE Threads::Threads)
-target_compile_definitions(upload_tests PRIVATE LIBRARY_SAMPLES="${CMAKE_CURRENT_LIST_DIR}/library_samples")
+target_compile_definitions(upload_tests PRIVATE LIBRARY_SAMPLES="${CMAKE_CURRENT_LIST_DIR}/library_samples"
+    UPLOAD_IDLE_SECONDS=5)
 target_compile_options(upload_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4$<SEMICOLON>/utf-8,-Wall>
     $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
 add_test(NAME upload_tests COMMAND upload_tests)
@@ -210,7 +211,7 @@ add_test(NAME player_early_shutdown_tests COMMAND player_tests early_shutdown)
 set_tests_properties(player_tests player_restart_tests player_restart_paused_tests player_restart_gone_tests
     player_shutdown_mounting_tests player_early_shutdown_tests PROPERTIES TIMEOUT 300)
 
-# What the home screen shows and asks for, with a pretend player, library, covers and screen
+# What the home screen shows and asks for, with a pretend player, library, covers, radio and screen
 add_executable(now_playing_tests now_playing_tests.cpp "${MAIN}/impl/NowPlaying.cpp" "${MAIN}/impl/Events.cpp")
 target_include_directories(now_playing_tests PRIVATE "${MAIN}/include" fakes fakes/library)
 target_link_libraries(now_playing_tests PRIVATE Threads::Threads)
@@ -218,11 +219,25 @@ target_compile_options(now_playing_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W
 add_test(NAME now_playing_tests COMMAND now_playing_tests)
 set_tests_properties(now_playing_tests PROPERTIES TIMEOUT 60)
 
+# The radio stations screen, with a pretend radio, message and screen
+add_executable(station_list_tests station_list_tests.cpp "${MAIN}/impl/StationList.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(station_list_tests PRIVATE "${MAIN}/include" fakes fakes/library)
+target_link_libraries(station_list_tests PRIVATE Threads::Threads)
+target_compile_options(station_list_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>)
+add_test(NAME station_list_tests COMMAND station_list_tests)
+set_tests_properties(station_list_tests PROPERTIES TIMEOUT 60)
+
 # The albums of CoverFlowScreen, with a pretend library, covers and player
 add_executable(cover_flow_tests cover_flow_tests.cpp "${MAIN}/impl/CoverFlow.cpp")
 target_include_directories(cover_flow_tests PRIVATE "${MAIN}/include" fakes fakes/library)
 target_compile_options(cover_flow_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4$<SEMICOLON>/utf-8,-Wall>)
 add_test(NAME cover_flow_tests COMMAND cover_flow_tests)
+
+# The songs of LibraryScreen, with a pretend library and player
+add_executable(song_list_tests song_list_tests.cpp "${MAIN}/impl/SongList.cpp")
+target_include_directories(song_list_tests PRIVATE "${MAIN}/include" fakes fakes/library)
+target_compile_options(song_list_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4$<SEMICOLON>/utf-8,-Wall>)
+add_test(NAME song_list_tests COMMAND song_list_tests)
 
 # Alarms and the timer: when they ring, with pretend time and time zone, and the service, with a pretend speaker, player,
 # radio, screen and storage
@@ -236,8 +251,16 @@ add_test(NAME alarm_tests COMMAND alarm_tests)
 add_test(NAME alarm_restart_tests COMMAND alarm_tests restart)
 add_test(NAME alarm_restart_24_hour_tests COMMAND alarm_tests restart_24_hour)
 add_test(NAME alarm_unreadable_tests COMMAND alarm_tests unreadable)
+add_test(NAME alarm_sleep_tests COMMAND alarm_tests sleep)
 set_tests_properties(alarm_tests alarm_restart_tests alarm_restart_24_hour_tests alarm_unreadable_tests
-    PROPERTIES TIMEOUT 120)
+    alarm_sleep_tests PROPERTIES TIMEOUT 120)
+
+# What AlarmListScreen shows and asks for, with a pretend alarm service, clock, messages and screen
+add_executable(alarm_list_tests alarm_list_tests.cpp "${MAIN}/impl/AlarmList.cpp")
+target_include_directories(alarm_list_tests PRIVATE "${MAIN}/include" fakes)
+target_compile_options(alarm_list_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>)
+add_test(NAME alarm_list_tests COMMAND alarm_list_tests)
+set_tests_properties(alarm_list_tests PROPERTIES TIMEOUT 60)
 
 # The relax session, without its screens
 add_executable(relax_tests relax_tests.cpp "${MAIN}/ui/ui_relax_logic.c")

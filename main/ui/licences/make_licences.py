@@ -124,7 +124,9 @@ LICENCES = {
         "Most icons are from Material Symbols by Google, under the Apache License 2.0.", APACHE],
     "LVGL": [
         whole(LVGL / "LICENCE.txt"),
-        "LVGL contains a printf implementation:", comment(LVGL / "src/misc/lv_printf.c", "(c) Marco Paland", "THE SOFTWARE.")],
+        "LVGL contains a printf implementation:", comment(LVGL / "src/misc/lv_printf.c", "(c) Marco Paland", "THE SOFTWARE."),
+        "LVGL contains the QR Code generator library by Project Nayuki:",
+        comment(LVGL / "src/extra/libs/qrcode/qrcodegen.c", "Copyright (c) Project Nayuki", "*   Software.")],
     "ESP32-audioI2S": ["Plays the music. By Wolle (schreibfaul1).", whole(AUDIO / "LICENSE")],
     "Opus decoder": [
         "Part of ESP32-audioI2S.", comment(AUDIO / "src/opus_decoder/celt.cpp", "Copyright (c) 2007-2008 CSIRO", END_BSD),
