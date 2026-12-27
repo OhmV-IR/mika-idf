@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "src/core/lv_indev_scroll.h"
 #include "ui_sim.h"
 #include "ui.h"
 #include "licences/ui_licences.h"
