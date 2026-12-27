@@ -1,0 +1,134 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Title",
+      "type": "text",
+      "box": [
+        60.0,
+        36.0,
+        240.0,
+        34.0
+      ]
+    },
+    {
+      "name": "Preset1Button",
+      "type": "frame",
+      "box": [
+        52.0,
+        86.0,
+        122.0,
+        56.0
+      ]
+    },
+    {
+      "name": "Preset1Label",
+      "type": "text",
+      "box": [
+        52.0,
+        101.0,
+        122.0,
+        27.0
+      ]
+    },
+    {
+      "name": "Preset5Button",
+      "type": "frame",
+      "box": [
+        186.0,
+        86.0,
+        122.0,
+        56.0
+      ]
+    },
+    {
+      "name": "Preset5Label",
+      "type": "text",
+      "box": [
+        186.0,
+        101.0,
+        122.0,
+        27.0
+      ]
+    },
+    {
+      "name": "Preset10Button",
+      "type": "frame",
+      "box": [
+        52.0,
+        154.0,
+        122.0,
+        56.0
+      ]
+    },
+    {
+      "name": "Preset10Label",
+      "type": "text",
+      "box": [
+        52.0,
+        169.0,
+        122.0,
+        27.0
+      ]
+    },
+    {
+      "name": "Preset25Button",
+      "type": "frame",
+      "box": [
+        186.0,
+        154.0,
+        122.0,
+        56.0
+      ]
+    },
+    {
+      "name": "Preset25Label",
+      "type": "text",
+      "box": [
+        186.0,
+        169.0,
+        122.0,
+        27.0
+      ]
+    },
+    {
+      "name": "CustomButton",
+      "type": "frame",
+      "box": [
+        100.0,
+        230.0,
+        160.0,
+        48.0
+      ]
+    },
+    {
+      "name": "CustomLabel",
+      "type": "text",
+      "box": [
+        100.0,
+        242.0,
+        160.0,
+        24.0
+      ]
+    },
+    {
+      "name": "Mascot",
+      "type": "rounded-rectangle",
+      "box": [
+        158.0,
+        292.0,
+        44.0,
+        49.4
+      ]
+    }
+  ]
+}

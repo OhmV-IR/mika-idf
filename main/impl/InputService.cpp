@@ -46,12 +46,18 @@ struct ButtonState {
     PressDetector detector;
     bool down = false;
     bool ignored = false;  // This press woke the screen
+    bool ringing = false;  // Something was ringing when it went down
     unsigned count[PRESS_KIND_COUNT] = {};
 };
 
-// What a press does by itself, without a receiver of its event
+static bool Rings() {
+    Event event;
+    return Events_Latest(EVENT_ALARM, &event) && (event.alarm.alarm || event.alarm.timer);
+}
+
+// What a press does by itself, without a receiver of its event. While something rings, every press only ends that
 static void Act(const ButtonPress& press) {
-    if (press.button == BUTTON_BOOT && press.kind == PRESS_LONG) {
+    if (press.button == BUTTON_BOOT && press.kind == PRESS_LONG && !press.ringing) {
         Display_TurnOff();  // It is on now: if it was not, this press woke it and is ignored
     }
 }
@@ -67,7 +73,8 @@ static void Read_Button(Button button, ButtonState& state) {
     const bool was_down = state.down;
     state.down = state.debouncer.Update(BUTTONS[button].is_down(), now);
     if (state.down && !was_down) {
-        state.ignored = Display_Wake();
+        state.ringing = Rings();
+        state.ignored = Display_Wake() && !state.ringing;  // A press must end the ringing, whatever the screen shows
         if (state.ignored) {
             printf("Button %s: only woke the screen\n", BUTTONS[button].name);
         }
@@ -76,7 +83,7 @@ static void Read_Button(Button button, ButtonState& state) {
     const std::optional<PressKind> kind = state.detector.Update(state.down && !state.ignored, now);
     if (kind) {
         Event event = {EVENT_BUTTON, {}};
-        event.button = {button, *kind};
+        event.button = {button, *kind, state.ringing};
         Act(event.button);
         Events_Publish(event);
         Log(event.button, ++state.count[*kind]);

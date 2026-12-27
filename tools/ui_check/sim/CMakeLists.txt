@@ -45,6 +45,8 @@ target_compile_definitions(lvgl PUBLIC
   LV_CONF_KCONFIG_EXTERNAL_INCLUDE="ui_sim_lv_conf.h" UI_SIM=1 _CRT_SECURE_NO_WARNINGS)
 if(MSVC)
   target_compile_options(lvgl PUBLIC /utf-8 /MP /wd5287 PRIVATE /w)
+else()
+  target_link_libraries(lvgl PUBLIC m) # sinf and such, which MSVC has in its C library
 endif()
 
 function(add_sim target main ui_dir scenarios)

@@ -23,6 +23,7 @@ constexpr size_t ALARM_MOST = 10;
 constexpr uint32_t TIMER_LONGEST_SECONDS = 24 * 60 * 60;
 constexpr std::chrono::minutes ALARM_SNOOZE_FOR(9);
 constexpr std::chrono::minutes ALARM_RINGS_FOR(10);  // Then it stops by itself
+constexpr std::chrono::minutes TIMER_OFFERED_FOR(10);  // It stays TIMER_FINISHED for at least this long
 
 struct Alarm {
     uint32_t id;     // Never 0. A new one for each alarm after each restart
@@ -63,6 +64,7 @@ class AlarmLogic {
         void ResumeTimer(Time now);
         void CancelTimer();
         TimerEvent Timer(Time now) const;
+        std::chrono::steady_clock::duration TimerLeft(Time now) const;  // Not rounded, as Timer does
 
         // What is ringing, alarms and timer. Stop ends it. Snooze brings the alarms back later, and ends the timer
         void Stop();
@@ -99,6 +101,7 @@ class AlarmLogic {
         };
 
         Entry* Find(uint32_t id);
+        void EndTimer();  // If it rings
         void See_To(Entry& entry, time_t utc) const;  // Sets `since` and `since_wall`
         void Ring(Entry& entry, Time now);
         // The first time after `after` that the local clock shows this time, on one of the days, and later than it showed
@@ -115,7 +118,7 @@ class AlarmLogic {
         TimerState timer_state = TIMER_IDLE;
         uint32_t timer_seconds = 0;
         std::chrono::steady_clock::duration timer_left = {};  // While paused
-        Time timer_until = {};  // When it ends, or stops ringing
+        Time timer_until = {};  // When it ends, stops ringing, or is no longer offered again
 
         uint32_t starts = 0;
         uint8_t ringing_hour = 0;

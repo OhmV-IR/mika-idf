@@ -170,16 +170,24 @@ void AlarmLogic::CancelTimer() {
     timer_state = TIMER_IDLE;
 }
 
-TimerEvent AlarmLogic::Timer(Time now) const {
-    steady_clock::duration left = {};
+steady_clock::duration AlarmLogic::TimerLeft(Time now) const {
     if (timer_state == TIMER_RUNNING) {
-        left = std::max(timer_until - now, steady_clock::duration::zero());
-    } else if (timer_state == TIMER_PAUSED) {
-        left = timer_left;
+        return std::max(timer_until - now, steady_clock::duration::zero());
     }
+    return timer_state == TIMER_PAUSED ? timer_left : steady_clock::duration::zero();
+}
+
+TimerEvent AlarmLogic::Timer(Time now) const {
     // Rounded up, so that 0 only shows at the end
     return {timer_state, timer_seconds,
-            static_cast<uint32_t>(std::chrono::ceil<std::chrono::seconds>(left).count())};
+            static_cast<uint32_t>(std::chrono::ceil<std::chrono::seconds>(TimerLeft(now)).count())};
+}
+
+void AlarmLogic::EndTimer() {
+    if (timer_state == TIMER_RINGING) {
+        timer_state = TIMER_FINISHED;
+        timer_until += TIMER_OFFERED_FOR;  // From when it would have stopped by itself
+    }
 }
 
 void AlarmLogic::Ring(Entry& entry, Time now) {
@@ -199,9 +207,7 @@ void AlarmLogic::Stop() {
     for (Entry& entry : alarms) {
         entry.ringing = false;
     }
-    if (timer_state == TIMER_RINGING) {
-        timer_state = TIMER_IDLE;
-    }
+    EndTimer();
 }
 
 void AlarmLogic::Snooze(Time now) {
@@ -212,9 +218,7 @@ void AlarmLogic::Snooze(Time now) {
             entry.until = now + ALARM_SNOOZE_FOR;
         }
     }
-    if (timer_state == TIMER_RINGING) {
-        timer_state = TIMER_IDLE;
-    }
+    EndTimer();
 }
 
 std::vector<Alarm> AlarmLogic::Update(std::optional<time_t> utc, Time now) {
@@ -262,6 +266,8 @@ std::vector<Alarm> AlarmLogic::Update(std::optional<time_t> utc, Time now) {
         timer_until = now + ALARM_RINGS_FOR;
         starts++;
     } else if (timer_state == TIMER_RINGING && now >= timer_until) {
+        EndTimer();
+    } else if (timer_state == TIMER_FINISHED && now >= timer_until) {
         timer_state = TIMER_IDLE;
     }
     return missed;

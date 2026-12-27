@@ -95,6 +95,7 @@ void ui_AlarmRepeatScreen_set_24_hour(bool on);
 void ui_ClockSettingsScreen_set_24_hour(bool on);
 void ui_ClockSettingsScreen_refresh();
 void ui_TimezoneScreen_refresh();
+void ui_TimerSetScreen_set_custom(uint32_t seconds);
 void ui_CoverFlowScreen_update_albums(bool scanning);
 void ui_CoverFlowScreen_update_covers();
 void ui_CoverFlowScreen_update_song();
@@ -165,6 +166,16 @@ struct ui_playlist_t {
 extern const ui_screen_t ui_PlaylistsScreen;
 void ui_PlaylistsScreen_set(const ui_playlist_t* playlists, uint32_t count, bool scanning);
 void ui_PlaylistsScreen_set_playing(uint32_t playlist);
+
+struct ui_ringing_t {
+    bool alarm, timer;
+    uint8_t hour, minute;
+    bool hour_24;
+    uint32_t timer_seconds;
+};
+void ui_RingingScreen_show(const ui_ringing_t* ringing);
+void ui_event_ringing_stop();
+void ui_event_ringing_snooze();
 
 extern const ui_screen_t ui_LowBatteryScreen;
 bool ui_LowBatteryScreen_open(int percent, bool shutting_down, void (*closed)());

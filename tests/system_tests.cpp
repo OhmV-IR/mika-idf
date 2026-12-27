@@ -1,5 +1,6 @@
 // Tests for the factory reset and the storage sizes, with the real settings, messages and events, and pretend flash.
 // See CMakeLists.txt for how to run them.
+#include "AlarmService.h"
 #include "Events.h"
 #include "LibraryService.h"
 #include "Messages.h"
@@ -25,6 +26,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 using namespace std::chrono_literals;
@@ -677,6 +679,65 @@ static void Screens_change_the_to_do_list() {
     CHECK(s_todo_asked == "add Walk Benji;edit 3 ;tick 4 yes;");
 }
 
+// The timer itself is tested by alarm_tests.cpp. Here, what the screen asks for reaches it
+static std::vector<uint32_t> s_timers;
+static TimerState s_timer_state = TIMER_IDLE;
+bool Timer_Start(uint32_t seconds) {
+    if (seconds == 0) {
+        return false;
+    }
+    s_timers.push_back(seconds);
+    return true;
+}
+TimerEvent Timer_Status(std::chrono::milliseconds* left) {
+    if (left) {
+        *left = std::chrono::milliseconds(1234);
+    }
+    return {s_timer_state, 600, 2};
+}
+static std::string s_timer_asked;
+void Timer_Pause() { s_timer_asked += "pause "; }
+void Timer_Resume() { s_timer_asked += "resume "; }
+void Timer_Cancel() { s_timer_asked += "cancel "; }
+
+static void Screens_start_the_timer_and_keep_the_custom_time() {
+    CHECK(ui_event_timer_start(300) && !ui_event_timer_start(0));
+    CHECK(s_timers == std::vector<uint32_t>{300});
+    CHECK(SETTING_TIMER_CUSTOM.Get() == 15 * 60);  // Only a custom time is kept
+    ui_event_set_timer_custom(4679);
+    CHECK(SETTING_TIMER_CUSTOM.Get() == 4679);
+    ui_event_set_timer_custom(1);
+    CHECK(SETTING_TIMER_CUSTOM.Get() == 5);
+    ui_event_set_timer_custom(100000);
+    CHECK(SETTING_TIMER_CUSTOM.Get() == 24 * 60 * 60);
+
+    for (const auto& [state, active] : {std::pair{TIMER_IDLE, false}, std::pair{TIMER_RUNNING, true},
+                                        std::pair{TIMER_PAUSED, true}, std::pair{TIMER_RINGING, false}}) {
+        s_timer_state = state;
+        CHECK(ui_event_timer_active() == active);
+    }
+}
+
+static void Screens_show_and_steer_the_timer() {
+    for (const auto& [state, shown] :
+         {std::pair{TIMER_RUNNING, UI_TIMER_RUNNING}, std::pair{TIMER_PAUSED, UI_TIMER_PAUSED},
+          std::pair{TIMER_RINGING, UI_TIMER_FINISHED}, std::pair{TIMER_FINISHED, UI_TIMER_FINISHED}}) {
+        s_timer_state = state;
+        ui_timer_t timer = {};
+        ui_event_timer_now(&timer);
+        CHECK(timer.state == shown && timer.seconds == 600 && timer.left_ms == 1234);
+    }
+    s_timer_state = TIMER_IDLE;
+    ui_timer_t timer = {UI_TIMER_RUNNING, 1, 1};
+    ui_event_timer_now(&timer);
+    CHECK(timer.state == UI_TIMER_NONE && timer.seconds == 0 && timer.left_ms == 0);
+
+    ui_event_timer_pause();
+    ui_event_timer_resume();
+    ui_event_timer_cancel();
+    CHECK(s_timer_asked == "pause resume cancel ");
+}
+
 // Last of all, because it is for good
 static void A_shutdown_leaves_the_card_alone() {
     Event event;
@@ -752,6 +813,8 @@ int main(int argc, char** argv) {
     RUN(Storage_is_measured_when_asked);
     RUN(Screens_change_settings);
     RUN(Screens_change_the_to_do_list);
+    RUN(Screens_start_the_timer_and_keep_the_custom_time);
+    RUN(Screens_show_and_steer_the_timer);
     RUN(The_upload_screen_turns_uploads_on_and_off);
     RUN(A_playlist_is_played_from_its_start);
     RUN(A_screen_that_is_off_looks_for_no_networks);

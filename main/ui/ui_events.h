@@ -33,6 +33,11 @@ bool ui_event_wifi_join_saved(const char * name);
  * In UiTask.cpp. */
 void ui_event_wifi_forget(const char * name, bool password);
 
+/* The buttons of RingingScreen. In UiTask.cpp. Stop ends all that rings. Snooze has ringing alarms come back later, and
+ * stops a ringing timer. */
+void ui_event_ringing_stop(void);
+void ui_event_ringing_snooze(void);
+
 /* The user changed a setting. In ui_events.cpp, as are the others below. */
 void ui_event_set_volume(int percent);
 void ui_event_set_muted(bool muted);
@@ -100,6 +105,31 @@ void ui_event_todo_add(const char * text);
 void ui_event_todo_edit(uint32_t id, const char * text);
 void ui_event_todo_tick(uint32_t id, bool ticked);
 void ui_event_todo_full(void);
+
+/* TimerSetScreen. A new timer replaces the one there was. False if it could not be started. The custom time is the one
+ * to offer next time, and active is true while a timer runs or is paused. */
+bool ui_event_timer_start(uint32_t seconds);
+void ui_event_set_timer_custom(int seconds);
+bool ui_event_timer_active(void);
+
+/* The timer, for TimerRunningScreen and the mark on other screens, which ask often. It counts whatever is open. */
+typedef enum {
+    UI_TIMER_NONE,
+    UI_TIMER_RUNNING,
+    UI_TIMER_PAUSED,
+    UI_TIMER_FINISHED,  /* It rings, or rang in the last minutes, and can be started again */
+} ui_timer_state_t;
+
+typedef struct {
+    ui_timer_state_t state;
+    uint32_t seconds;  /* How long it was set to */
+    uint32_t left_ms;
+} ui_timer_t;
+
+void ui_event_timer_now(ui_timer_t * timer);
+void ui_event_timer_pause(void);
+void ui_event_timer_resume(void);
+void ui_event_timer_cancel(void);  /* Also forgets one that finished */
 
 /* UploadScreen opens and closes: turn the upload page on and off. The device's own Wi-Fi goes with it. */
 void ui_event_upload_on(void);

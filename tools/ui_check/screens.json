@@ -281,6 +281,37 @@
         "nodeId": "58757:720"
       }
     },
+    "TimerSetScreen": {
+      "default": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58753:644"
+      }
+    },
+    "RingingScreen": {
+      "alarm": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58760:814"
+      },
+      "timer": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58760:823"
+      }
+    },
+    "TimerRunningScreen": {
+      "running": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58753:658"
+      },
+      "paused": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58753:669"
+      }
+    },
     "UploadScreen": {
       "ready": {
         "ignore": [],

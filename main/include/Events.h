@@ -101,11 +101,17 @@ struct AlarmEvent {
     bool operator==(const AlarmEvent&) const = default;
 };
 
-enum TimerState : uint8_t { TIMER_IDLE, TIMER_RUNNING, TIMER_PAUSED, TIMER_RINGING };
+enum TimerState : uint8_t {
+    TIMER_IDLE,
+    TIMER_RUNNING,
+    TIMER_PAUSED,
+    TIMER_RINGING,
+    TIMER_FINISHED,  // It rang, and is offered again for a while. See TIMER_OFFERED_FOR
+};
 
 struct TimerEvent {
     TimerState state;
-    uint32_t seconds;  // How long it was set to. Stays after it ends, to start it again
+    uint32_t seconds;  // How long it was set to. Stays after it rang, to start it again
     uint32_t left;     // Seconds, rounded up
     bool operator==(const TimerEvent&) const = default;
 };
@@ -126,6 +132,7 @@ enum PressKind : uint8_t { PRESS_SINGLE, PRESS_DOUBLE, PRESS_LONG, PRESS_KIND_CO
 struct ButtonPress {
     Button button;
     PressKind kind;
+    bool ringing;  // An alarm or the timer was ringing when it was pressed. Then it only ends that, see AlarmService.h
 };
 
 struct StorageState {

@@ -42,6 +42,9 @@ void ui_sim_error(const char * format, ...);
 lv_obj_t * ui_add_text(lv_obj_t * parent, lv_style_t * style, const char * text,
                        lv_coord_t x, lv_coord_t y, lv_coord_t width, lv_coord_t height);
 
+/* A length of time, such as "10 min", "1 h 30 min" or "45 s" */
+void ui_format_duration(char * text, size_t size, uint32_t seconds);
+
 #ifdef __cplusplus
 }
 #endif

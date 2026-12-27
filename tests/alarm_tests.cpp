@@ -528,8 +528,15 @@ static void The_timer_counts_down() {
     CHECK((rig.logic.Timer(rig.steady) == TimerEvent{TIMER_RINGING, 300, 0}));
     rig.Pass(10min - 1s);
     CHECK(rig.logic.TimerRinging());
-    rig.Pass(1s);  // Stops by itself
-    CHECK((rig.logic.Timer(rig.steady) == TimerEvent{TIMER_IDLE, 300, 0}));
+    rig.Pass(1s);  // Stops by itself, and can be started again for a while
+    CHECK((rig.logic.Timer(rig.steady) == TimerEvent{TIMER_FINISHED, 300, 0}) && !rig.logic.TimerRinging());
+    rig.logic.PauseTimer(rig.steady);
+    rig.logic.ResumeTimer(rig.steady);
+    rig.logic.Stop();
+    rig.Pass(10min - 1s);
+    CHECK(rig.logic.Timer(rig.steady).state == TIMER_FINISHED && rig.logic.TimerLeft(rig.steady) == 0s);
+    rig.Pass(1s);
+    CHECK(rig.logic.Timer(rig.steady).state == TIMER_IDLE);
 
     CHECK(rig.logic.StartTimer(10, rig.steady));
     rig.logic.CancelTimer();
@@ -541,7 +548,20 @@ static void The_timer_counts_down() {
     CHECK(rig.logic.StartTimer(5, rig.steady));
     rig.Pass(5s);
     rig.logic.Snooze(rig.steady);  // As the button does: a timer just stops
+    CHECK((rig.logic.Timer(rig.steady) == TimerEvent{TIMER_FINISHED, 5, 0}));
+    CHECK(rig.logic.StartTimer(5, rig.steady));  // Again
+    rig.Pass(5s);
+    CHECK(rig.logic.TimerRinging());
+    rig.logic.Stop();
+    rig.logic.CancelTimer();  // Not again
     CHECK(rig.logic.Timer(rig.steady).state == TIMER_IDLE);
+
+    // Not rounded, for a ring that drains smoothly
+    CHECK(rig.logic.StartTimer(300, rig.steady) && rig.logic.TimerLeft(rig.steady + 250ms) == 299750ms);
+    rig.logic.PauseTimer(rig.steady + 250ms);
+    CHECK(rig.logic.TimerLeft(rig.steady + 1h) == 299750ms);
+    rig.logic.ResumeTimer(rig.steady + 1h);
+    CHECK(rig.logic.TimerLeft(rig.steady + 2h) == 0s);
 }
 
 static void The_timer_and_an_alarm_at_once() {
@@ -770,7 +790,12 @@ static void The_service_rings_and_gives_the_sound_back() {
     CHECK(!Plays_The_Alarm());
     CHECK(Fake([] { return s_kept_awake == 0s; }));
     CHECK(Wait_For([] { return !Latest_Alarm().timer; }));
-    CHECK(Timer_Status().state == TIMER_IDLE);
+    CHECK((Timer_Status() == TimerEvent{TIMER_FINISHED, 1, 0}));
+    CHECK(Timer_Start(1500));
+    std::chrono::milliseconds left = {};
+    CHECK(Timer_Status(&left).state == TIMER_RUNNING && left > 1495s && left <= 1500s);
+    Timer_Cancel();
+    CHECK(Timer_Status(&left).state == TIMER_IDLE && left == 0s);
 
     // An alarm, over the radio
     Fake([] { return s_player = PLAYER_STOPPED; });
@@ -821,6 +846,7 @@ static void The_service_rings_and_gives_the_sound_back() {
     Settle();
     CHECK(!Plays_The_Alarm());
     CHECK(Fake([] { return s_resumes == 1; }));
+    CHECK(!Latest_Alarm().alarm && !Latest_Alarm().timer);  // Or the ringing screen would stay
 }
 
 static void A_missed_alarm_is_told_after_a_restart(bool hour_24) {

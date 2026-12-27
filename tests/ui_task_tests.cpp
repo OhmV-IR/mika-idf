@@ -73,6 +73,8 @@ void ui_ClockScreen_set_24_hour(bool on) { s_clock_24_hour = on; }
 void ui_AlarmHourScreen_set_24_hour(bool on) { s_alarm_24_hour = on; }
 void ui_AlarmRepeatScreen_set_24_hour(bool on) { s_repeat_24_hour = on; }
 void ui_ClockSettingsScreen_set_24_hour(bool on) { s_clock_page_24_hour = on; }
+static uint32_t s_timer_custom;
+void ui_TimerSetScreen_set_custom(uint32_t seconds) { s_timer_custom = seconds; }
 void ui_TimezoneScreen_refresh() { s_zone_refreshes++; }
 void ui_ClockSettingsScreen_refresh() { s_clock_page_refreshes++; }
 static int s_album_updates, s_cover_updates, s_song_updates;
@@ -214,6 +216,16 @@ void ui_close_screensaver() { s_screensaver = false; }
 // The app menu
 static int s_menu_presses;
 void ui_AppMenu_button() { s_menu_presses++; }
+
+// The ringing screen, and the alarm service behind it
+static ui_ringing_t s_ringing;
+static int s_ringing_shows, s_stops, s_snoozes;
+void ui_RingingScreen_show(const ui_ringing_t* ringing) {
+    s_ringing = *ringing;
+    s_ringing_shows++;
+}
+void Ringing_Stop() { s_stops++; }
+void Ringing_Snooze() { s_snoozes++; }
 
 // The playlists screen, and the library it shows
 const ui_screen_t ui_PlaylistsScreen = {"PlaylistsScreen"};
@@ -743,6 +755,14 @@ static void Times_follow_the_12_or_24_hour_setting_and_the_minute() {
     CHECK(!s_clock_24_hour && !s_alarm_24_hour && !s_repeat_24_hour && !s_clock_page_24_hour);
 }
 
+static void The_timer_screen_gets_the_last_custom_time() {
+    ui_event_opened();
+    CHECK(s_timer_custom == 15 * 60);
+    SETTING_TIMER_CUSTOM.Set(4679);
+    Ui_Loop();
+    CHECK(s_timer_custom == 4679);
+}
+
 // With the shortest times: dimmed after 5 seconds and off after 10
 static void A_question_does_not_keep_the_screen_on() {
     SETTING_DIM_AFTER.Set(5);
@@ -834,6 +854,69 @@ static void Only_a_single_press_is_for_the_menu() {
     CHECK(s_menu_presses == before + 1);
 }
 
+static void Publish_Alarm(bool alarm, bool timer, uint32_t list = 0) {
+    Event event = {EVENT_ALARM, {}};
+    event.alarm = {alarm, timer, 6, 30, list};
+    Events_Publish(event);
+}
+
+static void The_ringing_screen_follows_what_rings() {
+    SETTING_HOUR_24.Set(false);
+    Ui_Loop();
+    const int before = s_ringing_shows;
+    Publish_Alarm(false, false, 1);  // Only the list of alarms changed
+    Ui_Loop();
+    CHECK(s_ringing_shows == before);
+
+    Publish_Alarm(true, false, 1);
+    Ui_Loop();
+    CHECK(s_ringing_shows == before + 1 && s_ringing.alarm && !s_ringing.timer);
+    CHECK(s_ringing.hour == 6 && s_ringing.minute == 30 && !s_ringing.hour_24);
+    Publish_Alarm(true, false, 2);  // The same again, to the eye
+    Ui_Loop();
+    Ui_Loop();
+    CHECK(s_ringing_shows == before + 1);
+
+    SETTING_HOUR_24.Set(true);
+    Ui_Loop();
+    CHECK(s_ringing_shows == before + 2 && s_ringing.hour_24);
+
+    // The timer joins, and says for how long it was set, also with a full inbox
+    Event timer = {EVENT_TIMER, {}};
+    timer.timer = {TIMER_RINGING, 600, 0};
+    Events_Publish(timer);
+    Publish_Alarm(true, true, 2);
+    Event clock = {EVENT_CLOCK, {}};
+    for (size_t i = 0; i < 2 * EventInbox::CAPACITY; i++) {
+        Events_Publish(clock);
+    }
+    Ui_Loop();
+    CHECK(s_ringing_shows == before + 3 && s_ringing.alarm && s_ringing.timer && s_ringing.timer_seconds == 600);
+
+    ui_event_ringing_stop();
+    ui_event_ringing_snooze();
+    CHECK(s_stops == 1 && s_snoozes == 1);
+
+    Publish_Alarm(false, false, 2);
+    Ui_Loop();
+    CHECK(s_ringing_shows == before + 4 && !s_ringing.alarm && !s_ringing.timer);
+    SETTING_HOUR_24.Set(false);
+    Ui_Loop();
+    CHECK(s_ringing_shows == before + 4);  // Nothing is shown, so nothing changes
+}
+
+static void Any_press_while_something_rings_snoozes_and_is_not_for_the_menu() {
+    const int menu = s_menu_presses;
+    const int snoozes = s_snoozes;
+    for (const PressKind kind : {PRESS_SINGLE, PRESS_DOUBLE, PRESS_LONG}) {
+        Event event = {EVENT_BUTTON, {}};
+        event.button = {BUTTON_BOOT, kind, true};
+        Events_Publish(event);
+    }
+    Ui_Loop();
+    CHECK(s_snoozes == snoozes + 3 && s_menu_presses == menu);
+}
+
 static void Publish_Upload() {
     Event event = {EVENT_UPLOAD, {}};
     event.upload = s_upload.status;
@@ -920,6 +1003,42 @@ static void The_upload_screen_closes_when_uploads_end() {
     Ui_Loop();
 }
 
+static void Ringing_does_not_disturb_the_upload_screen() {
+    s_upload = {};
+    s_upload.status.state = UPLOAD_ON;
+    s_upload.status.receiving = true;
+    s_upload.status.received = 10;
+    s_upload.status.size = 100;
+    Publish_Upload();
+    s_upload_open = true;
+    ui_event_opened();
+    CHECK(s_upload_state == UI_UPLOAD_RECEIVING && s_upload_percent == 10);
+
+    const int stops = s_upload_stops;
+    const int menu = s_menu_presses;
+    Publish_Alarm(true, false);
+    Ui_Loop();
+    CHECK(s_ringing.alarm);
+    s_upload.status.received = 50;
+    Publish_Upload();
+    CHECK(s_upload_percent == 50);  // Below the ringing screen
+    Event button = {EVENT_BUTTON, {}};
+    button.button = {BUTTON_BOOT, PRESS_SINGLE, true};
+    Events_Publish(button);
+    Ui_Loop();
+    CHECK(s_menu_presses == menu && s_upload_stops == stops);  // The menu would end the upload
+
+    const int shows = s_ringing_shows;
+    s_upload = {};  // UPLOAD_OFF
+    Publish_Upload();
+    Ui_Loop();
+    CHECK(s_upload_stops == stops + 1 && s_ringing_shows == shows && s_ringing.alarm);
+    Publish_Alarm(false, false);
+    s_upload_open = false;
+    Ui_Loop();
+    CHECK(!s_ringing.alarm);
+}
+
 int main() {
     g_started = true;  // See refusing_mutex.h
     CHECK(Ui_Start());
@@ -934,6 +1053,7 @@ int main() {
     RUN(The_playlists_screen_shows_the_library_and_the_one_in_use);
     RUN(A_screen_that_opens_shows_the_present_values);
     RUN(Times_follow_the_12_or_24_hour_setting_and_the_minute);
+    RUN(The_timer_screen_gets_the_last_custom_time);
     RUN(The_to_do_screen_shows_the_list_and_its_changes);
     RUN(The_home_screen_follows_the_music_the_battery_and_the_connection);
     RUN(The_cover_flow_hears_of_the_library_covers_and_player);
@@ -945,8 +1065,11 @@ int main() {
     RUN(The_screensaver_appears_when_idle_and_goes_on_a_touch);
     RUN(The_screensaver_does_not_appear_while_typing);
     RUN(Only_a_single_press_is_for_the_menu);
+    RUN(The_ringing_screen_follows_what_rings);
+    RUN(Any_press_while_something_rings_snoozes_and_is_not_for_the_menu);
     RUN(The_upload_screen_follows_uploads_and_the_card);
     RUN(The_upload_screen_closes_when_uploads_end);
+    RUN(Ringing_does_not_disturb_the_upload_screen);
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures);
     fflush(stdout);
     std::_Exit(s_failures ? 1 : 0);  // The display's task is still running
