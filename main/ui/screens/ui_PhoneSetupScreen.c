@@ -168,6 +168,7 @@ static void create(lv_obj_t * screen)
     s_screen = screen;
     s_end = GOES_ON;
     lv_memset_00(&s_new, sizeof(s_new));
+    s_new.failure = UI_WIFI_CONNECTING;
     show();
     s_timer = lv_timer_create(on_timer, 100, NULL);
     ui_event_setup_on();
@@ -179,19 +180,26 @@ static void destroy(void)
     ui_event_setup_off();
 }
 
+/* Returns whether it is another text */
+static bool keep(char * kept, size_t size, const char * text)
+{
+    if(strncmp(kept, text, size - 1) == 0) return false;
+    lv_snprintf(kept, size, "%s", text);
+    return true;
+}
+
 void ui_PhoneSetupScreen_set(const ui_setup_t * setup)
 {
     if(!ui_is_open(&ui_PhoneSetupScreen)) return;
-    typeof(s_new) old;
-    lv_memcpy(&old, &s_new, sizeof(old));
-    lv_memset_00(&s_new, sizeof(s_new));  /* All of it, so that it can be compared */
+    const ui_wifi_state_t failure = setup->state == UI_SETUP_FAILED ? setup->failure : UI_WIFI_CONNECTING;
+    bool changed = s_new.state != setup->state || s_new.failure != failure;
     s_new.state = setup->state;
-    s_new.failure = setup->state == UI_SETUP_FAILED ? setup->failure : UI_WIFI_CONNECTING;
-    lv_snprintf(s_new.network, sizeof(s_new.network), "%s", setup->network);
-    lv_snprintf(s_new.password, sizeof(s_new.password), "%s", setup->password);
-    lv_snprintf(s_new.address, sizeof(s_new.address), "%s", setup->address);
-    lv_snprintf(s_new.chosen, sizeof(s_new.chosen), "%s", setup->chosen);
-    if(memcmp(&old, &s_new, sizeof(old)) != 0) show();
+    s_new.failure = failure;
+    changed |= keep(s_new.network, sizeof(s_new.network), setup->network);
+    changed |= keep(s_new.password, sizeof(s_new.password), setup->password);
+    changed |= keep(s_new.address, sizeof(s_new.address), setup->address);
+    changed |= keep(s_new.chosen, sizeof(s_new.chosen), setup->chosen);
+    if(changed) show();
 }
 
 void ui_PhoneSetupScreen_ended(bool joined)
