@@ -142,7 +142,8 @@ static void react(int chosen)
 
 static void on_face(lv_event_t * e)
 {
-    const int chosen = (int)(intptr_t)lv_event_get_user_data(e);
+    int chosen = 0;
+    while(chosen < FACES - 1 && s_faces[chosen].face != lv_event_get_current_target(e)) chosen++;
     if(!s_reacting && ui_event_mood_choose(MOODS[chosen].mood)) react(chosen);
 }
 
@@ -175,7 +176,7 @@ static void add_faces(void)
         lv_obj_set_style_img_recolor_opa(face, LV_OPA_COVER, 0);
         lv_obj_add_flag(face, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_set_ext_click_area(face, TOUCH_AROUND);
-        lv_obj_add_event_cb(face, on_face, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        lv_obj_add_event_cb(face, on_face, LV_EVENT_CLICKED, NULL);
         UI_NAME(face, MOODS[i].face_layer);
         s_faces[i].face = face;
     }
