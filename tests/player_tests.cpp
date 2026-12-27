@@ -688,6 +688,11 @@ static void Test_Button() {
     CHECK(Is(PLAYER_PAUSED, 2) && Paused());
     Double_Press();
     CHECK(Is(PLAYER_PLAYING, 2));
+    Event ringing = {EVENT_BUTTON, {}};
+    ringing.button = {BUTTON_BOOT, PRESS_DOUBLE, true};  // Only ends what rings
+    Events_Publish(ringing);
+    Sleep(500);
+    CHECK(Is(PLAYER_PLAYING, 2) && !Paused());
     Event single = {EVENT_BUTTON, {}};
     single.button = {BUTTON_BOOT, PRESS_SINGLE};
     Events_Publish(single);

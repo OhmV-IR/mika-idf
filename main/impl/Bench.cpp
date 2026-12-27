@@ -17,12 +17,14 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#include "AlarmService.h"
 #include "BenchDevices.h"
 #include "BenchLogic.h"
 #include "Events.h"
 #include "Settings.h"
 #include "TimeZoneService.h"
 #include "Touch_CST816.h"
+#include "UploadService.h"
 #include "UsbCommands.h"
 #include "ui.h"
 #include "ui_bench.h"
@@ -104,12 +106,12 @@ static BenchAnswer Stacks(const BenchWords&) {
 }
 
 static BenchAnswer Open(const BenchWords&) {
-    const char* names[3] = {};
+    const char* names[4] = {};
     UsbCommands_OnUi([&] { ui_bench_open(names); });
     for (const char*& name : names) {
         name = name == nullptr ? "-" : name;
     }
-    return {true, Bench_Format("screen=%s overlay=%s message=%s", names[0], names[1], names[2])};
+    return {true, Bench_Format("screen=%s overlay=%s message=%s ringing=%s", names[0], names[1], names[2], names[3])};
 }
 
 static BenchAnswer Show_Screen(const BenchWords& words) {
@@ -252,6 +254,46 @@ static BenchAnswer Zone(const BenchWords& words) {
     return {true, Bench_Format("automatic=%d zone=%s", choice.automatic ? 1 : 0, choice.zone.c_str())};
 }
 
+// ---- What rings, and uploads ----
+
+// timer <seconds> starts it, and timer 0 cancels it
+static BenchAnswer Timer(const BenchWords& words) {
+    int32_t seconds = 0;
+    if (!Bench_Number(words[1], &seconds) || seconds < 0) {
+        return {false, "how many seconds?"};
+    }
+    if (seconds == 0) {
+        Timer_Cancel();
+        return {true, ""};
+    }
+    return {Timer_Start((uint32_t)seconds), ""};
+}
+
+// alarm <hour> <minute> adds one that rings once. It stays, so a check that uses it starts fresh
+static BenchAnswer Alarm_Command(const BenchWords& words) {
+    int32_t hour = 0, minute = 0;
+    if (!Bench_Number(words[1], &hour) || !Bench_Number(words[2], &minute)) {
+        return {false, "alarm <hour> <minute>"};
+    }
+    const AlarmResult result = Alarm_Add(hour, minute, 0);
+    return {result == ALARM_OK, Bench_Format("result=%d", (int)result)};
+}
+
+// upload on, upload off, or upload: how it is. The PIN is only good until uploads are turned off
+static BenchAnswer Upload(const BenchWords& words) {
+    if (words.size() == 2 && words[1] == "on") {
+        Upload_TurnOn();
+    } else if (words.size() == 2 && words[1] == "off") {
+        Upload_TurnOff();
+    } else if (words.size() != 1) {
+        return {false, "upload, upload on, or upload off"};
+    }
+    const UploadInfo info = Upload_Info();
+    return {true, Bench_Format("state=%d receiving=%d received=%" PRIu32 " files=%" PRIu32 " pin=%s address=%s",
+                               (int)info.status.state, info.status.receiving ? 1 : 0, info.status.received, info.status.files,
+                               info.pin.empty() ? "-" : info.pin.c_str(), info.address.empty() ? "-" : info.address.c_str())};
+}
+
 // ---- Events ----
 
 static bool s_events_on = false;
@@ -392,6 +434,9 @@ static struct {
     {"clock", 0, 2, Bench_Clock},      // The time. clock set <seconds since 1970>: as by hand. clock forget: the clock chip
                                        // loses the time, as without power, but the device still has it until it restarts
     {"zone", 0, 1, Zone},              // The time zone. zone <name>: as chosen by hand. zone auto
+    {"timer", 1, 1, Timer},            // timer <seconds>: starts the timer. timer 0: cancels it
+    {"alarm", 2, 2, Alarm_Command},    // alarm <hour> <minute>: rings once
+    {"upload", 0, 1, Upload},          // upload on, upload off, or upload: how it is, with the PIN and the address
     {"crash", 0, 0, Crash},
     {"leak", 0, 0, Leak},
     {"spin", 1, 1, Spin},              // spin <ms>: the watchdog complains after 5 seconds

@@ -19,8 +19,8 @@ void ui_bench_forget(const lv_obj_t * root);
 /* NULL if no open screen has it. If several do, the one that opened last */
 lv_obj_t * ui_bench_find(const char * name);
 
-/* The screen, overlay and message that are open. NULL if there is none. In ui_screen.c */
-void ui_bench_open(const char * names[3]);
+/* The screen, overlay, message and ringing screen that are open. NULL if there is none. In ui_screen.c */
+void ui_bench_open(const char * names[4]);
 
 #ifdef __cplusplus
 }

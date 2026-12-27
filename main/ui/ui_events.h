@@ -33,6 +33,11 @@ bool ui_event_wifi_join_saved(const char * name);
  * In UiTask.cpp. */
 void ui_event_wifi_forget(const char * name, bool password);
 
+/* The buttons of RingingScreen. In UiTask.cpp. Stop ends all that rings. Snooze has ringing alarms come back later, and
+ * stops a ringing timer. */
+void ui_event_ringing_stop(void);
+void ui_event_ringing_snooze(void);
+
 /* The user changed a setting. In ui_events.cpp, as are the others below. */
 void ui_event_set_volume(int percent);
 void ui_event_set_muted(bool muted);
