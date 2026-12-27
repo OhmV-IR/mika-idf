@@ -649,7 +649,7 @@ static void Player_Run() {
             continue;
         }
         if (received) {
-            if (event.type == EVENT_BUTTON && event.button.kind == PRESS_DOUBLE) {
+            if (event.type == EVENT_BUTTON && event.button.kind == PRESS_DOUBLE && !event.button.ringing) {
                 Double_Press();
             } else if (event.type == EVENT_LIBRARY) {
                 Restore();

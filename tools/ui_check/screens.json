@@ -280,6 +280,18 @@
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58757:720"
       }
+    },
+    "RingingScreen": {
+      "alarm": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58760:814"
+      },
+      "timer": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58760:823"
+      }
     }
   }
 }

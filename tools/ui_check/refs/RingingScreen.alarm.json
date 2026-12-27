@@ -1,0 +1,84 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Title",
+      "type": "text",
+      "box": [
+        60.0,
+        22.0,
+        240.0,
+        27.0
+      ]
+    },
+    {
+      "name": "Time",
+      "type": "text",
+      "box": [
+        40.0,
+        53.0,
+        280.0,
+        49.0
+      ]
+    },
+    {
+      "name": "SnoozeButton",
+      "type": "frame",
+      "box": [
+        48.0,
+        112.0,
+        264.0,
+        96.0
+      ]
+    },
+    {
+      "name": "SnoozeLabel",
+      "type": "text",
+      "box": [
+        48.0,
+        139.5,
+        264.0,
+        41.0
+      ]
+    },
+    {
+      "name": "StopButton",
+      "type": "frame",
+      "box": [
+        70.0,
+        222.0,
+        220.0,
+        72.0
+      ]
+    },
+    {
+      "name": "StopLabel",
+      "type": "text",
+      "box": [
+        70.0,
+        241.0,
+        220.0,
+        34.0
+      ]
+    },
+    {
+      "name": "Mascot",
+      "type": "rounded-rectangle",
+      "box": [
+        160.0,
+        302.0,
+        40.0,
+        45.0
+      ]
+    }
+  ]
+}

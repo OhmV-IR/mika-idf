@@ -821,6 +821,7 @@ static void The_service_rings_and_gives_the_sound_back() {
     Settle();
     CHECK(!Plays_The_Alarm());
     CHECK(Fake([] { return s_resumes == 1; }));
+    CHECK(!Latest_Alarm().alarm && !Latest_Alarm().timer);  // Or the ringing screen would stay
 }
 
 static void A_missed_alarm_is_told_after_a_restart(bool hour_24) {

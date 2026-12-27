@@ -137,7 +137,7 @@ static void wait(uint32_t ms)
         const uint32_t screens = lv_disp_get_default()->screen_cnt - 3;
         const uint32_t overlays = lv_obj_get_child_cnt(lv_layer_top()) -
                                   (ui_is_open(&ui_MessageDialog) || ui_is_open(&ui_LowBatteryScreen)) -  /* Messages */
-                                  ui_is_open(&ui_Screensaver);
+                                  ui_is_open(&ui_Screensaver) - ui_is_open(&ui_RingingScreen);
         s_most_screens = LV_MAX(s_most_screens, screens);
         s_most_overlays = LV_MAX(s_most_overlays, overlays);
     }
@@ -4016,6 +4016,112 @@ static void A_message_stays_above_the_screensaver(void)
     ui_open_now(&ui_WelcomeScreen);
 }
 
+/* ---- RingingScreen ---- */
+static const ui_ringing_t AN_ALARM = { .alarm = true, .hour = 6, .minute = 30 };
+static const ui_ringing_t A_TIMER = { .timer = true, .timer_seconds = 600 };
+static const ui_ringing_t NOTHING = { 0 };
+
+static void The_ringing_screen_covers_everything_and_leaves_it_as_it_was(void)
+{
+    static lv_color_t before[H][W];
+    s_typing_lost = 0;
+    ui_open_now(&ui_SettingsScreen);
+    swipe(180, 280, 180, 150);  /* Scroll the list, which opening it again would not keep */
+    ui_open_now(&TYPING);
+    lv_label_set_text(s_typing, "Blue7");
+    wait(100);
+    memcpy(before, s_shown, sizeof(before));
+
+    ui_RingingScreen_show(&AN_ALARM);
+    wait(700);
+    CHECK(ui_is_open(&ui_RingingScreen) && ui_is_open(&TYPING) && ui_is_open(&ui_SettingsScreen));
+    CHECK(memcmp(before, s_shown, sizeof(before)) != 0);
+    SWIPE_RIGHT();  /* No swipe ends it, goes back or opens quick settings */
+    SWIPE_UP();
+    SWIPE_DOWN();
+    swipe(180, 20, 180, 250);
+    TAP(30, 180);   /* Beside the buttons */
+    CHECK(ui_is_open(&ui_RingingScreen) && !ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&TYPING));
+
+    ui_RingingScreen_show(&NOTHING);
+    ui_RingingScreen_show(&NOTHING);  /* Closing it again changes nothing */
+    wait(100);
+    CHECK(!ui_is_open(&ui_RingingScreen) && s_typing_lost == 0);
+    CHECK(memcmp(before, s_shown, sizeof(before)) == 0);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void The_ringing_buttons_stop_and_snooze(void)
+{
+    ui_open_now(&BUTTON);
+    s_clicks = 0;
+    const int stops = ui_sim_asked.ringing_stops, snoozes = ui_sim_asked.ringing_snoozes;
+
+    ui_RingingScreen_show(&AN_ALARM);
+    wait(100);
+    TAP(180, 160);  /* So soon, the tap was meant for what was there */
+    CHECK(ui_sim_asked.ringing_snoozes == snoozes);
+    wait(600);
+    TAP(180, 160);
+    CHECK(ui_sim_asked.ringing_snoozes == snoozes + 1 && ui_sim_asked.ringing_stops == stops);
+    TAP(180, 258);
+    CHECK(ui_sim_asked.ringing_stops == stops + 1);
+    CHECK(ui_is_open(&ui_RingingScreen));  /* Only what rings no more closes it */
+
+    ui_RingingScreen_show(&A_TIMER);
+    wait(700);
+    TAP(180, 216);
+    CHECK(ui_sim_asked.ringing_stops == stops + 2 && ui_sim_asked.ringing_snoozes == snoozes + 1);
+
+    /* An alarm joins: a finger that was on the timer's button presses nothing */
+    s_finger.point.x = 180;
+    s_finger.point.y = 170;
+    s_finger.state = LV_INDEV_STATE_PRESSED;
+    wait(100);
+    const ui_ringing_t both = { .alarm = true, .timer = true, .hour = 6, .minute = 30, .timer_seconds = 600 };
+    ui_RingingScreen_show(&both);
+    wait(700);
+    lift();
+    wait(100);
+    CHECK(ui_sim_asked.ringing_stops == stops + 2 && ui_sim_asked.ringing_snoozes == snoozes + 1);
+
+    ui_RingingScreen_show(&NOTHING);
+    wait(100);
+    CHECK(s_clicks == 0 && ui_is_open(&BUTTON));
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void Nothing_opens_over_the_ringing_screen(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_RingingScreen_show(&AN_ALARM);
+    lv_obj_t * ringing = lv_obj_get_child(lv_layer_top(), -1);
+    open_message(&QUESTION);
+    CHECK(lv_obj_get_child(lv_layer_top(), -1) == ringing);
+    ui_open(&ui_Screensaver);
+    CHECK(lv_obj_get_child(lv_layer_top(), -1) == ringing);
+    ui_open(&ui_QuickSettingsScreen);
+    wait(700);
+    CHECK(lv_obj_get_child(lv_layer_top(), -1) == ringing);
+    ui_open(&ui_ClockScreen);
+    wait(700);
+    CHECK(lv_obj_get_child(lv_layer_top(), -1) == ringing && ui_is_open(&ui_ClockScreen));
+
+    /* A tap where the message has a button is for the ringing screen */
+    const int stops = ui_sim_asked.ringing_stops;
+    TAP_NO();
+    CHECK(ui_sim_asked.ringing_stops == stops + 1 && ui_is_open(&ui_MessageDialog));
+
+    /* What came meanwhile is there afterwards */
+    ui_close_screensaver();
+    CHECK(ui_is_open(&ui_MessageDialog));
+    ui_RingingScreen_show(&NOTHING);
+    wait(700);
+    TAP_NO();
+    CHECK(!ui_is_open(&ui_MessageDialog) && ui_is_open(&ui_ClockScreen));
+    ui_open_now(&ui_WelcomeScreen);
+}
+
 /* The heap holds it over whatever can be open. An LVGL assert ends the test if not */
 static void The_screensaver_fits_over_every_screen(void)
 {
@@ -4030,6 +4136,10 @@ static void The_screensaver_fits_over_every_screen(void)
         ui_open(&ui_Screensaver);
         wait(100);
         CHECK(ui_is_open(&ui_Screensaver));
+        ui_RingingScreen_show(&AN_ALARM);  /* And the ringing screen over all of that */
+        wait(100);
+        CHECK(ui_is_open(&ui_RingingScreen));
+        ui_RingingScreen_show(&NOTHING);
         ui_close_screensaver();
         ui_close_message();
         ui_back();
@@ -5219,6 +5329,9 @@ int main(void)
     RUN(The_touch_that_wakes_the_screensaver_does_nothing_else);
     RUN(A_swipe_on_the_screensaver_does_nothing);
     RUN(A_message_stays_above_the_screensaver);
+    RUN(The_ringing_screen_covers_everything_and_leaves_it_as_it_was);
+    RUN(The_ringing_buttons_stop_and_snooze);
+    RUN(Nothing_opens_over_the_ringing_screen);
     RUN(The_screensaver_fits_over_every_screen);
     RUN(Fonts_have_accented_letters);
     RUN(Images_are_not_copied);
