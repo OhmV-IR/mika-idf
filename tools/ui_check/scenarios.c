@@ -1108,6 +1108,11 @@ static lv_obj_t * mood_no_date(void) { return mood_picker(false, UI_MOOD_NONE); 
 static lv_obj_t * mood_saved_sad(void) { return mood_saved(84); }
 static lv_obj_t * mood_saved_neutral(void) { return mood_saved(180); }
 static lv_obj_t * mood_saved_happy(void) { return mood_saved(276); }
+static lv_obj_t * mood_amber(void)
+{
+    s_hue = 38;
+    return mood_saved_neutral();
+}
 
 /* ---- MoodChartScreen ---- */
 #define SAD     UI_MOOD_SAD
@@ -1441,6 +1446,7 @@ const ui_scenario_t ui_scenarios[] = {
     { "MoodPickerScreen", "saved-sad", mood_saved_sad },
     { "MoodPickerScreen", "change", mood_change },
     { "MoodPickerScreen", "no-date", mood_no_date },
+    { "MoodPickerScreen", "theme-amber", mood_amber },
     { "MoodChartScreen", "default", mood_chart_full },
     { "MoodChartScreen", "partly", mood_chart_partly },
     { "MoodChartScreen", "earlier", mood_chart_earlier },
