@@ -19,6 +19,7 @@ extern "C" {
 #include "components/ui_CurvedTitle.h"
 #include "components/ui_NumberPicker.h"
 #include "components/ui_RelaxControls.h"
+#include "components/ui_Spiral.h"
 #include "components/ui_WifiSignal.h"
 #include "components/ui_SettingsList.h"
 #include "components/ui_WifiRow.h"
@@ -87,6 +88,7 @@ LV_IMG_DECLARE(ui_img_bubble_playlists);
 LV_IMG_DECLARE(ui_img_bubble_messages);
 LV_IMG_DECLARE(ui_img_mascot_star);
 LV_IMG_DECLARE(ui_img_speech_bubble_wide);
+LV_IMG_DECLARE(ui_img_relax_colours);          /* The whole screen: 253 KB */
 
 /* Icons, one colour each. Set it with img_recolor */
 LV_IMG_DECLARE(ui_img_about);
