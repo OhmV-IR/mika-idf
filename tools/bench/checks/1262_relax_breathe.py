@@ -7,7 +7,7 @@ from device import fields
 from runner import check
 
 SECONDS = 5          # Most of a breath in, and the start of a breath out
-FILE_RATE = 24000    # Of the sound file
+FILE_RATE = 16000    # Of the sound file. Low, because it takes a while to put it on the card
 
 # While breathing in, the waves move 90 px in 4 seconds, and in the middle of that at 1.5 times the average speed: 34 px a
 # second. So with 25 frames a second they never move more than 1.4 px at once, and after 100 ms without a frame by 3.4 px
@@ -28,10 +28,19 @@ def song(seconds):
     return file.getvalue()
 
 
+def is_playing(board):
+    """Whether something else than silence goes to the speaker"""
+    board.command("listen 300 wire")  # At 48000 samples a second, so it takes three times as long with this file
+    board.watch(1.2)
+    return board.command("heard 8000").strip("0") != ""
+
+
 def breathes_smoothly(board, held_up_ms=0):
-    path = board.put_file("chord.wav", song(SECONDS + 2))
+    path = board.put_file("chord.wav", song(SECONDS + 4))
     board.set("muted", 0)
     board.set("volume", 40)
+    board.show("WelcomeScreen")
+    board.tap(180, 330)  # The display may have dimmed, and then the first touch only wakes it
     board.show("RelaxStartScreen")
     board.tap(180, 180)
     board.watch(1.5)     # The first activity fades in
@@ -44,6 +53,7 @@ def breathes_smoothly(board, held_up_ms=0):
         board.command(f"spin {held_up_ms}")
     board.watch(SECONDS)
     shown = fields(board.command("frames"))
+    board.expect(is_playing(board), "The sound file did not play to the end, so this says nothing about smooth movement with music")
     board.command("play nothing")
     a_second = shown["frames"] * 1000 / shown["ms"]
     board.note(f"{a_second:.0f} frames a second while a file plays from the SD card, at most {shown['longest']} ms apart, "
