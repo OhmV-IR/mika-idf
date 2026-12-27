@@ -8,13 +8,17 @@ has the board, so a session that crashes gives up its place by itself. A reserva
 release(), also after a restart of the PC, and a check that is already running finishes first.
 """
 import json
-import msvcrt
 import os
 import subprocess
 import time
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl  # The board is used from Windows only. This is for CI, which tests this file on Linux
 
 LOCKED_BYTE = 1 << 20  # Far behind the contents, which others must be able to read
 
@@ -31,16 +35,22 @@ def folder():
 
 def _try_lock(file):
     try:
-        file.seek(LOCKED_BYTE)
-        msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+        if os.name == "nt":
+            file.seek(LOCKED_BYTE)
+            msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)  # Not lockf, which never refuses its own process
         return True
     except OSError:
         return False
 
 
 def _unlock(file):
-    file.seek(LOCKED_BYTE)
-    msvcrt.locking(file.fileno(), msvcrt.LK_UNLCK, 1)
+    if os.name == "nt":
+        file.seek(LOCKED_BYTE)
+        msvcrt.locking(file.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+        fcntl.flock(file, fcntl.LOCK_UN)
 
 
 def _is_alive(ticket):

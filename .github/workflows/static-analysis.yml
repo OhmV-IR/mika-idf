@@ -9,6 +9,7 @@ on:
 permissions:
   contents: read
 
+# tools/ci/ci.sh has what each one does, and the Jenkinsfile runs the same ones.
 # build.yml does a third check: it fails on GCC's warnings.
 jobs:
   cppcheck:
@@ -19,13 +20,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      # unix32 because the ESP32 is 32-bit. Without it, cppcheck uses the type sizes of the PC it runs on
       - name: Run cppcheck
-        run: |
-          pipx run --spec cppcheck==1.5.3 cppcheck --platform=unix32 --enable=warning,performance,portability --check-level=exhaustive \
-            --inline-suppr --suppress=missingInclude --quiet --error-exitcode=1 -j 4 \
-            -i components/cbor -i components/ESP32-audioI2S -i main/ui/fonts -i main/ui/images \
-            main components
+        run: CPPCHECK="pipx run --spec cppcheck==1.5.3 cppcheck" bash tools/ci/ci.sh cppcheck
 
   clang-tidy:
     name: clang-tidy
@@ -40,25 +36,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # See build.yml
-      - name: Point dependencies.lock at this checkout
-        run: |
-          sed -i -E "s|path: .*[\\/]components[\\/]([^\\/]+)$|path: $PWD/components/\1|" dependencies.lock
-          grep 'path: ' dependencies.lock
-
       - name: Install clang
         run: python3 "$IDF_PATH/tools/idf_tools.py" install esp-clang
-
-      # clang-tidy only needs the compiler options of each file, so nothing is built
-      - name: Configure
-        run: |
-          git config --global --add safe.directory "$PWD"
-          . "$IDF_PATH/export.sh"
-          idf.py -B build-clang -D IDF_TOOLCHAIN=clang reconfigure
 
       # The checks are listed in .clang-tidy
       - name: Run clang-tidy
         run: |
+          git config --global --add safe.directory "$PWD"
           . "$IDF_PATH/export.sh"
-          run-clang-tidy -quiet -p build-clang -header-filter="^$PWD/(main|components)/" \
-            "^$PWD/(main|components/(?!cbor/|ESP32-audioI2S/))(?!.*/(fonts|images)/)"
+          bash tools/ci/ci.sh clang-tidy
