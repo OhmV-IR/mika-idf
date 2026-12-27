@@ -1,5 +1,6 @@
 import math
 
+from device import fields
 from runner import check
 
 END = 6 * math.pi  # Of the spiral, as an angle
@@ -31,18 +32,20 @@ def straight_pieces():
 
 def trace(board, beside=0, hold_up=0):
     """Traces it to the end. Returns the fewest frames in 250 ms of a piece. hold_up: ms that the UI stands still in each"""
+    board.show("WelcomeScreen")  # Or the spiral of a round before this one would stay
+    board.tap(180, 330)  # The display may have dimmed, and then the first touch only wakes it
     board.show("RelaxSpiralScreen")
     board.tap(180, 180)  # Ends the instruction
     board.watch(1)
-    rates, longest_gap, longest_drawing = [], 0, 0
+    rates, longest, busy = [], 0, 0
     for start, end in straight_pieces():
         begin, finish = spiral(start, beside), spiral(end, beside)
         ms = round(math.dist(begin, finish) / 0.3)  # 300 px, or 4 cm, per second
-        board.frames()
+        board.command("frames start")
         if hold_up and ms > LONG:
             board.command(f"spin {hold_up}")
         board.drag(*begin, *finish, ms)
-        frames = board.frames()
+        shown = fields(board.command("frames"))
         if end == END:
             break  # The reaction is there now, without the dot
         dot = board.where("FingerDot")
@@ -50,11 +53,10 @@ def trace(board, beside=0, hold_up=0):
         # The dot must still touch the finger, and its radius is 15 px. Lifting loses up to 30 ms, which is 9 px
         board.expect(behind < 25, f"The line stopped {behind:.0f} px behind the finger")
         if ms > LONG:
-            rates.append(250 * frames["count"] / ms)
-            longest_gap = max(longest_gap, frames["gap"])
-            longest_drawing = max(longest_drawing, frames["drawing"])
-    board.note(f"At least {min(rates):.1f} frames in 250 ms, the longest gap was {longest_gap} ms and the longest drawing "
-               f"{longest_drawing} ms")
+            rates.append(250 * shown["frames"] / ms)
+            longest = max(longest, shown["longest"])
+            busy = max(busy, shown["busy"] / max(shown["frames"], 1))
+    board.note(f"At least {min(rates):.1f} frames in 250 ms, at most {longest} ms apart, and {busy:.0f} ms of work each")
     return min(rates)
 
 

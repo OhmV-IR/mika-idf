@@ -118,35 +118,6 @@ static BenchAnswer Show_Screen(const BenchWords& words) {
     return {shown, shown ? "" : "there is no such screen"};
 }
 
-// The frames that LVGL drew since the last time somebody asked. Times are in ms
-struct Frames {
-    uint32_t count = 0;
-    uint32_t last = 0;     // When it was ready
-    uint32_t gap = 0;      // The longest from one to the next
-    uint32_t drawing = 0;  // The longest that one took to draw and send
-};
-
-static Frames s_frames;  // Only the UI task uses it
-
-static void Count_Frame(lv_disp_drv_t*, uint32_t ms, uint32_t) {
-    const uint32_t now = Now_Ms();
-    if (s_frames.count++ > 0 && now - s_frames.last > s_frames.gap) {
-        s_frames.gap = now - s_frames.last;
-    }
-    s_frames.last = now;
-    s_frames.drawing = ms > s_frames.drawing ? ms : s_frames.drawing;
-}
-
-static BenchAnswer Count_Frames(const BenchWords&) {
-    Frames frames;
-    UsbCommands_OnUi([&] {
-        frames = s_frames;
-        s_frames = {};
-        lv_disp_get_default()->driver->monitor_cb = Count_Frame;  // Counts from the first time that somebody asks
-    });
-    return {true, Bench_Format("count=%" PRIu32 " gap=%" PRIu32 " drawing=%" PRIu32, frames.count, frames.gap, frames.drawing)};
-}
-
 // ---- Touching ----
 
 struct Place {
@@ -240,6 +211,43 @@ static BenchAnswer Touch(const BenchWords& words) {
     }
     const FakeTouch::Counts counts = s_touch.Get();
     return {true, Bench_Format("reads=%" PRIu32 " failed=%" PRIu32 " real=%" PRIu32, counts.reads, counts.failed, counts.real)};
+}
+
+// ---- Frames ----
+
+// Of the display, since "frames start". Only used on the UI task
+static struct {
+    uint32_t started, last;  // ms
+    uint32_t frames, longest, busy;
+} s_frames;
+
+static void Count_Frame(lv_disp_drv_t*, uint32_t busy, uint32_t) {
+    const uint32_t now = Now_Ms();
+    s_frames.longest = LV_MAX(s_frames.longest, now - s_frames.last);
+    s_frames.last = now;
+    s_frames.frames++;
+    s_frames.busy += busy;
+}
+
+static BenchAnswer Frames(const BenchWords& words) {
+    if (words.size() == 2 && words[1] != "start") {
+        return {false, "frames start, or frames"};
+    }
+    uint32_t ms = 0;
+    auto counted = s_frames;
+    UsbCommands_OnUi([&] {
+        const uint32_t now = Now_Ms();
+        if (words.size() == 2) {
+            s_frames = {};
+            s_frames.started = s_frames.last = now;
+            lv_disp_get_default()->driver->monitor_cb = Count_Frame;
+        }
+        counted = s_frames;
+        ms = now - s_frames.started;
+        counted.longest = LV_MAX(counted.longest, now - s_frames.last);
+    });
+    return {true, Bench_Format("ms=%" PRIu32 " frames=%" PRIu32 " longest=%" PRIu32 " busy=%" PRIu32, ms, counted.frames,
+                               counted.longest, counted.busy)};
 }
 
 // ---- Settings ----
@@ -402,11 +410,12 @@ static struct {
     {"open", 0, 0, Open},              // Which screen, overlay and message are open
     {"screen", 1, 1, Show_Screen},     // screen <name>: opens it, without sliding
     {"where", 1, 1, Where},            // where <layer>
-    {"frames", 0, 0, Count_Frames},    // How many frames were drawn since it was last asked, and their times in ms
     {"tap", 1, 2, Tap},                // tap <layer>, or tap <x> <y>
     {"hold", 2, 3, Hold},              // hold <ms> <layer>, or hold <ms> <x> <y>
     {"drag", 5, 5, Drag_Command},      // drag <from x> <from y> <to x> <to y> <ms>
     {"touch", 0, 2, Touch},            // How the reads of the touch panel went. touch fail <reads>: the next ones fail
+    {"frames", 0, 1, Frames},          // frames start, and then frames: how many the display showed since, the longest time
+                                       // from one to the next, and how long LVGL was busy with them, all in ms
     {"get", 1, 1, Get},                // get <setting>
     {"set", 2, 2, Set},                // set <setting> <value>
     {"events", 1, 1, Events},          // events on, or events off
