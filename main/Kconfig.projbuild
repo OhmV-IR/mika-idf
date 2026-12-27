@@ -32,7 +32,7 @@ menu "MusicPuck Settings"
         bool "Start with a screen that opens the settings"
         default n
         help
-            For development, until there is an app menu. Also shows if user data and settings are stored in flash, to
+            For development. Also shows if user data and settings are stored in flash, to
             see that a factory reset erases them. sdkconfig.settings-test has the command that builds it.
 
     config BACKGROUND_CHANGE_PERIOD

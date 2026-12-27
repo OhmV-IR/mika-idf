@@ -32,6 +32,8 @@ static const ui_screen_t * const SCREENS[] = {
     &ui_ToDoScreen,
     &ui_PlaylistsScreen,
     &ui_CoverFlowScreen,
+    &ui_AppMenuScreen,
+    &ui_AppMenuPage2,
 };
 #define SCREEN_COUNT (sizeof(SCREENS) / sizeof(SCREENS[0]))
 

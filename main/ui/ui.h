@@ -27,6 +27,7 @@ extern "C" {
 #include "screens/ui_AlarmMinuteScreen.h"
 #include "screens/ui_AlarmRepeatScreen.h"
 #include "screens/ui_AmPmScreen.h"
+#include "screens/ui_AppMenuScreen.h"
 #include "screens/ui_ClockScreen.h"
 #include "screens/ui_ClockSettingsScreen.h"
 #include "screens/ui_CoverFlowScreen.h"
@@ -81,6 +82,19 @@ LV_IMG_DECLARE(ui_img_display);
 LV_IMG_DECLARE(ui_img_forget);
 LV_IMG_DECLARE(ui_img_hide);
 LV_IMG_DECLARE(ui_img_keyboard);
+LV_IMG_DECLARE(ui_img_menu_alarm);
+LV_IMG_DECLARE(ui_img_menu_colours);
+LV_IMG_DECLARE(ui_img_menu_cover_flow);
+LV_IMG_DECLARE(ui_img_menu_messages);
+LV_IMG_DECLARE(ui_img_menu_mood);
+LV_IMG_DECLARE(ui_img_menu_playlists);
+LV_IMG_DECLARE(ui_img_menu_radio);
+LV_IMG_DECLARE(ui_img_menu_relax);
+LV_IMG_DECLARE(ui_img_menu_settings);
+LV_IMG_DECLARE(ui_img_menu_songs);
+LV_IMG_DECLARE(ui_img_menu_timer);
+LV_IMG_DECLARE(ui_img_menu_todo);
+LV_IMG_DECLARE(ui_img_menu_upload);
 LV_IMG_DECLARE(ui_img_pause);
 LV_IMG_DECLARE(ui_img_play);
 LV_IMG_DECLARE(ui_img_repeat);

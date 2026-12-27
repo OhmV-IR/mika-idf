@@ -331,6 +331,14 @@ void ui_open_now(const ui_screen_t * screen)
     open(screen, false);
 }
 
+void ui_open_over(const ui_screen_t * screen, const ui_screen_t * below)
+{
+    if(!s_screen.root) return;
+    s_history[0] = below;
+    s_history_count = 1;
+    switch_screen(screen, SLIDE_FORWARD, true);
+}
+
 void ui_back(void)
 {
     if(s_overlay.root) close_overlay(true);

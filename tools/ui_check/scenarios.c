@@ -891,6 +891,34 @@ static lv_obj_t * todo_long_end(void)
     return screen;
 }
 
+/* ---- AppMenuScreen ----
+ * Figma shows every feature that is planned, on two pages */
+static const ui_menu_entry_t PLANNED[] = {
+    { "Playlists", "PlaylistsEntry", &ui_img_menu_playlists, &ui_PlaylistsScreen },
+    { "Songs", "SongsEntry", &ui_img_menu_songs, &ui_ClockScreen },
+    { "Cover flow", "CoverFlowEntry", &ui_img_menu_cover_flow, &ui_CoverFlowScreen },
+    { "Radio", "RadioEntry", &ui_img_menu_radio, &ui_ClockScreen },
+    { "Upload", "UploadEntry", &ui_img_menu_upload, &ui_ClockScreen },
+    { "To-do", "ToDoEntry", &ui_img_menu_todo, &ui_ToDoScreen },
+    { "Alarm", "AlarmEntry", &ui_img_menu_alarm, &ui_ClockScreen },
+    { "Timer", "TimerEntry", &ui_img_menu_timer, &ui_ClockScreen },
+    { "Settings", "SettingsEntry", &ui_img_menu_settings, &ui_SettingsScreen },
+    { "Mood", "MoodEntry", &ui_img_menu_mood, &ui_ClockScreen },
+    { "Messages", "MessagesEntry", &ui_img_menu_messages, &ui_ClockScreen },
+    { "Relax", "RelaxEntry", &ui_img_menu_relax, &ui_ClockScreen },
+    { "Colours", "ColoursEntry", &ui_img_menu_colours, &ui_ClockScreen },
+};
+
+static lv_obj_t * menu(const ui_screen_t * page, const ui_menu_entry_t * entries, int count)
+{
+    ui_AppMenu_set_entries(entries, count);
+    return open(page);
+}
+
+static lv_obj_t * menu_page_1(void) { return menu(&ui_AppMenuScreen, PLANNED, 13); }
+static lv_obj_t * menu_page_2(void) { return menu(&ui_AppMenuPage2, PLANNED, 13); }
+static lv_obj_t * menu_present(void) { return menu(&ui_AppMenuScreen, NULL, 0); }  /* The features that exist */
+
 /* ---- PlaylistsScreen ----
  * The first is in Figma, with its three names */
 static const ui_playlist_t THREE[] = {
@@ -1019,6 +1047,9 @@ static lv_obj_t * wifi_list_most(void)
 }
 
 const ui_scenario_t ui_scenarios[] = {
+    { "AppMenuScreen", "page-1", menu_page_1 },
+    { "AppMenuScreen", "page-2", menu_page_2 },
+    { "AppMenuScreen", "present", menu_present },  /* Not in Figma: only what exists */
     { "PlaylistsScreen", "default", playlists_default },
     { "PlaylistsScreen", "marked", playlists_marked },
     { "PlaylistsScreen", "long", playlists_long },

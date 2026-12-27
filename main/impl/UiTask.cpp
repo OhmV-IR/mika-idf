@@ -20,9 +20,9 @@
 #include "ui.h"  // LVGL UI (main/ui)
 
 // List every event the screens show
-static EventInbox s_inbox("UI", {EVENT_ANSWER, EVENT_BATTERY, EVENT_CLOCK, EVENT_CLOCK_CHANGE, EVENT_COVER,
-                                 EVENT_LIBRARY, EVENT_MESSAGE, EVENT_PLAYER, EVENT_SETTING, EVENT_STORAGE, EVENT_TODO,
-                                 EVENT_WIFI, EVENT_WIFI_LIST});
+static EventInbox s_inbox("UI", {EVENT_ANSWER, EVENT_BATTERY, EVENT_BUTTON, EVENT_CLOCK, EVENT_CLOCK_CHANGE,
+                                 EVENT_COVER, EVENT_LIBRARY, EVENT_MESSAGE, EVENT_PLAYER, EVENT_SETTING,
+                                 EVENT_STORAGE, EVENT_TODO, EVENT_WIFI, EVENT_WIFI_LIST});
 
 // The open question about forgetting a network. 0 if there is none
 static uint32_t s_forget_question = 0;
@@ -246,6 +246,11 @@ static void OnEvent(const Event& event) {
 
     if (event.type == EVENT_ANSWER) {
         Answer(event.answer);
+    }
+
+    // The player takes the double press, and InputService the long one
+    if (event.type == EVENT_BUTTON && event.button.kind == PRESS_SINGLE) {
+        ui_AppMenu_button();
     }
 
     // Log the battery once a minute, to follow it without a screen

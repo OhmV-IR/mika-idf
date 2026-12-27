@@ -192,6 +192,10 @@ void ui_open(const ui_screen_t* screen) {
 }
 void ui_close_screensaver() { s_screensaver = false; }
 
+// The app menu
+static int s_menu_presses;
+void ui_AppMenu_button() { s_menu_presses++; }
+
 // The playlists screen, and the library it shows
 const ui_screen_t ui_PlaylistsScreen = {"PlaylistsScreen"};
 static bool s_playlists_open;
@@ -793,6 +797,24 @@ static void A_low_battery_warning_wakes_the_screen_and_shows_once() {
     CHECK(s_low_battery && s_shutting_down && !s_open && Screen() == SCREEN_ACTIVE);
 }
 
+static void Only_a_single_press_is_for_the_menu() {
+    const int before = s_menu_presses;
+    for (const PressKind kind : {PRESS_DOUBLE, PRESS_LONG}) {
+        Event event = {EVENT_BUTTON, {}};
+        event.button = {BUTTON_BOOT, kind};
+        Events_Publish(event);
+    }
+    Ui_Loop();
+    CHECK(s_menu_presses == before);
+    Event event = {EVENT_BUTTON, {}};
+    event.button = {BUTTON_BOOT, PRESS_SINGLE};
+    Events_Publish(event);
+    Ui_Loop();
+    CHECK(s_menu_presses == before + 1);
+    Ui_Loop();  // Once for each press
+    CHECK(s_menu_presses == before + 1);
+}
+
 int main() {
     g_started = true;  // See refusing_mutex.h
     CHECK(Ui_Start());
@@ -817,6 +839,7 @@ int main() {
     RUN(A_low_battery_warning_wakes_the_screen_and_shows_once);
     RUN(The_screensaver_appears_when_idle_and_goes_on_a_touch);
     RUN(The_screensaver_does_not_appear_while_typing);
+    RUN(Only_a_single_press_is_for_the_menu);
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures);
     fflush(stdout);
     std::_Exit(s_failures ? 1 : 0);  // The display's task is still running

@@ -46,6 +46,9 @@ void ui_open(const ui_screen_t * screen);
 /* The same, without sliding. */
 void ui_open_now(const ui_screen_t * screen);
 
+/* Opens a screen so that going back from it leads to below, whatever was open before. Slides it in. */
+void ui_open_over(const ui_screen_t * screen, const ui_screen_t * below);
+
 /* Closes the overlay if there is one, otherwise goes back to the previous screen, if any. */
 void ui_back(void);
 
