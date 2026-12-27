@@ -263,10 +263,11 @@ static void pick(lv_coord_t x, lv_coord_t y)
     const bool first = s_ring == NULL;
     if(first) show_choosing();
 
-    const float across = (float)(x - LV_HOR_RES / 2), down = (float)(LV_MIN(y, PICK_BOTTOM) - LV_VER_RES / 2);
+    const lv_coord_t middle_x = LV_HOR_RES / 2, middle_y = LV_VER_RES / 2;
+    const float across = (float)(x - middle_x), down = (float)(LV_MIN(y, PICK_BOTTOM) - middle_y);
     const float part = fminf(1, PICK_RADIUS / fmaxf(hypotf(across, down), 1));
-    x = (lv_coord_t)(LV_HOR_RES / 2 + lroundf(across * part));
-    y = (lv_coord_t)(LV_VER_RES / 2 + lroundf(down * part));
+    x = (lv_coord_t)(middle_x + lroundf(across * part));
+    y = (lv_coord_t)(middle_y + lroundf(down * part));
     lv_obj_set_pos(s_ring, x - RING_SIZE / 2, y - RING_SIZE / 2);
 
     const int hue = hue_at(x, y, s_hue);
