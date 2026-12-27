@@ -1063,8 +1063,35 @@ static lv_obj_t * relax_breathe(void) { return open(&ui_RelaxBreatheScreen); }
 static lv_obj_t * relax_spiral(void) { return open(&ui_RelaxSpiralScreen); }
 static lv_obj_t * relax_five_things(void) { return open(&ui_RelaxFiveThingsScreen); }
 static lv_obj_t * relax_colors(void) { return open(&ui_RelaxColorsScreen); }
-static lv_obj_t * relax_numbers(void) { return open(&ui_RelaxNumbersScreen); }
 static lv_obj_t * relax_squiggle(void) { return open(&ui_RelaxSquiggleScreen); }
+
+/* The numbers from 1 to 10 where Figma has them. Its first frame has them elsewhere than the others */
+static const lv_point_t NUMBERS_AT_FIRST[10] = {
+    { 139, 254 }, { 65, 168 }, { 276, 154 }, { 289, 267 }, { 220, 69 },
+    { 85, 257 }, { 163, 119 }, { 123, 79 }, { 236, 233 }, { 216, 300 },
+};
+static const lv_point_t NUMBERS[10] = {
+    { 110, 235 }, { 60, 165 }, { 288, 150 }, { 278, 240 }, { 225, 70 },
+    { 75, 100 }, { 165, 108 }, { 130, 55 }, { 205, 232 }, { 185, 172 },
+};
+
+static lv_obj_t * relax_numbers(void)
+{
+    ui_RelaxNumbersScreen_set_places(NUMBERS_AT_FIRST);
+    return open(&ui_RelaxNumbersScreen);
+}
+
+static lv_obj_t * relax_numbers_found(int count)
+{
+    ui_RelaxNumbersScreen_set_places(NUMBERS);
+    lv_obj_t * screen = relax_active(&ui_RelaxNumbersScreen);
+    for(int i = 0; i < count; i++) tap(NUMBERS[i].x, NUMBERS[i].y);
+    for(int i = 0; i < 100; i++) { lv_tick_inc(10); lv_timer_handler(); }
+    return screen;
+}
+
+static lv_obj_t * relax_numbers_finding(void) { return relax_numbers_found(3); }
+static lv_obj_t * relax_numbers_done(void) { return relax_numbers_found(10); }
 
 /* Only the controls, on the empty active phase of a screen that no list has. The reference is
  * RelaxNumbersScreen:finding with the numbers painted in the background colour */
@@ -1091,6 +1118,8 @@ const ui_scenario_t ui_scenarios[] = {
     { "RelaxFiveThingsScreen", "default", relax_five_things },
     { "RelaxColorsScreen", "prompt", relax_colors },
     { "RelaxNumbersScreen", "default", relax_numbers },
+    { "RelaxNumbersScreen", "finding", relax_numbers_finding },
+    { "RelaxNumbersScreen", "done", relax_numbers_done },
     { "RelaxSquiggleScreen", "default", relax_squiggle },
     { "RelaxControls", "default", relax_controls },
     { "RelaxEndScreen", "default", relax_end },
