@@ -11,12 +11,14 @@ extern "C" {
 #include "lvgl.h"
 
 #include "ui_events.h"
+#include "ui_relax.h"
 #include "ui_screen.h"
 #include "ui_theme.h"
 #include "components/ui_comp.h"
 #include "components/ui_CheckRow.h"
 #include "components/ui_CurvedTitle.h"
 #include "components/ui_NumberPicker.h"
+#include "components/ui_RelaxControls.h"
 #include "components/ui_WifiSignal.h"
 #include "components/ui_SettingsList.h"
 #include "components/ui_WifiRow.h"
@@ -40,9 +42,20 @@ extern "C" {
 #include "screens/ui_MessageDialog.h"
 #include "screens/ui_MessagesScreen.h"
 #include "screens/ui_MessagesSettingsScreen.h"
+#include "screens/ui_MoodChartScreen.h"
+#include "screens/ui_MoodIntroScreen.h"
+#include "screens/ui_MoodPickerScreen.h"
 #include "screens/ui_NowPlayingScreen.h"
 #include "screens/ui_PlaylistsScreen.h"
 #include "screens/ui_QuickSettingsScreen.h"
+#include "screens/ui_RelaxStartScreen.h"
+#include "screens/ui_RelaxBreatheScreen.h"
+#include "screens/ui_RelaxSpiralScreen.h"
+#include "screens/ui_RelaxFiveThingsScreen.h"
+#include "screens/ui_RelaxColorsScreen.h"
+#include "screens/ui_RelaxNumbersScreen.h"
+#include "screens/ui_RelaxSquiggleScreen.h"
+#include "screens/ui_RelaxEndScreen.h"
 #include "screens/ui_SettingsScreen.h"
 #include "screens/ui_SettingsTestScreen.h"
 #include "screens/ui_SoundSettingsScreen.h"
@@ -64,7 +77,9 @@ LV_IMG_DECLARE(ui_img_mascot4);
 LV_IMG_DECLARE(ui_img_mascot5);
 LV_IMG_DECLARE(ui_img_mascot_small);
 LV_IMG_DECLARE(ui_img_mascot_settings);
+LV_IMG_DECLARE(ui_img_mascot_tiny);
 LV_IMG_DECLARE(ui_img_speech_bubble);
+LV_IMG_DECLARE(ui_img_speech_bubble_mood);
 LV_IMG_DECLARE(ui_img_todo_bubble);
 LV_IMG_DECLARE(ui_img_todo_mascot);
 LV_IMG_DECLARE(ui_img_hello_bubble);
@@ -74,6 +89,7 @@ LV_IMG_DECLARE(ui_img_bubble_playlists);
 LV_IMG_DECLARE(ui_img_bubble_messages);
 LV_IMG_DECLARE(ui_img_mascot_star);
 LV_IMG_DECLARE(ui_img_speech_bubble_wide);
+LV_IMG_DECLARE(ui_img_relax_colours);          /* The whole screen: 253 KB */
 
 /* Icons, one colour each. Set it with img_recolor */
 LV_IMG_DECLARE(ui_img_about);
@@ -103,11 +119,19 @@ LV_IMG_DECLARE(ui_img_menu_timer);
 LV_IMG_DECLARE(ui_img_menu_todo);
 LV_IMG_DECLARE(ui_img_menu_upload);
 LV_IMG_DECLARE(ui_img_messages);
+LV_IMG_DECLARE(ui_img_mood_sad_54);
+LV_IMG_DECLARE(ui_img_mood_sad_78);
+LV_IMG_DECLARE(ui_img_mood_neutral_54);
+LV_IMG_DECLARE(ui_img_mood_neutral_78);
+LV_IMG_DECLARE(ui_img_mood_happy_54);
+LV_IMG_DECLARE(ui_img_mood_happy_78);
 LV_IMG_DECLARE(ui_img_pause);
 LV_IMG_DECLARE(ui_img_play);
 LV_IMG_DECLARE(ui_img_repeat);
 LV_IMG_DECLARE(ui_img_lock);
 LV_IMG_DECLARE(ui_img_quick_wifi);
+LV_IMG_DECLARE(ui_img_relax_leave);
+LV_IMG_DECLARE(ui_img_relax_skip);
 LV_IMG_DECLARE(ui_img_return);
 LV_IMG_DECLARE(ui_img_save);
 LV_IMG_DECLARE(ui_img_shift);

@@ -108,6 +108,13 @@ void ui_event_set_messages(bool on);
 void ui_event_set_ask_mood(bool on);
 void ui_event_set_bedtime(int minute);
 void ui_event_clear_moods(void);
+/* The user does not want to be asked for a mood today. In ui_events.cpp. */
+void ui_event_mood_skip(void);
+
+typedef enum { UI_MOOD_NONE, UI_MOOD_SAD, UI_MOOD_NEUTRAL, UI_MOOD_HAPPY } ui_mood_t;
+
+/* The user chose the mood of today. False if it was not taken, because the date is unknown. In ui_events.cpp. */
+bool ui_event_mood_choose(ui_mood_t mood);
 
 /* ColorPickerScreen. In ui_events.cpp.
  * unlocked says if the user may choose a colour. days is how many days in a row the whole to-do list was finished. Seven

@@ -5,6 +5,7 @@
 #include "Messages.h"
 #include "LibraryService.h"
 #include "MailboxService.h"
+#include "MoodService.h"
 #include "PlayerService.h"
 #include "Settings.h"
 #include "TodoService.h"
@@ -131,6 +132,23 @@ void ui_event_set_bedtime(int minute) {
 
 void ui_event_clear_moods(void) {
     // TODO: ticket 1257 keeps the moods. Ask with Message_Ask, as in MessageDialog:clear-moods in Figma, and erase them
+}
+
+void ui_event_mood_skip(void) {
+    Mood_Skip();
+}
+
+bool ui_event_mood_choose(ui_mood_t mood) {
+    switch (mood) {
+        case UI_MOOD_SAD:
+            return Mood_Choose(MOOD_SAD);
+        case UI_MOOD_NEUTRAL:
+            return Mood_Choose(MOOD_NEUTRAL);
+        case UI_MOOD_HAPPY:
+            return Mood_Choose(MOOD_HAPPY);
+        default:
+            return false;
+    }
 }
 
 bool ui_event_colours_unlocked(int* days) {

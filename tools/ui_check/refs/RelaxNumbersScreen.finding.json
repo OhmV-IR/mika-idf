@@ -1,0 +1,154 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "FoundMark3",
+      "type": "ellipse",
+      "box": [
+        264.0,
+        126.0,
+        48.0,
+        48.0
+      ]
+    },
+    {
+      "name": "FoundMark2",
+      "type": "ellipse",
+      "box": [
+        36.0,
+        141.0,
+        48.0,
+        48.0
+      ]
+    },
+    {
+      "name": "FoundMark1",
+      "type": "ellipse",
+      "box": [
+        86.0,
+        211.0,
+        48.0,
+        48.0
+      ]
+    },
+    {
+      "name": "Number1",
+      "type": "text",
+      "box": [
+        80.0,
+        214.5,
+        60.0,
+        41.0
+      ]
+    },
+    {
+      "name": "Number3",
+      "type": "text",
+      "box": [
+        258.0,
+        129.5,
+        60.0,
+        41.0
+      ]
+    },
+    {
+      "name": "Number2",
+      "type": "text",
+      "box": [
+        30.0,
+        144.5,
+        60.0,
+        41.0
+      ]
+    },
+    {
+      "name": "Number7",
+      "type": "text",
+      "box": [
+        135.0,
+        87.5,
+        60.0,
+        41.0
+      ]
+    },
+    {
+      "name": "Number4",
+      "type": "text",
+      "box": [
+        248.0,
+        219.5,
+        60.0,
+        41.0
+      ]
+    },
+    {
+      "name": "Number5",
+      "type": "text",
+      "box": [
+        195.0,
+        49.5,
+        60.0,
+        41.0
+      ]
+    },
+    {
+      "name": "Number8",
+      "type": "text",
+      "box": [
+        100.0,
+        34.5,
+        60.0,
+        41.0
+      ]
+    },
+    {
+      "name": "Number6",
+      "type": "text",
+      "box": [
+        45.0,
+        79.5,
+        60.0,
+        41.0
+      ]
+    },
+    {
+      "name": "Number9",
+      "type": "text",
+      "box": [
+        175.0,
+        211.5,
+        60.0,
+        41.0
+      ]
+    },
+    {
+      "name": "Number10",
+      "type": "text",
+      "box": [
+        155.0,
+        151.5,
+        60.0,
+        41.0
+      ]
+    },
+    {
+      "name": "RelaxControls",
+      "type": "instance",
+      "box": [
+        130.0,
+        290.0,
+        100.0,
+        44.0
+      ]
+    }
+  ]
+}

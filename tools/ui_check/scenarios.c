@@ -60,6 +60,14 @@ void ui_event_set_treble(int decibels) { ui_sim_asked.treble = decibels; }
 void ui_event_reset_tone(void) { ui_sim_asked.tone_resets++; }
 void ui_event_measure_storage(void) { ui_sim_asked.measured++; }
 void ui_event_play_playlist(uint32_t playlist) { ui_sim_asked.playlist_plays++; ui_sim_asked.playlist = playlist; }
+void ui_event_mood_skip(void) { ui_sim_asked.mood_skips++; }
+bool ui_event_mood_choose(ui_mood_t mood)
+{
+    if(ui_sim_clock_unknown) return false;
+    ui_sim_asked.mood_choices++;
+    ui_sim_asked.mood = mood;
+    return true;
+}
 void ui_event_factory_reset(void) { ui_sim_asked.resets++; }
 /* The clock, at the time of the Figma frames of ClockSettingsScreen */
 ui_date_time_t ui_sim_clock = { 2026, 12, 26, 14, 41 };
@@ -956,9 +964,9 @@ static const ui_menu_entry_t PLANNED[] = {
     { "Alarm", "AlarmEntry", &ui_img_menu_alarm, &ui_ClockScreen },
     { "Timer", "TimerEntry", &ui_img_menu_timer, &ui_ClockScreen },
     { "Settings", "SettingsEntry", &ui_img_menu_settings, &ui_SettingsScreen },
-    { "Mood", "MoodEntry", &ui_img_menu_mood, &ui_ClockScreen },
+    { "Mood", "MoodEntry", &ui_img_menu_mood, &ui_MoodIntroScreen },
     { "Messages", "MessagesEntry", &ui_img_menu_messages, &ui_MessagesScreen },
-    { "Relax", "RelaxEntry", &ui_img_menu_relax, &ui_ClockScreen },
+    { "Relax", "RelaxEntry", &ui_img_menu_relax, &ui_RelaxStartScreen },
     { "Colours", "ColoursEntry", &ui_img_menu_colours, &ui_ColorPickerScreen },
 };
 
@@ -1054,6 +1062,39 @@ static lv_obj_t * messages_settings_off(void)
     ui_event_set_ask_mood(false);
     return messages_settings(true);
 }
+
+/* ---- MoodIntroScreen ---- */
+static lv_obj_t * mood_intro(void) { return open(&ui_MoodIntroScreen); }
+static lv_obj_t * mood_asked(void) { return open(&ui_MoodAskedScreen); }
+
+static lv_obj_t * mood_from_menu(void)
+{
+    lv_obj_t * screen = open(&ui_MoodIntroScreen);
+    ui_MoodIntroScreen_set_history(true);
+    return screen;
+}
+
+/* ---- MoodPickerScreen ---- */
+static lv_obj_t * mood_picker(bool date_known, ui_mood_t today)
+{
+    lv_obj_t * screen = open(&ui_MoodPickerScreen);
+    ui_MoodPickerScreen_set_today(date_known, today);
+    return screen;
+}
+
+static lv_obj_t * mood_saved(int face_x)
+{
+    lv_obj_t * screen = mood_picker(true, UI_MOOD_NONE);
+    tap(face_x, 165);
+    return screen;
+}
+
+static lv_obj_t * mood_default(void) { return mood_picker(true, UI_MOOD_NONE); }
+static lv_obj_t * mood_change(void) { return mood_picker(true, UI_MOOD_NEUTRAL); }
+static lv_obj_t * mood_no_date(void) { return mood_picker(false, UI_MOOD_NONE); }
+static lv_obj_t * mood_saved_sad(void) { return mood_saved(84); }
+static lv_obj_t * mood_saved_neutral(void) { return mood_saved(180); }
+static lv_obj_t * mood_saved_happy(void) { return mood_saved(276); }
 
 /* ---- ColorPickerScreen ---- */
 static lv_obj_t * colours_opened(void) { return open(&ui_ColorPickerScreen); }
@@ -1204,6 +1245,103 @@ static lv_obj_t * wifi_list_most(void)
     return screen;
 }
 
+/* ---- Relax ---- */
+static lv_obj_t * relax_start(void) { return open(&ui_RelaxStartScreen); }
+static lv_obj_t * relax_end(void) { return open(&ui_RelaxEndScreen); }
+
+/* An activity in its active phase: the instruction has faded, and the controls are there */
+static lv_obj_t * relax_active(const ui_screen_t * activity)
+{
+    lv_obj_t * screen = open(activity);
+    tap(180, 180);
+    for(int i = 0; i < 100; i++) { lv_tick_inc(10); lv_timer_handler(); }
+    return screen;
+}
+
+static lv_obj_t * relax_breathe(void) { return open(&ui_RelaxBreatheScreen); }
+
+/* The end of a breath, where the frames are, so many ms after the first one began. The waves are one object, so each layer
+ * of the frame gets an empty one here, which begins where the wave really does */
+static lv_obj_t * relax_breathe_until(uint32_t ms)
+{
+    static const char * const WAVES[] = { "Wave1", "Wave2", "Wave3", "Wave4" };
+    lv_obj_t * screen = relax_active(&ui_RelaxBreatheScreen);
+    while(ui_RelaxBreatheScreen_time() < ms) { lv_tick_inc(10); lv_timer_handler(); }
+    ui_Relax_set_dark(true);  /* It stands still from here */
+    for(int i = 0; i < 4; i++) {
+        /* Figma's box starts 20 px beside the screen, where the edge is 20 px higher than at x = 20 */
+        const lv_coord_t top = (lv_coord_t)(ui_RelaxBreatheScreen_edge(i, 20) - 20 + 0.5f);
+        lv_obj_t * wave = lv_obj_create(screen);
+        lv_obj_remove_style_all(wave);
+        lv_obj_set_pos(wave, -20, top);
+        lv_obj_set_size(wave, 400, 420 - top);
+        UI_NAME(wave, WAVES[i]);
+    }
+    return screen;
+}
+static lv_obj_t * relax_breathe_in(void) { return relax_breathe_until(10000 + 4000 - 20); }
+static lv_obj_t * relax_breathe_out(void) { return relax_breathe_until(2 * 10000 - 20); }
+static lv_obj_t * relax_spiral(void) { return open(&ui_RelaxSpiralScreen); }
+/* As it fades in. Its active phase begins once it can be seen, so keep it in the dark */
+static lv_obj_t * relax_five_things(void)
+{
+    ui_Relax_set_dark(true);
+    return open(&ui_RelaxFiveThingsScreen);
+}
+static lv_obj_t * relax_five_things_after(int taps)
+{
+    lv_obj_t * screen = relax_active(&ui_RelaxFiveThingsScreen);
+    for(int i = 1; i < taps; i++) tap(180, 100);  /* relax_active did the first one */
+    for(int i = 0; i < 50; i++) { lv_tick_inc(10); lv_timer_handler(); }  /* The ring fills */
+    return screen;
+}
+static lv_obj_t * relax_five_things_counting(void) { return relax_five_things_after(2); }
+static lv_obj_t * relax_five_things_done(void) { return relax_five_things_after(5); }
+static lv_obj_t * relax_colors(void) { return open(&ui_RelaxColorsScreen); }
+static lv_obj_t * relax_colors_looking(void) { return relax_active(&ui_RelaxColorsScreen); }
+static lv_obj_t * relax_squiggle(void) { return open(&ui_RelaxSquiggleScreen); }
+
+/* The numbers from 1 to 10 where Figma has them. Its first frame has them elsewhere than the others */
+static const lv_point_t NUMBERS_AT_FIRST[10] = {
+    { 139, 254 }, { 65, 168 }, { 276, 154 }, { 289, 267 }, { 220, 69 },
+    { 85, 257 }, { 163, 119 }, { 123, 79 }, { 236, 233 }, { 216, 300 },
+};
+static const lv_point_t NUMBERS[10] = {
+    { 110, 235 }, { 60, 165 }, { 288, 150 }, { 278, 240 }, { 225, 70 },
+    { 75, 100 }, { 165, 108 }, { 130, 55 }, { 205, 232 }, { 185, 172 },
+};
+
+static lv_obj_t * relax_numbers(void)
+{
+    ui_RelaxNumbersScreen_set_places(NUMBERS_AT_FIRST);
+    return open(&ui_RelaxNumbersScreen);
+}
+
+static lv_obj_t * relax_numbers_found(int count)
+{
+    ui_RelaxNumbersScreen_set_places(NUMBERS);
+    lv_obj_t * screen = relax_active(&ui_RelaxNumbersScreen);
+    for(int i = 0; i < count; i++) tap(NUMBERS[i].x, NUMBERS[i].y);
+    for(int i = 0; i < 100; i++) { lv_tick_inc(10); lv_timer_handler(); }
+    return screen;
+}
+
+static lv_obj_t * relax_numbers_finding(void) { return relax_numbers_found(3); }
+static lv_obj_t * relax_numbers_done(void) { return relax_numbers_found(10); }
+
+static lv_obj_t * relax_squiggle_following(void)
+{
+    lv_obj_t * screen = relax_active(&ui_RelaxSquiggleScreen);
+    for(int i = 0; i < 1471; i++) { lv_tick_inc(10); lv_timer_handler(); }  /* Where the dot is in Figma */
+    return screen;
+}
+
+/* Only the controls, on the empty active phase of a screen that no list has. The reference is
+ * RelaxNumbersScreen:finding with the numbers painted in the background colour */
+static void create_only_controls(lv_obj_t * screen) { ui_Relax_begin(screen, &(ui_relax_activity_t){ .waits = true }); }
+static const ui_screen_t ONLY_CONTROLS = { .name = "RelaxControls", .create = create_only_controls };
+static lv_obj_t * relax_controls(void) { return relax_active(&ONLY_CONTROLS); }
+
 const ui_scenario_t ui_scenarios[] = {
     { "AppMenuScreen", "page-1", menu_page_1 },
     { "AppMenuScreen", "page-2", menu_page_2 },
@@ -1215,6 +1353,15 @@ const ui_scenario_t ui_scenarios[] = {
     { "ColorPickerScreen", "choosing_yellow", colours_choosing_yellow },  /* Not in Figma, as is the next */
     { "ColorPickerScreen", "choosing_edge", colours_choosing_edge },
     { "AppMenuScreen", "present", menu_present },  /* Not in Figma: only what exists */
+    { "MoodIntroScreen", "default", mood_intro },
+    { "MoodIntroScreen", "asked", mood_asked },
+    { "MoodIntroScreen", "from-menu", mood_from_menu },
+    { "MoodPickerScreen", "default", mood_default },
+    { "MoodPickerScreen", "saved-happy", mood_saved_happy },
+    { "MoodPickerScreen", "saved-neutral", mood_saved_neutral },
+    { "MoodPickerScreen", "saved-sad", mood_saved_sad },
+    { "MoodPickerScreen", "change", mood_change },
+    { "MoodPickerScreen", "no-date", mood_no_date },
     { "MessagesScreen", "messages", messages_messages },
     { "MessagesScreen", "empty", messages_empty },
     { "MessagesScreen", "unread", messages_unread },
@@ -1233,6 +1380,23 @@ const ui_scenario_t ui_scenarios[] = {
     { "PlaylistsScreen", "end", playlists_end },
     { "PlaylistsScreen", "empty", playlists_empty },
     { "PlaylistsScreen", "scanning", playlists_scanning },
+    { "RelaxStartScreen", "default", relax_start },
+    { "RelaxBreatheScreen", "default", relax_breathe },
+    { "RelaxBreatheScreen", "in", relax_breathe_in },
+    { "RelaxBreatheScreen", "out", relax_breathe_out },
+    { "RelaxSpiralScreen", "default", relax_spiral },
+    { "RelaxFiveThingsScreen", "default", relax_five_things },
+    { "RelaxFiveThingsScreen", "counting", relax_five_things_counting },
+    { "RelaxFiveThingsScreen", "done", relax_five_things_done },
+    { "RelaxColorsScreen", "prompt", relax_colors },
+    { "RelaxColorsScreen", "looking", relax_colors_looking },
+    { "RelaxNumbersScreen", "default", relax_numbers },
+    { "RelaxNumbersScreen", "finding", relax_numbers_finding },
+    { "RelaxNumbersScreen", "done", relax_numbers_done },
+    { "RelaxSquiggleScreen", "default", relax_squiggle },
+    { "RelaxSquiggleScreen", "following", relax_squiggle_following },
+    { "RelaxControls", "default", relax_controls },
+    { "RelaxEndScreen", "default", relax_end },
     { "WelcomeScreen", "default", welcome },
     { "NowPlayingScreen", "playing", now_playing_playing },
     { "NowPlayingScreen", "unread", now_playing_unread },

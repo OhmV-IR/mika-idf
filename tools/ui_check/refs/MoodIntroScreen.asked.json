@@ -1,0 +1,74 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "QuestionLine1",
+      "type": "text-path",
+      "box": [
+        87.75,
+        22.5,
+        184.5,
+        87.75
+      ]
+    },
+    {
+      "name": "QuestionLine2",
+      "type": "text",
+      "box": [
+        87.75,
+        52.88,
+        194.62,
+        57.38
+      ]
+    },
+    {
+      "name": "StartText",
+      "type": "text",
+      "box": [
+        63.0,
+        302.62,
+        234.0,
+        40.0
+      ]
+    },
+    {
+      "name": "PromiseText",
+      "type": "text",
+      "box": [
+        63.0,
+        138.38,
+        247.5,
+        126.0
+      ]
+    },
+    {
+      "name": "LaterButton",
+      "type": "frame",
+      "box": [
+        120.0,
+        252.0,
+        120.0,
+        40.0
+      ]
+    },
+    {
+      "name": "LaterLabel",
+      "type": "text",
+      "box": [
+        120.0,
+        262.0,
+        120.0,
+        20.0
+      ]
+    }
+  ]
+}

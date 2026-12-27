@@ -3,6 +3,7 @@
 #include "Events.h"
 #include "LibraryService.h"
 #include "Messages.h"
+#include "MoodService.h"
 #include "PlayerService.h"
 #include "SD_Card.h"
 #include "Services.h"
@@ -679,6 +680,25 @@ static void Screens_change_the_messages() {
     CHECK(!SETTING_ASK_MOOD.Get() && SETTING_BEDTIME.Get() == 21 * 60);
 }
 
+// The same for the mood question, which mood_tests.cpp tests
+static int s_mood_skips;
+static std::string s_moods;
+static bool s_mood_taken = true;
+void Mood_Skip() { s_mood_skips++; }
+bool Mood_Choose(Mood mood) {
+    s_moods += mood == MOOD_SAD ? "sad;" : mood == MOOD_NEUTRAL ? "neutral;" : "happy;";
+    return s_mood_taken;
+}
+
+static void Not_today_and_the_faces_reach_the_mood_service() {
+    ui_event_mood_skip();
+    CHECK(s_mood_skips == 1);
+    CHECK(ui_event_mood_choose(UI_MOOD_SAD) && ui_event_mood_choose(UI_MOOD_NEUTRAL) && ui_event_mood_choose(UI_MOOD_HAPPY));
+    s_mood_taken = false;
+    CHECK(!ui_event_mood_choose(UI_MOOD_HAPPY) && !ui_event_mood_choose(UI_MOOD_NONE));
+    CHECK(s_moods == "sad;neutral;happy;happy;");
+}
+
 // And for the colours, which the mailbox unlocks
 static int s_streak;
 static bool s_colours_unlocked;
@@ -775,6 +795,7 @@ int main(int argc, char** argv) {
     RUN(Storage_is_measured_when_asked);
     RUN(Screens_change_settings);
     RUN(Screens_change_the_to_do_list);
+    RUN(Not_today_and_the_faces_reach_the_mood_service);
     RUN(Screens_change_the_messages);
     RUN(Screens_change_the_colours);
     RUN(A_playlist_is_played_from_its_start);

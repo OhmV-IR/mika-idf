@@ -124,6 +124,15 @@ extern const ui_screen_t ui_Screensaver;
 void ui_open(const ui_screen_t* screen);
 void ui_close_screensaver();
 void ui_AppMenu_button();
+extern const ui_screen_t ui_MoodIntroScreen;
+extern const ui_screen_t ui_MoodAskedScreen;
+extern const ui_screen_t ui_MoodPickerScreen;
+extern const ui_screen_t ui_MoodChartScreen;
+void ui_MoodIntroScreen_set_history(bool history);
+enum ui_mood_t { UI_MOOD_NONE, UI_MOOD_SAD, UI_MOOD_NEUTRAL, UI_MOOD_HAPPY };
+void ui_MoodPickerScreen_set_today(bool date_known, ui_mood_t mood);
+bool ui_Relax_is_running();
+void ui_Relax_set_dark(bool dark);
 
 extern const ui_screen_t ui_NowPlayingScreen;
 #define UI_NOW_PLAYING_COVER 64

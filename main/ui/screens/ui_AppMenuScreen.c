@@ -13,7 +13,9 @@ static const ui_menu_entry_t ENTRIES[] = {
     {"Cover flow", "CoverFlowEntry", &ui_img_menu_cover_flow, &ui_CoverFlowScreen},
     {"To-do", "ToDoEntry", &ui_img_menu_todo, &ui_ToDoScreen},
     {"Settings", "SettingsEntry", &ui_img_menu_settings, &ui_SettingsScreen},
+    {"Mood", "MoodEntry", &ui_img_menu_mood, &ui_MoodIntroScreen},
     {"Messages", "MessagesEntry", &ui_img_menu_messages, &ui_MessagesScreen},
+    {"Relax", "RelaxEntry", &ui_img_menu_relax, &ui_RelaxStartScreen},
     {"Colours", "ColoursEntry", &ui_img_menu_colours, &ui_ColorPickerScreen},
 };
 #define ENTRY_COUNT ((int)(sizeof(ENTRIES) / sizeof(ENTRIES[0])))
