@@ -1,0 +1,64 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Squiggle",
+      "type": "vector",
+      "box": [
+        20.25,
+        22.5,
+        291.82,
+        254.3
+      ]
+    },
+    {
+      "name": "TrailGap",
+      "type": "vector",
+      "box": [
+        20.25,
+        22.5,
+        255.21,
+        177.67
+      ]
+    },
+    {
+      "name": "Trail",
+      "type": "vector",
+      "box": [
+        20.25,
+        22.5,
+        255.21,
+        177.67
+      ]
+    },
+    {
+      "name": "LeadDot",
+      "type": "ellipse",
+      "box": [
+        61.51,
+        169.91,
+        22.0,
+        22.0
+      ]
+    },
+    {
+      "name": "RelaxControls",
+      "type": "instance",
+      "box": [
+        130.0,
+        290.0,
+        100.0,
+        44.0
+      ]
+    }
+  ]
+}

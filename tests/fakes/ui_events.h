@@ -40,6 +40,17 @@ void ui_event_todo_add(const char* text);
 void ui_event_todo_edit(uint32_t id, const char* text);
 void ui_event_todo_tick(uint32_t id, bool ticked);
 void ui_event_todo_full(void);
+void ui_event_mood_skip(void);
+typedef enum { UI_MOOD_NONE, UI_MOOD_SAD, UI_MOOD_NEUTRAL, UI_MOOD_HAPPY } ui_mood_t;
+bool ui_event_mood_choose(ui_mood_t mood);
+
+void ui_event_messages_read(void);
+void ui_event_set_messages(bool on);
+void ui_event_set_ask_mood(bool on);
+void ui_event_set_bedtime(int minute);
+
+bool ui_event_colours_unlocked(int* days);
+void ui_event_set_theme(int hue);
 
 #define UI_ALBUM_COVER_SLOTS 8
 int ui_event_albums(void);

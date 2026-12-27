@@ -1,0 +1,124 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "QuestionLine1",
+      "type": "text-path",
+      "box": [
+        86.62,
+        22.5,
+        184.5,
+        87.75
+      ]
+    },
+    {
+      "name": "QuestionLine2",
+      "type": "text",
+      "box": [
+        82.12,
+        52.88,
+        194.62,
+        57.38
+      ]
+    },
+    {
+      "name": "SadFill",
+      "type": "ellipse",
+      "box": [
+        59.25,
+        140.65,
+        49.5,
+        49.5
+      ]
+    },
+    {
+      "name": "SadFace",
+      "type": "frame",
+      "box": [
+        57.0,
+        138.4,
+        54.0,
+        54.0
+      ]
+    },
+    {
+      "name": "NeutralFill",
+      "type": "ellipse",
+      "box": [
+        144.25,
+        129.65,
+        71.5,
+        71.5
+      ]
+    },
+    {
+      "name": "NeutralFace",
+      "type": "frame",
+      "box": [
+        141.0,
+        126.4,
+        78.0,
+        78.0
+      ]
+    },
+    {
+      "name": "HappyFill",
+      "type": "ellipse",
+      "box": [
+        251.25,
+        140.65,
+        49.5,
+        49.5
+      ]
+    },
+    {
+      "name": "HappyFace",
+      "type": "frame",
+      "box": [
+        249.0,
+        138.4,
+        54.0,
+        54.0
+      ]
+    },
+    {
+      "name": "SpeechBubble",
+      "type": "rounded-rectangle",
+      "box": [
+        120.0,
+        212.0,
+        140.0,
+        95.45
+      ]
+    },
+    {
+      "name": "SpeechText",
+      "type": "text",
+      "box": [
+        128.0,
+        230.0,
+        124.0,
+        40.0
+      ]
+    },
+    {
+      "name": "Mascot",
+      "type": "rounded-rectangle",
+      "box": [
+        246.0,
+        266.0,
+        55.12,
+        61.88
+      ]
+    }
+  ]
+}

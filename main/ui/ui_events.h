@@ -101,6 +101,42 @@ void ui_event_todo_edit(uint32_t id, const char * text);
 void ui_event_todo_tick(uint32_t id, bool ticked);
 void ui_event_todo_full(void);
 
+/* MessagesScreen and MessagesSettingsScreen. The first is for when the user sees messages that were unread. The bedtime is
+ * in minutes since midnight. clear_moods asks the user, and erases every mood after a yes. It is in UiTask.cpp. */
+void ui_event_messages_read(void);
+void ui_event_set_messages(bool on);
+void ui_event_set_ask_mood(bool on);
+void ui_event_set_bedtime(int minute);
+void ui_event_clear_moods(void);
+/* The user does not want to be asked for a mood today. In ui_events.cpp. */
+void ui_event_mood_skip(void);
+
+typedef enum { UI_MOOD_NONE, UI_MOOD_SAD, UI_MOOD_NEUTRAL, UI_MOOD_HAPPY } ui_mood_t;
+
+/* The user chose the mood of today. False if it was not taken, because the date is unknown. In ui_events.cpp. */
+bool ui_event_mood_choose(ui_mood_t mood);
+
+/* A week of moods, from Monday to Sunday */
+typedef struct {
+    ui_mood_t moods[7];
+    int days;           /* How many of the days have begun, from 0 to 7. Those after them are in the future */
+    bool present;       /* The last day that has begun is today */
+    bool earlier;       /* There is a week before this one to look at */
+    struct {
+        int month, day; /* From 1 */
+    } first, last;      /* The dates of Monday and Sunday */
+} ui_mood_week_t;
+
+/* The moods of this week, or of so many weeks ago. False if there is nothing to look at then, such as after the moods were
+ * cleared. In UiTask.cpp. */
+bool ui_event_mood_week(int weeks_ago, ui_mood_week_t * week);
+
+/* ColorPickerScreen. In ui_events.cpp.
+ * unlocked says if the user may choose a colour. days is how many days in a row the whole to-do list was finished. Seven
+ * unlock the colours for good. set_theme remembers the colour, a hue from 0 to 359 or UI_THEME_ORIGINAL. */
+bool ui_event_colours_unlocked(int * days);
+void ui_event_set_theme(int hue);
+
 /* The controls of NowPlayingScreen, which steer the music. In NowPlaying.cpp. */
 typedef enum { UI_REPEAT_OFF, UI_REPEAT_ALL, UI_REPEAT_ONE } ui_repeat_t;
 
