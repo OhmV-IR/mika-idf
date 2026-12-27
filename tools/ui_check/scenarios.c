@@ -1062,6 +1062,15 @@ static lv_obj_t * relax_active(const ui_screen_t * activity)
 static lv_obj_t * relax_breathe(void) { return open(&ui_RelaxBreatheScreen); }
 static lv_obj_t * relax_spiral(void) { return open(&ui_RelaxSpiralScreen); }
 static lv_obj_t * relax_five_things(void) { return open(&ui_RelaxFiveThingsScreen); }
+static lv_obj_t * relax_five_things_after(int taps)
+{
+    lv_obj_t * screen = relax_active(&ui_RelaxFiveThingsScreen);
+    for(int i = 0; i < taps; i++) tap(180, 100);
+    for(int i = 0; i < 50; i++) { lv_tick_inc(10); lv_timer_handler(); }  /* The ring fills */
+    return screen;
+}
+static lv_obj_t * relax_five_things_counting(void) { return relax_five_things_after(2); }
+static lv_obj_t * relax_five_things_done(void) { return relax_five_things_after(5); }
 static lv_obj_t * relax_colors(void) { return open(&ui_RelaxColorsScreen); }
 static lv_obj_t * relax_numbers(void) { return open(&ui_RelaxNumbersScreen); }
 static lv_obj_t * relax_squiggle(void) { return open(&ui_RelaxSquiggleScreen); }
@@ -1089,6 +1098,8 @@ const ui_scenario_t ui_scenarios[] = {
     { "RelaxBreatheScreen", "default", relax_breathe },
     { "RelaxSpiralScreen", "default", relax_spiral },
     { "RelaxFiveThingsScreen", "default", relax_five_things },
+    { "RelaxFiveThingsScreen", "counting", relax_five_things_counting },
+    { "RelaxFiveThingsScreen", "done", relax_five_things_done },
     { "RelaxColorsScreen", "prompt", relax_colors },
     { "RelaxNumbersScreen", "default", relax_numbers },
     { "RelaxSquiggleScreen", "default", relax_squiggle },

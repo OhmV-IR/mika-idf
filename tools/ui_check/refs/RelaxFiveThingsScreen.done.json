@@ -1,0 +1,84 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "DotPattern",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Instruction",
+      "type": "text",
+      "box": [
+        31.5,
+        145.12,
+        306.0,
+        140.62
+      ]
+    },
+    {
+      "name": "RingPart1",
+      "type": "ellipse",
+      "box": [
+        6.0,
+        6.0,
+        348.0,
+        348.0
+      ]
+    },
+    {
+      "name": "RingPart2",
+      "type": "ellipse",
+      "box": [
+        6.0,
+        6.0,
+        348.0,
+        348.0
+      ]
+    },
+    {
+      "name": "RingPart3",
+      "type": "ellipse",
+      "box": [
+        6.0,
+        6.0,
+        348.0,
+        348.0
+      ]
+    },
+    {
+      "name": "RingPart4",
+      "type": "ellipse",
+      "box": [
+        6.0,
+        6.0,
+        348.0,
+        348.0
+      ]
+    },
+    {
+      "name": "RingPart5",
+      "type": "ellipse",
+      "box": [
+        6.0,
+        6.0,
+        348.0,
+        348.0
+      ]
+    }
+  ]
+}
