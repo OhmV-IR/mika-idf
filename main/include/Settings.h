@@ -165,6 +165,11 @@ inline IntSetting SETTING_THEME("theme", -1, -1, 359);
 // The last custom time of the timer, in seconds, which TimerSetScreen offers again
 inline IntSetting SETTING_TIMER_CUSTOM("timer_custom", 15 * 60, 5, 24 * 60 * 60);
 
+// The place whose weather is shown, if it was chosen by hand, otherwise empty. Only for WeatherService.cpp, everything else
+// uses WeatherService.h. And temperatures in Fahrenheit instead of Celsius
+inline TextSetting SETTING_WEATHER_PLACE("weather_place", "", 144);
+inline BoolSetting SETTING_FAHRENHEIT("fahrenheit", false);
+
 // ---------------------------------------
 
 // Loads the settings. Start it before the services that use them. If it fails, settings still work until the restart.

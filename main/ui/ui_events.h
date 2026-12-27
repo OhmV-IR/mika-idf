@@ -249,6 +249,74 @@ void ui_event_songs_closed(void);                    /* Lets go of the list */
 bool ui_event_radio_play(int station);
 void ui_event_radio_remove(int station);
 
+/* ---- The weather, for WeatherScreen and the screens that it leads to. In ui_weather.cpp ---- */
+typedef enum {
+    UI_WEATHER_LOADING,
+    UI_WEATHER_READY,
+    UI_WEATHER_NO_WIFI,
+    UI_WEATHER_NO_PLACE,   /* Where the device is could not be found */
+    UI_WEATHER_NO_ANSWER,
+} ui_weather_state_t;
+
+typedef enum {
+    UI_SKY_CLEAR,
+    UI_SKY_PARTLY_CLOUDY,
+    UI_SKY_CLOUDY,
+    UI_SKY_FOG,
+    UI_SKY_RAIN,
+    UI_SKY_SNOW,
+    UI_SKY_THUNDER,
+} ui_sky_t;
+
+typedef struct {
+    ui_weather_state_t state;
+    char place[64];
+    /* The rest only if it is UI_WEATHER_READY */
+    ui_sky_t sky;
+    bool night;
+    const char * text;     /* Such as "Light rain" */
+    int degrees;           /* In the unit that the user chose */
+    bool freezing;         /* 0 degrees Celsius or less */
+    uint32_t age_minutes;
+    bool late;             /* There should be a newer one by now */
+    bool connected;        /* To the internet */
+} ui_weather_t;
+
+/* The weather now. The screen asks often, because its age changes all the time. */
+void ui_event_weather_now(ui_weather_t * weather);
+void ui_event_weather_watch(bool watching);  /* WeatherScreen opened or closed */
+
+bool ui_event_fahrenheit(void);
+void ui_event_set_fahrenheit(bool on);
+
+typedef struct {
+    char name[64];
+    char detail[64];  /* Such as "British Columbia, Canada". May be empty */
+} ui_city_t;
+
+typedef struct {
+    bool automatic;
+    ui_city_t chosen;  /* Only if it is not automatic */
+    char found[64];    /* The place that was found by itself, or empty */
+} ui_weather_place_t;
+
+void ui_event_weather_place(ui_weather_place_t * place);
+void ui_event_weather_automatic(void);
+
+/* Look for a city by its name. The cities that were found are numbered from 0. choose returns false if it is gone. */
+typedef enum {
+    UI_CITIES_SEARCHING,
+    UI_CITIES_FOUND,
+    UI_CITIES_NONE,
+    UI_CITIES_NO_ANSWER,
+} ui_cities_t;
+
+void ui_event_city_search(const char * name);
+ui_cities_t ui_event_city_state(void);
+int ui_event_city_count(void);
+bool ui_event_city(int i, ui_city_t * city);
+bool ui_event_city_choose(int i);
+
 /* Example: void ui_event_play_pause(lv_event_t * e); */
 
 #ifdef __cplusplus

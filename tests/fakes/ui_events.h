@@ -1,4 +1,5 @@
-// Stands in for main/ui/ui_events.h, without LVGL, in system_tests.cpp, cover_flow_tests.cpp and timezone_tests.cpp
+// Stands in for main/ui/ui_events.h, without LVGL, in system_tests.cpp, cover_flow_tests.cpp,
+// timezone_tests.cpp and weather_tests.cpp
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -103,3 +104,58 @@ bool ui_event_wifi_retry(void);
 void ui_event_wifi_scan(void);
 void ui_event_wifi_join(const char* name, const char* password);
 bool ui_event_wifi_join_saved(const char* name);
+
+typedef enum {
+    UI_WEATHER_LOADING,
+    UI_WEATHER_READY,
+    UI_WEATHER_NO_WIFI,
+    UI_WEATHER_NO_PLACE,
+    UI_WEATHER_NO_ANSWER,
+} ui_weather_state_t;
+typedef enum {
+    UI_SKY_CLEAR,
+    UI_SKY_PARTLY_CLOUDY,
+    UI_SKY_CLOUDY,
+    UI_SKY_FOG,
+    UI_SKY_RAIN,
+    UI_SKY_SNOW,
+    UI_SKY_THUNDER,
+} ui_sky_t;
+typedef struct {
+    ui_weather_state_t state;
+    char place[64];
+    ui_sky_t sky;
+    bool night;
+    const char* text;
+    int degrees;
+    bool freezing;
+    uint32_t age_minutes;
+    bool late;
+    bool connected;
+} ui_weather_t;
+void ui_event_weather_now(ui_weather_t* weather);
+void ui_event_weather_watch(bool watching);
+bool ui_event_fahrenheit(void);
+void ui_event_set_fahrenheit(bool on);
+typedef struct {
+    char name[64];
+    char detail[64];
+} ui_city_t;
+typedef struct {
+    bool automatic;
+    ui_city_t chosen;
+    char found[64];
+} ui_weather_place_t;
+void ui_event_weather_place(ui_weather_place_t* place);
+void ui_event_weather_automatic(void);
+typedef enum {
+    UI_CITIES_SEARCHING,
+    UI_CITIES_FOUND,
+    UI_CITIES_NONE,
+    UI_CITIES_NO_ANSWER,
+} ui_cities_t;
+void ui_event_city_search(const char* name);
+ui_cities_t ui_event_city_state(void);
+int ui_event_city_count(void);
+bool ui_event_city(int i, ui_city_t* city);
+bool ui_event_city_choose(int i);
