@@ -10,13 +10,229 @@
  *   }
  *   { "NowPlayingScreen", "paused", now_playing_paused },
  *
- * Also define do-nothing versions of the callbacks declared in main/ui/ui_events.h
- * here; the real ones live in main/impl.
+ * Also define versions of the callbacks declared in main/ui/ui_events.h here, which do nothing or remember what was
+ * asked; the real ones live in main/impl.
  */
+#include <stdio.h>
+#include <string.h>
+
 #include "ui_sim.h"
 #include "ui.h"
+#include "screens/ui_CurvedTitleTestScreens.h"
+
+ui_sim_asked_t ui_sim_asked;
 
 void ui_event_opened(void) {}
+int ui_sim_wifi_cancels, ui_sim_wifi_retries;
+bool ui_sim_wifi_forgotten;
+void ui_event_wifi_cancel(void) { ui_sim_wifi_cancels++; }
+bool ui_event_wifi_retry(void) { ui_sim_wifi_retries++; return !ui_sim_wifi_forgotten; }
+ui_sim_wifi_t ui_sim_wifi;
+void ui_event_wifi_scan(void) { ui_sim_wifi.scans++; }
+void ui_event_wifi_join(const char * name, const char * password)
+{
+    ui_sim_wifi.joins++;
+    lv_snprintf(ui_sim_wifi.name, sizeof(ui_sim_wifi.name), "%s", name);
+    lv_snprintf(ui_sim_wifi.password, sizeof(ui_sim_wifi.password), "%s", password);
+}
+bool ui_event_wifi_join_saved(const char * name)
+{
+    ui_sim_wifi.saved_joins++;
+    lv_snprintf(ui_sim_wifi.name, sizeof(ui_sim_wifi.name), "%s", name);
+    return !ui_sim_wifi_forgotten;
+}
+void ui_event_wifi_forget(const char * name, bool password)
+{
+    ui_sim_wifi.forgets++;
+    ui_sim_wifi.forgets_password = password;
+    lv_snprintf(ui_sim_wifi.name, sizeof(ui_sim_wifi.name), "%s", name);
+}
+void ui_event_set_volume(int percent) { ui_sim_asked.volume = percent; }
+void ui_event_set_muted(bool muted) { ui_sim_asked.muted = muted; }
+void ui_event_set_brightness(int percent) { ui_sim_asked.brightness = percent; }
+void ui_event_set_dim_after(int seconds) { ui_sim_asked.dim_after = seconds; }
+void ui_event_set_off_after(int seconds) { ui_sim_asked.off_after = seconds; }
+void ui_event_set_volume_limit(int percent) { ui_sim_asked.volume_limit = percent; }
+void ui_event_set_bass(int decibels) { ui_sim_asked.bass = decibels; }
+void ui_event_set_mid(int decibels) { ui_sim_asked.mid = decibels; }
+void ui_event_set_treble(int decibels) { ui_sim_asked.treble = decibels; }
+void ui_event_reset_tone(void) { ui_sim_asked.tone_resets++; }
+void ui_event_measure_storage(void) { ui_sim_asked.measured++; }
+void ui_event_play_playlist(uint32_t playlist) { ui_sim_asked.playlist_plays++; ui_sim_asked.playlist = playlist; }
+void ui_event_factory_reset(void) { ui_sim_asked.resets++; }
+/* The clock, at the time of the Figma frames of ClockSettingsScreen */
+ui_date_time_t ui_sim_clock = { 2026, 12, 26, 14, 41 };
+bool ui_sim_clock_unknown;
+
+bool ui_event_clock_now(ui_date_time_t * time)
+{
+    if(!ui_sim_clock_unknown) *time = ui_sim_clock;
+    return !ui_sim_clock_unknown;
+}
+
+void ui_event_set_time(const ui_date_time_t * time)
+{
+    ui_sim_asked.time_sets++;
+    ui_sim_asked.time = *time;
+}
+
+void ui_event_set_date(int year, int month, int day)
+{
+    ui_sim_asked.date_sets++;
+    ui_sim_asked.time = (ui_date_time_t){ year, month, day, 0, 0 };
+}
+
+void ui_event_set_hour_24(bool on)
+{
+    ui_sim_asked.hour_24 = on;
+    ui_ClockSettingsScreen_set_24_hour(on);  /* As main/impl does, by way of the setting */
+}
+
+/* The time zones, with the cities and times of the Figma frames of TimezoneScreen */
+typedef struct {
+    const char * city;
+    const char * time;
+} zone_city_t;
+
+static const zone_city_t NORTH_AMERICA[] = {
+    { "Anchorage", "10:41 AM" }, { "Chicago", "1:41 PM" }, { "Denver", "12:41 PM" }, { "Edmonton", "1:41 PM" },
+    { "Halifax", "3:41 PM" }, { "New York", "2:41 PM" },
+};
+static const zone_city_t SOUTH_AMERICA[] = { { "S\xC3\xA3o Paulo", "4:41 PM" } };
+static const zone_city_t EUROPE[] = { { "London", "7:41 PM" } };
+static const zone_city_t AFRICA[] = { { "Cairo", "9:41 PM" } };
+static const zone_city_t ASIA[] = {
+    { "Almaty", "12:41 AM" }, { "Amman", "10:41 PM" }, { "Baghdad", "10:41 PM" }, { "Baku", "11:41 PM" },
+    { "Bangkok", "2:41 AM" }, { "Karachi", "12:41 AM" }, { "Kathmandu", "1:26 AM" }, { "Kolkata", "1:11 AM" },
+    { "Kuala Lumpur", "3:41 AM" }, { "Kuwait", "10:41 PM" }, { "Manila", "3:41 AM" }, { "Tokyo", "4:41 AM" },
+};
+static const zone_city_t AUSTRALIA[] = { { "Sydney", "6:41 AM" } };
+static const zone_city_t PACIFIC[] = { { "Auckland", "8:41 AM" } };
+
+#define REGION(name, cities) { name, cities, sizeof(cities) / sizeof(cities[0]) }
+static const struct {
+    const char * name;
+    const zone_city_t * cities;
+    int count;
+} ZONES[UI_ZONE_REGIONS] = {
+    REGION("North America", NORTH_AMERICA), REGION("South America", SOUTH_AMERICA), REGION("Europe", EUROPE),
+    REGION("Africa", AFRICA), REGION("Asia", ASIA), REGION("Australia", AUSTRALIA), REGION("Pacific", PACIFIC),
+};
+
+int ui_sim_zone_cities;
+const char * ui_sim_zone_time;
+static int s_zone_region = -1, s_zone_city = -1;  /* Chosen by hand */
+
+void ui_sim_zone_choose(int region, int city)
+{
+    s_zone_region = region;
+    s_zone_city = region < 0 ? -1 : city;
+}
+
+const char * ui_event_zone_region(int region) { return ZONES[region].name; }
+int ui_event_zone_count(int region) { return ui_sim_zone_cities ? ui_sim_zone_cities : ZONES[region].count; }
+
+const char * ui_event_zone_city(int region, int city)
+{
+    static char many[48];
+    if(city < 0 || city >= ui_event_zone_count(region)) return "";
+    if(!ui_sim_zone_cities) return ZONES[region].cities[city].city;
+    lv_snprintf(many, sizeof(many), "New Salem, North Dakota and more %d", city);
+    return many;
+}
+
+void ui_event_zone_choice(ui_zone_choice_t * choice)
+{
+    *choice = (ui_zone_choice_t){ s_zone_region < 0, s_zone_region, s_zone_city, "Toronto" };
+}
+
+void ui_event_zone_time(int region, int city, char * text, size_t size)
+{
+    const char * time = ui_sim_zone_time;
+    if(!time) time = region < 0 || ui_sim_zone_cities ? "2:41 PM" : ZONES[region].cities[city].time;
+    lv_snprintf(text, (uint32_t)size, "%s", time);
+}
+
+void ui_event_set_zone(int region, int city)
+{
+    ui_sim_asked.zones++;
+    ui_sim_asked.zone_region = region;
+    ui_sim_asked.zone_city = city;
+    ui_sim_zone_choose(region, city);
+}
+
+void ui_event_todo_add(const char * text)
+{
+    ui_sim_asked.todo_adds++;
+    lv_snprintf(ui_sim_asked.todo_text, sizeof(ui_sim_asked.todo_text), "%s", text);
+}
+void ui_event_todo_edit(uint32_t id, const char * text)
+{
+    ui_sim_asked.todo_edits++;
+    ui_sim_asked.todo_id = id;
+    lv_snprintf(ui_sim_asked.todo_text, sizeof(ui_sim_asked.todo_text), "%s", text);
+}
+void ui_event_todo_tick(uint32_t id, bool ticked)
+{
+    ui_sim_asked.todo_ticks++;
+    ui_sim_asked.todo_id = id;
+    ui_sim_asked.todo_ticked = ticked;
+}
+void ui_event_todo_full(void) { ui_sim_asked.todo_full++; }
+void ui_event_play_pause(void) { ui_sim_asked.plays++; }
+void ui_event_previous(void) { ui_sim_asked.previous++; }
+void ui_event_next(void) { ui_sim_asked.nexts++; }
+void ui_event_set_shuffle(bool shuffle) { ui_sim_asked.shuffles++; ui_sim_asked.shuffle = shuffle; }
+void ui_event_set_repeat(ui_repeat_t repeat) { ui_sim_asked.repeats++; ui_sim_asked.repeat = repeat; }
+void ui_event_seek(uint32_t seconds) { ui_sim_asked.seeks++; ui_sim_asked.seek = seconds; }
+void ui_event_test_save(void) {}
+void ui_event_test_look(void) {}
+
+/* ---- The albums of CoverFlowScreen ---- */
+ui_sim_albums_t ui_sim_albums = {.count = 13, .playing = 2, .played = -1};
+
+/* The covers of the Figma frame, in the first five albums, at the sizes it shows them. They are cut out of its
+ * reference: refs/CoverFlowScreen.default.png, at (10,136), (70,136), (125,127), (198,136) and (256,136), in RGB565 */
+static uint16_t s_art[4][88 * 88], s_art_middle[105 * 105], s_plain[105 * 105];
+
+static void load_art(void)
+{
+    char path[1024];
+    lv_snprintf(path, sizeof(path), "%s", __FILE__);
+    char * name = path + strlen(path);
+    while(name > path && name[-1] != '/' && name[-1] != '\\') name--;
+    lv_snprintf(name, (uint32_t)(path + sizeof(path) - name), "covers/CoverFlowScreen.bin");
+    FILE * file = fopen(path, "rb");
+    if(!file || fread(s_art[0], sizeof(s_art[0]), 2, file) != 2 || fread(s_art_middle, sizeof(s_art_middle), 1, file) != 1 ||
+       fread(s_art[2], sizeof(s_art[0]), 2, file) != 2) {
+        ui_sim_error("Cannot read %s", path);
+    }
+    if(file) fclose(file);
+}
+
+int ui_event_albums(void) { return ui_sim_albums.count; }
+uint32_t ui_event_album_id(int album) { return ui_sim_albums.first_id + (uint32_t)album + 1; }
+const char * ui_event_album_name(int album)
+{
+    static char name[32];
+    if(album == 2) return "Kingdom of fear";
+    lv_snprintf(name, sizeof(name), "Album %d", album);
+    return name;
+}
+const char * ui_event_album_song(int album) { LV_UNUSED(album); return ui_sim_albums.song ? ui_sim_albums.song : "Song title"; }
+int ui_event_album_playing(void) { return ui_sim_albums.playing; }
+
+const uint16_t * ui_event_album_cover(int album, int slot, int size)
+{
+    ui_sim_albums.held[slot][size == 105] = album + 1;
+    if(album < 0 || ui_sim_albums.loading) return NULL;
+    if(album == 2 && size == 105) return s_art_middle;
+    if(album < 5 && album != 2 && size == 88) return s_art[album < 2 ? album : album - 1];
+    return s_plain;
+}
+
+void ui_event_album_play(int album) { ui_sim_albums.played = album; }
+void ui_event_albums_closed(void) { memset(ui_sim_albums.held, 0, sizeof(ui_sim_albums.held)); }
 
 static lv_obj_t * open(const ui_screen_t * screen)
 {
@@ -25,13 +241,950 @@ static lv_obj_t * open(const ui_screen_t * screen)
     return lv_scr_act();
 }
 
+/* Only the title of each frame. Their references are the Figma frames with the rest painted in the background colour */
+static lv_obj_t * title_cover_flow(void) { return open(&ui_CurvedTitleTestScreens[0]); }
+static lv_obj_t * title_to_do(void) { return open(&ui_CurvedTitleTestScreens[1]); }
+static lv_obj_t * title_mood_intro(void) { return open(&ui_CurvedTitleTestScreens[2]); }
+static lv_obj_t * title_mood_picker(void) { return open(&ui_CurvedTitleTestScreens[3]); }
+static lv_obj_t * title_messages(void) { return open(&ui_CurvedTitleTestScreens[4]); }
+static lv_obj_t * title_relax_start(void) { return open(&ui_CurvedTitleTestScreens[5]); }
+
 static lv_obj_t * welcome(void) { return open(&ui_WelcomeScreen); }
-static lv_obj_t * clock_screen(void) { return open(&ui_ClockScreen); }
-static lv_obj_t * quick_settings(void) { return open(&ui_QuickSettingsScreen); }
+
+/* Stands in for the album art of the Figma frame, which is not in the repository: an orange disc on black */
+static const uint16_t * figma_cover(void)
+{
+    static uint16_t pixels[UI_NOW_PLAYING_COVER * UI_NOW_PLAYING_COVER];
+    for(int y = 0; y < UI_NOW_PLAYING_COVER; y++) {
+        for(int x = 0; x < UI_NOW_PLAYING_COVER; x++) {
+            const int dx = 2 * x - 63, dy = 2 * y - 66;  /* Twice the distance from the middle of the disc */
+            pixels[y * UI_NOW_PLAYING_COVER + x] =
+                dx * dx + dy * dy <= 32 * 32 ? lv_color_hex(0xBE6A0C).full : lv_color_black().full;
+        }
+    }
+    return pixels;
+}
+
+static const ui_now_playing_t YELLOW = {
+    .music = UI_MUSIC_READY, .chosen = true, .title = "Yellow", .artist = "Cold play",
+    .playing = true, .position = 84, .seconds = 176,
+};
+
+static lv_obj_t * now_playing(ui_now_playing_t now, int battery, ui_wifi_t wifi)
+{
+    lv_obj_t * screen = open(&ui_NowPlayingScreen);
+    ui_NowPlayingScreen_set(&now);
+    ui_NowPlayingScreen_set_battery(battery);
+    ui_NowPlayingScreen_set_wifi(wifi);
+    return screen;
+}
+
+/* In Figma. The other states have no frame of their own */
+static lv_obj_t * now_playing_playing(void)
+{
+    ui_now_playing_t now = YELLOW;
+    now.cover = figma_cover();
+    return now_playing(now, 80, UI_QUICK_WIFI_CONNECTED);
+}
+
+static lv_obj_t * now_playing_paused(void)
+{
+    ui_now_playing_t now = YELLOW;
+    now.playing = false;
+    return now_playing(now, 15, UI_QUICK_WIFI_DISCONNECTED);
+}
+
+static lv_obj_t * now_playing_nothing(void)
+{
+    const ui_now_playing_t now = { .music = UI_MUSIC_READY };
+    return now_playing(now, 100, UI_QUICK_WIFI_CONNECTED);
+}
+
+/* Shuffle and repeat on, texts too long for their places and a song of more than an hour */
+static lv_obj_t * now_playing_long(void)
+{
+    ui_now_playing_t now = YELLOW;
+    now.title = "The Great Gig in the Sky (2011 Remastered Version)";
+    now.artist = "Godspeed You! Black Emperor";
+    now.shuffle = true;
+    now.repeat = UI_REPEAT_ONE;
+    now.position = 3599;
+    now.seconds = 6000;
+    return now_playing(now, 0, UI_QUICK_WIFI_NO_INTERNET);
+}
+
+static lv_obj_t * now_playing_without(ui_music_t music)
+{
+    const ui_now_playing_t now = { .music = music };
+    return now_playing(now, 60, UI_QUICK_WIFI_FAILED);
+}
+
+static lv_obj_t * now_playing_no_card(void) { return now_playing_without(UI_MUSIC_NO_CARD); }
+static lv_obj_t * now_playing_unreadable(void) { return now_playing_without(UI_MUSIC_UNREADABLE); }
+static lv_obj_t * now_playing_searching(void) { return now_playing_without(UI_MUSIC_SEARCHING); }
+static lv_obj_t * now_playing_no_songs(void) { return now_playing_without(UI_MUSIC_NO_SONGS); }
+static lv_obj_t * cover_flow(int count, int playing, bool loading)
+{
+    load_art();
+    ui_sim_albums.count = count;
+    ui_sim_albums.playing = playing;
+    ui_sim_albums.loading = loading;
+    return open(&ui_CoverFlowScreen);
+}
+
+/* In Figma. The other states have no frame of their own */
+static lv_obj_t * cover_flow_default(void) { return cover_flow(13, 2, false); }
+static lv_obj_t * cover_flow_loading(void) { return cover_flow(13, 2, true); }
+static lv_obj_t * cover_flow_first(void) { return cover_flow(13, 0, false); }
+static lv_obj_t * cover_flow_last(void) { return cover_flow(13, 12, false); }
+static lv_obj_t * cover_flow_none(void) { return cover_flow(0, -1, false); }
+static lv_obj_t * cover_flow_long_name(void)
+{
+    lv_obj_t * screen = cover_flow(13, 2, false);
+    ui_sim_albums.song = "A song with a very long name that does not fit";
+    ui_CoverFlowScreen_update_song();
+    return screen;
+}
+
+static lv_obj_t * clock_screen(void)
+{
+    lv_obj_t * screen = open(&ui_ClockScreen);
+    ui_ClockScreen_set_time(15, 42);
+    return screen;
+}
+
+/* Below an overlay, so that the layers of a real screen are not compared with the overlay's */
+static void create_nothing(lv_obj_t * screen) { (void)screen; }
+static const ui_screen_t EMPTY = { .name = "Empty", .create = create_nothing };
+
+static lv_obj_t * quick_settings(void)
+{
+    lv_obj_t * screen = open(&EMPTY);  /* Or the layers of the screen below would be compared too */
+    ui_open_now(&ui_QuickSettingsScreen);
+    return screen;
+}
+
+static lv_obj_t * quick_state(int volume, bool muted, int brightness, ui_wifi_t wifi)
+{
+    lv_obj_t * screen = quick_settings();
+    ui_QuickSettingsScreen_set_volume(volume, muted);
+    ui_QuickSettingsScreen_set_brightness(brightness);
+    ui_QuickSettingsScreen_set_wifi(wifi);
+    return screen;
+}
+
+static lv_obj_t * quick_muted(void) { return quick_state(70, true, 100, UI_QUICK_WIFI_DISCONNECTED); }
+static lv_obj_t * quick_lowest(void) { return quick_state(0, false, 5, UI_QUICK_WIFI_CONNECTED); }
+static lv_obj_t * quick_highest(void) { return quick_state(100, false, 100, UI_QUICK_WIFI_CONNECTED); }
+static lv_obj_t * quick_connecting(void) { return quick_state(50, false, 53, UI_QUICK_WIFI_CONNECTING); }
+static lv_obj_t * quick_no_internet(void) { return quick_state(50, false, 53, UI_QUICK_WIFI_NO_INTERNET); }
+static lv_obj_t * quick_failed(void) { return quick_state(50, false, 53, UI_QUICK_WIFI_FAILED); }
+
+static lv_obj_t * keyboard(const char * prompt, const char * text, bool password)
+{
+    lv_obj_t * screen = open(&EMPTY);
+    ui_KeyboardScreen_open(&(ui_keyboard_t){ .prompt = prompt, .text = text, .max_length = 63, .password = password });
+    return screen;
+}
+
+/* A pretend finger, to press keys with */
+static lv_indev_data_t s_finger;
+
+static void read_finger(lv_indev_drv_t * drv, lv_indev_data_t * data)
+{
+    (void)drv;
+    *data = s_finger;
+}
+
+static void touch(int x, int y, lv_indev_state_t state)
+{
+    static lv_indev_drv_t driver;
+    if(!driver.read_cb) {
+        lv_indev_drv_init(&driver);
+        driver.type = LV_INDEV_TYPE_POINTER;
+        driver.read_cb = read_finger;
+        lv_indev_drv_register(&driver);
+        /* Let the keyboard finish sliding in */
+        for(int i = 0; i < 50; i++) { lv_tick_inc(10); lv_timer_handler(); }
+    }
+    s_finger.point.x = (lv_coord_t)x;
+    s_finger.point.y = (lv_coord_t)y;
+    s_finger.state = state;
+    for(int i = 0; i < 5; i++) { lv_tick_inc(10); lv_timer_handler(); }
+}
+
+static void tap(int x, int y)
+{
+    touch(x, y, LV_INDEV_STATE_PRESSED);
+    touch(x, y, LV_INDEV_STATE_RELEASED);
+}
+
+#define TAP_SHIFT()   tap(48, 248)
+#define TAP_PAGE()    tap(120, 308)
+#define TAP_SHOW()    tap(272, 43)
+
+/* In Figma. The other states have no frame of their own */
+static lv_obj_t * keyboard_default(void) { return keyboard(NULL, NULL, false); }
+
+static lv_obj_t * keyboard_letters(void) { return keyboard("New to-do", "Water the plants", false); }
+
+static lv_obj_t * keyboard_capitals_locked(void)
+{
+    lv_obj_t * screen = keyboard("New to-do", "Water the plants", false);
+    TAP_SHIFT();
+    TAP_SHIFT();
+    return screen;
+}
+
+static lv_obj_t * keyboard_digits(void)
+{
+    lv_obj_t * screen = keyboard("New to-do", "Water the plants", false);
+    TAP_PAGE();
+    return screen;
+}
+
+static lv_obj_t * keyboard_symbols(void)
+{
+    lv_obj_t * screen = keyboard_digits();
+    TAP_SHIFT();
+    return screen;
+}
+
+static lv_obj_t * keyboard_password_hidden(void) { return keyboard("Password for Home Wi-Fi", "Blue7!kite_42#mQ", true); }
+
+static lv_obj_t * keyboard_password_shown(void)
+{
+    lv_obj_t * screen = keyboard_password_hidden();
+    TAP_SHOW();
+    return screen;
+}
+
+static const char LONG_PASSWORD[] = "This password has 63 characters, which is the most Wi-Fi allows";
+
+static lv_obj_t * keyboard_long_hidden(void) { return keyboard("Password for a network with a very long name", LONG_PASSWORD, true); }
+
+static lv_obj_t * keyboard_long_shown(void)
+{
+    lv_obj_t * screen = keyboard_long_hidden();
+    TAP_SHOW();
+    return screen;
+}
+
+/* With the finger still down */
+static lv_obj_t * keyboard_pressed(void)
+{
+    lv_obj_t * screen = keyboard_password_hidden();
+    touch(32, 130, LV_INDEV_STATE_PRESSED);
+    return screen;
+}
+
+static lv_obj_t * keyboard_test(void) { return open(&ui_KeyboardTestScreen); }
+
+static lv_obj_t * message(const char * title, const char * text, const char * button, const char * cancel)
+{
+    lv_obj_t * screen = open(&EMPTY);
+    ui_MessageDialog_open(&(ui_message_t){ .title = title, .text = text, .button = button, .cancel = cancel });
+    return screen;
+}
+
+/* In Figma. The other states have no frame of their own */
+static lv_obj_t * message_error(void)
+{
+    return message("No SD card", "Put in a card to play music. The radio, alarms and to-dos still work.", "OK", NULL);
+}
+
+static lv_obj_t * message_confirm(void)
+{
+    return message("Factory reset?", "This erases your settings, Wi-Fi, alarms and to-dos. Music on the SD card stays.",
+                   "Erase", "Cancel");
+}
+
+static lv_obj_t * message_forget_network(void)
+{
+    return message("Forget network?", "I will forget the password of Home Wi-Fi.", "Forget", "Cancel");
+}
+
+static lv_obj_t * message_reset_failed(void)
+{
+    return message("Reset not finished", "Your settings are erased, but maybe not your alarms and to-dos. Please try again.", "OK", NULL);
+}
+
+static lv_obj_t * message_short(void) { return message("Can't play", "Yellow", NULL, NULL); }
+
+static lv_obj_t * message_four_lines(void)
+{
+    return message("Can't play this song", "The file is damaged or has a format that this speaker does not know. The next song plays now.",
+                   NULL, NULL);
+}
+
+static lv_obj_t * message_too_long(void)
+{
+    return message("A title that is much too long for one line",
+                   "Café del Mar – Ångström über Zürich, with a name so long that even four lines are not enough to show "
+                   "all of it, because somebody put the whole story of the album in the file name",
+                   "Understood, thanks", "Not now, maybe later");
+}
+
+/* ---- Settings ---- */
+static lv_obj_t * settings(void) { return open(&ui_SettingsScreen); }
+
+/* The six rows of the design. Some of their pages are not built yet */
+static lv_obj_t * six_settings(lv_coord_t scroll)
+{
+    static const ui_settings_page_t PAGES[] = {
+        { "Wi-Fi",   "WifiRow",    &ui_img_wifi,    &EMPTY },
+        { "Display", "DisplayRow", &ui_img_display, &EMPTY },
+        { "Sound",   "SoundRow",   &ui_img_sound,   &EMPTY },
+        { "Clock",   "ClockRow",   &ui_img_clock,   &EMPTY },
+        { "Storage", "StorageRow", &ui_img_storage, &EMPTY },
+        { "About",   "AboutRow",   &ui_img_about,   &EMPTY },
+    };
+    ui_SettingsScreen_use_pages(PAGES, 6);
+    lv_obj_t * screen = open(&ui_SettingsScreen);
+    ui_SettingsScreen_use_pages(NULL, 0);
+    ui_SettingsList_scroll_to(lv_obj_get_child(screen, 0), scroll);
+    return screen;
+}
+
+static lv_obj_t * settings_top(void) { return six_settings(0); }
+static lv_obj_t * settings_scrolled(void) { return six_settings(64); }
+static lv_obj_t * settings_end(void) { return six_settings(LV_COORD_MAX); }
+
+static lv_obj_t * settings_pressed(void)
+{
+    lv_obj_t * screen = settings();
+    touch(180, 84, LV_INDEV_STATE_PRESSED);
+    return screen;
+}
+
+static lv_obj_t * display_settings(int brightness, int dim_after, int off_after)
+{
+    lv_obj_t * screen = open(&ui_DisplaySettingsScreen);
+    ui_DisplaySettingsScreen_set_brightness(brightness);
+    ui_DisplaySettingsScreen_set_times(dim_after, off_after);
+    return screen;
+}
+
+static lv_obj_t * settings_display(void) { return display_settings(70, 20, 300); }
+static lv_obj_t * display_lowest(void) { return display_settings(5, 10, 60); }
+static lv_obj_t * display_highest(void) { return display_settings(100, 300, 3600); }
+
+static lv_obj_t * dim_after(void)
+{
+    lv_obj_t * screen = open(&ui_DimAfterScreen);
+    ui_DisplaySettingsScreen_set_times(20, 300);
+    return screen;
+}
+
+static lv_obj_t * turn_off_after(void)
+{
+    lv_obj_t * screen = open(&ui_TurnOffAfterScreen);
+    ui_DisplaySettingsScreen_set_times(20, 300);
+    return screen;
+}
+
+/* The present choice is the last one, and there are fewer because it dims late */
+static lv_obj_t * turn_off_after_end(void)
+{
+    lv_obj_t * screen = open(&ui_TurnOffAfterScreen);
+    ui_DisplaySettingsScreen_set_times(60, 3600);
+    return screen;
+}
+
+/* The sound page has no frame */
+static lv_obj_t * sound_settings(int bass, int mid, int treble, int limit, lv_coord_t scroll)
+{
+    lv_obj_t * screen = open(&ui_SoundSettingsScreen);
+    ui_SoundSettingsScreen_set_tone(bass, mid, treble);
+    ui_SoundSettingsScreen_set_volume_limit(limit);
+    ui_SettingsList_scroll_to(lv_obj_get_child(screen, 0), scroll);
+    return screen;
+}
+
+static lv_obj_t * sound_top(void) { return sound_settings(0, 0, 0, 100, 0); }
+static lv_obj_t * sound_changed(void) { return sound_settings(6, -6, 2, 100, 0); }
+static lv_obj_t * sound_treble(void) { return sound_settings(0, 0, -3, 100, 240); }
+static lv_obj_t * sound_end(void) { return sound_settings(0, 0, 0, 20, LV_COORD_MAX); }
+
+static lv_obj_t * storage(const ui_storage_t * storage)
+{
+    lv_obj_t * screen = open(&ui_StorageScreen);
+    if(storage) ui_StorageScreen_set(storage);
+    return screen;
+}
+
+static lv_obj_t * storage_measuring(void) { return storage(NULL); }
+
+static lv_obj_t * storage_card(void)
+{
+    return storage(&(ui_storage_t){ .card = UI_CARD_READY, .card_used_kb = 12897485, .card_free_kb = 18245222,
+                                    .internal_ready = true, .internal_used_kb = 36, .internal_free_kb = 476 });
+}
+
+static lv_obj_t * storage_no_card(void)
+{
+    return storage(&(ui_storage_t){ .card = UI_CARD_NONE, .internal_ready = true, .internal_used_kb = 36, .internal_free_kb = 476 });
+}
+
+static lv_obj_t * storage_nothing(void) { return storage(&(ui_storage_t){ .card = UI_CARD_UNREADABLE }); }
+
+static lv_obj_t * about(const char * version, int battery)
+{
+    lv_obj_t * screen = open(&ui_AboutScreen);
+    ui_AboutScreen_set_version(version);
+    ui_AboutScreen_set_battery(battery);
+    return screen;
+}
+
+static lv_obj_t * settings_about(void) { return about("1.0.0", 80); }
+static lv_obj_t * about_unknown(void) { return about("v1.0.0-12-g4c70e28-dirty", -1); }
+
+static lv_obj_t * licences(void) { return open(&ui_LicencesScreen); }
+
+static lv_obj_t * licences_end(void)
+{
+    lv_obj_t * screen = open(&ui_LicencesScreen);
+    ui_SettingsList_scroll_to(lv_obj_get_child(screen, 0), LV_COORD_MAX);
+    return screen;
+}
+
+static lv_obj_t * licence(void) { return open(&ui_LicenceScreen); }
+
+static lv_obj_t * licence_end(void)
+{
+    lv_obj_t * screen = open(&ui_LicenceScreen);
+    for(int i = 0; i < 2000; i++) {
+        lv_obj_scroll_by_bounded(lv_obj_get_child(screen, 0), 0, -50, LV_ANIM_OFF);
+        lv_obj_update_layout(screen);
+    }
+    return screen;
+}
+
+static lv_obj_t * settings_test(void)
+{
+    lv_obj_t * screen = open(&ui_SettingsTestScreen);
+    ui_SettingsTestScreen_set(true, false);
+    return screen;
+}
+
+/* Only 3 is in Figma */
+static lv_obj_t * alarm_hour(int hour)
+{
+    ui_init();
+    ui_AlarmHourScreen_open(hour, NULL);
+    for(int i = 0; i < 50; i++) { lv_tick_inc(10); lv_timer_handler(); }  /* Let it finish sliding in */
+    return lv_scr_act();
+}
+
+static lv_obj_t * alarm_hour_default(void) { return alarm_hour(3); }
+static lv_obj_t * alarm_hour_two_digits(void) { return alarm_hour(11); }
+static lv_obj_t * alarm_hour_wrapped(void) { return alarm_hour(12); }
+
+static lv_obj_t * alarm_hour_dragging(void)
+{
+    lv_obj_t * screen = alarm_hour(10);
+    touch(250, 180, LV_INDEV_STATE_PRESSED);
+    touch(230, 180, LV_INDEV_STATE_PRESSED);
+    touch(212, 180, LV_INDEV_STATE_PRESSED);
+    return screen;
+}
+
+/* Only 3:03 is in Figma */
+static lv_obj_t * alarm_minute(int hour, int minute)
+{
+    ui_init();
+    ui_AlarmTime_open(hour, minute, NULL);
+    ui_AlarmHourScreen.swipe(LV_DIR_LEFT);  /* On to the minute */
+    for(int i = 0; i < 50; i++) { lv_tick_inc(10); lv_timer_handler(); }  /* Let it finish sliding in */
+    return lv_scr_act();
+}
+
+static lv_obj_t * alarm_minute_default(void) { return alarm_minute(3, 3); }
+static lv_obj_t * alarm_minute_wide(void) { return alarm_minute(12, 42); }
+static lv_obj_t * alarm_minute_wrapped(void) { return alarm_minute(10, 0); }
+
+/* ---- Time zone ---- */
+enum { NORTH_AMERICA_REGION = 0, ASIA_REGION = 4, KOLKATA = 7 };
+
+static lv_obj_t * timezone_regions(void) { return open(&ui_TimezoneScreen); }
+
+static lv_obj_t * timezone_regions_by_hand(void)
+{
+    ui_sim_zone_choose(ASIA_REGION, KOLKATA);
+    return open(&ui_TimezoneScreen);
+}
+
+static lv_obj_t * timezone_cities_of(int region)
+{
+    ui_init();
+    ui_TimezoneCitiesScreen_open(region);
+    for(int i = 0; i < 50; i++) { lv_tick_inc(10); lv_timer_handler(); }  /* Let it finish sliding in */
+    return lv_scr_act();
+}
+
+static lv_obj_t * timezone_cities(void) { return timezone_cities_of(ASIA_REGION); }
+
+static lv_obj_t * timezone_cities_chosen(void)
+{
+    ui_sim_zone_choose(ASIA_REGION, KOLKATA);
+    return timezone_cities_of(ASIA_REGION);
+}
+
+static lv_obj_t * timezone_cities_long_title(void) { return timezone_cities_of(NORTH_AMERICA_REGION); }
+
+static lv_obj_t * timezone_names_too_long(void)
+{
+    ui_sim_zone_cities = 8;
+    ui_sim_zone_choose(ASIA_REGION, 1);
+    return timezone_cities_of(ASIA_REGION);
+}
+
+/* ---- The Clock page of settings, and setting the clock by hand ---- */
+static lv_obj_t * finish_sliding(void)
+{
+    for(int i = 0; i < 50; i++) { lv_tick_inc(10); lv_timer_handler(); }
+    return lv_scr_act();
+}
+
+static lv_obj_t * clock_settings(bool hour_24, bool unknown)
+{
+    ui_sim_clock_unknown = unknown;
+    ui_init();
+    ui_ClockSettingsScreen_set_24_hour(hour_24);
+    ui_open_now(&ui_ClockSettingsScreen);
+    return lv_scr_act();
+}
+
+static lv_obj_t * clock_default(void) { return clock_settings(false, false); }
+static lv_obj_t * clock_24_hour(void) { return clock_settings(true, false); }
+static lv_obj_t * clock_unknown(void) { return clock_settings(false, true); }
+
+static lv_obj_t * clock_city(void)
+{
+    ui_sim_zone_choose(ASIA_REGION, KOLKATA);
+    return clock_settings(false, false);
+}
+
+static lv_obj_t * clock_long_city(void)
+{
+    ui_sim_zone_cities = 8;
+    ui_sim_zone_choose(ASIA_REGION, 1);
+    return clock_settings(false, false);
+}
+
+static lv_obj_t * am_pm(int marked)
+{
+    ui_init();
+    ui_AmPm_open(2, 41, marked, NULL);
+    return finish_sliding();
+}
+
+static lv_obj_t * am_pm_default(void) { return am_pm(1); }
+static lv_obj_t * am_pm_morning(void) { return am_pm(0); }
+static lv_obj_t * am_pm_neither(void) { return am_pm(-1); }
+
+/* step is 0 for the year, 1 for the month, 2 for the day */
+static lv_obj_t * date_step(int year, int month, int day, int step, int first_year)
+{
+    ui_DateScreens_use_first_year(first_year);
+    ui_init();
+    ui_Date_open(year, month, day, NULL);
+    if(step > 0) ui_DateYearScreen.swipe(LV_DIR_LEFT);
+    if(step > 1) ui_DateMonthScreen.swipe(LV_DIR_LEFT);
+    return finish_sliding();
+}
+
+/* Figma shows 2025 left of 2026, which cannot be chosen */
+static lv_obj_t * date_year_default(void) { return date_step(2026, 12, 26, 0, 2025); }
+static lv_obj_t * date_year_first(void) { return date_step(2026, 12, 26, 0, 0); }
+static lv_obj_t * date_month_default(void) { return date_step(2026, 12, 26, 1, 0); }
+static lv_obj_t * date_day_default(void) { return date_step(2026, 12, 26, 2, 0); }
+static lv_obj_t * date_day_leap(void) { return date_step(2028, 2, 29, 2, 0); }
+static lv_obj_t * date_day_february(void) { return date_step(2027, 2, 31, 2, 0); }
+
+static lv_obj_t * wifi(ui_wifi_state_t state, const char * name)
+{
+    ui_init();
+    ui_WifiStatusScreen_set(state, name);
+    ui_open_now(&ui_WifiStatusScreen);
+    return lv_scr_act();
+}
+
+static lv_obj_t * wifi_connecting(void)
+{
+    lv_obj_t * screen = wifi(UI_WIFI_CONNECTING, "Home Wi-Fi");
+    /* So that the picture is taken when the signal is at its first level again, as in Figma */
+    for(int i = 0; i < 40; i++) { lv_tick_inc(10); lv_timer_handler(); }
+    return screen;
+}
+
+static lv_obj_t * wifi_connected(void) { return wifi(UI_WIFI_CONNECTED, "Home Wi-Fi"); }
+static lv_obj_t * wifi_failed(void) { return wifi(UI_WIFI_WRONG_PASSWORD, "Home Wi-Fi"); }
+
+/* Only the three above are in Figma */
+static lv_obj_t * wifi_not_found(void) { return wifi(UI_WIFI_NOT_FOUND, "Home Wi-Fi"); }
+static lv_obj_t * wifi_no_internet(void) { return wifi(UI_WIFI_NO_INTERNET, "Home Wi-Fi"); }
+static lv_obj_t * wifi_long_name(void) { return wifi(UI_WIFI_NO_INTERNET, "The Wonderful WiFi of the Wizard"); }
+
+/* Only 3:42 in the morning on no day is in Figma, which shows neither AM nor PM as chosen */
+static lv_obj_t * alarm_repeat(int hour, int minute, uint8_t days, bool hour_24)
+{
+    ui_init();
+    ui_AlarmRepeatScreen_set_24_hour(hour_24);
+    ui_Alarm_open(&(ui_alarm_t){ .hour = hour, .minute = minute, .days = days }, NULL);
+    ui_AlarmHourScreen.swipe(LV_DIR_LEFT);    /* On to the minute */
+    ui_AlarmMinuteScreen.swipe(LV_DIR_LEFT);  /* And on to the days */
+    for(int i = 0; i < 50; i++) { lv_tick_inc(10); lv_timer_handler(); }  /* Let it finish sliding in */
+    return lv_scr_act();
+}
+
+static lv_obj_t * alarm_repeat_default(void) { return alarm_repeat(3, 42, 0, false); }
+static lv_obj_t * alarm_repeat_afternoon(void) { return alarm_repeat(22, 5, UI_ALARM_DAY(0) | UI_ALARM_DAY(2) | UI_ALARM_DAY(6), false); }
+static lv_obj_t * alarm_repeat_every_day(void) { return alarm_repeat(12, 0, 0x7F, false); }
+static lv_obj_t * alarm_repeat_24_hour(void) { return alarm_repeat(15, 30, UI_ALARM_DAY(4), true); }
+
+static lv_obj_t * low_battery(int percent, bool shutting_down)
+{
+    lv_obj_t * screen = open(&EMPTY);
+    ui_LowBatteryScreen_open(percent, shutting_down, NULL);
+    return screen;
+}
+
+static lv_obj_t * low_battery_warning(void) { return low_battery(10, false); }
+static lv_obj_t * low_battery_shutting_down(void) { return low_battery(3, true); }
+/* Only 10 and 3 percent are in Figma */
+static lv_obj_t * low_battery_first_warning(void) { return low_battery(20, false); }
+static lv_obj_t * low_battery_empty(void) { return low_battery(0, true); }
+
+/* ---- ToDoScreen ----
+ * The first is in Figma, with its six lines unticked. It has no frames for the other states */
+static lv_obj_t * todo(const char * const * texts, int count, bool ticked)
+{
+    ui_todo_t items[UI_TODO_MAX];
+    for(int i = 0; i < count; i++) items[i] = (ui_todo_t){ .id = (uint32_t)i + 1, .text = texts[i], .ticked = ticked };
+    lv_obj_t * screen = open(&ui_ToDoScreen);
+    ui_ToDoScreen_set(items, count);
+    return screen;
+}
+
+static const char * const DAILY[] = {
+    "Make bed", "Brush teeth", "Walk Benji", "Do Duolingo", "Feed Cinnamon", "Read 2 chapters",
+};
+
+static lv_obj_t * todo_default(void) { return todo(DAILY, 6, false); }
+static lv_obj_t * todo_finished(void) { return todo(DAILY, 6, true); }
+static lv_obj_t * todo_empty(void) { return todo(NULL, 0, false); }
+
+static const char * const TWENTY[UI_TODO_MAX] = {
+    "Make bed", "Water the plants on the balcony and hall", "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+    "Brush teeth", "Walk Benji", "Do Duolingo", "Feed Cinnamon", "Read 2 chapters", "Stretch", "Take vitamins",
+    "Practise piano", "Call grandma", "Empty the dishwasher", "Pack lunch", "Tidy the desk", "Floss", "Meditate",
+    "Charge the phone", "Lay out clothes", "Lights out at ten",
+};
+
+static lv_obj_t * todo_long(void) { return todo(TWENTY, UI_TODO_MAX, false); }
+
+static lv_obj_t * todo_long_end(void)
+{
+    lv_obj_t * screen = todo(TWENTY, UI_TODO_MAX, true);
+    lv_obj_scroll_to_y(lv_obj_get_child(screen, 1), (UI_TODO_MAX - 6) * 32, LV_ANIM_OFF);
+    return screen;
+}
+
+/* ---- AppMenuScreen ----
+ * Figma shows every feature that is planned, on two pages */
+static const ui_menu_entry_t PLANNED[] = {
+    { "Playlists", "PlaylistsEntry", &ui_img_menu_playlists, &ui_PlaylistsScreen },
+    { "Songs", "SongsEntry", &ui_img_menu_songs, &ui_ClockScreen },
+    { "Cover flow", "CoverFlowEntry", &ui_img_menu_cover_flow, &ui_CoverFlowScreen },
+    { "Radio", "RadioEntry", &ui_img_menu_radio, &ui_ClockScreen },
+    { "Upload", "UploadEntry", &ui_img_menu_upload, &ui_ClockScreen },
+    { "To-do", "ToDoEntry", &ui_img_menu_todo, &ui_ToDoScreen },
+    { "Alarm", "AlarmEntry", &ui_img_menu_alarm, &ui_ClockScreen },
+    { "Timer", "TimerEntry", &ui_img_menu_timer, &ui_ClockScreen },
+    { "Settings", "SettingsEntry", &ui_img_menu_settings, &ui_SettingsScreen },
+    { "Mood", "MoodEntry", &ui_img_menu_mood, &ui_ClockScreen },
+    { "Messages", "MessagesEntry", &ui_img_menu_messages, &ui_ClockScreen },
+    { "Relax", "RelaxEntry", &ui_img_menu_relax, &ui_ClockScreen },
+    { "Colours", "ColoursEntry", &ui_img_menu_colours, &ui_ClockScreen },
+};
+
+static lv_obj_t * menu(const ui_screen_t * page, const ui_menu_entry_t * entries, int count)
+{
+    ui_AppMenu_set_entries(entries, count);
+    return open(page);
+}
+
+static lv_obj_t * menu_page_1(void) { return menu(&ui_AppMenuScreen, PLANNED, 13); }
+static lv_obj_t * menu_page_2(void) { return menu(&ui_AppMenuPage2, PLANNED, 13); }
+static lv_obj_t * menu_present(void) { return menu(&ui_AppMenuScreen, NULL, 0); }  /* The features that exist */
+
+/* ---- PlaylistsScreen ----
+ * The first is in Figma, with its three names */
+static const ui_playlist_t THREE[] = {
+    { 0, "Original" }, { 1, "I don\xE2\x80\x99t know what to call this" }, { 2, "French" },
+};
+
+static lv_obj_t * playlists(const ui_playlist_t * list, uint32_t count, bool scanning)
+{
+    lv_obj_t * screen = open(&ui_PlaylistsScreen);
+    ui_PlaylistsScreen_set(list, count, scanning);
+    return screen;
+}
+
+static lv_obj_t * playlists_default(void) { return playlists(THREE, 3, false); }
+
+static lv_obj_t * playlists_marked(void)
+{
+    lv_obj_t * screen = playlists(THREE, 3, false);
+    ui_PlaylistsScreen_set_playing(2);
+    return screen;
+}
+
+static const ui_playlist_t LONG_NAMES[] = {
+    { 0, "All songs" },
+    { 1, "The very best of the quietest summer evenings by the sea, remastered and extended" },
+    { 2, "Supercalifragilisticexpialidociousandthensomemorewithoutanyspaces" },
+    { 3, "\xC3\x89t\xC3\xA9 \xC3\xA0 Montr\xC3\xA9" "al, les chansons qu\xE2\x80\x99on aime" },
+};
+
+static lv_obj_t * playlists_long(void) { return playlists(LONG_NAMES, 4, false); }
+
+static lv_obj_t * playlists_long_end(void)
+{
+    lv_obj_t * screen = playlists(LONG_NAMES, 4, false);
+    lv_obj_scroll_to_y(lv_obj_get_child(screen, 0), 128, LV_ANIM_OFF);
+    return screen;
+}
+
+static const ui_playlist_t SIX[] = {
+    { 0, "All songs" }, { 1, "Ambient" }, { 2, "Film music" }, { 3, "French" }, { 4, "Jazz" }, { 5, "Road trip" },
+};
+
+static lv_obj_t * playlists_many(void)
+{
+    lv_obj_t * screen = playlists(SIX, 6, false);
+    ui_PlaylistsScreen_set_playing(2);
+    return screen;
+}
+
+static lv_obj_t * playlists_between(void)
+{
+    lv_obj_t * screen = playlists_many();
+    lv_obj_scroll_to_y(lv_obj_get_child(screen, 0), 96, LV_ANIM_OFF);
+    return screen;
+}
+
+static lv_obj_t * playlists_end(void)
+{
+    lv_obj_t * screen = playlists_many();
+    lv_obj_scroll_to_y(lv_obj_get_child(screen, 0), 192, LV_ANIM_OFF);
+    return screen;
+}
+
+static lv_obj_t * playlists_empty(void) { return playlists(NULL, 0, false); }
+static lv_obj_t * playlists_scanning(void) { return playlists(NULL, 0, true); }
+
+/* ---- WifiListScreen ---- */
+static lv_obj_t * wifi_list(const ui_wifi_network_t * networks, int count, bool scanning)
+{
+    lv_obj_t * screen = open(&ui_WifiListScreen);
+    ui_WifiListScreen_set(networks, count, scanning);
+    return screen;
+}
+
+static lv_obj_t * wifi_list_scanning(void)
+{
+    lv_obj_t * screen = wifi_list(NULL, 0, true);
+    /* So that the picture is taken when two parts of the signal are lit, as in Figma */
+    for(int i = 0; i < 70; i++) { lv_tick_inc(10); lv_timer_handler(); }
+    return screen;
+}
+
+static lv_obj_t * wifi_list_empty(void) { return wifi_list(NULL, 0, false); }
+
+/* name, level, secured, supported, saved, connected, in_range */
+static lv_obj_t * wifi_list_list(void)
+{
+    static const ui_wifi_network_t NETWORKS[] = {
+        {"Home Wi-Fi",            3, true,  true, true,  true,  true},
+        {"Mika's phone",          2, true,  true, true,  false, true},
+        {"TP-Link_5C3E_Extender", 2, true,  true, false, false, true},
+        {"Cafe Central",          1, false, true, false, false, true},
+        {"Livebox-4F2A",          1, true,  true, false, false, true},
+    };
+    return wifi_list(NETWORKS, 5, false);
+}
+
+/* More networks than there are rows, with all the saved ones there can be. Not in Figma */
+static lv_obj_t * wifi_list_full(void)
+{
+    static ui_wifi_network_t networks[32];
+    for(int i = 0; i < 32; i++) {
+        networks[i] = (ui_wifi_network_t){.level = 2, .secured = true, .supported = i != 3, .in_range = true};
+        lv_snprintf(networks[i].name, sizeof(networks[i].name), "A network with a long name %02d", i);
+        if(i >= 24) {  /* Out of range, and last, as the service orders them */
+            networks[i].saved = true;
+            networks[i].level = 0;
+            networks[i].in_range = false;
+        }
+    }
+    lv_obj_t * screen = wifi_list(networks, 32, false);
+    lv_obj_t * list = lv_obj_get_child(screen, 0);
+    ui_SettingsList_scroll_to(list, LV_COORD_MAX);
+    return screen;
+}
+
+/* The most the LVGL heap has to hold: the full list, the keyboard over it, and a message on top of both */
+static lv_obj_t * wifi_list_most(void)
+{
+    lv_obj_t * screen = wifi_list_full();
+    ui_WifiStatusScreen_ask_password("A network with a long name 00");
+    ui_MessageDialog_open(&(ui_message_t){ .title = "Forget network?",
+                                           .text = "I will forget the password of A network with a long name 00.",
+                                           .button = "Forget", .cancel = "Cancel" });
+    return screen;
+}
 
 const ui_scenario_t ui_scenarios[] = {
+    { "AppMenuScreen", "page-1", menu_page_1 },
+    { "AppMenuScreen", "page-2", menu_page_2 },
+    { "AppMenuScreen", "present", menu_present },  /* Not in Figma: only what exists */
+    { "PlaylistsScreen", "default", playlists_default },
+    { "PlaylistsScreen", "marked", playlists_marked },
+    { "PlaylistsScreen", "long", playlists_long },
+    { "PlaylistsScreen", "long_end", playlists_long_end },
+    { "PlaylistsScreen", "many", playlists_many },
+    { "PlaylistsScreen", "between", playlists_between },
+    { "PlaylistsScreen", "end", playlists_end },
+    { "PlaylistsScreen", "empty", playlists_empty },
+    { "PlaylistsScreen", "scanning", playlists_scanning },
     { "WelcomeScreen", "default", welcome },
+    { "NowPlayingScreen", "playing", now_playing_playing },
+    { "NowPlayingScreen", "paused", now_playing_paused },
+    { "NowPlayingScreen", "nothing-playing", now_playing_nothing },
+    { "NowPlayingScreen", "long-texts", now_playing_long },
+    { "NowPlayingScreen", "no-card", now_playing_no_card },
+    { "NowPlayingScreen", "unreadable-card", now_playing_unreadable },
+    { "NowPlayingScreen", "searching", now_playing_searching },
+    { "NowPlayingScreen", "no-songs", now_playing_no_songs },
+    { "CoverFlowScreen", "default", cover_flow_default },
+    { "CoverFlowScreen", "loading", cover_flow_loading },
+    { "CoverFlowScreen", "first", cover_flow_first },
+    { "CoverFlowScreen", "last", cover_flow_last },
+    { "CoverFlowScreen", "none", cover_flow_none },
+    { "CoverFlowScreen", "long_name", cover_flow_long_name },
+    { "CurvedTitle", "cover_flow", title_cover_flow },
+    { "CurvedTitle", "to_do", title_to_do },
+    { "CurvedTitle", "mood_intro", title_mood_intro },
+    { "CurvedTitle", "mood_picker", title_mood_picker },
+    { "CurvedTitle", "messages", title_messages },
+    { "CurvedTitle", "relax_start", title_relax_start },
     { "ClockScreen", "default", clock_screen },
-    { "QuickSettingsScreen", "default", quick_settings },  /* Placeholder, so it is not in screens.json yet */
+    { "QuickSettingsScreen", "default", quick_settings },
+    /* The other states have no frame of their own */
+    { "QuickSettingsScreen", "muted", quick_muted },
+    { "QuickSettingsScreen", "lowest", quick_lowest },
+    { "QuickSettingsScreen", "highest", quick_highest },
+    { "QuickSettingsScreen", "connecting", quick_connecting },
+    { "QuickSettingsScreen", "no_internet", quick_no_internet },
+    { "QuickSettingsScreen", "failed", quick_failed },
+    { "KeyboardScreen", "default", keyboard_default },
+    { "KeyboardScreen", "letters", keyboard_letters },
+    { "KeyboardScreen", "capitals_locked", keyboard_capitals_locked },
+    { "KeyboardScreen", "digits", keyboard_digits },
+    { "KeyboardScreen", "symbols", keyboard_symbols },
+    { "KeyboardScreen", "password_hidden", keyboard_password_hidden },
+    { "KeyboardScreen", "password_shown", keyboard_password_shown },
+    { "KeyboardScreen", "long_hidden", keyboard_long_hidden },
+    { "KeyboardScreen", "long_shown", keyboard_long_shown },
+    { "KeyboardScreen", "pressed", keyboard_pressed },
+    { "KeyboardTestScreen", "default", keyboard_test },  /* Not part of normal firmware */
+    { "SettingsScreen", "top", settings_top },
+    { "SettingsScreen", "scrolled", settings_scrolled },
+    { "SettingsScreen", "end", settings_end },
+    { "SettingsScreen", "display", settings_display },
+    { "SettingsScreen", "about", settings_about },
+    { "ClockSettingsScreen", "default", clock_default },
+    { "ClockSettingsScreen", "24_hour", clock_24_hour },
+    { "ClockSettingsScreen", "unknown", clock_unknown },
+    { "ClockSettingsScreen", "city", clock_city },
+    { "ClockSettingsScreen", "long_city", clock_long_city },
+    { "AmPmScreen", "default", am_pm_default },
+    { "AmPmScreen", "morning", am_pm_morning },
+    { "AmPmScreen", "neither", am_pm_neither },
+    { "DateYearScreen", "default", date_year_default },
+    { "DateYearScreen", "first", date_year_first },
+    { "DateMonthScreen", "default", date_month_default },
+    { "DateDayScreen", "default", date_day_default },
+    { "DateDayScreen", "leap", date_day_leap },
+    { "DateDayScreen", "february", date_day_february },
+    { "TimezoneScreen", "regions", timezone_regions },
+    { "TimezoneScreen", "regions_by_hand", timezone_regions_by_hand },
+    { "TimezoneScreen", "cities", timezone_cities },
+    { "TimezoneScreen", "cities_chosen", timezone_cities_chosen },
+    { "TimezoneScreen", "cities_long_title", timezone_cities_long_title },
+    { "TimezoneScreen", "names_too_long", timezone_names_too_long },  /* Not in Figma */
+    /* The other states and pages have no frame of their own */
+    { "SettingsScreen", "default", settings },
+    { "SettingsScreen", "pressed", settings_pressed },
+    { "DisplaySettingsScreen", "lowest", display_lowest },
+    { "DisplaySettingsScreen", "highest", display_highest },
+    { "DimAfterScreen", "default", dim_after },
+    { "TurnOffAfterScreen", "default", turn_off_after },
+    { "TurnOffAfterScreen", "end", turn_off_after_end },
+    { "SoundSettingsScreen", "default", sound_top },
+    { "SoundSettingsScreen", "changed", sound_changed },
+    { "SoundSettingsScreen", "treble", sound_treble },
+    { "SoundSettingsScreen", "end", sound_end },
+    { "StorageScreen", "measuring", storage_measuring },
+    { "StorageScreen", "card", storage_card },
+    { "StorageScreen", "no_card", storage_no_card },
+    { "StorageScreen", "nothing", storage_nothing },
+    { "AboutScreen", "unknown", about_unknown },
+    { "LicencesScreen", "default", licences },
+    { "LicencesScreen", "end", licences_end },
+    { "LicenceScreen", "default", licence },
+    { "LicenceScreen", "end", licence_end },
+    { "SettingsTestScreen", "default", settings_test },  /* Not part of normal firmware */
+    { "MessageDialog", "error", message_error },
+    { "MessageDialog", "confirm", message_confirm },
+    { "MessageDialog", "forget-network", message_forget_network },
+    { "MessageDialog", "reset_failed", message_reset_failed },
+    { "MessageDialog", "short", message_short },
+    { "MessageDialog", "four_lines", message_four_lines },
+    { "MessageDialog", "too_long", message_too_long },
+    { "AlarmHourScreen", "default", alarm_hour_default },
+    { "AlarmHourScreen", "two_digits", alarm_hour_two_digits },
+    { "AlarmHourScreen", "wrapped", alarm_hour_wrapped },
+    { "AlarmHourScreen", "dragging", alarm_hour_dragging },
+    { "AlarmMinuteScreen", "default", alarm_minute_default },
+    { "AlarmMinuteScreen", "wide", alarm_minute_wide },
+    { "AlarmMinuteScreen", "wrapped", alarm_minute_wrapped },
+    { "WifiListScreen", "scanning", wifi_list_scanning },
+    { "WifiListScreen", "list", wifi_list_list },
+    { "WifiListScreen", "empty", wifi_list_empty },
+    /* These have no frame of their own */
+    { "WifiListScreen", "full", wifi_list_full },
+    { "WifiListScreen", "most", wifi_list_most },
+    { "WifiStatusScreen", "connecting", wifi_connecting },
+    { "WifiStatusScreen", "connected", wifi_connected },
+    { "WifiStatusScreen", "failed", wifi_failed },
+    { "WifiStatusScreen", "not_found", wifi_not_found },
+    { "WifiStatusScreen", "no_internet", wifi_no_internet },
+    { "WifiStatusScreen", "long_name", wifi_long_name },
+    { "AlarmRepeatScreen", "default", alarm_repeat_default },
+    { "AlarmRepeatScreen", "afternoon", alarm_repeat_afternoon },
+    { "AlarmRepeatScreen", "every_day", alarm_repeat_every_day },
+    { "AlarmRepeatScreen", "24_hour", alarm_repeat_24_hour },
+    { "LowBatteryScreen", "warning", low_battery_warning },
+    { "LowBatteryScreen", "shutting-down", low_battery_shutting_down },
+    { "LowBatteryScreen", "first_warning", low_battery_first_warning },
+    { "LowBatteryScreen", "empty", low_battery_empty },
+    { "ToDoScreen", "default", todo_default },
+    { "ToDoScreen", "empty", todo_empty },
+    { "ToDoScreen", "finished", todo_finished },
+    { "ToDoScreen", "long", todo_long },
+    { "ToDoScreen", "long_end", todo_long_end },
     { 0 }
 };

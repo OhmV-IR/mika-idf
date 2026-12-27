@@ -1,0 +1,74 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Title",
+      "type": "text",
+      "box": [
+        60.0,
+        40.0,
+        240.0,
+        34.0
+      ]
+    },
+    {
+      "name": "Mascot",
+      "type": "frame",
+      "box": [
+        58.0,
+        84.0,
+        116.36,
+        96.77
+      ]
+    },
+    {
+      "name": "WifiSymbol",
+      "type": "instance",
+      "box": [
+        188.0,
+        76.0,
+        108.0,
+        108.0
+      ]
+    },
+    {
+      "name": "NetworkName",
+      "type": "text",
+      "box": [
+        40.0,
+        196.0,
+        280.0,
+        27.0
+      ]
+    },
+    {
+      "name": "CancelButton",
+      "type": "frame",
+      "box": [
+        119.0,
+        252.0,
+        122.0,
+        48.0
+      ]
+    },
+    {
+      "name": "CancelLabel",
+      "type": "text",
+      "box": [
+        146.5,
+        264.0,
+        67.0,
+        24.0
+      ]
+    }
+  ]
+}

@@ -14,7 +14,21 @@ CONFIG_SPIRAM=y
 CONFIG_SPIRAM_MODE_OCT=y
 CONFIG_SPIRAM_SPEED_80M=y
 
+# Internal memory is scarce. Wi-Fi, the network and TLS use PSRAM for all that the hardware does not read or write itself.
+# The numbers are the "Memory saving" rank for this PSRAM in ESP-IDF's Wi-Fi guide. Downloads are slower than the guide says,
+# because CONFIG_LWIP_TCP_WND_DEFAULT is still the small default
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
+CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=6
+CONFIG_ESP_WIFI_STATIC_TX_BUFFER_NUM=6
+CONFIG_ESP_WIFI_RX_BA_WIN=12
+CONFIG_ESP_WIFI_RX_IRAM_OPT=n
+
 CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+
+# Keeps sound playing while flash is written, for example to save the volume
+CONFIG_I2S_ISR_IRAM_SAFE=y
 
 # SD card: long filenames, returned as UTF-8 because LVGL draws UTF-8 text.
 # Dynamic buffers size each open file's cache to the card's 512-byte sectors instead of 4 KB.
@@ -56,7 +70,8 @@ CONFIG_ARDUINO_SELECTIVE_OpenThread=n
 CONFIG_ARDUINO_SELECTIVE_Insights=n
 
 # Compiler
-CONFIG_COMPILER_OPTIMIZATION_NONE=y
+# Without optimisation, the code that must be in internal memory takes tens of KB more of it
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
 CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y
 CONFIG_COMPILER_CXX_EXCEPTIONS=y
 CONFIG_COMPILER_CXX_EXCEPTIONS_EMG_POOL_SIZE=8192

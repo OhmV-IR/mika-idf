@@ -1,14 +1,167 @@
 #include "UiTask.h"
 
+#include <chrono>
+#include <cstdio>
+#include <vector>
+
+#include "DisplayService.h"
 #include "Display_ST77916.h"
 #include "Events.h"
 #include "LVGL_Driver.h"
-#include "Screenshot.h"
+#include "LibraryService.h"
+#include "Messages.h"
+#include "NowPlaying.h"
+#include "Settings.h"
+#include "TodoService.h"
+#include "UsbCommands.h"
+#include "WifiService.h"
 
+#include "esp_app_desc.h"
 #include "ui.h"  // LVGL UI (main/ui)
 
 // List every event the screens show
-static EventInbox s_inbox("UI", {EVENT_BATTERY, EVENT_CLOCK});
+static EventInbox s_inbox("UI", {EVENT_ANSWER, EVENT_BATTERY, EVENT_BUTTON, EVENT_CLOCK, EVENT_CLOCK_CHANGE,
+                                 EVENT_COVER, EVENT_LIBRARY, EVENT_MESSAGE, EVENT_PLAYER, EVENT_SETTING,
+                                 EVENT_STORAGE, EVENT_TODO, EVENT_WIFI, EVENT_WIFI_LIST});
+
+// The open question about forgetting a network. 0 if there is none
+static uint32_t s_forget_question = 0;
+static char s_forget_name[33];
+
+// Only what the user chose to join. What the device does by itself is not news for WifiStatusScreen
+static void Show_Wifi(const WifiStatus& wifi) {
+    static const ui_wifi_state_t FAILURES[] = {UI_WIFI_WRONG_PASSWORD, UI_WIFI_NOT_FOUND, UI_WIFI_NO_INTERNET};
+    if (!wifi.asked || wifi.state == WIFI_DISCONNECTED) {
+        return;
+    }
+    const ui_wifi_state_t state = wifi.state == WIFI_CONNECTING  ? UI_WIFI_CONNECTING
+                                  : wifi.state == WIFI_CONNECTED ? UI_WIFI_CONNECTED
+                                                                 : FAILURES[wifi.failure];
+    ui_WifiStatusScreen_set(state, wifi.name);
+}
+
+static void Show_Wifi_List(bool scanning) {
+    if (!ui_is_open(&ui_WifiListScreen)) {
+        return;
+    }
+    std::vector<ui_wifi_network_t> shown;
+    for (const WifiListItem& item : Wifi_Networks()) {
+        ui_wifi_network_t network = {};
+        snprintf(network.name, sizeof(network.name), "%s", item.name.c_str());
+        network.level = item.level;
+        network.secured = item.security != WIFI_OPEN;
+        network.supported = item.security != WIFI_UNSUPPORTED;
+        network.saved = item.saved;
+        network.connected = item.connected;
+        network.in_range = item.in_range;
+        shown.push_back(network);
+    }
+    ui_WifiListScreen_set(shown.data(), static_cast<int>(shown.size()), scanning);
+}
+
+void ui_event_wifi_forget(const char* name, bool password) {
+    char text[sizeof(Message::text)];
+    snprintf(s_forget_name, sizeof(s_forget_name), "%s", name);
+    snprintf(text, sizeof(text), password ? "I will forget the password of %s." : "I will forget the network %s.",
+             s_forget_name);
+    s_forget_question = Message_Ask("Forget network?", text, "Forget");
+}
+
+static void Answer(const MessageAnswer& answer) {
+    if (s_forget_question == 0 || answer.question != s_forget_question) {
+        return;  // Somebody else's question
+    }
+    s_forget_question = 0;
+    if (answer.confirmed) {
+        Wifi_Forget(s_forget_name);
+    }
+}
+
+static ui_wifi_t Wifi_Shown(const WifiStatus& wifi) {
+    switch (wifi.state) {
+        case WIFI_CONNECTING:
+            return UI_QUICK_WIFI_CONNECTING;
+        case WIFI_CONNECTED:
+            return UI_QUICK_WIFI_CONNECTED;
+        case WIFI_FAILED:
+            return wifi.failure == WIFI_NO_INTERNET ? UI_QUICK_WIFI_NO_INTERNET : UI_QUICK_WIFI_FAILED;
+        default:
+            return UI_QUICK_WIFI_DISCONNECTED;
+    }
+}
+
+static ui_card_t Card(CardState card) {
+    switch (card) {
+        case STORAGE_CARD_READY:
+            return UI_CARD_READY;
+        case STORAGE_CARD_NONE:
+            return UI_CARD_NONE;
+        case STORAGE_CARD_UNREADABLE:
+            return UI_CARD_UNREADABLE;
+        default:
+            return UI_CARD_UNKNOWN;
+    }
+}
+
+static void Show_Storage(const StorageState& storage) {
+    ui_storage_t shown = {};
+    shown.card = Card(storage.card);
+    shown.card_used_kb = storage.card_used_kb;
+    shown.card_free_kb = storage.card_free_kb;
+    shown.internal_ready = storage.internal_ready;
+    shown.internal_used_kb = storage.internal_used_kb;
+    shown.internal_free_kb = storage.internal_free_kb;
+    ui_StorageScreen_set(&shown);
+}
+
+// All settings that a screen shows. Those that did not change cost next to nothing
+static void Show_Settings() {
+    ui_QuickSettingsScreen_set_volume_limit(SETTING_VOLUME_LIMIT.Get());  // Before the volume, which stops at it
+    ui_QuickSettingsScreen_set_volume(SETTING_VOLUME.Get(), SETTING_MUTED.Get());
+    ui_QuickSettingsScreen_set_brightness(SETTING_BRIGHTNESS.Get());
+    ui_DisplaySettingsScreen_set_brightness(SETTING_BRIGHTNESS.Get());
+    ui_DisplaySettingsScreen_set_times(SETTING_DIM_AFTER.Get(), SETTING_OFF_AFTER.Get());
+    const bool hour_24 = SETTING_HOUR_24.Get();
+    ui_ClockScreen_set_24_hour(hour_24);
+    ui_AlarmHourScreen_set_24_hour(hour_24);
+    ui_AlarmRepeatScreen_set_24_hour(hour_24);
+    ui_ClockSettingsScreen_set_24_hour(hour_24);  // Also for the time zone on it
+    ui_TimezoneScreen_refresh();                  // Also for the choice and the zone that was found
+    ui_SoundSettingsScreen_set_tone(SETTING_BASS.Get(), SETTING_MID.Get(), SETTING_TREBLE.Get());
+    ui_SoundSettingsScreen_set_volume_limit(SETTING_VOLUME_LIMIT.Get());
+}
+
+// Only while the screen is open, because listing them sorts
+static void Show_Playlists() {
+    if (!ui_is_open(&ui_PlaylistsScreen)) {
+        return;
+    }
+    const std::vector<Playlist> playlists = Library_Playlists();
+    std::vector<ui_playlist_t> shown;
+    if (playlists.front().songs > 0) {  // "All songs". Without any, there is nothing to choose
+        for (const Playlist& playlist : playlists) {
+            shown.push_back({playlist.id, playlist.name.c_str()});
+        }
+    }
+    Event event;
+    const bool scanning = Events_Latest(EVENT_LIBRARY, &event) && event.library.scanning;
+    ui_PlaylistsScreen_set(shown.data(), static_cast<uint32_t>(shown.size()), scanning);
+}
+
+static_assert(UI_TODO_MAX == MOST_TODOS && UI_TODO_LENGTH == LONGEST_TODO, "The screen must take the whole list");
+
+static void Show_Todos() {
+    if (!ui_is_open(&ui_ToDoScreen)) {  // The list is copied to be read
+        return;
+    }
+    const std::vector<Todo> todos = Todo_Get();
+    ui_todo_t shown[UI_TODO_MAX];
+    int count = 0;
+    for (const Todo& todo : todos) {
+        shown[count++] = {todo.id, todo.text.c_str(), todo.ticked};
+    }
+    ui_ToDoScreen_set(shown, count);
+}
 
 // Passes a value to the screens that show it. Also called with the newest event of each type when a
 // screen opens, so only call functions here that set what a screen shows. They ignore closed screens.
@@ -17,13 +170,62 @@ static void Show(const Event& event) {
         case EVENT_CLOCK:
             ui_ClockScreen_set_time(event.clock.tm_hour, event.clock.tm_min);
             break;
+        case EVENT_CLOCK_CHANGE:
+            // These show times without seconds, so once a minute is enough
+            ui_TimezoneScreen_refresh();
+            ui_ClockSettingsScreen_refresh();
+            break;
+        case EVENT_BATTERY:
+            ui_AboutScreen_set_battery(event.battery.percent);
+            ui_NowPlayingScreen_set_battery(event.battery.percent);
+            break;
+        case EVENT_LIBRARY:
+            Show_Playlists();
+            ui_CoverFlowScreen_update_albums(event.library.scanning);
+            NowPlaying_Show();
+            break;
+        case EVENT_PLAYER:  // Without a song, no playlist is in use
+            ui_PlaylistsScreen_set_playing(event.player.song != LIBRARY_NO_SONG ? event.player.playlist : UI_NO_PLAYLIST);
+            ui_CoverFlowScreen_update_song();
+            NowPlaying_Show();
+            break;
+        case EVENT_SETTING:
+            Show_Settings();
+            break;
+        case EVENT_STORAGE:
+            Show_Storage(event.storage);
+            break;
+        case EVENT_TODO:
+            Show_Todos();
+            break;
+        case EVENT_WIFI:
+            Show_Wifi(event.wifi);
+            ui_QuickSettingsScreen_set_wifi(Wifi_Shown(event.wifi));
+            ui_NowPlayingScreen_set_wifi(Wifi_Shown(event.wifi));
+            break;
+        case EVENT_COVER:
+            ui_CoverFlowScreen_update_covers();
+            NowPlaying_Show();
+            break;
+        case EVENT_WIFI_LIST:
+            Show_Wifi_List(event.wifi_list.scanning);
+            break;
         default:
             break;
     }
 }
 
 void ui_event_opened(void) {
+    ui_AboutScreen_set_version(esp_app_get_description()->version);
+    Show_Settings();
+    NowPlaying_Show();  // Also before the player and the library have said anything
     Event event;
+    if (!Events_Latest(EVENT_WIFI, &event)) {
+        ui_QuickSettingsScreen_set_wifi(UI_QUICK_WIFI_DISCONNECTED);  // The Wi-Fi service did not start, or not yet
+    }
+    if (!Events_Latest(EVENT_LIBRARY, &event)) {
+        Show_Playlists();  // The same for the library
+    }
     for (int type = 0; type < EVENT_TYPE_COUNT; type++) {
         if (Events_Latest((EventType)type, &event)) {
             Show(event);
@@ -36,34 +238,169 @@ void ui_event_opened(void) {
 static void OnEvent(const Event& event) {
     Show(event);
 
-    // No screen shows the battery yet, so log it once a minute
-    static int last_minute = -1;
-    if (event.type == EVENT_CLOCK && event.clock.tm_min != last_minute) {
-        last_minute = event.clock.tm_min;
-        Event battery;
-        float volts = Events_Latest(EVENT_BATTERY, &battery) ? battery.battery.volts : 0;
-        printf("UI: %02d:%02d, battery %.2f V\n", event.clock.tm_hour, event.clock.tm_min, volts);
+    // What the user chose is no longer being joined, such as after a forget. Not in Show, because what the screen
+    // missed while it did not exist must not close it
+    if (event.type == EVENT_WIFI && !event.wifi.asked) {
+        ui_WifiStatusScreen_stopped();
+    }
+
+    if (event.type == EVENT_ANSWER) {
+        Answer(event.answer);
+    }
+
+    // The player takes the double press, and InputService the long one
+    if (event.type == EVENT_BUTTON && event.button.kind == PRESS_SINGLE) {
+        ui_AppMenu_button();
+    }
+
+    // Log the battery once a minute, to follow it without a screen
+    static std::chrono::steady_clock::time_point next_log = {};
+    if (event.type == EVENT_BATTERY && std::chrono::steady_clock::now() >= next_log) {
+        next_log = std::chrono::steady_clock::now() + std::chrono::minutes(1);
+        const BatteryState& battery = event.battery;
+        printf("UI: battery %.2f V, ", battery.volts);
+        if (battery.percent == BATTERY_UNKNOWN) {
+            printf("unknown %%\n");
+        } else {
+            printf("%d%%\n", battery.percent);
+        }
     }
 }
 
+// Shows the message that has waited longest, unless one is open, or the low battery screen, which is in the same place.
+// That wakes the screen, or the message would be missed.
+// While one is open, others do not wake the screen: if it is off, nobody has read the open one either.
+static void Show_Message() {
+    static Message message;
+    if (ui_is_open(&ui_MessageDialog) || ui_is_open(&ui_LowBatteryScreen) || !Messages_Next(&message)) {
+        return;
+    }
+    ui_message_t dialog = {};
+    dialog.title = message.title;
+    dialog.text = message.text;
+    dialog.button = message.button;
+    dialog.cancel = message.question ? message.cancel : NULL;
+    dialog.closed = [](bool confirmed) {
+        Messages_Closed(message.number, confirmed);
+        Show_Message();
+    };
+    Display_Wake();
+    ui_MessageDialog_open(&dialog);
+}
+
+// Shows the newest news of a low battery, once. Not taken from the inbox, because a full one may drop it. A warning
+// waits while a message is open
+static void Show_Low_Battery() {
+    static uint32_t woken = 0;
+    static uint32_t shown = 0;
+    Event event;
+    if (!Events_Latest(EVENT_LOW_BATTERY, &event) || event.low_battery.number == shown) {
+        return;
+    }
+    if (woken != event.low_battery.number) {
+        woken = event.low_battery.number;
+        Display_Wake();
+    }
+    if (ui_LowBatteryScreen_open(event.low_battery.percent, event.low_battery.shutting_down, Show_Message)) {
+        shown = event.low_battery.number;
+    }
+}
+
+// Tells the message how bright the screen is. Not done when EVENT_SCREEN arrives, because a full inbox may have dropped it
+static void Update_Light() {
+    Event event;
+    if (!Events_Latest(EVENT_SCREEN, &event)) {
+        return;
+    }
+    switch (event.screen) {
+        case SCREEN_ACTIVE:
+            ui_MessageDialog_set_light(UI_LIGHT_ON);
+            break;
+        case SCREEN_DIMMED:
+            ui_MessageDialog_set_light(UI_LIGHT_DIMMED);
+            break;
+        case SCREEN_OFF:
+            ui_MessageDialog_set_light(UI_LIGHT_OFF);
+            break;
+    }
+}
+
+// The screensaver covers what is open when the display dims, and goes when it wakes. Only a change does either, so that a
+// screen that is shown by name while dimmed, such as for a screenshot, stays in view. Also not done when EVENT_SCREEN
+// arrives, as above
+static void Update_Screensaver() {
+    static ScreenState seen = SCREEN_ACTIVE;
+    Event event;
+    if (!Events_Latest(EVENT_SCREEN, &event) || event.screen == seen) {
+        return;
+    }
+    seen = event.screen;
+    if (seen == SCREEN_ACTIVE) {
+        ui_close_screensaver();
+    } else if (seen == SCREEN_DIMMED) {
+        ui_open(&ui_Screensaver);
+    }
+}
+
+// The screen must not dim, and so the screensaver not appear, while the user types. An open keyboard counts as typing.
+// DisplayService limits that to 15 minutes, so that a forgotten one does not drain the battery
+static void Stay_Awake_While_Typing() {
+    static bool typing = false;
+    if (ui_is_open(&ui_KeyboardScreen) != typing) {
+        typing = !typing;
+        Display_KeepAwake(AWAKE_TYPING, std::chrono::minutes(typing ? 15 : 0));
+    }
+}
+
+// Tells the idle timer about touches, and keeps those from LVGL that must do nothing, such as one that wakes the screen
+static void Read_Touch(lv_indev_drv_t* driver, lv_indev_data_t* data) {
+    Lvgl_Touchpad_Read(driver, data);
+    if (!Display_Touch(data->state == LV_INDEV_STATE_PR)) {
+        data->state = LV_INDEV_STATE_REL;
+        // If LVGL already had the touch, because the screen turned off during it, this makes sure it is not a click
+        lv_indev_wait_release(lv_indev_get_act());
+        ui_MessageDialog_ignore_finger();  // It does not use LVGL's clicks
+    }
+}
+
+// How long after power on, apart from the bootloader, to record how long startup takes
+static long long Since_Start_Ms() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
 bool Ui_Start() {
-    Backlight_Init();
     bool lcd_ready = LCD_Init();
-    Set_Backlight(100);
     Lvgl_Init();
+    lv_indev_get_next(NULL)->driver->read_cb = Read_Touch;  // The touch panel is the only input device
 
     ui_init();
+    if (lcd_ready) {
+        // Now, and not in loop(): the services that follow keep this task for seconds. The panel holds random pixels
+        // until this replaces them, and the backlight is still off
+        lv_refr_now(NULL);
+        printf("UI: first picture drawn after %lld ms\n", Since_Start_Ms());
+    }
     return lcd_ready;
+}
+
+void Ui_StartupDone() {
+    ui_startup_done();
+    printf("UI: ready after %lld ms\n", Since_Start_Ms());
 }
 
 void Ui_Loop() {
     Event event;
     while (s_inbox.Receive(&event, 0)) {
         OnEvent(event);
+        Show_Message();  // After every event, because a full inbox may have dropped EVENT_MESSAGE
     }
+    Show_Low_Battery();
+    Update_Screensaver();
+    Update_Light();
     Lvgl_Loop();
+    Stay_Awake_While_Typing();  // After LVGL, which opens and closes the keyboard
 
 #if CONFIG_UI_SCREENSHOT
-    Screenshot_Poll();
+    UsbCommands_RunOnUi();
 #endif
 }

@@ -5,6 +5,7 @@
  * Writes DIR/frame.ppm and DIR/tree.json. With --serial it also writes
  * DIR/serial.txt, the same text the device sends for a screenshot.
  */
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -25,6 +26,17 @@ void ui_sim_assert(const char * file, int line)
 {
     fprintf(stderr, "LVGL assert at %s:%d (often: the %d KB LVGL heap is full)\n",
             file, line, (int)(LV_MEM_SIZE / 1024));
+    exit(3);
+}
+
+void ui_sim_error(const char * format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    fputs("error: ", stderr);
+    vfprintf(stderr, format, args);
+    fputc('\n', stderr);
+    va_end(args);
     exit(3);
 }
 

@@ -28,9 +28,9 @@ You are in one of two modes:
 
 Read what concerns this ticket in `docs/feature-design.md`, `docs/hardware.md` and `docs/screens.md`, then the code you will change and whatever the blockers added.
 
-Write down each acceptance criterion with how you will prove it: a test on the PC, `ui-check`, the build, or reading a specific piece of code. "Check on the board" items can only be prepared.
+Write down each acceptance criterion with how you will prove it: a test on the PC, `ui-check`, the build, or reading a specific piece of code. For "Check on the board" items, and for anything else only the real board can show, use the `board-check` skill: it proves most of them without the user.
 
-Stop and ask (*delegated:* report) when the ticket contradicts the code or the docs, needs a decision it does not make, or needs parts, wiring or listening. A clear question is a good result; a guess is not.
+Stop and ask (*delegated:* report) when the ticket contradicts the code or the docs, needs a decision it does not make, or needs parts or wiring. A clear question is a good result; a guess is not.
 
 Done when every criterion has a proof planned.
 
@@ -65,18 +65,20 @@ eim run "idf.py reconfigure build" v5.5.6
 
 Go through the list from step 2 and run each proof on the final code. Then read your whole diff as a reviewer would, against the ticket: anything missing, anything extra, anything from the watch list above. Fix what you find and prove the affected criteria again.
 
-Done when the firmware builds (if any firmware file changed) and each criterion is marked proved, with its evidence, or not proved, with the reason.
+If firmware files changed, finish with `bench.py run <ticket>` as `board-check` describes, also when the ticket has no board item.
+
+Done when the firmware builds (if any firmware file changed), it has a board report for the final commit, and each criterion is marked proved, with its evidence, or not proved, with the reason.
 
 ## 5. Commit and report
 
-Commit to your branch with short plain messages like those in `git log`, and leave `git status` clean. *Delegated:* do not push. Flash the board only if the user asks.
+Commit to your branch with short plain messages like those in `git log`, and leave `git status` clean. *Delegated:* do not push.
 
 Report in under 300 words:
 
 1. **Result:** done, blocked, or needs a decision
 2. **Criteria:** each one proved (how) or not proved (why)
 3. **For later tickets:** new functions, events and files they will use
-4. **Board check:** exact steps for the user, if the ticket has one
+4. **Board check:** the overall result and the path of its `report.md`, and exact steps for what only the user can do
 5. **Noticed:** problems outside this ticket
 
 For a Figma ticket, include the node IDs and a screenshot of each frame.

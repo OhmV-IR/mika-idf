@@ -1,0 +1,7 @@
+# Firmware that starts with a test of the speaker, step by step. It has its own build folder:
+#   eim run "idf.py -B build-audio-test -D SDKCONFIG=build-audio-test/sdkconfig -D 'SDKCONFIG_DEFAULTS=sdkconfig;sdkconfig.audio-test' build" v5.5.6
+# Then flash that firmware. The command that the build prints uses build/, which is the normal firmware:
+#   eim run "idf.py -B build-audio-test -p COM4 flash" v5.5.6
+# And go back to the normal firmware afterwards:
+#   eim run "idf.py -p COM4 flash" v5.5.6
+CONFIG_AUDIO_TEST=y

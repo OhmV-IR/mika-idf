@@ -12,16 +12,35 @@ extern "C" {
 
 /**
  * UI_NAME(obj, "Figma layer name") links an object to its Figma layer so that
- * tools/ui_check can compare the two. It does nothing in the firmware.
+ * tools/ui_check can compare the two, and tools/bench can touch it. It does nothing in normal firmware.
  */
 #ifdef UI_SIM
 void ui_sim_name(lv_obj_t * obj, const char * name);
 #define UI_NAME(obj, name) ui_sim_name((obj), (name))
+#elif CONFIG_BENCH
+#include "../ui_bench.h"
+#define UI_NAME(obj, name) ui_bench_name((obj), (name))
 #else
 #define UI_NAME(obj, name) ((void)0)
 #endif
 
-/* Example: lv_obj_t * ui_Component_create(lv_obj_t * parent); */
+/**
+ * UI_ERROR(format, ...) is for mistakes in the code of a screen, such as text that its font cannot show. It fails
+ * tools/ui_check. The firmware carries on, so do something sensible after it.
+ */
+#ifdef UI_SIM
+void ui_sim_error(const char * format, ...);
+#define UI_ERROR(...) ui_sim_error(__VA_ARGS__)
+#else
+#define UI_ERROR(...) LV_LOG_WARN(__VA_ARGS__)
+#endif
+
+/**
+ * Adds a label for a Figma text layer whose text is taller than the layer. A label would cut that off, so it sits in an
+ * object of the layer's size. Returns the label. Give lv_obj_get_parent(label) the UI_NAME.
+ */
+lv_obj_t * ui_add_text(lv_obj_t * parent, lv_style_t * style, const char * text,
+                       lv_coord_t x, lv_coord_t y, lv_coord_t width, lv_coord_t height);
 
 #ifdef __cplusplus
 }

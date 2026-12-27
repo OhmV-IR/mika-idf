@@ -8,13 +8,20 @@
 test-template/
 testtemplate/
 managed_components/
+build-curved-title-test/
 build/
+build-audio-test/
 build-clang/
+build-keyboard-test/
+build-settings-test/
 EXPORT_HERE
 !EXPORT_HERE/dummy
 components/ui/src/dummy
 tools/ui_check/.venv/
 tools/ui_check/out/
+build-bench/
+tools/bench/.venv/
+tools/bench/out/
 .claude/*
 !.claude/skills/
 .claude/skills/*
@@ -22,3 +29,4 @@ tools/ui_check/out/
 !.claude/skills/ui-check/
 !.claude/skills/orchestrate/
 !.claude/skills/implement-ticket/
+!.claude/skills/board-check/

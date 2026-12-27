@@ -13,7 +13,7 @@ bool I2C_Init(void) {
 }
 
 
-bool I2C_Read(uint8_t Driver_addr, uint8_t Reg_addr, uint8_t *Reg_data, uint32_t Length)
+bool I2C_Read(uint8_t Driver_addr, uint8_t Reg_addr, uint8_t *Reg_data, uint32_t Length, bool report)
 {
   std::lock_guard<std::mutex> lock(s_mutex);
   if (!s_ready)
@@ -21,7 +21,8 @@ bool I2C_Read(uint8_t Driver_addr, uint8_t Reg_addr, uint8_t *Reg_data, uint32_t
   Wire.beginTransmission(Driver_addr);
   Wire.write(Reg_addr); 
   if ( Wire.endTransmission(true) || Wire.requestFrom(Driver_addr, Length) != Length){
-    printf("The I2C transmission fails. - I2C Read\r\n");
+    if (report)
+      printf("The I2C transmission fails. - I2C Read\r\n");
     return -1;
   }
   for (int i = 0; i < Length; i++) {

@@ -1,4 +1,4 @@
-/* Placeholder: matches Figma, but is not yet the startup screen that leads to NowPlayingScreen. */
+/* The startup screen. ui_startup_done() leaves it. */
 #include "../ui.h"
 
 static void create(lv_obj_t * screen)
@@ -20,6 +20,7 @@ static void create(lv_obj_t * screen)
     UI_NAME(hello, "Hello");
 }
 
+/* Startup is over before LVGL first reads a touch, so only tests swipe here */
 static bool swipe(lv_dir_t direction)
 {
     if(direction != LV_DIR_LEFT) return false;

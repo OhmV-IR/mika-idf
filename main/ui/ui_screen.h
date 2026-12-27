@@ -5,6 +5,8 @@
  *
  * Only one screen and one overlay exist at a time, so each can use most of the 32 KB LVGL heap.
  * Opening a screen deletes the one before it. An overlay is shown on top of a screen, which stays.
+ * A message is shown on top of both, needs about 1 KB, and leaves them as they are.
+ * The screensaver also leaves them as they are, and is below a message.
  *
  * Call these from the UI task only.
  */
@@ -32,6 +34,10 @@ typedef struct {
     bool (*swipe)(lv_dir_t direction);
 
     bool overlay;                     /* Shown on top of the current screen, and closed by swiping up */
+    bool message;                     /* On top of the screen and the overlay, one at a time. Only for ui_MessageDialog
+                                       * and ui_LowBatteryScreen */
+    bool screensaver;                 /* Covers the screen and the overlay, which stay as they are, and stays below a
+                                       * message. Appears at once. Only for ui_Screensaver */
 } ui_screen_t;
 
 /* Opens a screen or overlay, sliding it in. A screen that is already in the history goes back to it. */
@@ -40,14 +46,44 @@ void ui_open(const ui_screen_t * screen);
 /* The same, without sliding. */
 void ui_open_now(const ui_screen_t * screen);
 
+/* Opens a screen so that going back from it leads to below, whatever was open before. Slides it in. */
+void ui_open_over(const ui_screen_t * screen, const ui_screen_t * below);
+
+/* A finger that is on the screen now presses and swipes nothing until it is lifted. For a screen change that a button
+ * makes, which can come while a finger rests on the glass. */
+void ui_ignore_touch(void);
+
 /* Closes the overlay if there is one, otherwise goes back to the previous screen, if any. */
 void ui_back(void);
+
+/* Closes the message. Only for ui_MessageDialog and ui_LowBatteryScreen, because whoever asked for a message must be
+ * told. */
+void ui_close_message(void);
+
+/* Removes the screensaver, if it is there. What it covered is as it was left. ui_back() does not do this: a screen below
+ * it that goes back by itself must go back, not uncover itself. */
+void ui_close_screensaver(void);
+
+/* True while an overlay is on top of the screen. ui_back() then closes that, and not the screen. */
+bool ui_has_overlay(void);
 
 /* True while the screen's widgets exist. Functions that change a screen from outside must check this first. */
 bool ui_is_open(const ui_screen_t * screen);
 
 /* Called once by ui_init(). swipe_down is the overlay that swiping down opens. */
 void ui_screen_init(const ui_screen_t * swipe_down);
+
+/* Makes the present screen the first, so that there is nothing to go back to. */
+void ui_screen_forget_history(void);
+
+#if defined(UI_SIM) || CONFIG_UI_SCREENSHOT
+/* For measuring: calls picture before and after making the picture of a screen, and slide when one starts and ends.
+ * NULL stops it. */
+void ui_screen_watch(void (*picture)(bool starts), void (*slide)(bool starts));
+
+/* For tests: the pixels of picture 0 or 1 of the last slide. They stay in memory after it. */
+const lv_color_t * ui_screen_picture(int i);
+#endif
 
 #ifdef __cplusplus
 }

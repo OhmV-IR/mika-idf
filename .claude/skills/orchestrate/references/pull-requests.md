@@ -15,7 +15,7 @@ The repository is public, so keep the OpenProject address and personal details o
 
 - what changed and why, in a few plain sentences
 - each acceptance criterion and how it was proved
-- what the user still has to check on the board, if anything
+- the result of the board check, and what only the user can still check there, if anything
 - when stacked, as the first line: "Stacked on #12. Merge that one first."
 
 Pull requests are opened from the user's own account, so GitHub does not let them approve one. Their merge is the approval.
@@ -33,7 +33,7 @@ Always merge, never rebase: a rebased branch needs a forced push and breaks the 
 ## After a merge
 
 1. Point every pull request stacked on the merged branch at that branch's own base, **before** deleting the branch: `gh pr edit <number> --base <base>`.
-2. If it was merged into the integration branch, update the local copy with `git pull --ff-only`. In a free slot, `git switch --detach <integration branch>` and build. If it breaks, start nothing new from it, tell the user, and send the fix to that ticket's worker as a new pull request.
+2. If it was merged into the integration branch, update the local copy with `git pull --ff-only`. In a free slot, `git switch --detach <integration branch>` and build. If this code differs from what the board check tested, because other tickets were merged in between, run `bench.py run <ticket>` there again. If anything breaks, start nothing new from it, tell the user, and send the fix to that ticket's worker as a new pull request.
 3. Update the ticket. A stacked pull request merged into its blocker's branch has not reached the integration branch yet, so its ticket waits until that one is merged too.
 4. Delete the merged branch: `git push origin --delete <branch>` and `git branch -D <branch>`.
 

@@ -1,11 +1,28 @@
-#include "Audio_PCM5101.h"
 #include "SD_Card.h"
 #include "TCA9554PWR.h"
 
+#include "AlarmService.h"
+#include "AudioService.h"
+#include "AudioTest.h"
 #include "ClockService.h"
+#include "CoverService.h"
+#include "DisplayService.h"
+#include "InputService.h"
+#include "Messages.h"
+#include "LibraryService.h"
+#include "PlayerService.h"
 #include "PowerService.h"
+#include "RadioService.h"
 #include "Services.h"
+#include "Settings.h"
+#include "Storage.h"
+#include "SystemService.h"
+#include "TimeZoneService.h"
+#include "TodoService.h"
 #include "UiTask.h"
+#include "UploadService.h"
+#include "UsbCommands.h"
+#include "WifiService.h"
 
 // https://www.youtube.com/nishad2m8
 // https://buymeacoffee.com/nishad2m8
@@ -39,6 +56,7 @@ static bool SdCard_Start()
             break;
         case SD_NO_CARD:
             printf("No SD card\n");
+            Message_Show("No SD card", "Put in a card to play music. The radio, alarms and to-dos still work.");
             break;
         case SD_UNREADABLE:
             printf("SD card is unreadable, a FAT32 card is needed\n");
@@ -50,28 +68,35 @@ static bool SdCard_Start()
     return result == SD_READY;
 }
 
-static bool Audio_Start()
-{
-    return Audio_Init() == ESP_OK;
-}
-
 // Started in this order. See "Adding a service" in docs/feature-design.md
 static const Service SERVICES[] = {
     {"Board", Board_Start},      // The I2C bus and IO expander, used by most of the others
-    {"UI", Ui_Start},
+    {"Storage", Storage_Start},  // Before the services that load their data from it
+    {"Settings", Settings_Start},  // Before the services that use them
+    {"UI", Ui_Start},  // Draws WelcomeScreen, so before the backlight and before anything slow
+    {"Display", Display_Start},  // Turns the backlight on, so after the display is set up
+    {"Input", Input_Start},      // Uses the display, and comes before the SD card so that it works soon
     {"Power", Power_Start},
+    {"Time zone", TimeZone_Start},  // Before the clock, so that its first time is already local
     {"Clock", Clock_Start},
+    {"To-do", Todo_Start},  // Loads the list, and clears its ticks by the clock
+    {"System", System_Start},
     {"SD card", SdCard_Start},   // Can take a few seconds
     {"Audio", Audio_Start},
+#if CONFIG_AUDIO_TEST
+    {"Audio test", AudioTest_Start},
+#endif
+    {"Wi-Fi", Wifi_Start},       // Needs much internal memory, so the others go first
+    {"Radio", Radio_Start},
+    {"Player", Player_Start},
+    {"Alarms", Alarm_Start},     // After the clock and the sound that it uses
+#if CONFIG_USB_COMMANDS
+    {"USB commands", UsbCommands_Start},
+#endif
+    {"Covers", Cover_Start},
+    {"Upload", Upload_Start},  // Off until something turns it on. Cleans up on the SD card
+    {"Library", Library_Start},  // Last, so that the scan takes no memory from the start of the others
 };
-
-static void Log_Free_Memory()
-{
-    printf("Free memory: %u KB internal (largest block %u KB), %u KB PSRAM\n",
-           (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) / 1024),
-           (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) / 1024),
-           (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
-}
 
 // setup() and loop() run on the UI task, see UiTask.h
 void setup()
@@ -81,7 +106,8 @@ void setup()
     delay(500); // Give serial time to initialize
 
     Services_Start(SERVICES, sizeof(SERVICES) / sizeof(SERVICES[0]));
-    Log_Free_Memory();
+    Ui_StartupDone();  // Wi-Fi may still be joining, and the library searching
+    Service_LogMemory("after startup");
 }
 
 void loop()

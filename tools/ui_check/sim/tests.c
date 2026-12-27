@@ -2,11 +2,14 @@
  * Tests for the screen manager, theme and fonts, with a pretend finger. Run by check.py --test.
  * Every screen in SCREENS in main/ui/ui.c is opened and closed 200 times, so new screens are tested too.
  */
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "ui_sim.h"
 #include "ui.h"
+#include "licences/ui_licences.h"
+#include "screens/ui_CurvedTitleTestScreens.h"
 
 #define W 360
 #define H 360
@@ -33,31 +36,108 @@ void ui_sim_name(lv_obj_t * obj, const char * name)
     (void)name;
 }
 
+static bool s_expect_error;
+static char s_error[256];
+
+void ui_sim_error(const char * format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    vsnprintf(s_error, sizeof(s_error), format, args);
+    va_end(args);
+    if(s_expect_error) return;
+    printf("  error: %s\n", s_error);
+    s_failures++;
+}
+
 /* ---- the device ---- */
 static lv_color_t s_buf1[W * H / 10], s_buf2[W * H / 10];
 static lv_indev_data_t s_finger;
+static int s_reads_to_miss;  /* So many reads see no finger, as after reads of the real touch panel that fail for long */
+static bool s_last_read_missed;
+static bool s_was_busy;      /* Since the last read, the UI task had no time for LVGL */
+
+/* Where a finger was seen during a touch */
+typedef struct {
+    uint32_t went_down;
+    bool seen;           /* False if every read during the touch failed */
+    bool left_erase;     /* It was seen outside the main button of a question */
+} touch_t;
+static touch_t s_touch, s_touch_before;
 static uint32_t s_most_screens, s_most_overlays;
+static lv_color_t s_shown[H][W];  /* What is on the display */
 
 static void flush(lv_disp_drv_t * drv, const lv_area_t * area, lv_color_t * pixels)
 {
-    (void)area;
-    (void)pixels;
+    const int width = lv_area_get_width(area);
+    for(int y = area->y1; y <= area->y2; y++, pixels += width) {
+        memcpy(&s_shown[y][area->x1], pixels, width * sizeof(lv_color_t));
+    }
     lv_disp_flush_ready(drv);
+}
+
+/* The display's light, and which touches it keeps from LVGL. The same as IdleTimer in main/impl/ScreenLogic.cpp and
+ * Read_Touch in main/impl/UiTask.cpp, which tests/ui_task_tests.cpp tests. */
+static ui_light_t s_light = UI_LIGHT_ON;
+static enum { NO_FINGER, FINGER_USED, FINGER_IGNORED } s_finger_is;
+static int s_missed_reads;
+static uint32_t s_missed_since;
+
+static void set_light(ui_light_t light)
+{
+    s_light = light;
+    if(light != UI_LIGHT_ON && s_finger_is != NO_FINGER) s_finger_is = FINGER_IGNORED;
+}
+
+static void keep_touches_that_wake(lv_indev_data_t * data)
+{
+    if(data->state == LV_INDEV_STATE_PRESSED) {
+        s_missed_reads = 0;
+        if(s_finger_is == NO_FINGER) {
+            s_finger_is = s_light == UI_LIGHT_ON ? FINGER_USED : FINGER_IGNORED;
+            s_light = UI_LIGHT_ON;
+        }
+    }
+    else if(s_finger_is != NO_FINGER) {
+        if(s_missed_reads++ == 0) s_missed_since = lv_tick_get();
+        if(s_missed_reads >= 4 && lv_tick_elaps(s_missed_since) >= 100) s_finger_is = NO_FINGER;
+    }
+
+    if(s_finger_is != FINGER_IGNORED) return;
+    data->state = LV_INDEV_STATE_RELEASED;
+    lv_indev_wait_release(lv_indev_get_act());
+    ui_MessageDialog_ignore_finger();
 }
 
 static void read_finger(lv_indev_drv_t * drv, lv_indev_data_t * data)
 {
     (void)drv;
     *data = s_finger;
+    s_was_busy = false;
+    s_last_read_missed = s_reads_to_miss > 0;
+    if(s_last_read_missed) {
+        s_reads_to_miss--;
+        data->state = LV_INDEV_STATE_RELEASED;
+    }
+    keep_touches_that_wake(data);
+    if(data->state == LV_INDEV_STATE_PRESSED) {
+        const lv_area_t erase = { 186, 252, 307, 299 };
+        s_touch.seen = true;
+        if(!_lv_area_is_point_on(&erase, &data->point, 0)) s_touch.left_erase = true;
+    }
 }
 
 static void wait(uint32_t ms)
 {
     for(uint32_t t = 0; t < ms; t += TICK_MS) {
         lv_tick_inc(TICK_MS);
+        ui_MessageDialog_set_light(s_light);
         lv_timer_handler();
         /* LVGL also counts the stage, which only holds pictures, and its two layers */
-        const uint32_t screens = lv_disp_get_default()->screen_cnt - 3, overlays = lv_obj_get_child_cnt(lv_layer_top());
+        const uint32_t screens = lv_disp_get_default()->screen_cnt - 3;
+        const uint32_t overlays = lv_obj_get_child_cnt(lv_layer_top()) -
+                                  (ui_is_open(&ui_MessageDialog) || ui_is_open(&ui_LowBatteryScreen)) -  /* Messages */
+                                  ui_is_open(&ui_Screensaver);
         s_most_screens = LV_MAX(s_most_screens, screens);
         s_most_overlays = LV_MAX(s_most_overlays, overlays);
     }
@@ -138,6 +218,27 @@ static void create_dialog(lv_obj_t * screen)
 static const ui_screen_t DIALOG = { .name = "Dialog", .create = create_dialog, .overlay = true };
 
 /* ---- tests ---- */
+/* Right after ui_init(), with the display still holding what it did at power on */
+static void The_welcome_screen_is_drawn_at_once_and_left_for_home(void)
+{
+    memset(s_shown, 0x5A, sizeof(s_shown));
+    lv_refr_now(NULL);  /* As Ui_Start in main/impl/UiTask.cpp does */
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+    int left = 0;
+    for(int y = 0; y < H; y++) {
+        for(int x = 0; x < W; x++) left += s_shown[y][x].full == 0x5A5A;
+    }
+    CHECK(left == 0);
+
+    ui_startup_done();
+    CHECK(ui_is_open(&ui_NowPlayingScreen) && !ui_is_open(&ui_WelcomeScreen));
+    wait(100);
+    SWIPE_RIGHT();
+    ui_back();
+    wait(600);
+    CHECK(ui_is_open(&ui_NowPlayingScreen));  /* Nothing to go back to */
+}
+
 static void Swiping_between_screens(void)
 {
     CHECK(ui_is_open(&ui_WelcomeScreen));
@@ -149,6 +250,227 @@ static void Swiping_between_screens(void)
     CHECK(ui_is_open(&ui_ClockScreen));
     SWIPE_RIGHT();
     CHECK(ui_is_open(&ui_WelcomeScreen) && !ui_is_open(&ui_ClockScreen));
+}
+
+/* ---- NowPlayingScreen ---- */
+static void press(int x, int y);
+static void lift(void);
+static void drag_to(int x, int y);
+static void tap_at(int x, int y);
+
+static const ui_now_playing_t SONG = {
+    .music = UI_MUSIC_READY, .chosen = true, .title = "Yellow", .artist = "Cold play",
+    .playing = true, .position = 10, .seconds = 200,
+};
+
+/* Whether a label with this text can be seen on obj */
+static bool reads(lv_obj_t * obj, const char * text)
+{
+    if(lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) return false;
+    if(lv_obj_check_type(obj, &lv_label_class) && strcmp(lv_label_get_text(obj), text) == 0) return true;
+    for(uint32_t i = 0; i < lv_obj_get_child_cnt(obj); i++) {
+        if(reads(lv_obj_get_child(obj, i), text)) return true;
+    }
+    return false;
+}
+
+#define READS(text) reads(lv_scr_act(), text)
+
+static void Now_playing_is_the_home_screen(void)
+{
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+    SWIPE_RIGHT();  /* Nothing to go back to */
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+    SWIPE_DOWN();
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&ui_NowPlayingScreen));
+    SWIPE_UP();
+    CHECK(!ui_is_open(&ui_QuickSettingsScreen));
+}
+
+static void open_now_playing(const ui_now_playing_t * now)
+{
+    ui_open_now(&ui_WelcomeScreen);  /* So that it is made anew */
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_NowPlayingScreen_set(now);
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    wait(100);
+}
+
+/* The middles of the buttons */
+#define TAP_SHUFFLE()  tap_at(61, 166)
+#define TAP_PREVIOUS() tap_at(118, 166)
+#define TAP_PLAY()     tap_at(175, 166)
+#define TAP_NEXT()     tap_at(232, 166)
+#define TAP_REPEAT()   tap_at(289, 166)
+
+static void The_controls_of_the_home_screen_ask_the_player(void)
+{
+    ui_now_playing_t now = SONG;
+    open_now_playing(&now);
+    CHECK(READS("Yellow") && READS("Cold play") && READS("0:10") && READS("3:20"));
+    TAP_PLAY();
+    TAP_PREVIOUS();
+    TAP_NEXT();
+    CHECK(ui_sim_asked.plays == 1 && ui_sim_asked.previous == 1 && ui_sim_asked.nexts == 1);
+    TAP_SHUFFLE();
+    CHECK(ui_sim_asked.shuffles == 1 && ui_sim_asked.shuffle == 1);
+    TAP_REPEAT();
+    CHECK(ui_sim_asked.repeats == 1 && ui_sim_asked.repeat == UI_REPEAT_ALL);
+
+    /* What is asked for next follows what the player says, not what was tapped */
+    now.shuffle = true;
+    now.repeat = UI_REPEAT_ALL;
+    ui_NowPlayingScreen_set(&now);
+    TAP_SHUFFLE();
+    TAP_REPEAT();
+    CHECK(ui_sim_asked.shuffle == 0 && ui_sim_asked.repeat == UI_REPEAT_ONE);
+    now.repeat = UI_REPEAT_ONE;
+    ui_NowPlayingScreen_set(&now);
+    CHECK(READS("1"));
+    TAP_REPEAT();
+    CHECK(ui_sim_asked.repeat == UI_REPEAT_OFF);
+    CHECK(ui_sim_asked.plays == 1 && ui_sim_asked.seeks == 0 && ui_is_open(&ui_NowPlayingScreen));
+}
+
+static void Dragging_the_progress_bar_seeks(void)
+{
+    ui_now_playing_t now = SONG;
+    open_now_playing(&now);
+    press(100, 230);
+    drag_to(150, 232);
+    drag_to(245, 236);
+    wait(100);
+    CHECK(READS("2:30") && ui_sim_asked.seeks == 0);
+    now.position = 11;  /* The song goes on meanwhile */
+    ui_NowPlayingScreen_set(&now);
+    CHECK(READS("2:30"));
+    lift();
+    CHECK(ui_sim_asked.seeks == 1 && ui_sim_asked.seek == 150);
+    CHECK(ui_is_open(&ui_NowPlayingScreen) && ui_sim_asked.plays == 0);  /* It was no swipe to the right */
+    now.position = 151;
+    ui_NowPlayingScreen_set(&now);
+    CHECK(READS("2:31"));
+
+    /* To both ends and beyond */
+    press(200, 230);
+    drag_to(2, 180);
+    lift();
+    CHECK(ui_sim_asked.seeks == 2 && ui_sim_asked.seek == 0);
+    press(100, 230);
+    drag_to(355, 230);
+    lift();
+    CHECK(ui_sim_asked.seeks == 3 && ui_sim_asked.seek == 200);
+
+    /* The song ends under the finger */
+    press(100, 230);
+    drag_to(245, 230);
+    now.title = "Trouble";
+    now.position = 0;
+    now.seconds = 240;
+    ui_NowPlayingScreen_set(&now);
+    drag_to(250, 230);
+    drag_to(260, 230);
+    wait(100);
+    CHECK(READS("0:00") && READS("4:00"));
+    lift();
+    CHECK(ui_sim_asked.seeks == 3 && READS("0:00"));
+
+    /* A message opens under the finger */
+    press(100, 230);
+    drag_to(245, 230);
+    ui_MessageDialog_open(&(ui_message_t){ .title = "Song skipped", .button = "OK" });
+    wait(100);
+    lift();
+    CHECK(ui_sim_asked.seeks == 3 && READS("0:00"));
+    ui_MessageDialog_close();
+
+    now.seconds = 0;  /* A length that is not known */
+    now.position = 5;
+    ui_NowPlayingScreen_set(&now);
+    CHECK(READS("--:--") && READS("0:05"));
+    press(100, 230);
+    drag_to(200, 230);
+    lift();
+    CHECK(ui_sim_asked.seeks == 3 && READS("0:05"));
+}
+
+static void The_home_screen_says_why_there_is_no_music(void)
+{
+    ui_now_playing_t now = SONG;
+    open_now_playing(&now);
+    static const struct {
+        ui_music_t music;
+        const char * title;
+    } WITHOUT[] = {
+        { UI_MUSIC_NO_CARD, "No SD card" }, { UI_MUSIC_UNREADABLE, "Cannot read card" },
+        { UI_MUSIC_SEARCHING, "Music" }, { UI_MUSIC_NO_SONGS, "No songs" },
+    };
+    for(size_t i = 0; i < sizeof(WITHOUT) / sizeof(WITHOUT[0]); i++) {
+        now.music = WITHOUT[i].music;
+        ui_NowPlayingScreen_set(&now);
+        CHECK(READS(WITHOUT[i].title) && !READS("Yellow") && !READS("0:10") && !READS("Nothing playing"));
+        TAP_PLAY();
+        TAP_SHUFFLE();
+        press(100, 230);
+        drag_to(245, 230);
+        lift();
+    }
+    CHECK(ui_sim_asked.plays == 0 && ui_sim_asked.shuffles == 0 && ui_sim_asked.seeks == 0);
+
+    now.music = UI_MUSIC_READY;
+    now.chosen = false;
+    ui_NowPlayingScreen_set(&now);
+    CHECK(READS("Nothing playing") && !READS("No songs") && !READS("Cold play") && !READS("0:10"));
+    TAP_PREVIOUS();
+    TAP_NEXT();
+    TAP_PLAY();
+    CHECK(ui_sim_asked.previous == 0 && ui_sim_asked.nexts == 0 && ui_sim_asked.plays == 1);
+}
+
+/* The pixels that the title is drawn on */
+static void copy_title(lv_color_t pixels[20][100])
+{
+    for(int y = 0; y < 20; y++) memcpy(pixels[y], &s_shown[13 + y][146], sizeof(pixels[y]));
+}
+
+static void A_long_title_scrolls(void)
+{
+    static lv_color_t before[20][100], after[20][100];
+    ui_now_playing_t now = SONG;
+    open_now_playing(&now);
+    copy_title(before);
+    wait(2000);
+    copy_title(after);
+    CHECK(memcmp(before, after, sizeof(before)) == 0);  /* A short one stands still */
+
+    now.title = "The Great Gig in the Sky (2011 Remastered Version)";
+    ui_NowPlayingScreen_set(&now);
+    wait(100);
+    copy_title(before);
+    wait(2000);
+    copy_title(after);
+    CHECK(memcmp(before, after, sizeof(before)) != 0);
+
+    /* The player says the same every second, which must not start the title again */
+    ui_NowPlayingScreen_set(&now);
+    wait(50);
+    copy_title(before);
+    CHECK(memcmp(before, after, sizeof(before)) != 0);  /* It went on */
+
+    /* Far too long: cut off between two letters, on one line */
+    static char endless[2000] = "a\n", shown[121] = "a ";
+    for(int i = 2; i + 2 < (int)sizeof(endless); i += 2) memcpy(endless + i, "\xC3\x89", 2);
+    endless[2] = 'b';  /* So that byte 120 is the second half of a letter */
+    endless[3] = 'c';
+    endless[4] = 'd';
+    memmove(endless + 5, endless + 6, sizeof(endless) - 6);
+    memcpy(shown, "a bcd", 5);
+    for(int i = 5; i + 2 <= 120; i += 2) memcpy(shown + i, "\xC3\x89", 2);
+    now.title = endless;
+    now.artist = endless;
+    ui_NowPlayingScreen_set(&now);
+    wait(500);
+    CHECK(strlen(shown) == 119 && READS(shown) && !READS(endless));
 }
 
 static void Swiping_down_opens_the_overlay_from_any_screen(void)
@@ -165,6 +487,35 @@ static void Swiping_down_opens_the_overlay_from_any_screen(void)
         CHECK(!ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(screens[i]));
     }
     CHECK(s_clicks == 0);
+}
+
+static void Quick_settings_sliders_mute_and_closing(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    SWIPE_DOWN();
+    ui_sim_asked = (ui_sim_asked_t){ -1, -1, -1 };
+
+    swipe(120, 180, 120, 95);  /* Up on the volume slider: the value follows, and nothing closes */
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_sim_asked.volume > 90);
+    swipe(240, 95, 240, 300);  /* Down on the brightness slider, past its lowest */
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_sim_asked.brightness == 5 && ui_sim_asked.muted == -1);
+
+    swipe(120, 285, 120, 285);  /* Mute, and again */
+    CHECK(ui_sim_asked.muted == 1);
+    swipe(120, 285, 120, 285);
+    CHECK(ui_sim_asked.muted == 0);
+    swipe(120, 285, 120, 285);
+    swipe(120, 180, 120, 220);  /* Changing the volume ends it */
+    CHECK(ui_sim_asked.muted == 0 && ui_sim_asked.volume < 40);
+
+    swipe(180, 180, 180, 180);  /* Between the controls */
+    CHECK(ui_is_open(&ui_QuickSettingsScreen));
+    swipe(30, 180, 30, 180);  /* Beside them */
+    CHECK(!ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&ui_WelcomeScreen));
+
+    SWIPE_DOWN();
+    swipe(180, 300, 180, 100);  /* Starts on the Wi-Fi shortcut */
+    CHECK(!ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&ui_WelcomeScreen));  /* A swipe is not a tap */
 }
 
 static void A_scrolling_list_still_scrolls(void)
@@ -245,6 +596,61 @@ static void Opening_during_a_slide(void)
     CHECK(lv_obj_get_child_cnt(lv_layer_top()) == 0);
 }
 
+/* True if the display shows left, moved to the side by this many pixels, and right next to it */
+static bool shows(lv_color_t left[H][W], lv_color_t right[H][W], int moved)
+{
+    for(int y = 0; y < H; y++) {
+        if(memcmp(&s_shown[y][0], &left[y][moved], (W - moved) * sizeof(lv_color_t)) != 0) return false;
+        if(memcmp(&s_shown[y][W - moved], &right[y][0], moved * sizeof(lv_color_t)) != 0) return false;
+    }
+    return true;
+}
+
+static void A_slide_shows_both_screens_as_they_are(void)
+{
+    static lv_color_t welcome[H][W], clock[H][W];
+    ui_open_now(&ui_ClockScreen);
+    wait(100);
+    memcpy(clock, s_shown, sizeof(clock));
+    ui_back();
+    wait(500);
+    memcpy(welcome, s_shown, sizeof(welcome));
+
+    for(int back = 0; back < 2; back++) {
+        if(back) ui_back();
+        else ui_open(&ui_ClockScreen);
+        int last = 0, positions = 0;
+        for(int t = 0; t < 300; t += TICK_MS) {
+            wait(TICK_MS);
+            int moved = 0;
+            while(moved <= W && !shows(welcome, clock, moved)) moved++;
+            CHECK(moved <= W);  /* Nothing else may be visible, such as a gap between the pictures */
+            if(moved != last) positions++;
+            last = moved;
+        }
+        CHECK(last == (back ? 0 : W) && positions > 10);
+    }
+}
+
+/* Runs first, because the very first slide starts from different positions than later ones */
+static void The_overlay_slides_over_the_screen(void)
+{
+    static lv_color_t welcome[H][W], sliding[H][W];
+    wait(100);
+    memcpy(welcome, s_shown, sizeof(welcome));
+    ui_open(&ui_QuickSettingsScreen);
+    wait(100);
+    memcpy(sliding, s_shown, sizeof(sliding));
+    wait(400);
+    int rows = 1;  /* How much of the overlay had come in from the top. s_shown is now the whole overlay */
+    while(rows < H && (memcmp(sliding, s_shown[H - rows], (size_t)rows * sizeof(sliding[0])) != 0
+                       || memcmp(sliding[rows], welcome[rows], (size_t)(H - rows) * sizeof(sliding[0])) != 0)) rows++;
+    CHECK(rows < H);
+    ui_back();
+    wait(500);
+    CHECK(memcmp(welcome, s_shown, sizeof(welcome)) == 0);
+}
+
 static void A_see_through_overlay_can_open_a_screen(void)
 {
     ui_open(&DIALOG);
@@ -260,6 +666,7 @@ static void Setters_and_names(void)
 {
     ui_ClockScreen_set_time(1, 2);  /* Closed, so nothing happens */
     CHECK(ui_show_screen("ClockScreen") && ui_is_open(&ui_ClockScreen));
+    CHECK(strcmp(lv_label_get_text(lv_obj_get_child(lv_scr_act(), 0)), "--:--") == 0);
     ui_ClockScreen_set_time(0, 5);
     CHECK(strcmp(lv_label_get_text(lv_obj_get_child(lv_scr_act(), 0)), "12:05") == 0);
     CHECK(ui_show_screen("QuickSettingsScreen") && ui_is_open(&ui_QuickSettingsScreen));
@@ -300,6 +707,83 @@ static void Images_are_not_copied(void)
         CHECK(lv_img_decoder_open(&decoded, &image, lv_color_black(), 0) == LV_RES_OK && decoded.img_data == pixels);
         lv_img_decoder_close(&decoded);
     }
+}
+
+/* Draws the open screen into memory, as a slide does, and counts the pixels of this colour */
+static int count_pixels(lv_color_t color)
+{
+    static lv_color_t pixels[W * H];
+    lv_img_dsc_t picture;
+    CHECK(lv_snapshot_take_to_buf(lv_scr_act(), LV_IMG_CF_TRUE_COLOR, &picture, pixels, sizeof(pixels)) == LV_RES_OK);
+    int count = 0;
+    for(int i = 0; i < W * H; i++) count += pixels[i].full == color.full;
+    return count;
+}
+
+static void Curved_title_is_in_the_picture_and_follows_the_theme(void)
+{
+    const lv_color_t blue = ui_colors.text_blue, red = lv_color_hex(0xFF0000);
+    ui_open_now(&ui_CurvedTitleTestScreens[3]);
+    CHECK(ui_CurvedTitle_drawings == 1);
+    CHECK(count_pixels(blue) > 500 && count_pixels(red) == 0);
+    ui_colors.text_blue = red;
+    ui_theme_apply();
+    CHECK(count_pixels(red) > 500 && count_pixels(blue) == 0);
+    ui_colors.text_blue = blue;
+    ui_theme_apply();
+    ui_open_now(&ui_WelcomeScreen);
+    CHECK(ui_CurvedTitle_drawings == 0);
+}
+
+static int s_draws;
+
+static void count_draw(lv_event_t * e)
+{
+    (void)e;
+    s_draws++;
+}
+
+static void Curved_title_is_not_drawn_again_while_nothing_changes(void)
+{
+    ui_open_now(&ui_CurvedTitleTestScreens[3]);
+    lv_obj_t * title = lv_obj_get_child(lv_scr_act(), 0);
+    lv_obj_add_event_cb(title, count_draw, LV_EVENT_DRAW_MAIN, NULL);
+    wait(100);
+    CHECK(s_draws > 0);
+    s_draws = 0;
+    wait(5000);
+    CHECK(s_draws == 0);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void Curved_title_without_memory_is_straight(void)
+{
+    ui_CurvedTitle_no_memory = true;
+    for(int i = 0; i < UI_CURVED_TITLE_TEST_COUNT; i++) {
+        ui_open(&ui_CurvedTitleTestScreens[i]);
+        wait(500);
+        CHECK(ui_is_open(&ui_CurvedTitleTestScreens[i]) && ui_CurvedTitle_drawings == 0);
+        CHECK(count_pixels(ui_colors.text_blue) > 200);
+    }
+    ui_CurvedTitle_no_memory = false;
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void create_wrong_title(lv_obj_t * screen)
+{
+    ui_CurvedTitle_create(screen, &(ui_curved_title_t){ .text = "Messagés", .style = &ui_style_text_title, .size = 28.125f,
+                                                        .x = 98, .y = 16, .width = 164, .height = 100 });
+}
+
+static void Curved_title_reports_a_missing_letter(void)
+{
+    static const ui_screen_t wrong = { .name = "Wrong title", .create = create_wrong_title };
+    s_expect_error = true;
+    ui_open_now(&wrong);
+    s_expect_error = false;
+    CHECK(strstr(s_error, "Messagés") && strstr(s_error, "U+00E9") && strstr(s_error, "make_fonts.py 56"));
+    CHECK(ui_CurvedTitle_drawings == 0 && count_pixels(ui_colors.text_blue) > 200);  /* The device shows it straight */
+    ui_open_now(&ui_WelcomeScreen);
 }
 
 /* A touch that ends without LVGL sending RELEASED must not be remembered */
@@ -374,6 +858,723 @@ static void An_overlay_that_opens_during_a_touch_stays(void)
     ui_open_now(&ui_WelcomeScreen);
 }
 
+/* ---- messages ---- */
+static int s_yes, s_no;
+
+static void on_closed(bool confirmed)
+{
+    if(confirmed) s_yes++;
+    else s_no++;
+}
+
+static const ui_message_t ERROR_MESSAGE = { .title = "No SD card", .text = "Put in a card to play music.", .closed = on_closed };
+static const ui_message_t QUESTION = { .title = "Factory reset?", .text = "This erases your settings.",
+                                       .button = "Erase", .cancel = "Cancel", .closed = on_closed };
+#define TAP(x, y)    swipe(x, y, x, y)
+#define TAP_OK()     TAP(180, 276)
+#define TAP_ERASE()  TAP(247, 276)
+#define TAP_NO()     TAP(113, 276)
+
+/* Opens it, and waits until it takes touches */
+static void open_message(const ui_message_t * message)
+{
+    s_yes = s_no = 0;
+    ui_MessageDialog_open(message);
+    wait(600);
+}
+
+static void press(int x, int y)
+{
+    s_finger.point.x = (lv_coord_t)x;
+    s_finger.point.y = (lv_coord_t)y;
+    s_finger.state = LV_INDEV_STATE_PRESSED;
+    wait(100);
+}
+
+static void lift(void)
+{
+    s_finger.state = LV_INDEV_STATE_RELEASED;
+    wait(200);
+}
+
+static void slide_slowly(int x, int y)
+{
+    while(s_finger.point.x != x || s_finger.point.y != y) {
+        s_finger.point.x = (lv_coord_t)(s_finger.point.x + (s_finger.point.x < x) - (s_finger.point.x > x));
+        s_finger.point.y = (lv_coord_t)(s_finger.point.y + (s_finger.point.y < y) - (s_finger.point.y > y));
+        wait(20);
+    }
+}
+
+static void Lifting_a_finger_does_not_touch_what_just_opened(void)
+{
+    /* The button covers the screen, and so does the finger's place on both overlays */
+    ui_open_now(&BUTTON);
+    wait(100);  /* LVGL places the widgets when it draws them */
+    s_clicks = 0;
+    press(180, 180);
+    CHECK(lv_obj_has_state(lv_obj_get_child(lv_scr_act(), 0), LV_STATE_PRESSED));
+    ui_open(&DIALOG);  /* Its button is under the finger */
+    lift();
+    CHECK(ui_is_open(&DIALOG) && ui_is_open(&BUTTON) && s_clicks == 0);
+    TAP(180, 180);
+    CHECK(!ui_is_open(&DIALOG));
+
+    ui_open_now(&BUTTON);
+    wait(100);
+    press(247, 276);
+    ui_MessageDialog_open(&QUESTION);
+    wait(1000);
+    lift();
+    CHECK(ui_is_open(&ui_MessageDialog) && s_clicks == 0);
+    CHECK(!lv_obj_has_state(lv_obj_get_child(lv_scr_act(), 0), LV_STATE_PRESSED));
+    TAP_NO();
+    CHECK(!ui_is_open(&ui_MessageDialog));
+
+    TAP(180, 180);
+    CHECK(s_clicks == 1);  /* The button still works */
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void A_message_answers_only_to_its_own_taps(void)
+{
+    open_message(&QUESTION);
+    TAP(180, 40);
+    TAP(180, 220);
+    SWIPE_DOWN();
+    SWIPE_LEFT();
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_MessageDialog) && !ui_is_open(&ui_QuickSettingsScreen) && s_yes + s_no == 0);
+    TAP_ERASE();
+    CHECK(!ui_is_open(&ui_MessageDialog) && s_yes == 1 && s_no == 0);
+
+    open_message(&QUESTION);
+    TAP_NO();
+    CHECK(!ui_is_open(&ui_MessageDialog) && s_yes == 0 && s_no == 1);
+    open_message(&QUESTION);
+    SWIPE_UP();
+    CHECK(!ui_is_open(&ui_MessageDialog) && s_yes == 0 && s_no == 1);
+    open_message(&ERROR_MESSAGE);
+    TAP_OK();
+    CHECK(!ui_is_open(&ui_MessageDialog) && s_yes + s_no == 1);
+
+    /* A tap meant for what was there before, such as a key of the keyboard */
+    s_yes = s_no = 0;
+    ui_MessageDialog_open(&QUESTION);
+    wait(200);
+    press(247, 276);
+    wait(1000);
+    lift();
+    CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0);
+    TAP_ERASE();
+    CHECK(s_yes == 1);
+}
+
+static void Only_errors_close_by_themselves(void)
+{
+    open_message(&ERROR_MESSAGE);  /* 38 letters, so 4 + 38 * 0.07 = 6.7 seconds */
+    wait(5500);
+    CHECK(ui_is_open(&ui_MessageDialog));
+    wait(1500);
+    CHECK(!ui_is_open(&ui_MessageDialog) && s_no == 1);
+
+    ui_message_t longer = ERROR_MESSAGE;
+    longer.text = "The file is damaged or has a format that this speaker does not know. The next song plays now.";
+    open_message(&longer);
+    wait(9500);
+    CHECK(ui_is_open(&ui_MessageDialog));
+    wait(2000);
+    CHECK(!ui_is_open(&ui_MessageDialog));
+
+    open_message(&QUESTION);
+    wait(3600 * 1000);
+    CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0);
+    TAP_NO();
+    CHECK(s_no == 1);
+}
+
+static void An_error_that_closes_under_a_finger_presses_nothing(void)
+{
+    ui_open_now(&BUTTON);
+    s_clicks = 0;
+    open_message(&ERROR_MESSAGE);
+    press(180, 100);
+    wait(8000);
+    CHECK(!ui_is_open(&ui_MessageDialog));
+    lift();
+    CHECK(s_clicks == 0);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* Such as the keyboard, whose text is lost if it closes */
+static lv_obj_t * s_typing;
+static int s_typing_lost;
+
+static void create_typing(lv_obj_t * screen)
+{
+    s_typing = lv_label_create(screen);
+    lv_label_set_text(s_typing, "typed");
+}
+
+static void destroy_typing(void) { s_typing_lost++; }
+
+static const ui_screen_t TYPING = { .name = "Typing", .create = create_typing, .destroy = destroy_typing, .overlay = true };
+
+static void A_message_leaves_what_is_below_as_it_was(void)
+{
+    ui_open_now(&ui_ClockScreen);
+    ui_open_now(&TYPING);
+    lv_label_set_text(s_typing, "Blue7");
+    const uint32_t round_layer = lv_obj_get_child_cnt(lv_layer_top());
+    for(int i = 0; i < 3; i++) {
+        open_message(i == 1 ? &ERROR_MESSAGE : &QUESTION);
+        CHECK(ui_is_open(&TYPING) && ui_is_open(&ui_ClockScreen) && ui_is_open(&ui_MessageDialog));
+        if(i == 0) TAP_ERASE();
+        else if(i == 1) wait(10000);
+        else SWIPE_UP();
+        CHECK(ui_is_open(&TYPING) && !ui_is_open(&ui_MessageDialog) && s_typing_lost == 0);
+        CHECK(strcmp(lv_label_get_text(s_typing), "Blue7") == 0 && lv_obj_get_child_cnt(lv_layer_top()) == round_layer);
+    }
+    SWIPE_UP();  /* Swipes go to the overlay again */
+    CHECK(s_typing_lost == 1 && ui_is_open(&ui_ClockScreen));
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static int s_warnings_closed;
+static void on_warning_closed(void) { s_warnings_closed++; }
+
+static void open_warning(int percent)
+{
+    CHECK(ui_LowBatteryScreen_open(percent, false, on_warning_closed));
+    wait(600);
+}
+
+static void A_low_battery_warning_closes_on_a_tap_or_a_swipe(void)
+{
+    ui_open_now(&BUTTON);
+    ui_open_now(&TYPING);
+    s_typing_lost = s_clicks = s_warnings_closed = 0;
+
+    open_warning(20);
+    TAP(180, 130);  /* On the battery picture */
+    CHECK(!ui_is_open(&ui_LowBatteryScreen) && s_warnings_closed == 1);
+    open_warning(10);
+    SWIPE_DOWN();  /* Neither closes it nor opens quick settings */
+    SWIPE_LEFT();
+    CHECK(ui_is_open(&ui_LowBatteryScreen) && !ui_is_open(&ui_QuickSettingsScreen));
+    SWIPE_UP();
+    CHECK(!ui_is_open(&ui_LowBatteryScreen) && s_warnings_closed == 2);
+    open_warning(10);
+    SWIPE_RIGHT();
+    CHECK(!ui_is_open(&ui_LowBatteryScreen) && s_warnings_closed == 3);
+    CHECK(ui_is_open(&TYPING) && ui_is_open(&BUTTON) && s_typing_lost == 0 && s_clicks == 0);
+
+    /* A tap meant for what was there before */
+    ui_LowBatteryScreen_open(10, false, NULL);
+    wait(100);
+    TAP(180, 180);
+    CHECK(ui_is_open(&ui_LowBatteryScreen));
+    wait(600);
+    TAP(180, 180);
+    CHECK(!ui_is_open(&ui_LowBatteryScreen));
+
+    /* It waits for a message, which may be a question */
+    open_message(&QUESTION);
+    CHECK(!ui_LowBatteryScreen_open(10, false, NULL));
+    CHECK(ui_is_open(&ui_MessageDialog) && !ui_is_open(&ui_LowBatteryScreen));
+    TAP_NO();
+    SWIPE_UP();
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void The_good_night_screen_cannot_be_closed(void)
+{
+    open_message(&QUESTION);
+    CHECK(ui_LowBatteryScreen_open(3, true, on_warning_closed));
+    CHECK(ui_is_open(&ui_LowBatteryScreen) && !ui_is_open(&ui_MessageDialog));
+    s_warnings_closed = 0;
+    wait(600);
+    TAP(180, 180);
+    TAP_ERASE();
+    SWIPE_UP();
+    SWIPE_RIGHT();
+    SWIPE_DOWN();
+    wait(10000);
+    CHECK(ui_is_open(&ui_LowBatteryScreen) && s_yes + s_no == 0 && s_warnings_closed == 0);
+    ui_close_message();  /* The device would be asleep by now */
+}
+
+static void A_message_during_a_slide(void)
+{
+    ui_open(&ui_ClockScreen);
+    wait(50);
+    open_message(&QUESTION);
+    CHECK(ui_is_open(&ui_MessageDialog) && ui_is_open(&ui_ClockScreen));
+    TAP_NO();
+    CHECK(!ui_is_open(&ui_MessageDialog) && lv_obj_get_child_cnt(lv_scr_act()) == 6);  /* The clock, not the stage */
+
+    /* While an overlay slides in, and then while it slides out */
+    ui_open(&ui_QuickSettingsScreen);
+    wait(50);
+    open_message(&QUESTION);
+    CHECK(lv_obj_get_child_cnt(lv_layer_top()) == 2);
+    TAP_NO();
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && !lv_obj_has_flag(lv_obj_get_child(lv_layer_top(), 0), LV_OBJ_FLAG_HIDDEN));
+    ui_back();
+    wait(50);
+    open_message(&QUESTION);
+    TAP_NO();
+    CHECK(!ui_is_open(&ui_QuickSettingsScreen) && lv_obj_get_child_cnt(lv_layer_top()) == 0);
+
+    /* The other way round: something slides while a message is open */
+    open_message(&QUESTION);
+    ui_back();
+    wait(500);
+    CHECK(ui_is_open(&ui_WelcomeScreen) && ui_is_open(&ui_MessageDialog));
+    TAP_NO();
+    CHECK(!ui_is_open(&ui_MessageDialog));
+}
+
+static void An_alarm_opens_above_a_message(void)
+{
+    open_message(&ERROR_MESSAGE);
+    ui_open(&TYPING);
+    wait(60 * 1000);
+    lv_obj_t * top = lv_obj_get_child(lv_layer_top(), -1);
+    CHECK(ui_is_open(&TYPING) && lv_obj_get_child(top, 0) == s_typing && !lv_obj_has_flag(top, LV_OBJ_FLAG_HIDDEN));
+    CHECK(ui_is_open(&ui_MessageDialog));  /* Nobody could read it yet */
+    SWIPE_UP();
+    CHECK(!ui_is_open(&TYPING) && ui_is_open(&ui_MessageDialog));
+    wait(8000);
+    CHECK(!ui_is_open(&ui_MessageDialog));
+}
+
+static void Sliding_off_a_button_answers_nothing(void)
+{
+    const int to[][2] = { {113, 276}, {247, 200}, {330, 276}, {180, 276} };
+    for(int i = 0; i < 4; i++) {
+        for(int back = 0; back < 2; back++) {
+            open_message(&QUESTION);
+            press(247, 276);
+            slide_slowly(to[i][0], to[i][1]);
+            if(back) slide_slowly(247, 276);
+            lift();
+            CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0);
+            TAP_NO();
+            CHECK(s_no == 1);
+        }
+    }
+    /* A finger may move on the button */
+    open_message(&QUESTION);
+    press(200, 265);
+    slide_slowly(230, 285);
+    lift();
+    CHECK(s_yes == 1);
+}
+
+/* Its stop button is above Erase */
+static void stop_alarm(lv_event_t * e)
+{
+    (void)e;
+    ui_back();
+}
+
+static void create_alarm(lv_obj_t * screen)
+{
+    lv_obj_t * button = lv_btn_create(screen);
+    lv_obj_set_pos(button, 100, 240);
+    lv_obj_set_size(button, 220, 70);
+    lv_obj_add_event_cb(button, stop_alarm, LV_EVENT_CLICKED, NULL);
+}
+
+static const ui_screen_t ALARM = { .name = "Alarm", .create = create_alarm, .overlay = true };
+
+static void An_alarm_that_closes_above_a_question_answers_nothing(void)
+{
+    /* By itself, under a finger that rests on its button */
+    open_message(&QUESTION);
+    ui_open(&ALARM);
+    wait(1000);
+    press(247, 276);
+    ui_back();
+    wait(1000);
+    lift();
+    CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0);
+
+    /* By a double tap, at several speeds */
+    for(int pause = 40; pause <= 440; pause += 40) {
+        ui_open(&ALARM);
+        wait(1000);
+        press(247, 276);
+        s_finger.state = LV_INDEV_STATE_RELEASED;
+        wait((uint32_t)pause);
+        CHECK(!ui_is_open(&ALARM));
+        press(247, 276);
+        lift();
+        CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0);
+    }
+
+    /* While a finger is on Erase, or was just lifted from it */
+    for(int lifted = 0; lifted < 2; lifted++) {
+        wait(600);
+        press(247, 276);
+        if(lifted) {
+            s_finger.state = LV_INDEV_STATE_RELEASED;
+            wait(50);
+        }
+        ui_open(&ALARM);
+        wait(50);
+        ui_back();
+        lift();
+        CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0);
+    }
+    wait(600);
+    TAP_ERASE();
+    CHECK(s_yes == 1);
+}
+
+static void A_missed_read_is_not_a_lifted_finger(void)
+{
+    /* The finger was there before the question */
+    s_yes = s_no = 0;
+    press(247, 276);
+    ui_MessageDialog_open(&QUESTION);
+    for(int misses = 1; misses <= 3; misses++) {
+        wait(1000);
+        s_reads_to_miss = misses;
+    }
+    wait(1000);
+    lift();
+    CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0);
+
+    /* A swipe that seems to start later is no answer either */
+    press(247, 340);
+    ui_MessageDialog_close();
+    s_no = 0;
+    ui_MessageDialog_open(&QUESTION);
+    wait(1000);
+    s_reads_to_miss = 1;
+    wait(100);
+    swipe(247, 340, 247, 100);
+    CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0);
+
+    /* Missed reads do not spoil a tap, and do not end it */
+    for(int misses = 1; misses <= 3; misses++) {
+        open_message(&QUESTION);
+        press(247, 276);
+        s_reads_to_miss = misses;
+        wait(300);
+        CHECK(ui_is_open(&ui_MessageDialog));
+        lift();
+        CHECK(s_yes == 1);
+    }
+
+    /* The finger that woke the display rests on Erase, and is missed just before and after the UI task was busy */
+    open_message(&QUESTION);
+    set_light(UI_LIGHT_OFF);
+    wait(1000);
+    press(247, 276);
+    CHECK(s_light == UI_LIGHT_ON);
+    wait(1000);
+    s_reads_to_miss = 2;
+    while(s_reads_to_miss == 2) wait(TICK_MS);
+    lv_tick_inc(150);
+    wait(1000);
+    CHECK(s_reads_to_miss == 0);
+    lift();
+    CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0);
+    TAP_ERASE();
+    CHECK(s_yes == 1);
+}
+
+static void A_display_that_dims_or_turns_off_answers_nothing(void)
+{
+    static const ui_light_t LIGHTS[] = { UI_LIGHT_DIMMED, UI_LIGHT_OFF };
+    for(int i = 0; i < 2; i++) {
+        /* The finger rests on Erase, or was just lifted from it */
+        for(int lifted = 0; lifted < 2; lifted++) {
+            open_message(&QUESTION);
+            press(247, 276);
+            if(lifted) {
+                s_finger.state = LV_INDEV_STATE_RELEASED;
+                wait(50);
+            }
+            set_light(LIGHTS[i]);
+            wait(1000);
+            CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0);
+            lift();
+            CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0 && s_light == LIGHTS[i]);
+
+            /* A tap wakes it, and a second one that follows at once is too early */
+            press(247, 276);
+            s_finger.state = LV_INDEV_STATE_RELEASED;
+            wait(150);
+            CHECK(s_light == UI_LIGHT_ON);
+            press(247, 276);
+            lift();
+            CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0);
+            wait(500);
+            TAP_ERASE();
+            CHECK(!ui_is_open(&ui_MessageDialog) && s_yes == 1 && s_no == 0);
+        }
+
+        /* It turns on again at once, while the finger stays */
+        open_message(&QUESTION);
+        press(247, 276);
+        set_light(LIGHTS[i]);
+        if(i) wait(TICK_MS);
+        set_light(UI_LIGHT_ON);
+        wait(1000);
+        lift();
+        CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0);
+
+        /* It is turned on by something else, just before a tap */
+        set_light(LIGHTS[i]);
+        wait(1000);
+        set_light(UI_LIGHT_ON);
+        wait(200);
+        TAP_ERASE();
+        CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0);
+        TAP_NO();
+        CHECK(s_no == 1);
+
+        /* A question waits for as long as it takes */
+        open_message(&QUESTION);
+        set_light(LIGHTS[i]);
+        wait(3600 * 1000);
+        CHECK(ui_is_open(&ui_MessageDialog) && s_yes + s_no == 0 && s_light == LIGHTS[i]);
+        set_light(UI_LIGHT_ON);
+        wait(600);
+        TAP_NO();
+        CHECK(s_no == 1);
+    }
+}
+
+static void An_error_waits_while_the_display_is_off(void)
+{
+    open_message(&ERROR_MESSAGE);  /* 6.7 seconds */
+    wait(5500);
+    set_light(UI_LIGHT_OFF);
+    wait(3600 * 1000);
+    CHECK(ui_is_open(&ui_MessageDialog));
+    set_light(UI_LIGHT_ON);
+    wait(6000);  /* All of its time again */
+    CHECK(ui_is_open(&ui_MessageDialog));
+    wait(1500);
+    CHECK(!ui_is_open(&ui_MessageDialog));
+
+    open_message(&ERROR_MESSAGE);
+    set_light(UI_LIGHT_DIMMED);  /* That can be read */
+    wait(7000);
+    CHECK(!ui_is_open(&ui_MessageDialog));
+    set_light(UI_LIGHT_ON);
+
+    /* A message that opens while it is off, before the display has woken */
+    set_light(UI_LIGHT_OFF);
+    wait(100);
+    open_message(&ERROR_MESSAGE);
+    wait(10000);
+    CHECK(ui_is_open(&ui_MessageDialog));
+    set_light(UI_LIGHT_ON);
+    wait(600);
+    TAP_OK();
+    CHECK(!ui_is_open(&ui_MessageDialog));
+}
+
+/* A user, a touch panel, alarms, messages and a display that do anything at any time. What is true is remembered here, apart from
+ * what the dialog believes, and every yes must agree with it. */
+static uint32_t s_random = 1;
+static uint32_t s_uncovered;
+static bool s_is_covered;
+static ui_light_t s_light_before;
+static int s_random_yes, s_random_no, s_wrong;
+static bool s_asking;
+
+static int choose(int choices)
+{
+    s_random ^= s_random << 13;
+    s_random ^= s_random >> 17;
+    s_random ^= s_random << 5;
+    return (int)(s_random % (uint32_t)choices);
+}
+
+static void open_any(void);
+
+static void on_any_closed(bool confirmed)
+{
+    if(s_asking && confirmed) {
+        s_random_yes++;
+        /* A touch that no read has seen yet does not count. Up to 3 reads fail, so that can take
+         * 120 ms, and s_uncovered can be a tick late */
+        const touch_t * touch = s_touch.seen ? &s_touch : &s_touch_before;
+        const bool lifted = s_finger.state == LV_INDEV_STATE_RELEASED || !s_touch.seen;
+        const bool in_time = (int32_t)(touch->went_down - s_uncovered) >= 500 - 120 - TICK_MS;
+        if(!lifted || touch->left_erase || s_is_covered || !in_time || s_light != UI_LIGHT_ON) {
+            s_wrong++;
+            printf("  wrong: lifted %d, left the button %d, covered %d, %d ms after it was visible\n", lifted, touch->left_erase,
+                   s_is_covered, (int)(touch->went_down - s_uncovered));
+        }
+    }
+    else if(s_asking) s_random_no++;
+    if(choose(2)) open_any();  /* The next in the queue */
+}
+
+static void open_any(void)
+{
+    if(ui_is_open(&ui_MessageDialog)) return;
+    s_asking = choose(4) != 0;
+    ui_message_t message = s_asking ? QUESTION : ERROR_MESSAGE;
+    message.closed = on_any_closed;
+    ui_MessageDialog_open(&message);
+    s_is_covered = false;
+    s_uncovered = lv_tick_get();
+}
+
+static void step(void)
+{
+    wait(TICK_MS);
+    if(s_is_covered && !ui_is_open(&ALARM)) {
+        s_is_covered = false;
+        s_uncovered = lv_tick_get();
+    }
+    if(s_light == UI_LIGHT_ON && s_light_before != UI_LIGHT_ON) s_uncovered = lv_tick_get();
+    s_light_before = s_light;
+}
+
+static void open_alarm(void)
+{
+    if(ui_is_open(&ALARM)) return;
+    ui_open(&ALARM);
+    s_is_covered = ui_is_open(&ui_MessageDialog);
+}
+
+static void Only_a_clean_tap_says_yes_whatever_happens(void)
+{
+    static const ui_screen_t * const BELOW[] = { &ui_WelcomeScreen, &ui_ClockScreen, &BUTTON };
+    int taps = 0, x_speed = 0, y_speed = 0, stays = 0;
+    s_random_yes = s_random_no = s_wrong = 0;
+    ui_open_now(&ui_WelcomeScreen);
+    for(int i = 0; i < 400000; i++) {
+        /* The finger goes down mostly near Erase, stays 40 ms to 2 s, and moves slowly, fast or not at all */
+        if(stays-- <= 0) {
+            const bool down = s_finger.state == LV_INDEV_STATE_RELEASED;
+            stays = 4 + choose(choose(2) ? 20 : 200);
+            if(down) {
+                s_finger.point.x = (lv_coord_t)(choose(4) ? 170 + choose(160) : choose(W));
+                s_finger.point.y = (lv_coord_t)(choose(4) ? 240 + choose(70) : choose(H));
+                const int speed = choose(3);
+                x_speed = speed ? choose(2 * speed * speed + 1) - speed * speed : 0;
+                y_speed = speed ? choose(2 * speed * speed + 1) - speed * speed : 0;
+                if(s_touch.seen) s_touch_before = s_touch;
+                s_touch = (touch_t){ .went_down = lv_tick_get() };
+            }
+            s_finger.state = down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+        }
+        else if(s_finger.state == LV_INDEV_STATE_PRESSED && i % 3 == 0) {
+            s_finger.point.x = (lv_coord_t)LV_CLAMP(0, s_finger.point.x + x_speed, W - 1);
+            s_finger.point.y = (lv_coord_t)LV_CLAMP(0, s_finger.point.y + y_speed, H - 1);
+        }
+        /* Never more than 3 reads fail in a row. The UI task is sometimes busy, but not at the same time */
+        if(choose(60) == 0 && !s_last_read_missed && !s_was_busy) s_reads_to_miss = 1 + choose(3);
+        if(choose(150) == 0 && !s_last_read_missed && s_reads_to_miss == 0) {
+            lv_tick_inc((uint32_t)choose(600));
+            s_was_busy = true;
+        }
+        if(choose(80) == 0) open_any();
+        /* One of these at a time, because an alarm that closes before it was drawn covers nothing */
+        if(choose(200) == 0) open_alarm();
+        else if(choose(100) == 0 && ui_is_open(&ALARM)) ui_back();
+        else if(choose(500) == 0) ui_open(BELOW[choose(3)]);
+        /* A display that is on again before anybody saw it off was never off */
+        if(choose(600) == 0) set_light(choose(3) ? UI_LIGHT_OFF : UI_LIGHT_DIMMED);
+        else if(s_light != UI_LIGHT_ON && choose(300) == 0) set_light(UI_LIGHT_ON);
+        step();
+
+        /* Now and then things calm down, and then a clean tap must work, also when some reads fail */
+        if(i % 400 == 0) {
+            s_finger.state = LV_INDEV_STATE_RELEASED;
+            s_reads_to_miss = 0;
+            set_light(UI_LIGHT_ON);
+            wait(500);
+            if(ui_is_open(&ALARM)) ui_back();
+            while(ui_is_open(&ui_MessageDialog)) ui_MessageDialog_close();
+            const int yes = s_yes;
+            ui_MessageDialog_open(&QUESTION);
+            wait(700);
+            press(190 + choose(114), 256 + choose(40));
+            CHECK(s_yes == yes);
+            s_reads_to_miss = choose(4);
+            wait((uint32_t)choose(1000));
+            CHECK(s_yes == yes && ui_is_open(&ui_MessageDialog));
+            s_finger.state = LV_INDEV_STATE_RELEASED;
+            wait(250);
+            CHECK(s_yes == yes + 1 && !ui_is_open(&ui_MessageDialog));
+            taps++;
+            stays = 0;
+        }
+    }
+    s_finger.state = LV_INDEV_STATE_RELEASED;
+    s_reads_to_miss = 0;
+    set_light(UI_LIGHT_ON);
+    wait(500);
+    while(ui_is_open(&ui_MessageDialog)) ui_MessageDialog_close();
+    ui_open_now(&ui_WelcomeScreen);
+    wait(500);
+    printf("  %d clean taps, and %d yes and %d no at random\n", taps, s_random_yes, s_random_no);
+    CHECK(s_wrong == 0);
+    CHECK(s_random_yes > 50 && s_random_no > 50);  /* The test means something */
+}
+
+/* Names of files can be anything */
+static void Strange_texts_do_no_harm(void)
+{
+    static const char * const texts[] = { "", " ", "\n", "\n\n\n\n\n\n", "ends in a space ", "\xC3", "cut \xE2\x82", "\xFF\xFE \x80",
+                                          "OneWordThatIsSoLongThatItDoesNotFitOnOneLineAndHasNoPlaceToBreakItAnywhere" };
+    for(size_t i = 0; i < sizeof(texts) / sizeof(texts[0]); i++) {
+        open_message(&(ui_message_t){ .title = texts[i], .text = texts[i], .button = texts[i], .cancel = texts[i], .closed = on_closed });
+        TAP_ERASE();
+        CHECK(s_yes == 1);
+    }
+    open_message(&(ui_message_t){0});
+    TAP_OK();
+    CHECK(!ui_is_open(&ui_MessageDialog));
+}
+
+/* As UiTask.cpp does with messages that wait */
+static int s_waiting;
+
+static void open_next(bool confirmed)
+{
+    on_closed(confirmed);
+    if(s_waiting-- <= 0) return;
+    ui_message_t next = s_waiting % 2 ? ERROR_MESSAGE : QUESTION;
+    next.closed = open_next;
+    if(s_waiting % 7 == 0) next.text = "A text that is much longer than the four lines that fit on the screen, so that LVGL "
+                                           "has to cut it off and put dots at the end, for which it needs some memory too";
+    ui_MessageDialog_open(&next);
+}
+
+static void Hundreds_of_messages_lose_no_memory(void)
+{
+    lv_mem_monitor_t before, after;
+    for(int round = 0; round < 2; round++) {  /* The first may allocate things that are kept */
+        lv_mem_monitor(&before);
+        s_yes = s_no = 0;
+        s_waiting = 500;
+        open_next(false);
+        for(int i = 0; i < 500; i++) {
+            CHECK(ui_is_open(&ui_MessageDialog));
+            wait(600);
+            if(i % 3 == 0) SWIPE_UP();
+            else TAP(200, 276);  /* On both main buttons */
+        }
+        CHECK(!ui_is_open(&ui_MessageDialog) && s_yes == 333 && s_no == 168);
+        lv_mem_monitor(&after);
+    }
+    printf("  %d blocks and %d bytes more in use\n", (int)(after.used_cnt - before.used_cnt), (int)(before.free_size - after.free_size));
+    CHECK(after.used_cnt == before.used_cnt && after.free_size == before.free_size);
+}
+
 /* A drawing area over the whole screen, and one over the left half */
 static int s_drawn;
 
@@ -418,6 +1619,7 @@ static void Dragging_a_widget_that_opted_out_is_not_a_swipe(void)
     CHECK(ui_is_open(&DRAWING) && !ui_is_open(&ui_QuickSettingsScreen));
 
     ui_open_now(&HALF_DRAWING);
+    wait(100);  /* LVGL places the widgets when it draws them */
     swipe(90, 10, 90, 300);
     CHECK(!ui_is_open(&ui_QuickSettingsScreen));
     swipe(270, 10, 270, 300);
@@ -425,18 +1627,1984 @@ static void Dragging_a_widget_that_opted_out_is_not_a_swipe(void)
     ui_open_now(&ui_WelcomeScreen);
 }
 
+/* ---- the keyboard ---- */
+static char s_typed[UI_KEYBOARD_MAX_LENGTH + 1];
+static int s_confirmed;
+
+static void on_confirmed(const char * text)
+{
+    s_confirmed++;
+    lv_snprintf(s_typed, sizeof(s_typed), "%s", text);
+    CHECK(!ui_is_open(&ui_KeyboardScreen));
+}
+
+static void open_keyboard(const char * text, int max_length, bool password)
+{
+    s_confirmed = 0;
+    s_typed[0] = '\0';
+    ui_KeyboardScreen_open(&(ui_keyboard_t){ .prompt = "Prompt", .text = text, .max_length = (uint16_t)max_length,
+                                             .password = password, .confirmed = on_confirmed });
+    wait(500);
+    CHECK(ui_is_open(&ui_KeyboardScreen));
+}
+
+static void tap(int x, int y)
+{
+    s_finger.point.x = (lv_coord_t)x;
+    s_finger.point.y = (lv_coord_t)y;
+    s_finger.state = LV_INDEV_STATE_PRESSED;
+    wait(50);
+    s_finger.state = LV_INDEV_STATE_RELEASED;
+    wait(50);
+}
+
+#define TAP_SHIFT()  tap(48, 248)
+#define TAP_DELETE() tap(300, 248)
+#define TAP_PAGE()   tap(120, 308)
+#define TAP_SPACE()  tap(183, 308)
+#define TAP_SHOW()   tap(272, 43)
+#define TAP_CANCEL() tap(87, 43)
+#define TAP_RETURN() do { tap(246, 308); wait(500); } while(0)
+
+static lv_obj_t * find_key(char character)
+{
+    lv_obj_t * screen = lv_obj_get_child(lv_layer_top(), 0);
+    for(uint32_t i = 0; screen && i < lv_obj_get_child_cnt(screen); i++) {
+        lv_obj_t * obj = lv_obj_get_child(screen, (int32_t)i);
+        if(!lv_obj_check_type(obj, &lv_label_class) || lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) continue;
+        const char * text = lv_label_get_text(obj);
+        if(text[0] == character && text[1] == '\0') return obj;
+    }
+    return NULL;
+}
+
+/* What the user reads above the keys */
+static const char * shown_text(void)
+{
+    lv_obj_t * screen = lv_obj_get_child(lv_layer_top(), 0);
+    for(uint32_t i = 0; i < lv_obj_get_child_cnt(screen); i++) {
+        lv_obj_t * obj = lv_obj_get_child(screen, (int32_t)i);
+        if(lv_obj_get_child_cnt(obj) == 2) return lv_label_get_text(lv_obj_get_child(obj, 0));
+    }
+    return "";
+}
+
+static void type(const char * text)
+{
+    for(; *text; text++) {
+        if(*text == ' ') {
+            TAP_SPACE();
+            continue;
+        }
+        lv_obj_t * key = find_key(*text);
+        for(int i = 0; !key && i < 4; i++) {  /* Look on the other pages */
+            if(i % 2 == 0) TAP_SHIFT();
+            else TAP_PAGE();
+            key = find_key(*text);
+        }
+        if(!key) {
+            printf("  no key types '%c'\n", *text);
+            s_failures++;
+            continue;
+        }
+        tap((key->coords.x1 + key->coords.x2) / 2, (key->coords.y1 + key->coords.y2) / 2);
+    }
+}
+
+static void Keyboard_types_every_password_character(void)
+{
+    char all[96] = "";
+    for(int i = 0; i < 95; i++) all[i] = (char)(' ' + i);
+    open_keyboard(NULL, 127, true);
+    type(all);
+    TAP_RETURN();
+    CHECK(s_confirmed == 1 && strcmp(s_typed, all) == 0);
+    CHECK(!ui_is_open(&ui_KeyboardScreen) && ui_is_open(&ui_WelcomeScreen));
+}
+
+static void Keyboard_stops_at_the_maximum_length(void)
+{
+    open_keyboard(NULL, 5, false);
+    type("abcdefg");
+    TAP_RETURN();
+    CHECK(strcmp(s_typed, "abcde") == 0);
+    open_keyboard("abcdefg", 5, false);
+    TAP_RETURN();
+    CHECK(strcmp(s_typed, "abcde") == 0);
+    open_keyboard(NULL, 0, false);  /* As long as possible */
+    for(int i = 0; i < UI_KEYBOARD_MAX_LENGTH + 3; i++) TAP_SPACE();
+    TAP_RETURN();
+    CHECK(strlen(s_typed) == UI_KEYBOARD_MAX_LENGTH);
+}
+
+static void Keyboard_hides_and_shows_a_password(void)
+{
+    open_keyboard(NULL, 63, true);
+    type("aB1");
+    CHECK(strcmp(shown_text(), "•••") == 0);
+    TAP_SHOW();
+    CHECK(strcmp(shown_text(), "aB1") == 0);
+    TAP_SHOW();
+    CHECK(strcmp(shown_text(), "•••") == 0);
+    TAP_RETURN();
+    CHECK(strcmp(s_typed, "aB1") == 0);
+}
+
+/* The end of the text and the cursor stay inside the field */
+static void Keyboard_shows_the_end_of_long_text(void)
+{
+    open_keyboard(NULL, 63, false);
+    for(int i = 0; i < 62; i++) {
+        TAP_SPACE();
+        lv_obj_t * screen = lv_obj_get_child(lv_layer_top(), 0), * field = NULL;
+        for(uint32_t c = 0; c < lv_obj_get_child_cnt(screen); c++) {
+            if(lv_obj_get_child_cnt(lv_obj_get_child(screen, (int32_t)c)) == 2) field = lv_obj_get_child(screen, (int32_t)c);
+        }
+        const lv_area_t * label = &lv_obj_get_child(field, 0)->coords, * cursor = &lv_obj_get_child(field, 1)->coords;
+        CHECK(cursor->x1 == label->x2 + 1 && cursor->x2 <= field->coords.x2);
+        CHECK(label->x1 >= field->coords.x1 || cursor->x2 >= field->coords.x2 - 2);
+    }
+    TAP_CANCEL();
+    wait(500);
+}
+
+/* Without anything black, unlike the real screens */
+static void create_nothing(lv_obj_t * screen) { (void)screen; }
+
+static const ui_screen_t EMPTY = { .name = "Empty", .create = create_nothing };
+
+/* The pictures of the last slide. They stay in memory after it */
+static const lv_color_t * s_pictures[2];
+
+static void find_pictures(void)
+{
+    for(int i = 0; i < 2; i++) s_pictures[i] = ui_screen_picture(i);
+}
+
+static int count_pixels_in(const lv_color_t * pixels, const lv_area_t * area, lv_color_t color)
+{
+    int count = 0;
+    for(int y = area->y1; y <= area->y2; y++) {
+        for(int x = area->x1; x <= area->x2; x++) count += pixels[y * W + x].full == color.full;
+    }
+    return count;
+}
+
+/* Text and the key preview are black. Nothing else in these places is */
+static void check_no_picture_has_the_password(void)
+{
+    const lv_area_t field = { 48, 54, 311, 79 }, preview = { 52, 53, 95, 102 };
+    for(int i = 0; i < 2; i++) {
+        CHECK(count_pixels_in(s_pictures[i], &field, ui_colors.text) == 0);
+        CHECK(count_pixels_in(s_pictures[i], &preview, ui_colors.text) == 0);
+    }
+}
+
+static void A_password_is_never_in_the_pictures(void)
+{
+    const lv_area_t key = { 20, 107, 44, 154 }, field = { 48, 54, 311, 79 };  /* Q */
+    find_pictures();
+
+    /* Text that is no secret does slide, which proves that this test looks in the right place */
+    open_keyboard("secret", 63, false);
+    ui_open(&EMPTY);
+    CHECK(count_pixels_in(s_pictures[0], &key, ui_colors.key) > 100);
+    CHECK(count_pixels_in(s_pictures[0], &field, ui_colors.text) > 100);
+    wait(500);
+    ui_open_now(&ui_WelcomeScreen);
+
+    for(int i = 0; i < 9; i++) {
+        /* The last three have a message: it closed again, it is open, or it is open while something else is below */
+        const int way = i < 6 ? i : 4;
+        ui_KeyboardScreen_open(&(ui_keyboard_t){ .text = "secret", .password = true });
+        check_no_picture_has_the_password();  /* Sliding in */
+        wait(500);
+        TAP_SHOW();
+        CHECK(strcmp(shown_text(), "secret") == 0);
+        if(i >= 6) {
+            open_message(&QUESTION);
+            check_no_picture_has_the_password();
+            if(i == 6) TAP_NO();
+            if(i == 8) ui_open(&ui_QuickSettingsScreen);
+            check_no_picture_has_the_password();
+        }
+        if(way == 0) TAP_CANCEL();
+        if(way == 1) swipe(180, 70, 180, 5);
+        if(way == 2) TAP_RETURN();
+        if(way == 3) ui_open(&ui_QuickSettingsScreen);  /* Another overlay, such as a message */
+        if(way == 4) ui_open(&EMPTY);          /* Such as when an alarm rings */
+        if(way == 5) {
+            s_finger.point.x = 32;  /* The same, while Q is pressed */
+            s_finger.point.y = 130;
+            s_finger.state = LV_INDEV_STATE_PRESSED;
+            wait(100);
+            ui_open(&EMPTY);
+            CHECK(count_pixels_in(s_pictures[0], &key, ui_colors.key) < 100);
+        }
+        CHECK(!ui_is_open(&ui_KeyboardScreen));
+        check_no_picture_has_the_password();
+        wait(500);
+        s_finger.state = LV_INDEV_STATE_RELEASED;
+        wait(50);
+        ui_MessageDialog_close();
+        check_no_picture_has_the_password();
+        ui_open_now(&ui_WelcomeScreen);
+    }
+}
+
+static void Closing_the_keyboard_cancels_and_wipes(void)
+{
+    for(int way = 0; way < 4; way++) {
+        open_keyboard(NULL, 63, true);
+        TAP_SHOW();
+        type("secret");
+        const char * text = shown_text();  /* The keyboard's own memory, not a copy */
+        CHECK(strcmp(text, "secret") == 0);
+        if(way == 0) TAP_CANCEL();
+        if(way == 1) swipe(180, 70, 180, 5);
+        if(way == 2) ui_open(&ui_ClockScreen);  /* Such as when an alarm rings */
+        if(way == 3) TAP_RETURN();
+        wait(500);
+        CHECK(!ui_is_open(&ui_KeyboardScreen) && s_confirmed == (way == 3));
+        for(int i = 0; i < 6; i++) CHECK(text[i] == '\0');
+        ui_open_now(&ui_WelcomeScreen);
+    }
+    open_keyboard(NULL, 63, false);
+    CHECK(shown_text()[0] == '\0');
+    TAP_CANCEL();
+    wait(500);
+}
+
+static void Keyboard_deletes(void)
+{
+    open_keyboard("abcdefghijkl", 63, false);
+    TAP_DELETE();
+    CHECK(strcmp(shown_text(), "abcdefghijk") == 0);
+    s_finger.state = LV_INDEV_STATE_PRESSED;  /* Hold it */
+    wait(700);
+    s_finger.state = LV_INDEV_STATE_RELEASED;
+    wait(50);
+    CHECK(strlen(shown_text()) < 10 && strlen(shown_text()) > 3);
+    for(int i = 0; i < 15; i++) TAP_DELETE();
+    CHECK(shown_text()[0] == '\0');
+    TAP_RETURN();
+    CHECK(s_confirmed == 1 && s_typed[0] == '\0');
+}
+
+static void Keyboard_shift(void)
+{
+    open_keyboard(NULL, 63, false);  /* Starts with a capital, unlike a password */
+    tap(32, 130);
+    tap(32, 130);
+    TAP_SHIFT();
+    tap(32, 130);
+    tap(32, 130);
+    TAP_SHIFT();
+    TAP_SHIFT();  /* Locks */
+    tap(32, 130);
+    tap(32, 130);
+    TAP_SHIFT();
+    tap(32, 130);
+    TAP_SHIFT();
+    wait(500);
+    TAP_SHIFT();  /* Too late to lock */
+    tap(32, 130);
+    TAP_RETURN();
+    CHECK(strcmp(s_typed, "QqQqQQqq") == 0);
+}
+
+static void Keys_reach_the_round_edge(void)
+{
+    open_keyboard(NULL, 63, true);
+    tap(22, 105);
+    tap(338, 105);
+    tap(3, 185);
+    tap(356, 185);
+    tap(85, 330);   /* 123 */
+    tap(22, 130);
+    tap(20, 260);   /* #+= */
+    tap(338, 130);
+    tap(340, 260);  /* Delete */
+    tap(338, 130);
+    tap(105, 340);  /* ABC */
+    tap(183, 355);  /* Space */
+    CHECK(ui_is_open(&ui_KeyboardScreen));
+    tap(275, 330);  /* Return */
+    wait(500);
+    CHECK(s_confirmed == 1 && strcmp(s_typed, "qpal1= ") == 0);
+}
+
+static void Sliding_over_keys_changes_the_key(void)
+{
+    open_keyboard(NULL, 63, true);
+    swipe(32, 130, 63, 130);     /* Q to W */
+    swipe(32, 130, 40, 132);     /* The finger only rolled */
+    swipe(316, 130, 316, 20);    /* Off the keyboard, so nothing is typed */
+    swipe(40, 190, 300, 190);    /* Would be a swipe elsewhere. A to L */
+    swipe(48, 190, 48, 330);     /* A to 123 */
+    CHECK(ui_is_open(&ui_KeyboardScreen) && !ui_is_open(&ui_QuickSettingsScreen));
+    CHECK(find_key('5') != NULL);
+    TAP_RETURN();
+    CHECK(strcmp(s_typed, "wql") == 0);
+}
+
+static void on_too_short(const char * text)
+{
+    s_confirmed++;
+    ui_KeyboardScreen_open(&(ui_keyboard_t){ .prompt = "Too short", .text = text, .confirmed = on_confirmed });
+}
+
+static void Keyboard_can_open_again_when_it_closes(void)
+{
+    s_confirmed = 0;
+    ui_KeyboardScreen_open(&(ui_keyboard_t){ .prompt = "Password", .password = true, .confirmed = on_too_short });
+    wait(500);
+    type("abc");
+    TAP_RETURN();
+    CHECK(ui_is_open(&ui_KeyboardScreen) && strcmp(shown_text(), "abc") == 0);
+    type("d");
+    TAP_RETURN();
+    CHECK(s_confirmed == 2 && strcmp(s_typed, "abcd") == 0 && !ui_is_open(&ui_KeyboardScreen));
+}
+
+static void Typing_test_screen(void)
+{
+    ui_open_now(&ui_KeyboardTestScreen);
+    for(int i = 0; i < 4; i++) {
+        tap(180, 250);
+        wait(500);
+        type(i == 1 ? "Blue" : "Blue7!kite_42#mQ");
+        TAP_RETURN();
+        const char * results = lv_label_get_text(lv_obj_get_child(lv_scr_act(), 4));
+        if(i == 2) CHECK(strstr(results, "1: right") && strstr(results, "\n2: wrong") && strstr(results, "\n3: right"));
+        if(i == 3) CHECK(strstr(results, "1: right") == results && !strstr(results, "2:"));
+    }
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* ---- the keyboard with messages, and with a display that turns off ---- */
+static bool a_key_looks_pressed(void)
+{
+    lv_obj_t * screen = lv_obj_get_child(lv_layer_top(), 0);
+    for(uint32_t i = 0; i < lv_obj_get_child_cnt(screen); i++) {
+        if(lv_obj_has_state(lv_obj_get_child(screen, (int32_t)i), LV_STATE_PRESSED)) return true;
+    }
+    return false;
+}
+
+static void A_message_over_the_keyboard_keeps_the_text(void)
+{
+    open_keyboard(NULL, 63, true);
+    TAP_SHOW();
+    type("aB");
+    TAP_PAGE();
+    const char * text = shown_text();  /* The keyboard's own memory */
+    for(int way = 0; way < 4; way++) {
+        open_message(way == 1 ? &ERROR_MESSAGE : &QUESTION);
+        CHECK(ui_is_open(&ui_KeyboardScreen) && strcmp(text, "aB") == 0);
+        if(way == 0) TAP_ERASE();  /* Also the place of a key */
+        if(way == 1) wait(10000);
+        if(way == 2) TAP_NO();
+        if(way == 3) SWIPE_UP();
+        CHECK(!ui_is_open(&ui_MessageDialog) && ui_is_open(&ui_KeyboardScreen) && s_confirmed == 0);
+        CHECK(shown_text() == text && strcmp(text, "aB") == 0 && find_key('5') != NULL && !a_key_looks_pressed());
+    }
+
+    /* A finger that is on a key when the message opens, or on its place when the message closes, types nothing */
+    press(32, 130);
+    CHECK(a_key_looks_pressed());
+    ui_MessageDialog_open(&QUESTION);
+    wait(1000);
+    lift();
+    CHECK(ui_is_open(&ui_MessageDialog) && !a_key_looks_pressed());
+    press(32, 130);
+    ui_MessageDialog_close();
+    wait(1000);
+    lift();
+    CHECK(strcmp(text, "aB") == 0 && !a_key_looks_pressed());
+
+    /* Delete stops too */
+    press(300, 248);
+    ui_MessageDialog_open(&QUESTION);
+    wait(2000);
+    ui_MessageDialog_close();
+    wait(2000);
+    lift();
+    CHECK(strcmp(text, "aB") == 0);
+
+    type("1c");
+    TAP_RETURN();
+    CHECK(s_confirmed == 1 && strcmp(s_typed, "aB1c") == 0);
+    for(int i = 0; i < 4; i++) CHECK(text[i] == '\0');
+
+    /* Something that closes the keyboard below a message wipes the text too */
+    open_keyboard(NULL, 63, true);
+    TAP_SHOW();
+    type("aB");
+    text = shown_text();
+    open_message(&QUESTION);
+    ui_open(&ui_ClockScreen);
+    CHECK(!ui_is_open(&ui_KeyboardScreen) && ui_is_open(&ui_MessageDialog) && text[0] == '\0' && text[1] == '\0');
+    wait(500);
+    TAP_NO();
+    CHECK(s_confirmed == 0);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* tap() holds a key for 50 ms and lifts the finger for 50 ms */
+static void Fast_typing_loses_no_letters_after_a_message(void)
+{
+    static const char TEXT[] = "thequickbrownfoxjumpsoverthelazydog";
+    for(int way = 0; way < 3; way++) {
+        for(int pause = TICK_MS; pause <= 100; pause += TICK_MS) {  /* At every moment between two reads */
+            open_keyboard(NULL, 63, true);
+            type("ab");
+            open_message(&QUESTION);
+            if(way == 0) {
+                TAP_ERASE();
+                wait((uint32_t)pause);
+            }
+            if(way == 1) {
+                ui_MessageDialog_close();
+                wait((uint32_t)pause + 30);  /* LVGL must read once that there is no finger */
+            }
+            if(way == 2) {  /* Under a finger, which types nothing. The next one does */
+                press(32, 130);
+                ui_MessageDialog_close();
+                wait((uint32_t)pause);
+                s_finger.state = LV_INDEV_STATE_RELEASED;
+                wait(50);
+            }
+            CHECK(!ui_is_open(&ui_MessageDialog));
+            type(TEXT);
+            TAP_RETURN();
+            CHECK(strncmp(s_typed, "ab", 2) == 0 && strcmp(s_typed + 2, TEXT) == 0);
+        }
+    }
+}
+
+static void A_display_that_dims_or_turns_off_keeps_the_text(void)
+{
+    static const ui_light_t LIGHTS[] = { UI_LIGHT_DIMMED, UI_LIGHT_OFF };
+    static const int KEYS[][2] = { {32, 130}, {300, 248}, {183, 308}, {246, 308} };  /* Q, delete, space, return */
+    for(int i = 0; i < 2; i++) {
+        open_keyboard(NULL, 63, true);
+        TAP_SHOW();
+        type("abc");
+        for(int key = 0; key < 4; key++) {
+            /* The finger was there before */
+            press(KEYS[key][0], KEYS[key][1]);
+            CHECK(a_key_looks_pressed());
+            set_light(LIGHTS[i]);
+            wait(2000);
+            CHECK(!a_key_looks_pressed() && strcmp(shown_text(), "abc") == 0);
+            lift();
+            CHECK(s_light == LIGHTS[i]);
+
+            /* It wakes the display */
+            press(KEYS[key][0], KEYS[key][1]);
+            CHECK(s_light == UI_LIGHT_ON && !a_key_looks_pressed());
+            wait(2000);
+            lift();
+            CHECK(ui_is_open(&ui_KeyboardScreen) && s_confirmed == 0 && strcmp(shown_text(), "abc") == 0);
+
+            /* It turns on again by itself, while the finger stays */
+            press(KEYS[key][0], KEYS[key][1]);
+            set_light(LIGHTS[i]);
+            set_light(UI_LIGHT_ON);
+            wait(2000);
+            lift();
+            CHECK(ui_is_open(&ui_KeyboardScreen) && s_confirmed == 0 && strcmp(shown_text(), "abc") == 0);
+        }
+        type("d");
+        TAP_RETURN();
+        CHECK(s_confirmed == 1 && strcmp(s_typed, "abcd") == 0);
+    }
+}
+
+/* ---- settings ---- */
+#define ROW_Y(slot) (84 + 64 * (slot))  /* The middle of the row in this place, 0 to 3 */
+
+static void tap_at(int x, int y)
+{
+    wait(50);  /* Or a screen that just opened has no layout yet */
+    press(x, y);
+    lift();
+    wait(400);
+}
+
+/* The list of a settings page, which is its only child */
+static lv_obj_t * settings_list(void)
+{
+    return lv_obj_get_child(lv_scr_act(), 0);
+}
+
+static void Every_settings_row_opens_its_page_wherever_it_is_tapped(void)
+{
+    static const int X[] = { 60, 180, 300 };
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open(&ui_SettingsScreen);
+    wait(500);
+    int pages = 0;
+    for(int i = 0; ui_SettingsScreen_page(i); i++) {
+        /* Four rows fit, so the later ones are scrolled into the last place */
+        ui_SettingsList_scroll_to(settings_list(), (lv_coord_t)(64 * LV_MAX(0, i - 3)));
+        for(int x = 0; x < 3; x++) {
+            for(int y = -24; y <= 24; y += 24) {
+                tap_at(X[x], ROW_Y(LV_MIN(i, 3)) + y);
+                CHECK(ui_is_open(ui_SettingsScreen_page(i)));
+                SWIPE_RIGHT();
+                CHECK(ui_is_open(&ui_SettingsScreen));
+            }
+        }
+        pages++;
+    }
+    CHECK(pages >= 3);
+    ui_SettingsList_scroll_to(settings_list(), LV_COORD_MAX);
+    wait(500);
+    tap_at(180, 330);  /* The mascot */
+    CHECK(ui_is_open(&ui_SettingsScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+}
+
+/* Leaving a page while it still slides in, by a swipe, or because something else opens */
+static void Settings_pages_can_be_left_at_any_moment(void)
+{
+    for(int ms = 0; ms <= 300; ms += 20) {
+        ui_open_now(&ui_SettingsScreen);
+        for(int i = 0; ui_SettingsScreen_page(i); i++) {
+            ui_open(ui_SettingsScreen_page(i));
+            wait((uint32_t)ms);
+            if(i % 2) ui_back();
+            else ui_open(&ui_SettingsScreen);
+            wait((uint32_t)ms);
+            CHECK(ui_is_open(&ui_SettingsScreen));
+        }
+        /* While the list still scrolls */
+        ui_open_now(&ui_LicencesScreen);
+        swipe_without_waiting(180, 300, 180, 100);
+        wait((uint32_t)ms);
+        ui_open(&ui_ClockScreen);
+        wait(500);
+    }
+}
+
+static void Settings_lists_stop_at_whole_rows(void)
+{
+    int stops = 0;
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_LicencesScreen);
+    lv_obj_t * list = settings_list();
+    const int rows = ui_licence_count;
+    int most = 0;
+    for(int i = 0; i < 200; i++) {
+        const int from = 60 + choose(200), to = i % 40 < 20 ? choose(from - 30) : from + 30 + choose(70);
+        swipe_without_waiting(180, from, 180, to);
+        wait((uint32_t)choose(3) * 100);  /* Sometimes the next one comes while it still scrolls */
+        if(choose(2)) continue;
+        wait(1000);
+        if(ui_is_open(&ui_QuickSettingsScreen)) {
+            ui_back();
+            wait(500);
+        }
+        const int scrolled = lv_obj_get_scroll_y(list);
+        CHECK(scrolled % 64 == 0 && scrolled >= 0 && scrolled <= (rows - 4) * 64);
+        most = LV_MAX(most, scrolled);
+        for(int row = 0; row < rows; row++) {
+            const lv_obj_t * obj = lv_obj_get_child(list, 2 + row);
+            const int top = 56 + 64 * row - scrolled;
+            const int x = top < 56 || top > 248 ? 108 : 44;
+            CHECK(obj->coords.x1 == x && obj->coords.y1 == top);
+        }
+        stops++;
+    }
+    CHECK(stops > 50 && most == (rows - 4) * 64);
+    CHECK(ui_is_open(&ui_LicencesScreen));
+}
+
+static void Lists_come_back_to_the_same_place(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_AboutScreen);
+    tap_at(180, ROW_Y(2));
+    CHECK(ui_is_open(&ui_LicencesScreen));
+    ui_SettingsList_scroll_to(settings_list(), 5 * 64);
+    wait(100);
+    tap_at(180, ROW_Y(1));
+    CHECK(ui_is_open(&ui_LicenceScreen));
+    CHECK(strncmp(ui_licences[6].text, ui_LicenceScreen_block(0), 40) == 0);
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_LicencesScreen) && lv_obj_get_scroll_y(settings_list()) == 5 * 64);
+    SWIPE_RIGHT();
+    tap_at(180, ROW_Y(2));
+    CHECK(ui_is_open(&ui_LicencesScreen) && lv_obj_get_scroll_y(settings_list()) == 0);
+}
+
+static void The_brightness_follows_the_finger(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_DisplaySettingsScreen);
+    ui_DisplaySettingsScreen_set_brightness(70);
+    const lv_obj_t * row = lv_obj_get_child(settings_list(), 2);
+    const lv_obj_t * value = lv_obj_get_child(row, 1);
+    CHECK(strcmp(lv_label_get_text(value), "70%") == 0);
+
+    /* Every step on the way is there, and passing on what was set changes nothing */
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    int steps = 0, before = 0;
+    wait(50);
+    press(64 + 232 * 30 / 100, 136);
+    CHECK(ui_sim_asked.brightness == 30);
+    before = 30;
+    for(int x = 64 + 232 * 30 / 100; x <= 320; x += 3) {
+        s_finger.point.x = (lv_coord_t)x;
+        wait(30);
+        CHECK(ui_sim_asked.brightness >= before && ui_sim_asked.brightness <= 100);
+        steps += ui_sim_asked.brightness != before;
+        before = ui_sim_asked.brightness;
+        ui_DisplaySettingsScreen_set_brightness(before);
+    }
+    CHECK(steps > 40 && before == 100 && strcmp(lv_label_get_text(value), "100%") == 0);
+
+    /* Off the slider, and past its lowest value. It is neither a swipe back nor opens the quick settings */
+    slide_slowly(10, 300);
+    CHECK(ui_sim_asked.brightness == 5 && strcmp(lv_label_get_text(value), "5%") == 0);
+    lift();
+    swipe(100, 130, 290, 140);
+    swipe(180, 110, 180, 350);
+    CHECK(ui_is_open(&ui_DisplaySettingsScreen) && !ui_is_open(&ui_QuickSettingsScreen));
+
+    /* A reading that fails, and a display that dims or turns off while the finger stays */
+    press(180, 136);
+    CHECK(ui_sim_asked.brightness == 50);
+    s_reads_to_miss = 2;
+    wait(200);
+    CHECK(ui_sim_asked.brightness == 50);
+    set_light(UI_LIGHT_DIMMED);
+    slide_slowly(250, 136);
+    CHECK(ui_sim_asked.brightness == 50);
+    lift();
+    press(250, 136);  /* Only wakes it */
+    CHECK(s_light == UI_LIGHT_ON && ui_sim_asked.brightness == 50);
+    lift();
+
+    /* Changed by something else */
+    ui_DisplaySettingsScreen_set_brightness(20);
+    CHECK(strcmp(lv_label_get_text(value), "20%") == 0 && ui_sim_asked.brightness == 50);
+
+    /* Beside the slider, a swipe goes back */
+    swipe(80, 210, 280, 210);
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+}
+
+/* The text of a row, and where the handle of its slider is */
+static const char * row_value(int row)
+{
+    return lv_label_get_text(lv_obj_get_child(lv_obj_get_child(settings_list(), 2 + row), 1));
+}
+
+static lv_coord_t handle_x(int row)
+{
+    return lv_obj_get_x(lv_obj_get_child(lv_obj_get_child(lv_obj_get_child(settings_list(), 2 + row), -1), 2));
+}
+
+static void The_sound_page_asks_for_what_is_dragged(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_SoundSettingsScreen);
+    ui_SoundSettingsScreen_set_tone(0, 0, 0);
+    ui_SoundSettingsScreen_set_volume_limit(100);
+    wait(100);
+    ui_sim_asked.bass = ui_sim_asked.mid = ui_sim_asked.treble = ui_sim_asked.volume_limit = 100;
+    ui_sim_asked.tone_resets = 0;
+
+    /* While the finger is down, so that it is heard. The page stays, although this goes sideways */
+    press(180, 136);
+    slide_slowly(330, 136);
+    CHECK(ui_sim_asked.bass == 6 && strcmp(row_value(0), "+6 dB") == 0);
+    slide_slowly(211, 136);
+    wait(100);  /* Until the last place of the finger is read */
+    CHECK(ui_sim_asked.bass == 2);
+    /* The setting that this changed does not move the handle from under the finger */
+    const lv_coord_t held = handle_x(0);
+    ui_SoundSettingsScreen_set_tone(2, 0, 0);
+    wait(100);
+    CHECK(handle_x(0) == held && ui_sim_asked.bass == 2);
+    lift();
+    CHECK(ui_is_open(&ui_SoundSettingsScreen));
+    swipe(180, 264, 30, 264);
+    CHECK(ui_sim_asked.mid == -6 && ui_sim_asked.treble == 100 && strcmp(row_value(1), "-6 dB") == 0);
+
+    /* Every step can be asked for, and shows what was asked for */
+    ui_sim_asked.bass = 100;
+    for(int decibels = -6; decibels <= 6; decibels++) {
+        char text[8];
+        ui_SoundSettingsScreen_set_tone(decibels, 0, 0);
+        lv_snprintf(text, sizeof(text), decibels > 0 ? "+%d dB" : "%d dB", decibels);
+        CHECK(strcmp(row_value(0), text) == 0);
+    }
+    CHECK(ui_sim_asked.bass == 100);  /* Showing asks for nothing */
+
+    ui_SettingsList_scroll_to(settings_list(), LV_COORD_MAX);
+    wait(100);
+    swipe(180, 146, 180, 146);
+    CHECK(ui_sim_asked.tone_resets == 1);
+    swipe(180, 264, 30, 264);
+    CHECK(ui_sim_asked.volume_limit == 20 && strcmp(row_value(4), "20%") == 0);
+    CHECK(ui_is_open(&ui_SoundSettingsScreen));
+    /* After the reset, the sliders follow the settings */
+    ui_SoundSettingsScreen_set_tone(0, 0, 0);
+    CHECK(strcmp(row_value(0), "0 dB") == 0 && strcmp(row_value(1), "0 dB") == 0 && strcmp(row_value(2), "0 dB") == 0);
+}
+
+static void The_quick_volume_stops_at_the_limit(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    SWIPE_DOWN();
+    ui_QuickSettingsScreen_set_volume_limit(40);
+    ui_QuickSettingsScreen_set_volume(80, false);  /* Kept from before the limit was lowered */
+    lv_obj_t * volume = lv_obj_get_child(lv_obj_get_child(lv_layer_top(), 0), 0);
+    CHECK(lv_slider_get_value(volume) == 40);
+    ui_sim_asked = (ui_sim_asked_t){ -1, -1, -1 };
+    swipe(120, 180, 120, 95);
+    CHECK(ui_sim_asked.volume == 40 && lv_slider_get_value(volume) == 40);
+    swipe(120, 180, 120, 240);  /* Below it, as before */
+    CHECK(ui_sim_asked.volume < 30);
+    ui_QuickSettingsScreen_set_volume(80, false);
+    ui_QuickSettingsScreen_set_volume_limit(25);
+    CHECK(lv_slider_get_value(volume) == 25);
+    SWIPE_UP();
+
+    /* Opening it again starts without a limit, until the settings are filled in */
+    SWIPE_DOWN();
+    ui_QuickSettingsScreen_set_volume(80, false);
+    volume = lv_obj_get_child(lv_obj_get_child(lv_layer_top(), 0), 0);
+    CHECK(lv_slider_get_value(volume) == 80);
+    SWIPE_UP();
+}
+
+static const char * time_shown(int row)
+{
+    return lv_label_get_text(lv_obj_get_child(lv_obj_get_child(settings_list(), row), 1));
+}
+
+/* As UiTask.cpp does when a screen opens or a setting changes */
+static int s_dim, s_off;
+
+static void show_times(void)
+{
+    if(ui_sim_asked.dim_after) s_dim = ui_sim_asked.dim_after;
+    if(ui_sim_asked.off_after) s_off = ui_sim_asked.off_after;
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    ui_DisplaySettingsScreen_set_times(s_dim, s_off);
+}
+
+static int marked_row(void)
+{
+    int marked = -1, count = 0;
+    lv_obj_t * list = settings_list();
+    for(int i = 2; i < (int)lv_obj_get_child_cnt(list); i++) {
+        const lv_obj_t * row = lv_obj_get_child(list, i);
+        if(lv_obj_has_flag(row, LV_OBJ_FLAG_HIDDEN) || !lv_obj_has_state(row, LV_STATE_CHECKED)) continue;
+        marked = i - 2;
+        count++;
+        CHECK(row->coords.y1 >= 56 && row->coords.y2 <= 304);  /* Visible */
+    }
+    CHECK(count <= 1);
+    return marked;
+}
+
+static void Choosing_the_times_to_dim_and_turn_off(void)
+{
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    s_dim = 20;
+    s_off = 300;
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_DisplaySettingsScreen);
+    show_times();
+    CHECK(strcmp(time_shown(3), "20 sec") == 0 && strcmp(time_shown(4), "5 min") == 0);
+
+    tap_at(180, ROW_Y(2));
+    CHECK(ui_is_open(&ui_DimAfterScreen));
+    show_times();
+    wait(50);
+    CHECK(marked_row() == 1);
+    tap_at(180, ROW_Y(3));  /* 1 min */
+    CHECK(ui_sim_asked.dim_after == 60 && ui_sim_asked.off_after == 0 && ui_is_open(&ui_DisplaySettingsScreen));
+    show_times();
+    CHECK(strcmp(time_shown(3), "1 min") == 0 && strcmp(time_shown(4), "5 min") == 0);
+
+    /* Only longer times to turn off: 2, 5, 10, 30 minutes and 1 hour */
+    tap_at(180, ROW_Y(3));
+    CHECK(ui_is_open(&ui_TurnOffAfterScreen));
+    show_times();
+    wait(50);
+    CHECK(lv_obj_has_flag(lv_obj_get_child(settings_list(), 2), LV_OBJ_FLAG_HIDDEN) && marked_row() == 2);
+    tap_at(180, ROW_Y(0));
+    CHECK(ui_sim_asked.off_after == 120 && ui_sim_asked.dim_after == 0 && ui_is_open(&ui_DisplaySettingsScreen));
+    show_times();
+    CHECK(strcmp(time_shown(4), "2 min") == 0);
+
+    /* A time to dim that is longer than that moves the time to turn off */
+    tap_at(180, ROW_Y(2));
+    show_times();
+    ui_SettingsList_scroll_to(settings_list(), LV_COORD_MAX);
+    wait(50);
+    tap_at(180, ROW_Y(3));  /* 5 min */
+    CHECK(ui_sim_asked.dim_after == 300 && ui_sim_asked.off_after == 600);
+    show_times();
+
+    /* The marked one is always on the screen, also when there are fewer */
+    static const int DIM[] = { 10, 20, 30, 60, 120, 300 }, OFF[] = { 60, 120, 300, 600, 1800, 3600 };
+    for(int d = 0; d < 6; d++) {
+        ui_open_now(&ui_DimAfterScreen);
+        ui_DisplaySettingsScreen_set_times(DIM[d], 3600);
+        wait(50);
+        CHECK(marked_row() == d);
+        for(int o = 0; o < 6; o++) {
+            ui_open_now(&ui_TurnOffAfterScreen);
+            ui_DisplaySettingsScreen_set_times(DIM[d], OFF[o]);
+            wait(50);
+            CHECK(marked_row() == (OFF[o] > DIM[d] ? o : -1));
+            ui_open_now(&ui_DisplaySettingsScreen);
+        }
+    }
+    /* Times that other code set are shown too, and none is marked */
+    ui_DisplaySettingsScreen_set_times(45, 90);
+    CHECK(strcmp(time_shown(3), "45 sec") == 0 && strcmp(time_shown(4), "90 sec") == 0);
+    ui_open_now(&ui_DimAfterScreen);
+    ui_DisplaySettingsScreen_set_times(45, 90);
+    CHECK(marked_row() == -1);
+}
+
+/* ---- Time zone. The fake zones are in scenarios.c; its Asia has 12 cities, with Kolkata the eighth ---- */
+static lv_coord_t list_scroll(void) { return lv_obj_get_scroll_y(settings_list()); }
+
+static void scroll_list(lv_coord_t y)
+{
+    ui_SettingsList_scroll_to(settings_list(), y);
+    wait(100);
+}
+
+static void Choosing_a_time_zone(void)
+{
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    ui_sim_zone_choose(-1, -1);
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_TimezoneScreen);
+    CHECK(list_scroll() == 0);
+
+    /* Into a region and back without choosing: the regions are where they were */
+    scroll_list(3 * 64);
+    tap_at(180, ROW_Y(2));  /* Asia */
+    CHECK(ui_is_open(&ui_TimezoneCitiesScreen) && list_scroll() == 0);
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_TimezoneScreen) && list_scroll() == 3 * 64 && ui_sim_asked.zones == 0);
+
+    /* A city is chosen at once, and the regions show it */
+    tap_at(180, ROW_Y(2));
+    scroll_list(6 * 64);
+    tap_at(180, ROW_Y(1));  /* Kolkata */
+    CHECK(ui_sim_asked.zones == 1 && ui_sim_asked.zone_region == 4 && ui_sim_asked.zone_city == 7);
+    CHECK(ui_is_open(&ui_TimezoneScreen) && list_scroll() == 4 * 64);  /* Asia second from the top */
+
+    /* Both open with the choice in view */
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_TimezoneScreen);
+    wait(100);
+    CHECK(list_scroll() == 4 * 64);
+    tap_at(180, ROW_Y(1));  /* Asia */
+    CHECK(ui_is_open(&ui_TimezoneCitiesScreen) && list_scroll() == 6 * 64);  /* Kolkata second from the top */
+    SWIPE_RIGHT();
+    tap_at(180, ROW_Y(0));  /* Another region starts at its top */
+    CHECK(ui_is_open(&ui_TimezoneCitiesScreen) && list_scroll() == 0);
+    SWIPE_RIGHT();
+
+    /* Automatic is chosen at once too, and the screen stays */
+    scroll_list(0);
+    tap_at(180, ROW_Y(0));
+    CHECK(ui_sim_asked.zones == 2 && ui_sim_asked.zone_region == -1);
+    CHECK(ui_is_open(&ui_TimezoneScreen) && list_scroll() == 0);
+}
+
+static void Time_zone_times_change_when_told(void)
+{
+    static lv_color_t before[H][W];
+    const ui_screen_t * const screens[] = { &ui_TimezoneScreen, &ui_TimezoneCitiesScreen };
+    ui_sim_zone_choose(-1, -1);
+    for(int i = 0; i < 2; i++) {
+        ui_open_now(screens[i]);
+        wait(100);
+        memcpy(before, s_shown, sizeof(before));
+        ui_sim_zone_time = "3:00 AM";
+        ui_TimezoneScreen_refresh();
+        wait(100);
+        CHECK(memcmp(before, s_shown, sizeof(before)) != 0);
+        ui_sim_zone_time = NULL;
+        ui_TimezoneScreen_refresh();
+        wait(100);
+        CHECK(memcmp(before, s_shown, sizeof(before)) == 0);
+    }
+    ui_open_now(&ui_WelcomeScreen);
+    ui_TimezoneScreen_refresh();  /* Closed: nothing to do */
+}
+
+static bool open_and_close(int times, const ui_screen_t * extra);
+
+/* North America has 104 cities, some with long names */
+static void Hundreds_of_time_zones_fit(void)
+{
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    ui_sim_zone_cities = 120;
+    ui_sim_zone_choose(0, 119);
+    ui_open_now(&ui_WelcomeScreen);
+    ui_TimezoneCitiesScreen_open(0);
+    wait(500);
+    lv_mem_monitor_t heap;
+    lv_mem_monitor(&heap);
+    printf("  120 cities: %.1f KB of LVGL heap free\n", heap.free_size / 1024.0);
+    CHECK(heap.free_size > 6 * 1024);  /* Room for an overlay or a message above it */
+    lv_obj_t * last = lv_obj_get_child(settings_list(), (int32_t)lv_obj_get_child_cnt(settings_list()) - 1);
+    lv_area_t place;
+    lv_obj_get_coords(last, &place);
+    CHECK(place.y1 == 248 && place.y2 == 303);  /* It opened at the chosen one, which is the last: whole, at the bottom */
+    tap_at(180, ROW_Y(3));
+    CHECK(ui_sim_asked.zones == 1 && ui_sim_asked.zone_city == 119);
+    CHECK(open_and_close(5, NULL));
+    ui_sim_zone_cities = 0;
+    ui_sim_zone_choose(-1, -1);
+}
+
+static bool storage_shows(const char * label1, const char * value1, const char * label2, const char * value2)
+{
+    const char * expected[2][2] = { { label1, value1 }, { label2, value2 } };
+    lv_obj_t * list = settings_list();
+    for(int i = 0; i < 2; i++) {
+        const lv_obj_t * row = lv_obj_get_child(list, 2 + i);
+        if(lv_obj_has_flag(row, LV_OBJ_FLAG_HIDDEN) != (expected[i][0] == NULL)) return false;
+        for(int text = 0; text < 2 && expected[i][0]; text++) {
+            if(strcmp(lv_label_get_text(lv_obj_get_child(row, text)), expected[i][text]) != 0) return false;
+        }
+    }
+    return true;
+}
+
+static void Storage_is_measured_again_while_the_page_is_open(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    ui_open_now(&ui_StorageScreen);
+    CHECK(ui_sim_asked.measured == 1);
+    wait(60 * 1000);  /* A slow card. Asking again would only make it slower */
+    CHECK(ui_sim_asked.measured == 1);
+
+    ui_storage_t storage = { .card = UI_CARD_READY, .card_used_kb = 0, .card_free_kb = 1023,
+                             .internal_ready = true, .internal_used_kb = 1, .internal_free_kb = 511 };
+    ui_StorageScreen_set(&storage);
+    CHECK(storage_shows("SD card used", "0 KB", "SD card free", "1023 KB"));
+    wait(2100);
+    CHECK(ui_sim_asked.measured == 2);
+    storage.card_used_kb = 1024 + 512;
+    storage.card_free_kb = UINT32_MAX;
+    ui_StorageScreen_set(&storage);
+    CHECK(storage_shows("SD card used", "1.5 MB", "SD card free", "4095.9 GB"));
+
+    storage.card = UI_CARD_NONE;  /* Taken out */
+    ui_StorageScreen_set(&storage);
+    CHECK(storage_shows("SD card", "no card", NULL, NULL));
+    wait(100);
+    CHECK(lv_obj_get_child(settings_list(), 4)->coords.y1 == 120);
+    storage.card = UI_CARD_UNREADABLE;
+    ui_StorageScreen_set(&storage);
+    CHECK(storage_shows("SD card", "not readable", NULL, NULL));
+    storage.card = UI_CARD_READY;
+    storage.card_free_kb = 1024 * 1024;
+    ui_StorageScreen_set(&storage);
+    CHECK(storage_shows("SD card used", "1.5 MB", "SD card free", "1.0 GB"));
+
+    ui_back();
+    wait(500);
+    ui_StorageScreen_set(&storage);  /* Too late */
+    const int measured = ui_sim_asked.measured;
+    wait(10000);
+    CHECK(ui_sim_asked.measured == measured);
+}
+
+static void About_asks_for_a_factory_reset(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    ui_open_now(&ui_AboutScreen);
+    CHECK(strcmp(time_shown(3), "unknown") == 0);
+    ui_AboutScreen_set_battery(0);
+    CHECK(strcmp(time_shown(3), "0%") == 0);
+    ui_AboutScreen_set_battery(100);
+    CHECK(strcmp(time_shown(3), "100%") == 0);
+    ui_AboutScreen_set_battery(-1);
+    CHECK(strcmp(time_shown(3), "unknown") == 0);
+    tap_at(180, ROW_Y(0));
+    tap_at(180, ROW_Y(1));
+    CHECK(ui_sim_asked.resets == 0 && ui_is_open(&ui_AboutScreen));
+    tap_at(180, ROW_Y(3));
+    CHECK(ui_sim_asked.resets == 1);
+}
+
+/* Reads the text on the screen like a person, from the first line to the last, and checks that nothing is missing. Then
+ * the same back to the start */
+static void Licences_can_be_read_completely(void)
+{
+    static char read[70000];
+    int most_blocks = 0;
+    for(int i = 0; i < ui_licence_count; i++) {
+        const char * text = ui_licences[i].text;
+        for(uint32_t at = 0; text[at];) {
+            const uint32_t letter = _lv_txt_encoded_next(text, &at);
+            lv_font_glyph_dsc_t glyph;
+            if(letter == '\n' || (lv_font_get_glyph_dsc(&ui_font_mogra_15, &glyph, letter, 0) && !glyph.is_placeholder)) continue;
+            printf("  %s has a letter that the font lacks: U+%04X\n", ui_licences[i].name, (unsigned)letter);
+            s_failures++;
+        }
+
+        ui_open_now(&ui_WelcomeScreen);
+        ui_open_now(&ui_LicencesScreen);
+        ui_SettingsList_scroll_to(settings_list(), (lv_coord_t)(LV_MIN(i, ui_licence_count - 4) * 64));
+        wait(50);
+        tap_at(180, ROW_Y(i - LV_MIN(i, ui_licence_count - 4)));
+        CHECK(ui_is_open(&ui_LicenceScreen));
+        lv_obj_t * page = settings_list();
+
+        size_t length = 0;
+        int next = 0;
+        lv_coord_t before = -1;
+        while(true) {
+            for(int b = LV_MAX(0, next - ui_LicenceScreen_first_block()); ui_LicenceScreen_block(b); b++) {
+                const size_t size = strlen(ui_LicenceScreen_block(b));
+                if(length + size >= sizeof(read)) break;
+                memcpy(&read[length], ui_LicenceScreen_block(b), size + 1);
+                length += size;
+                next++;
+            }
+            const lv_coord_t place = (lv_coord_t)(ui_LicenceScreen_first_block() * 16 + lv_obj_get_scroll_y(page));
+            if(place == before) break;
+            before = place;
+            /* Never empty space where text should be */
+            CHECK(ui_LicenceScreen_first_block() == 0 || lv_obj_get_scroll_y(page) > 60);
+            swipe_without_waiting(180, 330, 180, 20);
+            wait(300);
+        }
+        CHECK(length == strlen(text) && strcmp(read, text) == 0);
+        most_blocks = LV_MAX(most_blocks, next);
+
+        for(int s = 0; s < 1000 && (ui_LicenceScreen_first_block() > 0 || lv_obj_get_scroll_y(page) > 0); s++) {
+            swipe_without_waiting(180, 60, 180, 350);
+        }
+        wait(1000);
+        CHECK(ui_LicenceScreen_first_block() == 0 && lv_obj_get_scroll_y(page) == 0);
+        CHECK(strncmp(ui_LicenceScreen_block(0), text, strlen(ui_LicenceScreen_block(0))) == 0);
+        SWIPE_RIGHT();
+        CHECK(ui_is_open(&ui_LicencesScreen));
+    }
+    printf("  the longest has %d blocks\n", most_blocks);
+}
+
+/* The picture must not jump when the blocks get other text */
+static void Scrolling_through_a_licence_is_smooth(void)
+{
+    static lv_color_t before[H][W];
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_LicencesScreen);
+    tap_at(180, ROW_Y(3));
+    lv_obj_t * page = settings_list();
+    int first = ui_LicenceScreen_first_block(), changes = 0;
+    for(int i = 0; i < 400; i++) {
+        const int step = i < 200 ? 7 : -7;
+        memcpy(before, s_shown, sizeof(before));
+        lv_obj_scroll_by_bounded(page, 0, (lv_coord_t)-step, LV_ANIM_OFF);
+        wait(40);
+        changes += first != ui_LicenceScreen_first_block();
+        first = ui_LicenceScreen_first_block();
+        if(i == 200) continue;
+        int wrong = 0;
+        for(int y = 20; y < H - 20; y++) wrong += memcmp(s_shown[y], before[y + step], sizeof(before[0])) != 0;
+        if(first > 0 || i > 20) CHECK(wrong == 0);
+    }
+    CHECK(changes > 20);
+}
+
+/* ---- picking a number ---- */
+static int s_next_count, s_next_hour;
+
+static void on_next(int hour)
+{
+    s_next_count++;
+    s_next_hour = hour;
+    ui_open(&EMPTY);
+}
+
+static void open_hour(int hour)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    s_next_count = 0;
+    ui_AlarmHourScreen_open(hour, on_next);
+    wait(500);
+    CHECK(ui_is_open(&ui_AlarmHourScreen));
+}
+
+/* The first text on the screen: the hour at the top */
+static int hour_at_the_top(void)
+{
+    return atoi(lv_label_get_text(lv_obj_get_child(lv_obj_get_child(lv_scr_act(), 0), 0)));
+}
+
+/* The number whose middle is this close to the middle of the box, or -1. picker is a child of the screen */
+static int number_in_box(int picker, int within)
+{
+    lv_obj_t * area = lv_obj_get_child(lv_scr_act(), picker);
+    lv_area_t box, text;
+    lv_obj_update_layout(area);
+    lv_obj_get_coords(lv_obj_get_child(area, -1), &box);
+    for(int i = 0; i < UI_NUMBER_PICKER_SHOWN + 1; i++) {
+        lv_obj_t * label = lv_obj_get_child(lv_obj_get_child(area, i), 0);
+        lv_obj_get_coords(label, &text);
+        if(LV_ABS((text.x1 + text.x2) - (box.x1 + box.x2)) <= 2 * within) return atoi(lv_label_get_text(label));
+    }
+    return -1;
+}
+
+#define HOUR_IN_BOX() number_in_box(3, 3)
+
+static const char * clock_shows(int hour, int minute)
+{
+    ui_open_now(&ui_ClockScreen);
+    ui_ClockScreen_set_time(hour, minute);
+    return lv_label_get_text(lv_obj_get_child(lv_scr_act(), 0));
+}
+
+static void The_clock_and_the_alarm_hour_can_have_24_hours(void)
+{
+    ui_ClockScreen_set_24_hour(true);
+    ui_AlarmHourScreen_set_24_hour(true);
+    CHECK(strcmp(clock_shows(19, 41), "19:41") == 0);
+    CHECK(strcmp(clock_shows(0, 5), "0:05") == 0);
+
+    /* The screensaver too */
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open(&ui_Screensaver);
+    ui_ClockScreen_set_time(19, 41);
+    lv_obj_t * cover = lv_obj_get_child(lv_layer_top(), 0);
+    CHECK(strcmp(lv_label_get_text(lv_obj_get_child(cover, 0)), "19:41") == 0);
+    ui_close_screensaver();
+
+    open_hour(23);
+    CHECK(HOUR_IN_BOX() == 23);
+    tap(250, 180);  /* The next one */
+    wait(1000);
+    CHECK(HOUR_IN_BOX() == 0);
+    tap(101, 180);  /* And back */
+    wait(1000);
+    CHECK(HOUR_IN_BOX() == 23);
+
+    ui_ClockScreen_set_24_hour(false);
+    ui_AlarmHourScreen_set_24_hour(false);
+    CHECK(strcmp(clock_shows(19, 41), "7:41") == 0);
+    open_hour(23);
+    CHECK(HOUR_IN_BOX() == 12);
+}
+
+/* Nothing that moved may leave pixels behind */
+static void check_display_is_clean(void)
+{
+    static lv_color_t before[H][W];
+    lv_refr_now(NULL);
+    memcpy(before, s_shown, sizeof(before));
+    lv_obj_invalidate(lv_scr_act());
+    lv_refr_now(NULL);
+    CHECK(memcmp(before, s_shown, sizeof(before)) == 0);
+}
+
+static void drag_to(int x, int y)
+{
+    s_finger.point.x = (lv_coord_t)x;
+    s_finger.point.y = (lv_coord_t)y;
+    s_finger.state = LV_INDEV_STATE_PRESSED;
+    wait(40);
+}
+
+static void Dragging_picks_an_hour_and_snaps(void)
+{
+    open_hour(3);
+    CHECK(hour_at_the_top() == 3 && HOUR_IN_BOX() == 3);
+
+    /* 5 follows the finger into the box after the first 12 px, and the hour at the top changes on the way */
+    drag_to(312, 180);
+    int seen = 3;
+    for(int x = 312; x >= 168; x -= 6) {
+        drag_to(x, 180);
+        const int hour = hour_at_the_top();
+        CHECK(hour == seen || hour == seen + 1);
+        seen = hour;
+    }
+    drag_to(165, 180);
+    wait(300);  /* Held still, so it doesn't go on by itself */
+    check_display_is_clean();
+    CHECK(seen == 5 && HOUR_IN_BOX() == 5);
+    s_finger.state = LV_INDEV_STATE_RELEASED;
+    wait(1000);
+    CHECK(hour_at_the_top() == 5 && HOUR_IN_BOX() == 5);
+
+    /* Let go between two numbers. It stops at the nearest one, wherever that is */
+    for(int x = 170; x >= 60; x -= 7) {
+        drag_to(180, 180);
+        drag_to(x, 180);
+        drag_to(x, 180);
+        wait(300);
+        s_finger.state = LV_INDEV_STATE_RELEASED;
+        wait(1000);
+        CHECK(HOUR_IN_BOX() == hour_at_the_top());
+        check_display_is_clean();
+    }
+    CHECK(s_next_count == 0 && ui_is_open(&ui_AlarmHourScreen));
+}
+
+static void Hours_wrap_around(void)
+{
+    open_hour(12);
+    CHECK(HOUR_IN_BOX() == 12);
+    tap(250, 180);
+    wait(1000);
+    CHECK(hour_at_the_top() == 1 && HOUR_IN_BOX() == 1);
+    tap(44, 180);
+    wait(1000);
+    CHECK(hour_at_the_top() == 11 && HOUR_IN_BOX() == 11);
+
+    /* Every hour, twice around in both directions */
+    for(int i = 0; i < 48; i++) {
+        const int before = hour_at_the_top();
+        tap(i < 24 ? 250 : 101, 180);
+        wait(1000);
+        CHECK(hour_at_the_top() == (i < 24 ? before % 12 + 1 : (before + 10) % 12 + 1) && HOUR_IN_BOX() == hour_at_the_top());
+    }
+    CHECK(hour_at_the_top() == 11);
+}
+
+static void A_fast_swipe_goes_on_and_slows_down(void)
+{
+    open_hour(3);
+    swipe_without_waiting(300, 180, 60, 180);
+    const int chosen = hour_at_the_top();
+    int last = lv_obj_get_x(lv_obj_get_child(lv_obj_get_child(lv_scr_act(), 3), 2)), moves = 0;
+    for(int i = 0; i < 70; i++) {
+        wait(10);
+        const int x = lv_obj_get_x(lv_obj_get_child(lv_obj_get_child(lv_scr_act(), 3), 2));
+        moves += x != last;
+        last = x;
+        CHECK(hour_at_the_top() == chosen);  /* Already the one they will stop at */
+    }
+    CHECK(moves >= 10);
+    wait(500);
+    CHECK(HOUR_IN_BOX() == chosen && hour_at_the_top() == chosen && chosen != 3);
+    check_display_is_clean();
+
+    /* A tap stops numbers that move, and does nothing else */
+    swipe_without_waiting(300, 180, 60, 180);
+    tap(180, 180);
+    CHECK(s_next_count == 0);
+    wait(1000);
+    CHECK(s_next_count == 0 && HOUR_IN_BOX() == hour_at_the_top());
+}
+
+static void flick(void) { swipe_without_waiting(240, 180, 120, 180); }
+
+static void Leaving_while_the_numbers_move_gives_the_one_they_stop_at(void)
+{
+    open_hour(3);
+    flick();
+    wait(1000);
+    const int stops_at = HOUR_IN_BOX();
+    int moving = 0;
+    for(int later = 0; later <= 800; later += 20) {
+        open_hour(3);
+        flick();
+        wait((uint32_t)later);
+        CHECK(hour_at_the_top() == stops_at);
+        moving += HOUR_IN_BOX() != stops_at;
+        swipe(280, 80, 80, 80);
+        wait(500);
+        CHECK(s_next_count == 1 && s_next_hour == stops_at);
+        ui_back();
+        wait(500);
+        CHECK(hour_at_the_top() == stops_at && HOUR_IN_BOX() == stops_at);
+    }
+    CHECK(moving >= 5);
+
+    /* Stopping them with a finger chooses another: the nearest one, at once */
+    int others = 0;
+    for(int later = 0; later <= 800; later += 10) {
+        open_hour(3);
+        flick();
+        wait((uint32_t)later);
+        press(250, 180);
+        const int stopped_at = hour_at_the_top();
+        CHECK(number_in_box(3, 40) != -1);
+        others += stopped_at != stops_at;
+        lift();
+        wait(1000);
+        CHECK(s_next_count == 0 && HOUR_IN_BOX() == hour_at_the_top());
+        /* After they stopped by themselves, it is a tap on the number beside the box */
+        CHECK(hour_at_the_top() == stopped_at || (stopped_at == stops_at && hour_at_the_top() == stops_at % 12 + 1));
+    }
+    CHECK(others >= 3);
+}
+
+static void Next_and_cancel(void)
+{
+    /* Tapping the box, and swiping left above or below the numbers */
+    for(int way = 0; way < 3; way++) {
+        open_hour(3);
+        tap(250, 180);
+        wait(1000);
+        if(way == 0) tap(180, 180);
+        if(way == 1) swipe(280, 80, 80, 80);
+        if(way == 2) swipe(280, 300, 80, 300);
+        wait(500);
+        CHECK(s_next_count == 1 && s_next_hour == 4 && ui_is_open(&EMPTY));
+
+        SWIPE_RIGHT();  /* Back from the next screen */
+        CHECK(ui_is_open(&ui_AlarmHourScreen) && hour_at_the_top() == 4 && HOUR_IN_BOX() == 4);
+        tap(180, 180);
+        wait(500);
+        CHECK(s_next_count == 2 && s_next_hour == 4 && ui_is_open(&EMPTY));
+        ui_open(&ui_WelcomeScreen);  /* The last step is done */
+        wait(500);
+        ui_back();
+        wait(500);
+        CHECK(ui_is_open(&ui_WelcomeScreen));
+    }
+    open_hour(3);
+    swipe(80, 300, 280, 300);
+    CHECK(ui_is_open(&ui_WelcomeScreen) && s_next_count == 0);
+
+    /* Dragging the numbers does neither, and quick settings still opens above them */
+    open_hour(3);
+    SWIPE_LEFT();
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_AlarmHourScreen) && s_next_count == 0);
+    swipe(180, 10, 180, 200);
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&ui_AlarmHourScreen));
+    ui_back();
+    wait(500);
+
+    open_hour(99);
+    CHECK(hour_at_the_top() == 12);
+    open_hour(-5);
+    CHECK(hour_at_the_top() == 1);
+}
+
+static void A_message_during_a_drag_leaves_a_number_in_the_box(void)
+{
+    open_hour(3);
+    drag_to(180, 180);
+    drag_to(150, 180);
+    drag_to(125, 180);
+    CHECK(HOUR_IN_BOX() == -1);
+    open_message(&ERROR_MESSAGE);
+    s_finger.state = LV_INDEV_STATE_RELEASED;
+    wait(1000);
+    CHECK(HOUR_IN_BOX() == hour_at_the_top());
+    ui_MessageDialog_close();
+    wait(100);
+}
+
+/* Two on one screen, as for a timer. The first is like AlarmMinuteScreen */
+static int s_minute, s_minutes_seen, s_big;
+
+static void on_minute(int minute)
+{
+    CHECK(minute == (s_minute + 1) % 60);
+    s_minute = minute;
+    s_minutes_seen++;
+}
+
+static void on_big(int big) { s_big = big; }
+
+static void create_two_pickers(lv_obj_t * screen)
+{
+    ui_NumberPicker_create(screen, &(ui_number_picker_t){
+        .min = 0, .max = 59, .value = s_minute, .leading_zeros = true,
+        .x = {37.875f, 93, 152.625f, 219, 292.125f}, .y = 60, .changed = on_minute,
+    });
+    ui_NumberPicker_create(screen, &(ui_number_picker_t){
+        .min = 100, .max = 101, .value = 100, .x = {48.375f, 103.5f, 163.125f, 229.5f, 302.625f}, .y = 240, .changed = on_big,
+    });
+}
+
+static const ui_screen_t TWO_PICKERS = { .name = "TwoPickers", .create = create_two_pickers };
+
+static void Minutes_have_leading_zeros_and_wrap(void)
+{
+    s_minute = 58;
+    s_minutes_seen = s_big = 0;
+    ui_open_now(&TWO_PICKERS);
+    wait(100);
+    lv_obj_t * last = lv_obj_get_child(lv_obj_get_child(lv_obj_get_child(lv_scr_act(), 0), 4), 0);
+    CHECK(strcmp(lv_label_get_text(last), "00") == 0);
+    for(int i = 0; i < 61; i++) {
+        tap(245, 80);
+        wait(1000);
+        CHECK(number_in_box(0, 3) == s_minute);
+    }
+    CHECK(s_minutes_seen == 61 && s_minute == 59 && s_big == 0);
+    CHECK(strcmp(lv_label_get_text(last), "01") == 0);
+    tap(180, 80);  /* Without a function for it */
+    tap(245, 260);
+    wait(1000);
+    CHECK(s_big == 101 && number_in_box(1, 3) == 101 && s_minutes_seen == 61);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void Closing_while_the_numbers_move(void)
+{
+    open_hour(3);
+    swipe_without_waiting(300, 180, 60, 180);
+    ui_back();
+    wait(1000);
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+}
+
+/* The hour and then the minute, as when setting the clock by hand */
+static int s_chosen_hour, s_chosen_minute, s_times_chosen;
+
+static void on_time(int hour, int minute)
+{
+    s_chosen_hour = hour;
+    s_chosen_minute = minute;
+    s_times_chosen++;
+    ui_open(&ui_WelcomeScreen);  /* That was the last step */
+}
+
+static void on_time_with_more_to_ask(int hour, int minute)
+{
+    s_chosen_hour = hour;
+    s_chosen_minute = minute;
+    s_times_chosen++;
+    ui_open(&EMPTY);
+}
+
+static void tap_the_box(void)
+{
+    tap(180, 185);
+    wait(500);
+}
+
+/* From WelcomeScreen, as a caller would, and on to the minute */
+static void open_minute(int hour, int minute, void (*next)(int hour, int minute))
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_AlarmTime_open(hour, minute, next);
+    wait(500);
+    CHECK(ui_is_open(&ui_AlarmHourScreen));
+    tap_the_box();
+    CHECK(ui_is_open(&ui_AlarmMinuteScreen));
+}
+
+/* The hour and the minute at the top, such as "3:07" */
+static const char * time_at_the_top(void)
+{
+    static char text[16];
+    lv_obj_t * screen = lv_scr_act();
+    lv_snprintf(text, sizeof(text), "%s:%s", lv_label_get_text(lv_obj_get_child(lv_obj_get_child(screen, 0), 0)),
+                lv_label_get_text(lv_obj_get_child(lv_obj_get_child(screen, 2), 0)));
+    return text;
+}
+
+#define MINUTE_IN_BOX() number_in_box(4, 3)
+#define CHECK_MINUTE(minute) do { \
+        char expected[16]; \
+        lv_snprintf(expected, sizeof(expected), "11:%02d", (int)(minute)); \
+        CHECK(strcmp(time_at_the_top(), expected) == 0 && MINUTE_IN_BOX() == (minute)); \
+    } while(0)
+
+static void Dragging_picks_a_minute_and_snaps(void)
+{
+    open_minute(11, 58, NULL);
+    CHECK_MINUTE(58);
+
+    /* From the number in the box to the left, over 59 and 00 */
+    for(int i = 0; i < 3; i++) {
+        drag_to(240, 180);
+        for(int x = 240; x >= 105; x -= 6) drag_to(x, 180);
+        wait(300);  /* Held still, so it doesn't go on by itself */
+        s_finger.state = LV_INDEV_STATE_RELEASED;
+        wait(1000);
+        CHECK_MINUTE((58 + 2 * (i + 1)) % 60);
+        check_display_is_clean();
+    }
+
+    /* Let go between two numbers. It stops at the nearest one, wherever that is */
+    for(int x = 170; x >= 60; x -= 7) {
+        drag_to(180, 180);
+        drag_to(x, 180);
+        drag_to(x, 180);
+        wait(300);
+        s_finger.state = LV_INDEV_STATE_RELEASED;
+        wait(1000);
+        CHECK_MINUTE(MINUTE_IN_BOX());
+    }
+
+    /* Tapping the box, or swiping left, without a function to call */
+    tap(176, 190);
+    swipe(280, 80, 80, 80);
+    CHECK(ui_is_open(&ui_AlarmMinuteScreen));
+}
+
+static void Every_minute_can_be_chosen_in_both_directions(void)
+{
+    open_minute(11, 0, NULL);
+    int minute = 0;
+    for(int i = 0; i < 122; i++) {
+        CHECK_MINUTE(minute);
+        tap(i < 61 ? 240 : 115, 185);
+        wait(1000);
+        minute = (minute + (i < 61 ? 1 : 59)) % 60;
+    }
+    CHECK_MINUTE(0);
+    open_minute(0, -1, NULL);
+    CHECK(strcmp(time_at_the_top(), "1:00") == 0);
+    open_minute(13, 60, NULL);
+    CHECK(strcmp(time_at_the_top(), "12:59") == 0);
+}
+
+static void The_minute_comes_after_the_hour(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    s_times_chosen = 0;
+    ui_AlarmTime_open(3, 58, on_time);
+    wait(500);
+    tap(250, 180);
+    wait(1000);
+    tap_the_box();
+    CHECK(ui_is_open(&ui_AlarmMinuteScreen) && strcmp(time_at_the_top(), "4:58") == 0);
+
+    /* Back to the hour, which is kept, also below the numbers */
+    for(int y = 80; y <= 300; y += 220) {
+        swipe(80, y, 280, y);
+        CHECK(ui_is_open(&ui_AlarmHourScreen) && s_times_chosen == 0 && hour_at_the_top() == 4 && HOUR_IN_BOX() == 4);
+        tap_the_box();
+        CHECK(ui_is_open(&ui_AlarmMinuteScreen));
+    }
+
+    /* Another hour, and on to the end */
+    swipe(80, 80, 280, 80);
+    tap(250, 180);
+    wait(1000);
+    tap_the_box();
+    CHECK(strcmp(time_at_the_top(), "5:58") == 0);
+    for(int i = 0; i < 3; i++) {
+        tap(240, 185);
+        wait(1000);
+    }
+    CHECK(strcmp(time_at_the_top(), "5:01") == 0);
+    tap_the_box();
+    CHECK(s_times_chosen == 1 && s_chosen_hour == 5 && s_chosen_minute == 1 && ui_is_open(&ui_WelcomeScreen));
+    ui_back();  /* The steps are closed, so this can't go back into them */
+    wait(500);
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+
+    /* Swiping left goes on too, and dragging the numbers does neither */
+    for(int y = 80; y <= 300; y += 220) {
+        open_minute(5, 7, on_time);
+        SWIPE_LEFT();
+        SWIPE_RIGHT();
+        wait(1000);
+        const int minute = MINUTE_IN_BOX();
+        CHECK(ui_is_open(&ui_AlarmMinuteScreen) && s_times_chosen == (y == 80 ? 1 : 2));
+        swipe(280, y, 80, y);
+        CHECK(s_times_chosen == (y == 80 ? 2 : 3) && s_chosen_minute == minute && ui_is_open(&ui_WelcomeScreen));
+    }
+}
+
+static void The_minute_is_kept_until_the_caller_starts_again(void)
+{
+    for(int moving = 0; moving < 2; moving++) {
+        s_times_chosen = 0;
+        open_minute(3, 20, on_time_with_more_to_ask);
+        tap(240, 185);
+        wait(moving ? 50 : 1000);  /* Also when it goes back before the numbers stopped */
+        CHECK(strcmp(time_at_the_top(), "3:21") == 0);
+
+        /* Back to the hour, twice, and on again. Another hour changes nothing about the minute */
+        swipe(80, 80, 280, 80);
+        CHECK(ui_is_open(&ui_AlarmHourScreen) && hour_at_the_top() == 3 && HOUR_IN_BOX() == 3);
+        tap_the_box();
+        CHECK(strcmp(time_at_the_top(), "3:21") == 0 && MINUTE_IN_BOX() == 21);
+        swipe(80, 80, 280, 80);
+        tap(250, 180);
+        wait(1000);
+        tap_the_box();
+        CHECK(strcmp(time_at_the_top(), "4:21") == 0 && MINUTE_IN_BOX() == 21);
+
+        /* On to a next step, back over both, and on again */
+        tap_the_box();
+        CHECK(ui_is_open(&EMPTY) && s_times_chosen == 1 && s_chosen_hour == 4 && s_chosen_minute == 21);
+        SWIPE_RIGHT();
+        CHECK(ui_is_open(&ui_AlarmMinuteScreen) && strcmp(time_at_the_top(), "4:21") == 0 && MINUTE_IN_BOX() == 21);
+        swipe(80, 80, 280, 80);
+        tap_the_box();
+        tap_the_box();
+        CHECK(ui_is_open(&EMPTY) && s_times_chosen == 2 && s_chosen_hour == 4 && s_chosen_minute == 21);
+
+        /* Starting again gives the caller's time, after the last step and after cancelling */
+        open_minute(9, 45, on_time_with_more_to_ask);
+        CHECK(strcmp(time_at_the_top(), "9:45") == 0 && MINUTE_IN_BOX() == 45);
+        tap(240, 185);
+        wait(1000);
+        CHECK(strcmp(time_at_the_top(), "9:46") == 0);
+        swipe(80, 80, 280, 80);
+        swipe(80, 80, 280, 80);
+        CHECK(ui_is_open(&ui_WelcomeScreen) && s_times_chosen == 2);
+        open_minute(9, 45, on_time_with_more_to_ask);
+        CHECK(strcmp(time_at_the_top(), "9:45") == 0 && MINUTE_IN_BOX() == 45);
+
+        /* Not while it is open */
+        ui_AlarmTime_open(1, 1, NULL);
+        wait(500);
+        CHECK(ui_is_open(&ui_AlarmMinuteScreen) && strcmp(time_at_the_top(), "9:45") == 0);
+        swipe(80, 80, 280, 80);
+        ui_AlarmTime_open(1, 1, NULL);
+        wait(500);
+        CHECK(ui_is_open(&ui_AlarmHourScreen) && hour_at_the_top() == 9);
+        tap_the_box();
+        CHECK(strcmp(time_at_the_top(), "9:45") == 0);
+    }
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* AM / PM and the days, after the hour and the minute */
+static ui_alarm_t s_alarm;
+static int s_alarms;
+
+static void on_alarm(const ui_alarm_t * alarm)
+{
+    s_alarm = *alarm;
+    s_alarms++;
+    ui_open(&ui_WelcomeScreen);  /* The screen that started it, which closes every step */
+}
+
+/* Stays, so that the result can be asked for again */
+static void on_alarm_stay(const ui_alarm_t * alarm)
+{
+    s_alarm = *alarm;
+    s_alarms++;
+}
+
+#define TAP_AM()      tap(91, 101)
+#define TAP_PM()      tap(269, 101)
+#define TAP_DAY(day)  tap(170, 135 + 32 * (day))
+#define TAP_DONE()    tap(288, 243)
+
+/* From WelcomeScreen, as a caller would, and on to the days */
+static void open_alarm_days(int hour, int minute, uint8_t days, void (*done)(const ui_alarm_t * alarm))
+{
+    ui_open_now(&ui_WelcomeScreen);
+    s_alarms = 0;
+    ui_Alarm_open(&(ui_alarm_t){ .hour = hour, .minute = minute, .days = days }, done);
+    wait(500);
+    CHECK(ui_is_open(&ui_AlarmHourScreen));
+    tap_the_box();
+    tap_the_box();
+    CHECK(ui_is_open(&ui_AlarmRepeatScreen));
+}
+
+/* The AM or PM that has the box around it, or "" */
+static const char * chosen_half(void)
+{
+    const bool am = lv_obj_has_state(lv_obj_get_child(lv_scr_act(), 3), LV_STATE_CHECKED);
+    const bool pm = lv_obj_has_state(lv_obj_get_child(lv_scr_act(), 5), LV_STATE_CHECKED);
+    return am == pm ? "" : am ? "AM" : "PM";
+}
+
+static int ticked_days(void)
+{
+    int days = 0;
+    for(int day = 0; day < 7; day++) {
+        if(ui_CheckRow_is_ticked(lv_obj_get_child(lv_scr_act(), 7 + day))) days |= (int)UI_ALARM_DAY(day);
+    }
+    return days;
+}
+
+static void The_alarm_days_come_after_the_minute_and_are_kept(void)
+{
+    open_alarm_days(15, 42, 0, on_alarm);
+    CHECK(strcmp(time_at_the_top(), "3:42") == 0 && strcmp(chosen_half(), "PM") == 0 && ticked_days() == 0);
+    TAP_AM();
+    TAP_AM();  /* It stays chosen */
+    TAP_DAY(0);
+    TAP_DAY(4);
+    TAP_DAY(4);
+    TAP_DAY(6);
+    CHECK(strcmp(chosen_half(), "AM") == 0 && ticked_days() == 0x41 && s_alarms == 0);
+
+    /* Back to the minute, also with a swipe that starts on a day or on the tick, which does nothing else */
+    for(int way = 0; way < 3; way++) {
+        const int y = way == 0 ? 60 : way == 1 ? 231 : 243;
+        swipe(way == 2 ? 290 : 130, y, way == 2 ? 350 : 300, y);
+        CHECK(ui_is_open(&ui_AlarmMinuteScreen) && strcmp(time_at_the_top(), "3:42") == 0 && s_alarms == 0);
+        tap_the_box();
+        CHECK(ui_is_open(&ui_AlarmRepeatScreen) && strcmp(chosen_half(), "AM") == 0 && ticked_days() == 0x41);
+    }
+
+    /* Back to the hour, and another time. AM and the days stay */
+    swipe(80, 60, 280, 60);
+    swipe(80, 80, 280, 80);
+    CHECK(ui_is_open(&ui_AlarmHourScreen));
+    tap(250, 180);
+    wait(1000);
+    tap_the_box();
+    tap(240, 185);
+    wait(1000);
+    tap_the_box();
+    CHECK(strcmp(time_at_the_top(), "4:43") == 0 && strcmp(chosen_half(), "AM") == 0 && ticked_days() == 0x41);
+    SWIPE_LEFT();  /* Only the tick finishes */
+    CHECK(ui_is_open(&ui_AlarmRepeatScreen) && s_alarms == 0);
+    TAP_DONE();
+    wait(500);
+    CHECK(s_alarms == 1 && s_alarm.hour == 4 && s_alarm.minute == 43 && s_alarm.days == 0x41);
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+    ui_back();  /* The steps are closed */
+    wait(500);
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+}
+
+static void Every_mix_of_days_can_be_chosen(void)
+{
+    open_alarm_days(7, 0, 0, on_alarm_stay);
+    TAP_DONE();
+    CHECK(s_alarms == 1 && s_alarm.days == 0);  /* Once only */
+    int days = 0;
+    for(int i = 1; i < 128; i++) {
+        int day = 0;  /* One day changes each time, and every mix comes once */
+        while(!(i & (1 << day))) day++;
+        days ^= 1 << day;
+        TAP_DAY(day);
+        TAP_DONE();
+        CHECK(s_alarm.days == days && ticked_days() == days && s_alarm.hour == 7 && s_alarm.minute == 0);
+    }
+    CHECK(s_alarms == 128);
+    open_alarm_days(7, 0, 0xFF, on_alarm);  /* A caller's days are shown, and there is no eighth */
+    CHECK(ticked_days() == 0x7F);
+    TAP_DONE();
+    wait(500);
+    CHECK(s_alarm.days == 0x7F);
+}
+
+static void The_alarm_hour_has_24_hours(void)
+{
+    for(int hour = 0; hour < 24; hour++) {
+        open_alarm_days(hour, 5, 0, on_alarm_stay);
+        char expected[16];
+        lv_snprintf(expected, sizeof(expected), "%d:05", hour % 12 ? hour % 12 : 12);
+        CHECK(strcmp(time_at_the_top(), expected) == 0 && strcmp(chosen_half(), hour < 12 ? "AM" : "PM") == 0);
+        TAP_DONE();
+        CHECK(s_alarm.hour == hour);
+        TAP_PM();
+        TAP_DONE();
+        CHECK(s_alarm.hour == hour % 12 + 12);
+        TAP_AM();
+        TAP_DONE();
+        CHECK(s_alarm.hour == hour % 12);
+    }
+    open_alarm_days(99, 99, 0, on_alarm_stay);
+    TAP_DONE();
+    CHECK(s_alarm.hour == 23 && s_alarm.minute == 59);
+
+    /* Not while one of the three is open */
+    const ui_screen_t * const steps[] = { &ui_AlarmRepeatScreen, &ui_AlarmMinuteScreen, &ui_AlarmHourScreen };
+    for(int step = 0; step < 3; step++) {
+        CHECK(ui_is_open(steps[step]));
+        ui_Alarm_open(&(ui_alarm_t){ .hour = 1 }, on_alarm);
+        wait(500);
+        CHECK(ui_is_open(steps[step]));
+        if(step == 0) {
+            TAP_DONE();
+            CHECK(s_alarm.hour == 23);  /* Still the first caller's function and time */
+        }
+        if(step < 2) swipe(80, 80, 280, 80);
+    }
+
+    /* Back from the hour cancels */
+    s_alarms = 0;
+    swipe(80, 80, 280, 80);
+    CHECK(ui_is_open(&ui_WelcomeScreen) && s_alarms == 0);
+}
+
+static void The_24_hour_display_has_no_AM_or_PM(void)
+{
+    ui_AlarmRepeatScreen_set_24_hour(true);
+    open_alarm_days(15, 30, 0, on_alarm_stay);
+    CHECK(strcmp(time_at_the_top(), "15:30") == 0);
+    for(int i = 3; i <= 6; i++) CHECK(lv_obj_has_flag(lv_obj_get_child(lv_scr_act(), i), LV_OBJ_FLAG_HIDDEN));
+    TAP_AM();
+    TAP_DONE();
+    CHECK(s_alarms == 1 && s_alarm.hour == 15 && s_alarm.minute == 30);
+
+    ui_AlarmRepeatScreen_set_24_hour(false);  /* Also while it is open */
+    CHECK(strcmp(time_at_the_top(), "3:30") == 0 && strcmp(chosen_half(), "PM") == 0);
+    for(int i = 3; i <= 6; i++) CHECK(!lv_obj_has_flag(lv_obj_get_child(lv_scr_act(), i), LV_OBJ_FLAG_HIDDEN));
+    ui_AlarmRepeatScreen_set_24_hour(true);
+    CHECK(strcmp(time_at_the_top(), "15:30") == 0);
+
+    /* The hour picker then offers 0 to 23, so that both halves of the day can be chosen */
+    open_alarm_days(15, 30, 0, on_alarm_stay);
+    swipe(80, 60, 280, 60);
+    swipe(80, 80, 280, 80);
+    CHECK(ui_is_open(&ui_AlarmHourScreen) && hour_at_the_top() == 15);
+    tap(250, 180);  /* One hour on */
+    wait(1000);
+    tap_the_box();
+    tap_the_box();
+    CHECK(strcmp(time_at_the_top(), "16:30") == 0);
+    TAP_DONE();
+    CHECK(s_alarm.hour == 16 && s_alarm.minute == 30);
+
+    ui_AlarmRepeatScreen_set_24_hour(false);
+    ui_AlarmHourScreen_set_24_hour(false);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
 static bool open_and_close(int times, const ui_screen_t * extra)
 {
     int32_t blocks, bytes;
     const bool passed = ui_test_open_close(times, extra, wait, &blocks, &bytes);
+    ui_screen_forget_history();  /* Or a later test that opens a screen would go back to where this one had it */
     printf("  %s: %d blocks never freed, %d bytes less free. %s\n", extra ? extra->name : "All screens",
            (int)blocks, (int)bytes, passed ? "No leak" : "Leaks");
     return passed;
 }
 
+/* ---- AppMenuScreen ---- */
+static void The_button_opens_the_menu_and_leaves_it_for_home(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_screen_forget_history();
+    ui_AppMenu_button();
+    wait(600);
+    CHECK(ui_is_open(&ui_AppMenuScreen));
+    ui_AppMenu_button();
+    wait(600);
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+
+    /* Also over an overlay, which it closes to show the menu below it */
+    ui_AppMenu_button();
+    wait(600);
+    SWIPE_DOWN();
+    CHECK(ui_is_open(&ui_QuickSettingsScreen));
+    ui_AppMenu_button();
+    wait(600);
+    CHECK(ui_is_open(&ui_AppMenuScreen) && !ui_is_open(&ui_QuickSettingsScreen));
+
+    /* From a screen deep in the history, leaving the menu still goes home */
+    ui_open_now(&ui_ToDoScreen);
+    ui_AppMenu_button();
+    wait(600);
+    CHECK(ui_is_open(&ui_AppMenuScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+    SWIPE_RIGHT();  /* Nothing to go back to */
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+
+    /* Not under a message, which must be answered first */
+    ui_MessageDialog_open(&QUESTION);
+    ui_AppMenu_button();
+    wait(600);
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+    ui_MessageDialog_close();
+    wait(600);
+}
+
+static void The_button_under_a_resting_finger_presses_nothing(void)
+{
+    open_now_playing(&SONG);
+    ui_screen_forget_history();
+    press(90, 84);  /* Where Playlists comes to be */
+    ui_AppMenu_button();
+    wait(600);
+    lift();
+    wait(600);
+    CHECK(ui_is_open(&ui_AppMenuScreen) && !ui_is_open(&ui_PlaylistsScreen));
+
+    press(180, 166);  /* Where play / pause comes to be */
+    ui_AppMenu_button();
+    wait(600);
+    lift();
+    CHECK(ui_is_open(&ui_NowPlayingScreen) && ui_sim_asked.plays == 0);
+}
+
+static void Every_menu_entry_opens_its_screen_and_swipes_back(void)
+{
+    static const struct { int x, y; const ui_screen_t * screen; } ENTRY[] = {
+        {90, 84, &ui_PlaylistsScreen},
+        {180, 84, &ui_CoverFlowScreen},
+        {270, 84, &ui_ToDoScreen},
+        {90, 174, &ui_SettingsScreen},
+    };
+    ui_AppMenu_button();
+    wait(600);
+    for(size_t i = 0; i < sizeof(ENTRY) / sizeof(ENTRY[0]); i++) {
+        TAP(ENTRY[i].x, ENTRY[i].y);
+        wait(600);
+        CHECK(ui_is_open(ENTRY[i].screen));
+        swipe(80, 60, 280, 60);  /* Above what keeps drags on CoverFlowScreen */
+        wait(600);
+        CHECK(ui_is_open(&ui_AppMenuScreen));
+    }
+    ui_AppMenu_button();
+    wait(600);
+}
+
+static void The_menu_has_a_second_page_when_one_is_not_enough(void)
+{
+    static ui_menu_entry_t entries[10];
+    for(int i = 0; i < 10; i++) {
+        entries[i] = (ui_menu_entry_t){"Clock", "ClockEntry", &ui_img_menu_alarm, &ui_ClockScreen};
+    }
+    ui_AppMenu_set_entries(entries, 10);
+    ui_AppMenu_button();
+    wait(600);
+    SWIPE_LEFT();
+    wait(600);
+    CHECK(ui_is_open(&ui_AppMenuPage2));
+    TAP(90, 84);  /* The tenth */
+    wait(600);
+    CHECK(ui_is_open(&ui_ClockScreen));
+    SWIPE_RIGHT();
+    wait(600);
+    CHECK(ui_is_open(&ui_AppMenuPage2));
+    SWIPE_RIGHT();
+    wait(600);
+    CHECK(ui_is_open(&ui_AppMenuScreen));
+    SWIPE_LEFT();
+    wait(600);
+    ui_AppMenu_button();  /* Also leaves it from the second page */
+    wait(600);
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+
+    ui_AppMenu_set_entries(NULL, 0);
+    ui_AppMenu_button();
+    wait(600);
+    SWIPE_LEFT();  /* Four features fit on one page */
+    wait(600);
+    CHECK(ui_is_open(&ui_AppMenuScreen));
+    ui_AppMenu_button();
+    wait(600);
+}
+
 static void Opening_and_closing_200_times_loses_no_memory(void)
 {
     CHECK(open_and_close(200, NULL));
+    for(int i = 0; i < UI_CURVED_TITLE_TEST_COUNT; i++) CHECK(open_and_close(200, &ui_CurvedTitleTestScreens[i]));
+    CHECK(ui_CurvedTitle_drawings == 0);
 }
 
 /* Like a new screen would be. It doesn't leak, but leaves the free memory in more pieces */
@@ -472,6 +3640,16 @@ static void leak_timers(lv_obj_t * screen)
     lv_timer_create(on_timer, 1000, NULL);
 }
 
+/* So that the leaks after this one have the memory that they had */
+static void delete_leaked_timers(void)
+{
+    lv_timer_t * next;
+    for(lv_timer_t * timer = lv_timer_get_next(NULL); timer; timer = next) {
+        next = lv_timer_get_next(timer);
+        if(timer->timer_cb == on_timer) lv_timer_del(timer);
+    }
+}
+
 static void leak_styles(lv_obj_t * screen)
 {
     lv_style_t style;
@@ -488,6 +3666,214 @@ static void leak_callbacks(lv_obj_t * screen)
     lv_obj_add_event_cb(lv_layer_sys(), on_draw, LV_EVENT_PRESSED, NULL);
 }
 
+/* ---- PlaylistsScreen ---- */
+#define FOLDERS 500  /* More than fit in LVGL's coordinates */
+
+/* The text of the visible label at this point, or NULL */
+static const char * text_at(lv_obj_t * obj, const lv_point_t * point)
+{
+    if(lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) return NULL;
+    lv_area_t area;
+    lv_obj_get_coords(obj, &area);
+    if(lv_obj_check_type(obj, &lv_label_class) && _lv_area_is_point_on(&area, point, 0)) return lv_label_get_text(obj);
+    for(uint32_t i = 0; i < lv_obj_get_child_cnt(obj); i++) {
+        const char * text = text_at(lv_obj_get_child(obj, (int32_t)i), point);
+        if(text) return text;
+    }
+    return NULL;
+}
+
+/* The numbers of the folders whose names are on the screen, top to bottom. False unless each follows the one before */
+static bool folders_on_screen(int * first, int * last)
+{
+    *first = *last = -1;
+    for(int y = 40; y < 340; y++) {
+        const lv_point_t point = { 130, (lv_coord_t)y };
+        const char * text = text_at(lv_scr_act(), &point);
+        int number;
+        if(!text || sscanf(text, "Folder %d", &number) != 1 || number == *last) continue;
+        if(*first < 0) *first = number;
+        else if(number != *last + 1) return false;
+        *last = number;
+    }
+    return *first >= 0;
+}
+
+static void open_playlists(const ui_playlist_t * playlists, uint32_t count)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_PlaylistsScreen);
+    ui_PlaylistsScreen_set(playlists, count, false);
+    wait(100);
+    ui_sim_asked.playlist_plays = 0;
+}
+
+static const ui_playlist_t THREE_PLAYLISTS[] = { { 0, "All songs" }, { 7, "Jazz" }, { 9, "French" } };
+
+static void Tapping_a_playlist_plays_it_and_opens_now_playing(void)
+{
+    static const int ys[] = { 117, 181, 245 };
+    for(int i = 0; i < 3; i++) {
+        open_playlists(THREE_PLAYLISTS, 3);
+        tap(120, ys[i]);
+        wait(500);
+        CHECK(ui_sim_asked.playlist_plays == 1 && ui_sim_asked.playlist == THREE_PLAYLISTS[i].id);
+        CHECK(ui_is_open(&ui_NowPlayingScreen) && !ui_is_open(&ui_PlaylistsScreen));
+    }
+
+    open_playlists(THREE_PLAYLISTS, 3);
+    tap(270, 260);  /* The speech bubble, level with the third row */
+    wait(500);
+    CHECK(ui_sim_asked.playlist_plays == 0 && ui_is_open(&ui_PlaylistsScreen));
+    swipe(80, 181, 280, 181);  /* Back, over a row */
+    CHECK(ui_sim_asked.playlist_plays == 0 && ui_is_open(&ui_WelcomeScreen));
+}
+
+/* The dot of the row whose middle is at y */
+static bool is_marked(int y)
+{
+    lv_obj_t * list = lv_obj_get_child(lv_scr_act(), 0);
+    for(uint32_t i = 0; i < lv_obj_get_child_cnt(list); i++) {
+        lv_obj_t * row = lv_obj_get_child(list, (int32_t)i);
+        lv_area_t area;
+        lv_obj_get_coords(row, &area);
+        if(lv_obj_get_child_cnt(row) == 2 && !lv_obj_has_flag(row, LV_OBJ_FLAG_HIDDEN) && area.y1 <= y && area.y2 >= y) {
+            return lv_obj_get_style_bg_color(lv_obj_get_child(row, 0), 0).full == ui_colors.text_blue.full;
+        }
+    }
+    return false;
+}
+
+static void The_playlist_in_use_is_marked(void)
+{
+    open_playlists(THREE_PLAYLISTS, 3);
+    CHECK(!is_marked(117) && !is_marked(181) && !is_marked(245));
+    ui_PlaylistsScreen_set_playing(7);
+    CHECK(!is_marked(117) && is_marked(181) && !is_marked(245));
+    ui_PlaylistsScreen_set_playing(0);
+    CHECK(is_marked(117) && !is_marked(181));
+    ui_PlaylistsScreen_set_playing(UI_NO_PLAYLIST);
+    CHECK(!is_marked(117) && !is_marked(181) && !is_marked(245));
+}
+
+static void An_empty_card_says_why_there_is_nothing(void)
+{
+    const lv_point_t title = { 180, 122 };
+    open_playlists(NULL, 0);
+    const char * text = text_at(lv_scr_act(), &title);
+    CHECK(text && strcmp(text, "No music yet") == 0);
+    tap(120, 117);
+    wait(300);
+    CHECK(ui_sim_asked.playlist_plays == 0 && ui_is_open(&ui_PlaylistsScreen));
+    ui_PlaylistsScreen_set(NULL, 0, true);
+    wait(50);
+    text = text_at(lv_scr_act(), &title);
+    CHECK(text && strcmp(text, "Looking for music...") == 0);
+    ui_PlaylistsScreen_set(THREE_PLAYLISTS, 3, false);
+    wait(50);
+    text = text_at(lv_scr_act(), &title);
+    CHECK(!text || strcmp(text, "Looking for music...") != 0);
+    tap(120, 181);
+    wait(500);
+    CHECK(ui_sim_asked.playlist == 7);
+}
+
+/* Holds the row at y while the list changes from 'before' to 'after', then lifts the finger */
+static void change_under_a_finger(const ui_playlist_t * before, uint32_t count, int y, const ui_playlist_t * after,
+                                  uint32_t new_count)
+{
+    open_playlists(before, count);
+    press(120, y);
+    ui_PlaylistsScreen_set(after, new_count, false);
+    wait(100);
+    lift();
+    wait(500);
+}
+
+static const ui_playlist_t SIX_PLAYLISTS[] = {
+    { 0, "All songs" }, { 1, "Ambient" }, { 2, "Film music" }, { 3, "French" }, { 4, "Jazz" }, { 5, "Road trip" },
+};
+
+static void A_row_that_goes_away_under_a_finger_plays_nothing(void)
+{
+    change_under_a_finger(SIX_PLAYLISTS, 6, 245, SIX_PLAYLISTS, 2);
+    CHECK(ui_sim_asked.playlist_plays == 0 && ui_is_open(&ui_PlaylistsScreen));
+}
+
+static void An_emptied_list_under_a_finger_plays_nothing(void)
+{
+    change_under_a_finger(SIX_PLAYLISTS, 6, 117, NULL, 0);
+    CHECK(ui_sim_asked.playlist_plays == 0 && ui_is_open(&ui_PlaylistsScreen));
+}
+
+static void A_playlist_that_moves_under_a_finger_is_not_swapped_for_another(void)
+{
+    static const ui_playlist_t before[] = { { 0, "All songs" }, { 2, "Jazz" }, { 3, "Pop" } };
+    static const ui_playlist_t added_above[] = { { 0, "All songs" }, { 1, "Ambient" }, { 2, "Jazz" }, { 3, "Pop" } };
+    static const ui_playlist_t added_below[] = { { 0, "All songs" }, { 2, "Jazz" }, { 3, "Pop" }, { 4, "Rock" } };
+    change_under_a_finger(before, 3, 181, added_above, 4);
+    CHECK(ui_sim_asked.playlist_plays == 0 && ui_is_open(&ui_PlaylistsScreen));
+    tap(120, 181);  /* A new touch plays what is there now */
+    wait(500);
+    CHECK(ui_sim_asked.playlist_plays == 1 && ui_sim_asked.playlist == 1);
+    /* A change that leaves the row alone does not lose the tap */
+    change_under_a_finger(before, 3, 181, added_below, 4);
+    CHECK(ui_sim_asked.playlist_plays == 1 && ui_sim_asked.playlist == 2);
+}
+
+static void Many_playlists_scroll_all_the_way_and_back(void)
+{
+    static char names[FOLDERS][16];
+    static ui_playlist_t many[FOLDERS];
+    for(int i = 0; i < FOLDERS; i++) {
+        snprintf(names[i], sizeof(names[i]), "Folder %d", i);
+        many[i] = (ui_playlist_t){ .id = 1000 + i, .name = names[i] };
+    }
+    open_playlists(many, FOLDERS);
+    int first, last, before = -1, swipes = 0;
+    CHECK(folders_on_screen(&first, &last) && first == 0);
+
+    while(last != FOLDERS - 1 && swipes++ < 400) {
+        swipe(180, 290, 180, 90);
+        CHECK(folders_on_screen(&first, &last) && first >= before);
+        before = first;
+    }
+    CHECK(last == FOLDERS - 1);
+    swipe(180, 290, 180, 90);
+    swipe(180, 290, 180, 90);  /* Stays at the end */
+    CHECK(folders_on_screen(&first, &last) && first == FOLDERS - 4 && last == FOLDERS - 1);
+    tap(120, 245);
+    wait(500);
+    CHECK(ui_sim_asked.playlist_plays == 1 && ui_sim_asked.playlist == 1000 + FOLDERS - 1);
+
+    open_playlists(many, FOLDERS);
+    for(int i = 0; i < 40; i++) swipe(180, 290, 180, 90);
+    CHECK(folders_on_screen(&first, &last) && first > 100);
+    /* More songs are found: the list stays where it is */
+    int after, after_last;
+    many[FOLDERS - 1].name = "Folder X";
+    ui_PlaylistsScreen_set(many, FOLDERS, true);
+    wait(100);
+    CHECK(folders_on_screen(&after, &after_last) && after == first && after_last == last);
+    /* Swipes without a pause, which reach further than the list follows at once */
+    for(int i = 0; i < 80; i++) swipe_without_waiting(180, 90, 180, 290);
+    wait(1000);
+    for(swipes = 0; first != 0 && swipes < 400; swipes++) {
+        swipe(180, 90, 180, 290);
+        if(ui_has_overlay()) { ui_back(); wait(500); }
+        CHECK(folders_on_screen(&first, &last));
+    }
+    CHECK(first == 0);
+
+    /* A list that gets shorter does not stay past its end */
+    for(int i = 0; i < 20; i++) swipe(180, 290, 180, 90);
+    ui_PlaylistsScreen_set(many, 2, false);
+    wait(100);
+    CHECK(folders_on_screen(&first, &last) && first == 0 && last == 1);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* The leaks stay until the end of the run, so fewer rounds than above, or the heap does not last */
 static void Only_leaks_count_as_leaks(void)
 {
     static const ui_screen_t object = { .name = "One leaked object", .create = leak_one_object };
@@ -496,15 +3882,1198 @@ static void Only_leaks_count_as_leaks(void)
     static const ui_screen_t callbacks = { .name = "Leaked callbacks", .create = leak_callbacks };
     CHECK(open_and_close(200, &NEW_SCREEN));
     CHECK(!open_and_close(200, &object));
-    CHECK(!open_and_close(200, &timers));
-    CHECK(!open_and_close(200, &styles));
-    CHECK(!open_and_close(40, &callbacks));  /* LVGL allows 63 on one object */
+    CHECK(!open_and_close(40, &timers));
+    CHECK(!open_and_close(40, &styles));
+    CHECK(!open_and_close(20, &callbacks));  /* LVGL allows 63 on one object */
 }
 
 static void Only_one_screen_and_overlay_ever_existed(void)
 {
     CHECK(s_most_screens == 1);
     CHECK(s_most_overlays == 1);
+}
+
+/* ---- The screensaver ---- */
+static void The_screensaver_looks_like_the_clock_and_tells_the_time(void)
+{
+    static lv_color_t clock[H][W];
+    static const int TIMES[][2] = { {-1, -1}, {15, 42} };  /* The first before the device knows the time */
+    for(int i = 0; i < 2; i++) {
+        ui_open_now(&ui_ClockScreen);
+        if(TIMES[i][0] >= 0) ui_ClockScreen_set_time(TIMES[i][0], TIMES[i][1]);
+        wait(100);
+        memcpy(clock, s_shown, sizeof(clock));
+        ui_open_now(&ui_WelcomeScreen);
+        wait(100);
+        ui_open(&ui_Screensaver);
+        if(TIMES[i][0] >= 0) ui_ClockScreen_set_time(TIMES[i][0], TIMES[i][1]);
+        wait(100);  /* It does not slide */
+        CHECK(memcmp(clock, s_shown, sizeof(clock)) == 0);
+        lv_obj_t * cover = lv_obj_get_child(lv_layer_top(), 0);
+        CHECK(strcmp(lv_label_get_text(lv_obj_get_child(cover, 0)), i == 0 ? "--:--" : "3:42") == 0);
+        ui_close_screensaver();
+    }
+    /* Over the clock itself, and each shows the newest time */
+    ui_open_now(&ui_ClockScreen);
+    ui_open(&ui_Screensaver);
+    ui_ClockScreen_set_time(9, 5);
+    wait(100);
+    memcpy(clock, s_shown, sizeof(clock));
+    ui_close_screensaver();
+    wait(100);
+    CHECK(ui_is_open(&ui_ClockScreen) && !ui_is_open(&ui_Screensaver));
+    CHECK(memcmp(clock, s_shown, sizeof(clock)) == 0);
+    ui_ClockScreen_set_time(9, 6);  /* The screensaver is closed, and its label gone */
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void The_screensaver_leaves_what_is_below_as_it_was(void)
+{
+    static lv_color_t before[H][W];
+    s_typing_lost = 0;
+    ui_open_now(&ui_SettingsScreen);
+    swipe(180, 280, 180, 150);  /* Scroll the list, which opening it again would not keep */
+    ui_open_now(&TYPING);
+    lv_label_set_text(s_typing, "Blue7");
+    wait(100);
+    memcpy(before, s_shown, sizeof(before));
+    const uint32_t round_layer = lv_obj_get_child_cnt(lv_layer_top());
+
+    ui_open(&ui_Screensaver);
+    wait(100);
+    CHECK(ui_is_open(&ui_Screensaver) && ui_is_open(&TYPING) && ui_is_open(&ui_SettingsScreen));
+    CHECK(memcmp(before, s_shown, sizeof(before)) != 0);
+    ui_open(&ui_Screensaver);  /* Only one */
+    CHECK(lv_obj_get_child_cnt(lv_layer_top()) == round_layer + 1);
+    ui_close_screensaver();
+    ui_close_screensaver();    /* Closing it again changes nothing */
+    wait(100);
+    CHECK(!ui_is_open(&ui_Screensaver) && ui_is_open(&TYPING) && ui_is_open(&ui_SettingsScreen));
+    CHECK(s_typing_lost == 0 && lv_obj_get_child_cnt(lv_layer_top()) == round_layer);
+    CHECK(memcmp(before, s_shown, sizeof(before)) == 0);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* The same as on the device, where the idle timer keeps the touch that wakes it from LVGL */
+static void The_touch_that_wakes_the_screensaver_does_nothing_else(void)
+{
+    ui_open_now(&BUTTON);
+    s_clicks = 0;
+    for(int way = 0; way < 3; way++) {
+        set_light(UI_LIGHT_DIMMED);
+        ui_open(&ui_Screensaver);
+        wait(100);
+        /* The finger stays down while the UI task uncovers the screen */
+        s_finger.point.x = 180;
+        s_finger.point.y = way == 2 ? 20 : 180;
+        s_finger.state = LV_INDEV_STATE_PRESSED;
+        wait(100);
+        CHECK(s_light == UI_LIGHT_ON);
+        ui_close_screensaver();
+        wait(100);
+        if(way == 1) s_finger.point.x = 320;  /* A swipe right would go back */
+        if(way == 2) s_finger.point.y = 250;  /* A pull from the top would open quick settings */
+        wait(100);
+        lift();
+        wait(400);
+        CHECK(s_clicks == 0 && ui_is_open(&BUTTON) && !ui_is_open(&ui_QuickSettingsScreen));
+    }
+    TAP(180, 180);  /* The next one counts again */
+    CHECK(s_clicks == 1);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* Such as one that the screen manager shows by name while nothing woke the display: nothing below gets its touches */
+static void A_swipe_on_the_screensaver_does_nothing(void)
+{
+    ui_open_now(&BUTTON);
+    s_clicks = 0;
+    ui_open(&ui_Screensaver);
+    wait(100);
+    TAP(180, 180);
+    SWIPE_RIGHT();
+    SWIPE_DOWN();
+    swipe(180, 20, 180, 250);
+    CHECK(s_clicks == 0 && ui_is_open(&ui_Screensaver) && ui_is_open(&BUTTON) && !ui_is_open(&ui_QuickSettingsScreen));
+    ui_close_screensaver();
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void A_message_stays_above_the_screensaver(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    for(int screensaver_first = 0; screensaver_first < 2; screensaver_first++) {
+        if(screensaver_first) ui_open(&ui_Screensaver);
+        open_message(&QUESTION);
+        if(!screensaver_first) ui_open(&ui_Screensaver);
+        wait(700);
+        const uint32_t count = lv_obj_get_child_cnt(lv_layer_top());
+        CHECK(count == 2 && ui_is_open(&ui_MessageDialog) && ui_is_open(&ui_Screensaver));
+        TAP_NO();  /* The message is what is seen and touched */
+        CHECK(!ui_is_open(&ui_MessageDialog) && ui_is_open(&ui_Screensaver));
+        ui_close_screensaver();
+    }
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* The heap holds it over whatever can be open. An LVGL assert ends the test if not */
+static void The_screensaver_fits_over_every_screen(void)
+{
+    static const char * const NAMES[] = {
+        "SettingsScreen", "DisplaySettingsScreen", "AboutScreen", "StorageScreen", "LicencesScreen", "LicenceScreen",
+        "AlarmHourScreen", "AlarmMinuteScreen", "AlarmRepeatScreen", "WifiStatusScreen", "LowBatteryScreen",
+    };
+    for(size_t i = 0; i < sizeof(NAMES) / sizeof(NAMES[0]); i++) {
+        CHECK(ui_show_screen(NAMES[i]));
+        ui_open_now(&ui_QuickSettingsScreen);
+        open_message(&QUESTION);
+        ui_open(&ui_Screensaver);
+        wait(100);
+        CHECK(ui_is_open(&ui_Screensaver));
+        ui_close_screensaver();
+        ui_close_message();
+        ui_back();
+        wait(500);
+    }
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* ---- WifiStatusScreen ---- */
+static void open_wifi(ui_wifi_state_t state)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_WifiStatusScreen_set(state, "Home Wi-Fi");
+    ui_open_now(&ui_WifiStatusScreen);
+    wait(100);
+}
+
+static void Wifi_cancel_and_retry(void)
+{
+    ui_sim_wifi_cancels = ui_sim_wifi_retries = 0;
+    open_wifi(UI_WIFI_CONNECTING);
+    TAP(180, 276);
+    CHECK(ui_sim_wifi_cancels == 1 && ui_is_open(&ui_WelcomeScreen));
+
+    open_wifi(UI_WIFI_CONNECTING);
+    SWIPE_RIGHT();
+    CHECK(ui_sim_wifi_cancels == 2 && ui_is_open(&ui_WelcomeScreen));
+
+    open_wifi(UI_WIFI_NOT_FOUND);  /* A wrong password asks for it again instead, see the tests of the list */
+    press(247, 276);
+    lift();
+    CHECK(ui_sim_wifi_retries == 1 && ui_is_open(&ui_WifiStatusScreen));
+    ui_WifiStatusScreen_set(UI_WIFI_CONNECTING, "Home Wi-Fi");
+    press(220, 276);  /* A second tap on Retry, where Cancel is now */
+    lift();
+    CHECK(ui_sim_wifi_cancels == 2 && ui_is_open(&ui_WifiStatusScreen));
+    wait(600);
+    TAP(220, 276);
+    CHECK(ui_sim_wifi_cancels == 3 && ui_is_open(&ui_WelcomeScreen));
+
+    open_wifi(UI_WIFI_NOT_FOUND);
+    TAP(113, 276);
+    CHECK(ui_sim_wifi_cancels == 4 && ui_is_open(&ui_WelcomeScreen));
+
+    ui_sim_wifi_forgotten = true;
+    open_wifi(UI_WIFI_NO_INTERNET);
+    TAP(247, 276);
+    CHECK(ui_sim_wifi_retries == 2 && ui_is_open(&ui_WelcomeScreen));
+    ui_sim_wifi_forgotten = false;
+}
+
+static void Wifi_goes_back_by_itself(void)
+{
+    open_wifi(UI_WIFI_CONNECTING);
+    wait(5000);
+    CHECK(ui_is_open(&ui_WifiStatusScreen));
+    ui_WifiStatusScreen_set(UI_WIFI_CONNECTED, "Home Wi-Fi");
+    wait(1500);
+    CHECK(ui_is_open(&ui_WifiStatusScreen));
+    wait(1000);
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+
+    /* Not while an overlay is on top, which going back would close instead */
+    open_wifi(UI_WIFI_CONNECTED);
+    ui_open(&ui_QuickSettingsScreen);
+    wait(5000);
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&ui_WifiStatusScreen));
+    ui_back();
+    wait(1500);
+    CHECK(ui_is_open(&ui_WifiStatusScreen));
+    wait(1000);
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+
+    open_wifi(UI_WIFI_CONNECTING);
+    ui_WifiStatusScreen_stopped();
+    wait(500);
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+    open_wifi(UI_WIFI_WRONG_PASSWORD);
+    ui_WifiStatusScreen_stopped();  /* A failure stays */
+    wait(5000);
+    CHECK(ui_is_open(&ui_WifiStatusScreen));
+}
+
+/* The widgets are moved, not made again, so every change must leave nothing of the state before */
+static void Wifi_changes_look_like_opening(void)
+{
+    static lv_color_t fresh[H][W];
+    static const ui_wifi_state_t STATES[] = {UI_WIFI_CONNECTED, UI_WIFI_WRONG_PASSWORD, UI_WIFI_NO_INTERNET};
+    for(int from = 0; from < 3; from++) {
+        for(int to = 0; to < 3; to++) {
+            if(from == to) continue;
+            open_wifi(STATES[to]);
+            wait(300);
+            memcpy(fresh, s_shown, sizeof(fresh));
+            open_wifi(STATES[from]);
+            ui_WifiStatusScreen_set(STATES[to], "Home Wi-Fi");
+            wait(300);
+            CHECK(memcmp(fresh, s_shown, sizeof(fresh)) == 0);
+        }
+    }
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* ---- ToDoScreen ---- */
+#define TODO_Y(line)      (104 + 32 * (line))  /* The middle of a line that is shown */
+#define TAP_LINE(line)    tap(150, TODO_Y(line))
+#define TAP_ADD()         do { tap(264, 295); wait(500); } while(0)
+
+static ui_todo_t s_todos[UI_TODO_MAX];
+static char s_todo_texts[UI_TODO_MAX][UI_TODO_LENGTH + 1];
+
+static void set_todos(int count)
+{
+    for(int i = 0; i < count; i++) {
+        lv_snprintf(s_todo_texts[i], sizeof(s_todo_texts[i]), "Item %d", i + 1);
+        s_todos[i] = (ui_todo_t){ .id = (uint32_t)(100 + i), .text = s_todo_texts[i] };
+    }
+    ui_ToDoScreen_set(s_todos, count);
+    wait(50);
+}
+
+static void open_todo(int count)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_ToDoScreen);
+    set_todos(count);
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+}
+
+static lv_obj_t * todo_list(void)
+{
+    return lv_obj_get_child(lv_scr_act(), 1);
+}
+
+static void hold_line(int line)
+{
+    s_finger.point.x = 150;
+    s_finger.point.y = (lv_coord_t)TODO_Y(line);
+    s_finger.state = LV_INDEV_STATE_PRESSED;
+    wait(900);  /* Past the long press, and the keyboard's slide */
+    s_finger.state = LV_INDEV_STATE_RELEASED;
+    wait(100);
+}
+
+static void A_tap_ticks_and_unticks_a_line(void)
+{
+    open_todo(3);
+    TAP_LINE(1);
+    CHECK(ui_sim_asked.todo_ticks == 1 && ui_sim_asked.todo_id == 101 && ui_sim_asked.todo_ticked);
+    CHECK(ui_CheckRow_is_ticked(lv_obj_get_child(todo_list(), 1)));
+    TAP_LINE(1);
+    CHECK(ui_sim_asked.todo_ticks == 2 && !ui_sim_asked.todo_ticked);
+    TAP_LINE(4);  /* No line there */
+    CHECK(ui_sim_asked.todo_ticks == 2 && !ui_is_open(&ui_KeyboardScreen));
+}
+
+static void Holding_a_line_changes_its_text_or_deletes_it(void)
+{
+    open_todo(3);
+    hold_line(2);
+    CHECK(ui_is_open(&ui_KeyboardScreen) && ui_is_open(&ui_ToDoScreen));
+    CHECK(ui_sim_asked.todo_ticks == 0);  /* Letting go ticks nothing */
+    TAP_DELETE();
+    TAP_RETURN();
+    CHECK(ui_sim_asked.todo_edits == 1 && ui_sim_asked.todo_id == 102 && strcmp(ui_sim_asked.todo_text, "Item ") == 0);
+    CHECK(ui_is_open(&ui_ToDoScreen) && !ui_is_open(&ui_KeyboardScreen));
+
+    hold_line(0);
+    for(int i = 0; i < 6; i++) TAP_DELETE();
+    TAP_RETURN();
+    CHECK(ui_sim_asked.todo_edits == 2 && ui_sim_asked.todo_id == 100 && ui_sim_asked.todo_text[0] == '\0');
+
+    hold_line(0);
+    TAP_CANCEL();
+    wait(500);
+    CHECK(ui_sim_asked.todo_edits == 2 && ui_sim_asked.todo_ticks == 0 && ui_is_open(&ui_ToDoScreen));
+}
+
+static void The_keyboard_button_adds_a_line(void)
+{
+    open_todo(0);
+    TAP_ADD();
+    CHECK(ui_is_open(&ui_KeyboardScreen));
+    TAP_SPACE();
+    TAP_RETURN();
+    CHECK(ui_sim_asked.todo_adds == 0);  /* Nothing to show */
+    TAP_ADD();
+    tap(32, 130);
+    TAP_RETURN();
+    CHECK(ui_sim_asked.todo_adds == 1 && strcmp(ui_sim_asked.todo_text, "Q") == 0);
+
+    /* The new line is shown, also at the end of a long list */
+    open_todo(9);
+    TAP_ADD();
+    tap(32, 130);
+    TAP_RETURN();
+    set_todos(10);
+    CHECK(lv_obj_get_scroll_y(todo_list()) == 4 * 32);
+}
+
+static void A_full_list_takes_no_more(void)
+{
+    open_todo(UI_TODO_MAX);
+    TAP_ADD();
+    CHECK(ui_sim_asked.todo_full == 1 && !ui_is_open(&ui_KeyboardScreen));
+}
+
+static void A_long_list_scrolls_by_whole_lines(void)
+{
+    open_todo(UI_TODO_MAX);
+    swipe(150, 260, 150, 120);
+    wait(1000);
+    const lv_coord_t scrolled = lv_obj_get_scroll_y(todo_list());
+    CHECK(scrolled > 0 && scrolled % 32 == 0);
+    CHECK(ui_sim_asked.todo_ticks == 0 && !ui_is_open(&ui_KeyboardScreen) && !ui_is_open(&ui_QuickSettingsScreen));
+    TAP_LINE(0);
+    CHECK(ui_sim_asked.todo_ticks == 1 && ui_sim_asked.todo_id == (uint32_t)(100 + scrolled / 32));
+
+    set_todos(UI_TODO_MAX);  /* A change leaves the list where it is */
+    CHECK(lv_obj_get_scroll_y(todo_list()) == scrolled);
+    for(int i = 0; i < 12; i++) swipe(150, 260, 150, 100);
+    wait(1000);
+    CHECK(lv_obj_get_scroll_y(todo_list()) == (UI_TODO_MAX - 6) * 32);
+    set_todos(8);  /* And never past its end */
+    CHECK(lv_obj_get_scroll_y(todo_list()) == 2 * 32);
+
+    swipe(80, TODO_Y(2), 280, TODO_Y(2));  /* Back, from on the list */
+    wait(500);
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+
+    open_todo(3);  /* A list that fits leaves a pull down to quick settings */
+    swipe(150, TODO_Y(0), 150, TODO_Y(5));
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_sim_asked.todo_ticks == 0);
+    ui_back();
+    wait(500);
+}
+
+static void The_longest_list_and_the_keyboard_fit_in_memory(void)
+{
+    open_todo(UI_TODO_MAX);
+    lv_mem_monitor_t before, after;
+    lv_mem_monitor(&before);
+    for(int i = 0; i < 20; i++) {
+        set_todos(i % 2 ? UI_TODO_MAX : 0);
+        set_todos(UI_TODO_MAX);
+    }
+    lv_mem_monitor(&after);
+    CHECK(after.used_cnt == before.used_cnt);
+
+    hold_line(3);
+    ui_MessageDialog_open(&(ui_message_t){ .title = "List is full", .text = "A second line of text" });
+    wait(100);
+    CHECK(ui_is_open(&ui_KeyboardScreen) && ui_is_open(&ui_MessageDialog));
+    lv_mem_monitor(&after);
+    printf("  20 lines, the keyboard and a message leave %.1f KB of %.0f free\n", after.free_size / 1024.0,
+           after.total_size / 1024.0);
+    CHECK(after.free_size > 4096);
+    ui_MessageDialog_close();
+    ui_back();
+    wait(500);
+}
+
+/* ---- CoverFlowScreen ---- */
+#define FLOW()         lv_obj_get_child(lv_scr_act(), 0)
+#define MIDDLE_COVER() lv_obj_get_child(FLOW(), -1)  /* It lies on top */
+#define COVER_BAR()    lv_obj_get_child(lv_scr_act(), 3)
+#define SONG_TEXT()    lv_label_get_text(lv_obj_get_child(lv_obj_get_child(lv_scr_act(), 4), 0))
+#define ALBUM_TEXT()   lv_label_get_text(lv_obj_get_child(lv_obj_get_child(lv_scr_act(), 5), 0))
+#define ALBUM_IS(name) (strcmp(ALBUM_TEXT(), name) == 0)
+
+/* The middle cover is in its place, large */
+static bool cover_at_rest(void)
+{
+    lv_obj_update_layout(lv_scr_act());
+    return lv_obj_get_x(MIDDLE_COVER()) == 125 && lv_obj_get_y(MIDDLE_COVER()) == 47 &&
+           lv_obj_get_width(MIDDLE_COVER()) == 105;
+}
+
+static void open_covers(int count, int playing)
+{
+    s_finger.state = LV_INDEV_STATE_RELEASED;
+    ui_open_now(&ui_WelcomeScreen);
+    ui_sim_albums = (ui_sim_albums_t){ .count = count, .playing = playing, .played = -1 };
+    ui_open_now(&ui_CoverFlowScreen);
+    wait(100);
+}
+
+static void lift_and_settle(void)
+{
+    s_finger.state = LV_INDEV_STATE_RELEASED;
+    wait(1000);
+}
+
+/* Covers are only kept for the albums around this one, and large ones for those beside it */
+static bool only_nearby_covers_are_held(int middle)
+{
+    int small = 0, large = 0;
+    for(int slot = 0; slot < 8; slot++) {
+        const int beside = ui_sim_albums.held[slot][0] - 1, near = ui_sim_albums.held[slot][1] - 1;
+        if(beside >= 0) {
+            small++;
+            if(LV_ABS(beside - middle) > 4) return false;
+        }
+        if(near >= 0) {
+            large++;
+            if(LV_ABS(near - middle) > 1) return false;
+        }
+    }
+    return small >= 1 && small <= 8 && large >= 1 && large <= 3;
+}
+
+static void Covers_follow_the_finger_and_snap_with_the_title(void)
+{
+    open_covers(13, 2);
+    CHECK(ALBUM_IS("Kingdom of fear") && cover_at_rest());
+
+    drag_to(250, 180);
+    drag_to(230, 180);  /* Far enough to be a drag. From here the covers stay under the finger */
+    drag_to(214, 180);
+    lv_obj_update_layout(lv_scr_act());
+    CHECK(LV_ABS(lv_obj_get_x(MIDDLE_COVER()) - (125 - 16)) <= 1);
+    CHECK(ALBUM_IS("Kingdom of fear"));
+    drag_to(182, 180);  /* Three quarters of the way to the next album */
+    CHECK(ALBUM_IS("Album 3"));
+    wait(400);          /* Held still, so letting go only snaps */
+    lift_and_settle();
+    CHECK(ALBUM_IS("Album 3") && cover_at_rest() && ui_sim_albums.played == -1);
+}
+
+static void Covers_go_on_after_a_flick_and_stop_at_the_ends(void)
+{
+    open_covers(13, 2);
+    swipe_without_waiting(280, 180, 120, 180);
+    wait(1500);
+    CHECK(cover_at_rest() && !ALBUM_IS("Kingdom of fear") && !ALBUM_IS("Album 3") && !ALBUM_IS("Album 4"));
+    for(int i = 0; i < 8; i++) swipe(60, 180, 340, 180);
+    CHECK(ui_is_open(&ui_CoverFlowScreen));  /* A swipe to the right over the covers is not back */
+    CHECK(ALBUM_IS("Album 0") && cover_at_rest());
+    for(int i = 0; i < 8; i++) swipe(340, 180, 20, 180);
+    CHECK(ALBUM_IS("Album 12") && cover_at_rest());
+    swipe(60, 65, 320, 65);  /* Above the covers it is */
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+}
+
+static void Only_a_tap_on_the_middle_cover_plays_its_album(void)
+{
+    open_covers(13, 2);
+    tap_at(70, 180);   /* A cover beside it */
+    tap_at(180, 96);   /* The title */
+    tap_at(280, 300);
+    CHECK(ui_sim_albums.played == -1 && ALBUM_IS("Kingdom of fear"));
+    tap_at(180, 180);
+    CHECK(ui_sim_albums.played == 2);
+
+    ui_sim_albums.played = -1;
+    swipe_without_waiting(280, 180, 120, 180);
+    press(180, 180);   /* Touching covers that move stops them */
+    lift_and_settle();
+    CHECK(ui_sim_albums.played == -1 && cover_at_rest());
+}
+
+static void The_bar_shows_the_place_and_can_be_dragged(void)
+{
+    open_covers(13, 2);
+    drag_to(86, 258);
+    drag_to(330, 258);
+    CHECK(ALBUM_IS("Album 12"));
+    CHECK(only_nearby_covers_are_held(12));
+    drag_to(174, 258);  /* The middle of its travel */
+    CHECK(ALBUM_IS("Album 6"));
+    CHECK(only_nearby_covers_are_held(6));
+    drag_to(10, 258);
+    CHECK(ALBUM_IS("Album 0"));
+    drag_to(108, 258);  /* Between albums 3 and 4 */
+    lift_and_settle();
+    CHECK(cover_at_rest() && ALBUM_IS("Album 3"));
+    CHECK(ui_is_open(&ui_CoverFlowScreen) && ui_sim_albums.played == -1);
+}
+
+static void Covers_load_as_their_albums_come_near(void)
+{
+    open_covers(100, 50);
+    CHECK(only_nearby_covers_are_held(50));
+    ui_sim_albums.loading = true;
+    drag_to(174, 258);
+    lift_and_settle();
+    lv_color_t placeholder = s_shown[135][130];  /* In the middle cover */
+    CHECK(placeholder.full == ui_colors.accent_soft.full);
+    ui_sim_albums.loading = false;
+    ui_CoverFlowScreen_update_covers();
+    wait(100);
+    CHECK(s_shown[135][130].full != ui_colors.accent_soft.full);
+    ui_back();
+    wait(500);
+    for(int slot = 0; slot < 8; slot++) CHECK(ui_sim_albums.held[slot][0] == 0 && ui_sim_albums.held[slot][1] == 0);
+}
+
+static void The_cover_flow_comes_back_to_the_album_it_showed(void)
+{
+    open_covers(13, -1);
+    drag_to(86, 258);
+    drag_to(174, 258);
+    lift_and_settle();
+    CHECK(ALBUM_IS("Album 6"));
+    ui_back();
+    wait(500);
+    ui_open(&ui_CoverFlowScreen);
+    wait(500);
+    CHECK(ALBUM_IS("Album 6"));
+    ui_back();
+    wait(500);
+    ui_sim_albums.playing = 9;  /* But the album that plays comes first */
+    ui_open(&ui_CoverFlowScreen);
+    wait(500);
+    CHECK(ALBUM_IS("Album 9"));
+}
+
+static void The_titles_and_covers_follow_the_library(void)
+{
+    open_covers(0, -1);
+    CHECK(ALBUM_IS("No albums") && lv_obj_has_flag(COVER_BAR(), LV_OBJ_FLAG_HIDDEN));
+    tap_at(180, 180);
+    swipe(280, 180, 80, 180);
+    CHECK(ui_sim_albums.played == -1);
+    ui_CoverFlowScreen_update_albums(true);
+    CHECK(ALBUM_IS("Looking for music..."));
+    ui_sim_albums.count = 13;
+    ui_sim_albums.playing = 2;
+    ui_CoverFlowScreen_update_albums(true);
+    wait(50);
+    CHECK(ALBUM_IS("Kingdom of fear") && cover_at_rest() && !lv_obj_has_flag(COVER_BAR(), LV_OBJ_FLAG_HIDDEN));
+
+    /* An album is found that comes before this one, which stays in the middle, now in the next place */
+    ui_sim_albums.count = 14;
+    ui_sim_albums.first_id = (uint32_t)-1;
+    ui_sim_albums.playing = -1;
+    ui_CoverFlowScreen_update_albums(false);
+    wait(50);
+    CHECK(ALBUM_IS("Album 3") && cover_at_rest());
+
+    /* The same while a finger drags: the covers stay where they are */
+    drag_to(250, 180);
+    drag_to(230, 180);
+    drag_to(214, 180);
+    lv_obj_update_layout(lv_scr_act());
+    const lv_coord_t x = lv_obj_get_x(MIDDLE_COVER());
+    ui_sim_albums.count = 15;
+    ui_sim_albums.first_id = (uint32_t)-2;
+    ui_CoverFlowScreen_update_albums(false);
+    drag_to(214, 180);
+    lv_obj_update_layout(lv_scr_act());
+    CHECK(lv_obj_get_x(MIDDLE_COVER()) == x && ALBUM_IS("Album 4"));
+    drag_to(150, 180);
+    CHECK(ALBUM_IS("Album 5"));
+    wait(400);
+    lift_and_settle();
+    CHECK(cover_at_rest() && ALBUM_IS("Album 5"));
+
+    ui_sim_albums.song = "Another song";
+    ui_CoverFlowScreen_update_song();
+    CHECK(strcmp(SONG_TEXT(), "Another song") == 0);
+    ui_sim_albums.count = 2;  /* A card with less on it */
+    ui_sim_albums.first_id = 100;
+    ui_CoverFlowScreen_update_albums(false);
+    wait(50);
+    CHECK(ALBUM_IS("Album 1") && cover_at_rest());
+}
+
+static void A_message_during_a_drag_leaves_a_cover_in_the_middle(void)
+{
+    open_covers(13, 2);
+    drag_to(250, 180);
+    drag_to(230, 180);
+    drag_to(200, 180);
+    open_message(&ERROR_MESSAGE);
+    lift_and_settle();
+    ui_MessageDialog_close();
+    wait(100);
+    CHECK(cover_at_rest() && ui_sim_albums.played == -1);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* ---- WifiListScreen ---- */
+/* name, level, secured, supported, saved, connected, in_range */
+static const ui_wifi_network_t NETWORKS[] = {
+    {"Saved",      3, true,  true,  true,  true,  true},
+    {"Cafe",       2, false, true,  false, false, true},
+    {"Locked",     2, true,  true,  false, false, true},
+    {"Enterprise", 1, true,  false, false, false, true},
+    {"Old open",   0, false, true,  true,  false, false},
+};
+#define NETWORK_COUNT 5
+
+static void open_wifi_list(const ui_wifi_network_t * networks, int count)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_WifiStatusScreen_set(UI_WIFI_CONNECTING, "Home Wi-Fi");  /* What a join shows. Here nothing reports one */
+    ui_open_now(&ui_WifiListScreen);
+    ui_WifiListScreen_set(networks, count, false);
+    wait(100);
+}
+
+/* NULL if no row shows it */
+static lv_obj_t * network_row(const char * name)
+{
+    lv_obj_t * list = lv_obj_get_child(lv_scr_act(), 0);
+    for(uint32_t i = 2; i < lv_obj_get_child_cnt(list); i++) {  /* After the title and the mascot's place */
+        lv_obj_t * row = lv_obj_get_child(list, (int32_t)i);
+        const ui_wifi_network_t * network = lv_obj_get_user_data(row);
+        if(network && strcmp(network->name, name) == 0) return row;
+    }
+    return NULL;
+}
+
+static int network_rows(void)
+{
+    return (int)lv_obj_get_child_cnt(lv_obj_get_child(lv_scr_act(), 0)) - 2;
+}
+
+/* At this point of the row, from its top left corner */
+static void tap_network(const char * name, int x, int y)
+{
+    lv_obj_t * row = network_row(name);
+    CHECK(row != NULL);
+    if(!row) return;
+    lv_area_t area;
+    lv_obj_get_coords(row, &area);
+    TAP(area.x1 + x, area.y1 + y);
+}
+
+static enum { WIFI_SCANNING, WIFI_LIST, WIFI_EMPTY } wifi_view(void)
+{
+    lv_obj_t * first = lv_obj_get_child(lv_scr_act(), 0);
+    if(!lv_obj_check_type(first, &lv_label_class)) return WIFI_LIST;
+    /* The second is the signal with its three parts, or the mascot */
+    return lv_obj_get_child_cnt(lv_obj_get_child(lv_scr_act(), 1)) == 3 ? WIFI_SCANNING : WIFI_EMPTY;
+}
+
+static void Wifi_list_scans_and_shows_what_it_found(void)
+{
+    ui_sim_wifi.scans = 0;
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_WifiListScreen);
+    wait(100);
+    CHECK(ui_sim_wifi.scans == 1 && wifi_view() == WIFI_SCANNING);
+    ui_WifiListScreen_set(&NETWORKS[4], 1, true);  /* A saved one, before the first scan is done */
+    CHECK(wifi_view() == WIFI_SCANNING);
+    ui_WifiListScreen_set(NULL, 0, false);
+    CHECK(wifi_view() == WIFI_EMPTY);
+    ui_WifiListScreen_set(NULL, 0, true);  /* Looking again by itself */
+    CHECK(wifi_view() == WIFI_EMPTY);
+
+    wait(50);  /* Or the button that was just made has no layout yet */
+    TAP(180, 276);  /* Scan again */
+    CHECK(ui_sim_wifi.scans == 2 && wifi_view() == WIFI_SCANNING);
+    ui_WifiListScreen_set(NULL, 0, false);
+    CHECK(wifi_view() == WIFI_EMPTY);
+    wait(9000);
+    CHECK(ui_sim_wifi.scans == 2);
+    wait(2000);
+    CHECK(ui_sim_wifi.scans == 3);
+    wait(10000);
+    CHECK(ui_sim_wifi.scans == 4);
+
+    ui_WifiListScreen_set(&NETWORKS[4], 1, false);  /* Out of range, so that it can be forgotten */
+    CHECK(wifi_view() == WIFI_LIST && network_row("Old open"));
+    ui_open_now(&ui_WelcomeScreen);
+    wait(20000);
+    CHECK(ui_sim_wifi.scans == 4);
+}
+
+static void Wifi_list_joins_what_is_tapped(void)
+{
+    memset(&ui_sim_wifi, 0, sizeof(ui_sim_wifi));
+    ui_sim_wifi_retries = 0;
+
+    open_wifi_list(NETWORKS, NETWORK_COUNT);
+    tap_network("Saved", 100, 28);
+    CHECK(ui_sim_wifi.saved_joins == 1 && ui_sim_wifi.joins == 0 && strcmp(ui_sim_wifi.name, "Saved") == 0);
+    CHECK(ui_is_open(&ui_WifiStatusScreen));
+
+    open_wifi_list(NETWORKS, NETWORK_COUNT);
+    tap_network("Cafe", 100, 28);
+    CHECK(ui_sim_wifi.joins == 1 && strcmp(ui_sim_wifi.name, "Cafe") == 0 && ui_sim_wifi.password[0] == '\0');
+    CHECK(ui_is_open(&ui_WifiStatusScreen) && !ui_has_overlay());
+
+    open_wifi_list(NETWORKS, NETWORK_COUNT);
+    tap_network("Enterprise", 100, 28);
+    CHECK(ui_sim_wifi.joins == 1 && ui_sim_wifi.saved_joins == 1 && !ui_has_overlay());
+
+    ui_sim_wifi_forgotten = true;  /* Since the list was made */
+    tap_network("Saved", 100, 28);
+    CHECK(ui_is_open(&ui_WifiListScreen));
+    ui_sim_wifi_forgotten = false;
+
+    open_wifi_list(NETWORKS, NETWORK_COUNT);
+    tap_network("Locked", 100, 28);
+    CHECK(ui_is_open(&ui_KeyboardScreen) && ui_sim_wifi.joins == 1);
+    TAP_CANCEL();
+    wait(500);
+    CHECK(ui_is_open(&ui_WifiListScreen) && !ui_has_overlay() && ui_sim_wifi.joins == 1);
+
+    tap_network("Locked", 100, 28);
+    TAP_RETURN();  /* Nothing typed */
+    CHECK(ui_is_open(&ui_WifiListScreen) && !ui_has_overlay() && ui_sim_wifi.joins == 1);
+
+    tap_network("Locked", 100, 28);
+    type("wrong pass");
+    TAP_RETURN();
+    CHECK(ui_sim_wifi.joins == 2 && strcmp(ui_sim_wifi.name, "Locked") == 0);
+    CHECK(strcmp(ui_sim_wifi.password, "wrong pass") == 0);
+    CHECK(ui_is_open(&ui_WifiStatusScreen) && !ui_has_overlay());
+
+    /* A wrong password comes back to the keyboard, with the text still there */
+    ui_WifiStatusScreen_set(UI_WIFI_WRONG_PASSWORD, "Locked");
+    memset(ui_sim_wifi.password, 0, sizeof(ui_sim_wifi.password));
+    wait(100);
+    TAP(247, 276);  /* Retry */
+    CHECK(ui_is_open(&ui_KeyboardScreen) && ui_is_open(&ui_WifiStatusScreen) && ui_sim_wifi_retries == 0);
+    type("2");
+    TAP_RETURN();
+    CHECK(ui_sim_wifi.joins == 3 && strcmp(ui_sim_wifi.password, "wrong pass2") == 0);
+    CHECK(ui_is_open(&ui_WifiStatusScreen) && !ui_has_overlay());
+
+    /* Cancelling that keyboard leaves the failure, and Cancel there goes back to the list, which forgets the text */
+    ui_WifiStatusScreen_set(UI_WIFI_WRONG_PASSWORD, "Locked");
+    wait(100);
+    TAP(247, 276);
+    TAP_CANCEL();
+    wait(500);
+    CHECK(ui_is_open(&ui_WifiStatusScreen) && !ui_has_overlay() && ui_sim_wifi.joins == 3);
+    wait(600);
+    TAP(113, 276);
+    CHECK(ui_is_open(&ui_WifiListScreen));
+    ui_WifiListScreen_set(NETWORKS, NETWORK_COUNT, false);
+    wait(100);
+    tap_network("Locked", 100, 28);
+    TAP_RETURN();
+    CHECK(ui_sim_wifi.joins == 3);
+
+    /* A saved network whose password changed has no text to start with */
+    ui_WifiStatusScreen_set(UI_WIFI_WRONG_PASSWORD, "Saved");
+    ui_open_now(&ui_WifiStatusScreen);
+    wait(100);
+    TAP(247, 276);
+    TAP_RETURN();
+    CHECK(ui_sim_wifi.joins == 3 && ui_sim_wifi_retries == 0);
+}
+
+static void Wifi_bin_forgets_a_saved_network(void)
+{
+    memset(&ui_sim_wifi, 0, sizeof(ui_sim_wifi));
+    open_wifi_list(NETWORKS, NETWORK_COUNT);
+
+    /* The last 56 x 56 of the row */
+    static const lv_point_t CORNERS[] = {{218, 2}, {268, 2}, {218, 53}, {268, 53}, {244, 28}};
+    for(int i = 0; i < 5; i++) tap_network("Saved", CORNERS[i].x, CORNERS[i].y);
+    CHECK(ui_sim_wifi.forgets == 5 && ui_sim_wifi.forgets_password && strcmp(ui_sim_wifi.name, "Saved") == 0);
+    CHECK(ui_sim_wifi.saved_joins == 0 && ui_is_open(&ui_WifiListScreen));
+
+    tap_network("Saved", 210, 28);  /* Beside it */
+    CHECK(ui_sim_wifi.forgets == 5 && ui_sim_wifi.saved_joins == 1);
+
+    open_wifi_list(&NETWORKS[4], 1);
+    tap_network("Old open", 244, 28);
+    CHECK(ui_sim_wifi.forgets == 6 && !ui_sim_wifi.forgets_password);
+
+    /* Only saved networks have one */
+    open_wifi_list(NETWORKS, NETWORK_COUNT);
+    tap_network("Cafe", 244, 28);
+    CHECK(ui_sim_wifi.forgets == 6 && ui_sim_wifi.joins == 1);
+
+    /* The row gets and loses its bin as the network is saved and forgotten */
+    ui_wifi_network_t cafe = NETWORKS[1];
+    open_wifi_list(&cafe, 1);
+    CHECK(lv_obj_get_child_cnt(network_row("Cafe")) == 0);
+    cafe.saved = true;
+    wait(1100);
+    ui_WifiListScreen_set(&cafe, 1, false);
+    CHECK(lv_obj_get_child_cnt(network_row("Cafe")) == 1);
+    cafe.saved = false;
+    ui_WifiListScreen_set(&cafe, 1, false);
+    CHECK(lv_obj_get_child_cnt(network_row("Cafe")) == 0);
+}
+
+/* 12 networks, called first and a number */
+static void many_networks(ui_wifi_network_t * networks, int count, const char * first)
+{
+    for(int i = 0; i < count; i++) {
+        networks[i] = (ui_wifi_network_t){.level = 2, .secured = true, .supported = true, .in_range = true};
+        lv_snprintf(networks[i].name, sizeof(networks[i].name), "%s %d", first, i);
+    }
+}
+
+static void Wifi_list_refreshes_without_jumping(void)
+{
+    ui_wifi_network_t before[12], after[12];
+    many_networks(before, 12, "Old");
+    many_networks(after, 12, "New");
+    open_wifi_list(before, 12);
+    lv_obj_t * list = lv_obj_get_child(lv_scr_act(), 0);
+
+    swipe(180, 260, 180, 130);
+    const lv_coord_t scrolled = lv_obj_get_scroll_y(list);
+    CHECK(scrolled > 0 && scrolled % 64 == 0);  /* At a whole row */
+
+    /* A finger that rests beside the rows */
+    wait(2000);
+    press(20, 180);
+    ui_WifiListScreen_set(after, 12, false);
+    wait(3000);
+    CHECK(network_row("Old 0") && !network_row("New 0") && lv_obj_get_scroll_y(list) == scrolled);
+    lift();
+    CHECK(network_row("Old 0"));  /* Not at once */
+    wait(1000);
+    CHECK(network_row("New 0") && !network_row("Old 0") && lv_obj_get_scroll_y(list) == scrolled);
+
+    /* A finger that drags the list */
+    wait(2000);
+    press(20, 250);
+    s_finger.point.y = 190;
+    wait(100);
+    const lv_coord_t dragged = lv_obj_get_scroll_y(list);
+    CHECK(dragged > scrolled);
+    ui_WifiListScreen_set(before, 12, false);
+    wait(2000);
+    CHECK(network_row("New 0") && lv_obj_get_scroll_y(list) == dragged);
+    lift();
+    wait(1500);
+    CHECK(network_row("Old 0") && lv_obj_get_scroll_y(list) % 64 == 0);
+
+    /* The same list again, and a shorter one, which cannot stay scrolled that far */
+    wait(2000);
+    const lv_coord_t rested = lv_obj_get_scroll_y(list);
+    ui_WifiListScreen_set(before, 12, false);
+    CHECK(lv_obj_get_scroll_y(list) == rested && network_rows() == 12);
+    ui_WifiListScreen_set(before, 3, false);
+    CHECK(network_rows() == 3 && lv_obj_get_scroll_y(list) == 0);
+    ui_WifiListScreen_set(before, 12, false);
+    CHECK(network_rows() == 12 && lv_obj_get_scroll_y(list) == 0);
+}
+
+/* What appears under a finger that is down would take its tap */
+static void Wifi_list_views_do_not_change_under_a_finger(void)
+{
+    ui_wifi_network_t open[6];
+    many_networks(open, 6, "Open");
+    for(int i = 0; i < 6; i++) open[i].secured = false;
+
+    open_wifi_list(open, 0);
+    CHECK(wifi_view() == WIFI_EMPTY);
+    memset(&ui_sim_wifi, 0, sizeof(ui_sim_wifi));
+    press(180, 276);  /* "Scan again", and where the fourth row of a list is */
+    ui_WifiListScreen_set(open, 6, false);
+    wait(2000);
+    CHECK(wifi_view() == WIFI_EMPTY);
+    lift();
+    CHECK(wifi_view() == WIFI_LIST && ui_sim_wifi.scans == 1);  /* The button got its tap, then the list came */
+    CHECK(ui_sim_wifi.joins == 0 && ui_is_open(&ui_WifiListScreen) && !ui_has_overlay());
+
+    /* While scanning there is nothing to press, but the finger may rest until after the change */
+    for(int count = 0; count <= 6; count += 6) {
+        ui_open_now(&ui_WelcomeScreen);
+        ui_open_now(&ui_WifiListScreen);
+        wait(100);
+        memset(&ui_sim_wifi, 0, sizeof(ui_sim_wifi));
+        press(180, 276);
+        ui_WifiListScreen_set(open, count, false);
+        wait(2000);
+        CHECK(wifi_view() == WIFI_SCANNING);
+        lift();
+        CHECK(wifi_view() == (count ? WIFI_LIST : WIFI_EMPTY));
+        CHECK(ui_sim_wifi.joins == 0 && ui_is_open(&ui_WifiListScreen) && !ui_has_overlay());
+    }
+}
+
+static void Wifi_list_comes_back_to_the_same_place(void)
+{
+    ui_wifi_network_t networks[12];
+    many_networks(networks, 12, "Net");
+    for(int i = 0; i < 12; i++) networks[i].saved = i == 6;
+    open_wifi_list(networks, 12);
+    swipe(180, 280, 180, 100);
+    const lv_coord_t scrolled = lv_obj_get_scroll_y(lv_obj_get_child(lv_scr_act(), 0));
+    CHECK(scrolled > 0);
+    tap_network("Net 6", 100, 28);
+    CHECK(ui_is_open(&ui_WifiStatusScreen));
+    wait(600);
+    TAP(180, 276);  /* Cancel */
+    CHECK(ui_is_open(&ui_WifiListScreen));
+    ui_WifiListScreen_set(networks, 12, false);
+    wait(100);
+    CHECK(lv_obj_get_scroll_y(lv_obj_get_child(lv_scr_act(), 0)) == scrolled);
+
+    open_wifi_list(networks, 12);  /* Opened anew, it starts at the top */
+    CHECK(lv_obj_get_scroll_y(lv_obj_get_child(lv_scr_act(), 0)) == 0);
+}
+
+static void Wifi_list_keeps_the_saved_networks_when_there_are_too_many(void)
+{
+    ui_wifi_network_t networks[40];
+    many_networks(networks, 40, "Net");
+    for(int i = 32; i < 40; i++) {
+        networks[i].saved = true;
+        networks[i].in_range = false;
+    }
+    open_wifi_list(networks, 40);
+    CHECK(network_rows() == 20);
+    CHECK(network_row("Net 0") && network_row("Net 11") && !network_row("Net 12"));
+    for(int i = 32; i < 40; i++) CHECK(network_row(networks[i].name) != NULL);
+
+    /* The most the heap holds */
+    ui_WifiStatusScreen_ask_password("Net 0");
+    ui_MessageDialog_open(&(ui_message_t){ .title = "Forget network?", .text = "I will forget the password of Net 0.",
+                                           .button = "Forget", .cancel = "Cancel" });
+    wait(500);
+    CHECK(ui_is_open(&ui_KeyboardScreen) && ui_is_open(&ui_MessageDialog));
+    ui_MessageDialog_close();
+    ui_back();
+    wait(500);
+}
+
+static void Wifi_list_opens_from_quick_settings_and_settings(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    SWIPE_DOWN();
+    CHECK(ui_is_open(&ui_QuickSettingsScreen));
+    TAP(180, 311);
+    CHECK(ui_is_open(&ui_WifiListScreen) && !ui_has_overlay());
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+
+    ui_open_now(&ui_SettingsScreen);
+    wait(100);
+    TAP(180, 84);  /* The first row */
+    CHECK(ui_is_open(&ui_WifiListScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_SettingsScreen));
+
+    /* Over the list itself it only closes quick settings */
+    open_wifi_list(NETWORKS, NETWORK_COUNT);
+    SWIPE_DOWN();
+    TAP(180, 311);
+    CHECK(ui_is_open(&ui_WifiListScreen) && !ui_has_overlay() && network_row("Cafe"));
+}
+
+/* ---- Setting the clock by hand ---- */
+static void open_clock_settings(bool hour_24, bool unknown)
+{
+    ui_sim_clock = (ui_date_time_t){ 2026, 12, 26, 14, 41 };
+    ui_sim_clock_unknown = unknown;
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    ui_open_now(&ui_WelcomeScreen);
+    ui_ClockSettingsScreen_set_24_hour(hour_24);
+    ui_open(&ui_ClockSettingsScreen);
+    wait(500);
+    CHECK(ui_is_open(&ui_ClockSettingsScreen));
+}
+
+static bool time_is(int year, int month, int day, int hour, int minute)
+{
+    const ui_date_time_t * t = &ui_sim_asked.time;
+    return t->year == year && t->month == month && t->day == day && t->hour == hour && t->minute == minute;
+}
+
+/* The date at the top of the three date screens */
+static const char * date_at_the_top(void)
+{
+    return lv_label_get_text(lv_obj_get_child(lv_obj_get_child(lv_scr_act(), 0), 0));
+}
+
+/* Swiping right from here leads to the screen before the Clock page, so the steps are closed */
+static void check_steps_are_closed(void)
+{
+    CHECK(ui_is_open(&ui_ClockSettingsScreen));
+    ui_back();
+    wait(500);
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+}
+
+static void The_time_is_set_with_pickers_and_AM_or_PM(void)
+{
+    open_clock_settings(false, false);
+    tap_at(180, ROW_Y(1));
+    CHECK(ui_is_open(&ui_AlarmHourScreen) && hour_at_the_top() == 2);
+    tap_the_box();
+    CHECK(ui_is_open(&ui_AlarmMinuteScreen) && strcmp(time_at_the_top(), "2:41") == 0);
+    tap_the_box();
+    CHECK(ui_is_open(&ui_AmPmScreen) && ui_sim_asked.time_sets == 0);
+    swipe(80, 60, 280, 60);  /* Back to the minute, and on again */
+    CHECK(ui_is_open(&ui_AlarmMinuteScreen));
+    tap_the_box();
+    tap_at(180, ROW_Y(1));  /* AM */
+    CHECK(ui_sim_asked.time_sets == 1 && ui_sim_asked.date_sets == 0 && time_is(2026, 12, 26, 2, 41));
+    check_steps_are_closed();
+
+    /* 12 at night is 0 o'clock, and 12 at noon is 12 */
+    for(int pm = 0; pm < 2; pm++) {
+        open_clock_settings(false, false);
+        ui_sim_clock.hour = 0;
+        ui_sim_clock.minute = 5;
+        tap_at(180, ROW_Y(1));
+        CHECK(hour_at_the_top() == 12);
+        tap_the_box();
+        tap_the_box();
+        tap_at(180, ROW_Y(1 + pm));
+        CHECK(ui_sim_asked.time_sets == 1 && ui_sim_asked.time.hour == 12 * pm && ui_sim_asked.time.minute == 5);
+    }
+
+    /* With the 24 hour display, the hour is from 0 to 23 and AM / PM are not asked for */
+    open_clock_settings(true, false);
+    tap_at(180, ROW_Y(1));
+    CHECK(ui_is_open(&ui_AlarmHourScreen) && hour_at_the_top() == 14);
+    tap_the_box();
+    tap_the_box();
+    CHECK(ui_sim_asked.time_sets == 1 && time_is(2026, 12, 26, 14, 41));
+    check_steps_are_closed();
+
+    /* The day is the one when the time is chosen, which may be the next one by then */
+    open_clock_settings(true, false);
+    tap_at(180, ROW_Y(1));
+    ui_sim_clock.day = 27;
+    tap_the_box();
+    tap_the_box();
+    CHECK(time_is(2026, 12, 27, 14, 41));
+
+    /* Going back sets nothing */
+    open_clock_settings(false, false);
+    tap_at(180, ROW_Y(1));
+    tap_the_box();
+    tap_the_box();
+    swipe(80, 60, 280, 60);
+    swipe(80, 60, 280, 60);
+    swipe(80, 60, 280, 60);
+    CHECK(ui_is_open(&ui_ClockSettingsScreen) && ui_sim_asked.time_sets == 0);
+    ui_ClockSettingsScreen_set_24_hour(false);
+    ui_AlarmHourScreen_set_24_hour(false);
+}
+
+static void The_date_is_set_with_pickers_and_has_only_days_that_exist(void)
+{
+    open_clock_settings(false, false);
+    tap_at(180, ROW_Y(2));
+    CHECK(ui_is_open(&ui_DateYearScreen) && strcmp(date_at_the_top(), "2026") == 0);
+    tap(280, 185);  /* The year after */
+    wait(1000);
+    tap_the_box();
+    CHECK(ui_is_open(&ui_DateMonthScreen) && strcmp(date_at_the_top(), "Dec 2027") == 0);
+    tap_the_box();
+    CHECK(ui_is_open(&ui_DateDayScreen) && strcmp(date_at_the_top(), "26 Dec 2027") == 0);
+    swipe(80, 60, 280, 60);
+    CHECK(ui_is_open(&ui_DateMonthScreen) && strcmp(date_at_the_top(), "Dec 2027") == 0 && ui_sim_asked.date_sets == 0);
+    swipe(280, 80, 80, 80);  /* Above the numbers */
+    CHECK(ui_is_open(&ui_DateDayScreen));
+    tap_the_box();
+    CHECK(ui_sim_asked.date_sets == 1 && ui_sim_asked.time_sets == 0 && time_is(2027, 12, 26, 0, 0));
+    check_steps_are_closed();
+
+    /* The day before the first is the last one of the month */
+    static const struct { int year, month; const char * last; } MONTHS[] = {
+        { 2027, 1, "31 Jan 2027" }, { 2027, 2, "28 Feb 2027" }, { 2028, 2, "29 Feb 2028" }, { 2027, 4, "30 Apr 2027" },
+    };
+    for(size_t i = 0; i < sizeof(MONTHS) / sizeof(MONTHS[0]); i++) {
+        ui_open_now(&ui_WelcomeScreen);
+        ui_Date_open(MONTHS[i].year, MONTHS[i].month, 1, NULL);
+        wait(500);
+        tap_the_box();
+        tap_the_box();
+        CHECK(ui_is_open(&ui_DateDayScreen));
+        tap(115, 185);
+        wait(1000);
+        CHECK(strcmp(date_at_the_top(), MONTHS[i].last) == 0);
+    }
+
+    /* A shorter month takes the day with it */
+    ui_open_now(&ui_WelcomeScreen);
+    ui_Date_open(2027, 1, 31, NULL);
+    wait(500);
+    tap_the_box();
+    tap(245, 185);  /* February */
+    wait(1000);
+    tap_the_box();
+    CHECK(strcmp(date_at_the_top(), "28 Feb 2027") == 0);
+
+    /* The years start and end where the clock does */
+    ui_open_now(&ui_WelcomeScreen);
+    ui_Date_open(1970, 6, 1, NULL);
+    wait(500);
+    CHECK(strcmp(date_at_the_top(), "2026") == 0);
+    tap(80, 185);
+    wait(1000);
+    CHECK(strcmp(date_at_the_top(), "2099") == 0);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void An_unknown_clock_is_asked_for_the_date_and_the_time(void)
+{
+    /* The time first */
+    open_clock_settings(false, true);
+    tap_at(180, ROW_Y(1));
+    CHECK(ui_is_open(&ui_AlarmHourScreen) && hour_at_the_top() == 12);
+    tap_the_box();
+    tap_the_box();
+    tap_at(180, ROW_Y(2));  /* PM */
+    CHECK(ui_is_open(&ui_DateYearScreen) && ui_sim_asked.time_sets == 0);
+    tap_the_box();
+    tap_the_box();
+    tap_the_box();
+    CHECK(ui_sim_asked.time_sets == 1 && ui_sim_asked.date_sets == 0 && time_is(2026, 1, 1, 12, 0));
+    check_steps_are_closed();
+
+    /* The date first */
+    open_clock_settings(true, true);
+    tap_at(180, ROW_Y(2));
+    tap_the_box();
+    tap_the_box();
+    tap_the_box();
+    CHECK(ui_is_open(&ui_AlarmHourScreen) && ui_sim_asked.date_sets == 0 && ui_sim_asked.time_sets == 0);
+    swipe(80, 60, 280, 60);  /* Back to the day, and on again */
+    CHECK(ui_is_open(&ui_DateDayScreen));
+    tap_the_box();
+    tap_the_box();
+    tap_the_box();
+    CHECK(ui_sim_asked.time_sets == 1 && ui_sim_asked.date_sets == 0 && time_is(2026, 1, 1, 12, 0));
+    check_steps_are_closed();
+
+    ui_sim_clock_unknown = false;
+    ui_ClockSettingsScreen_set_24_hour(false);
+    ui_AlarmHourScreen_set_24_hour(false);
+}
+
+static void The_clock_page_leads_to_the_time_zone_and_switches_to_24_hours(void)
+{
+    open_clock_settings(false, false);
+    tap_at(180, ROW_Y(0));
+    CHECK(ui_is_open(&ui_TimezoneScreen));
+    swipe(80, 60, 280, 60);
+    CHECK(ui_is_open(&ui_ClockSettingsScreen));
+    ui_sim_asked.hour_24 = -1;
+    tap_at(180, ROW_Y(3));
+    CHECK(ui_sim_asked.hour_24 == 1);
+    tap_at(180, ROW_Y(3));
+    CHECK(ui_sim_asked.hour_24 == 0 && ui_is_open(&ui_ClockSettingsScreen));
+    ui_open_now(&ui_WelcomeScreen);
 }
 
 int main(void)
@@ -527,23 +5096,147 @@ int main(void)
     lv_indev_drv_register(&indev);
 
     ui_init();
-    wait(100);
 
 #define RUN(test) (printf("%s\n", #test), test())
+    RUN(The_welcome_screen_is_drawn_at_once_and_left_for_home);
+    RUN(Now_playing_is_the_home_screen);
+    RUN(The_controls_of_the_home_screen_ask_the_player);
+    RUN(Dragging_the_progress_bar_seeks);
+    RUN(The_home_screen_says_why_there_is_no_music);
+    RUN(A_long_title_scrolls);
+    ui_open_now(&ui_WelcomeScreen);  /* Where the tests below start, with nothing to go back to */
+    ui_screen_forget_history();
+    RUN(The_overlay_slides_over_the_screen);
     RUN(Swiping_between_screens);
     RUN(Swiping_down_opens_the_overlay_from_any_screen);
+    RUN(Quick_settings_sliders_mute_and_closing);
     RUN(A_scrolling_list_still_scrolls);
     RUN(Swiping_presses_nothing_but_tapping_does);
     RUN(Back_returns_the_way_you_came);
     RUN(Opening_during_a_slide);
+    RUN(A_slide_shows_both_screens_as_they_are);
     RUN(A_see_through_overlay_can_open_a_screen);
     RUN(Touches_at_the_top_are_forgotten_when_they_end);
     RUN(Pulling_down_from_above_a_list);
     RUN(An_overlay_that_opens_during_a_touch_stays);
+    RUN(Lifting_a_finger_does_not_touch_what_just_opened);
+    RUN(A_message_answers_only_to_its_own_taps);
+    RUN(Only_errors_close_by_themselves);
+    RUN(An_error_that_closes_under_a_finger_presses_nothing);
+    RUN(A_message_leaves_what_is_below_as_it_was);
+    RUN(A_low_battery_warning_closes_on_a_tap_or_a_swipe);
+    RUN(The_good_night_screen_cannot_be_closed);
+    RUN(A_message_during_a_slide);
+    RUN(An_alarm_opens_above_a_message);
+    RUN(Sliding_off_a_button_answers_nothing);
+    RUN(An_alarm_that_closes_above_a_question_answers_nothing);
+    RUN(A_missed_read_is_not_a_lifted_finger);
+    RUN(A_display_that_dims_or_turns_off_answers_nothing);
+    RUN(An_error_waits_while_the_display_is_off);
+    RUN(Only_a_clean_tap_says_yes_whatever_happens);
+    RUN(Strange_texts_do_no_harm);
+    RUN(Hundreds_of_messages_lose_no_memory);
     RUN(Dragging_a_widget_that_opted_out_is_not_a_swipe);
+    RUN(Keyboard_types_every_password_character);
+    RUN(Keyboard_stops_at_the_maximum_length);
+    RUN(Keyboard_hides_and_shows_a_password);
+    RUN(Keyboard_shows_the_end_of_long_text);
+    RUN(Closing_the_keyboard_cancels_and_wipes);
+    RUN(A_password_is_never_in_the_pictures);
+    RUN(Keyboard_deletes);
+    RUN(Keyboard_shift);
+    RUN(Keys_reach_the_round_edge);
+    RUN(Sliding_over_keys_changes_the_key);
+    RUN(Keyboard_can_open_again_when_it_closes);
+    RUN(Typing_test_screen);
+    RUN(A_message_over_the_keyboard_keeps_the_text);
+    RUN(Fast_typing_loses_no_letters_after_a_message);
+    RUN(A_display_that_dims_or_turns_off_keeps_the_text);
+    RUN(Every_settings_row_opens_its_page_wherever_it_is_tapped);
+    RUN(Settings_pages_can_be_left_at_any_moment);
+    RUN(Settings_lists_stop_at_whole_rows);
+    RUN(Lists_come_back_to_the_same_place);
+    RUN(The_brightness_follows_the_finger);
+    RUN(Choosing_the_times_to_dim_and_turn_off);
+    RUN(Choosing_a_time_zone);
+    RUN(Time_zone_times_change_when_told);
+    RUN(Hundreds_of_time_zones_fit);
+    RUN(Storage_is_measured_again_while_the_page_is_open);
+    RUN(About_asks_for_a_factory_reset);
+    RUN(The_sound_page_asks_for_what_is_dragged);
+    RUN(The_quick_volume_stops_at_the_limit);
+    RUN(Licences_can_be_read_completely);
+    RUN(Scrolling_through_a_licence_is_smooth);
+    RUN(Dragging_picks_an_hour_and_snaps);
+    RUN(Hours_wrap_around);
+    RUN(The_clock_and_the_alarm_hour_can_have_24_hours);
+    RUN(A_fast_swipe_goes_on_and_slows_down);
+    RUN(Leaving_while_the_numbers_move_gives_the_one_they_stop_at);
+    RUN(Next_and_cancel);
+    RUN(A_message_during_a_drag_leaves_a_number_in_the_box);
+    RUN(Minutes_have_leading_zeros_and_wrap);
+    RUN(Closing_while_the_numbers_move);
+    RUN(Dragging_picks_a_minute_and_snaps);
+    RUN(Every_minute_can_be_chosen_in_both_directions);
+    RUN(The_minute_comes_after_the_hour);
+    RUN(The_minute_is_kept_until_the_caller_starts_again);
+    RUN(Wifi_cancel_and_retry);
+    RUN(Wifi_goes_back_by_itself);
+    RUN(Wifi_changes_look_like_opening);
+    RUN(Wifi_list_scans_and_shows_what_it_found);
+    RUN(Wifi_list_joins_what_is_tapped);
+    RUN(Wifi_bin_forgets_a_saved_network);
+    RUN(Wifi_list_refreshes_without_jumping);
+    RUN(Wifi_list_views_do_not_change_under_a_finger);
+    RUN(Wifi_list_comes_back_to_the_same_place);
+    RUN(Wifi_list_keeps_the_saved_networks_when_there_are_too_many);
+    RUN(Wifi_list_opens_from_quick_settings_and_settings);
+    RUN(The_alarm_days_come_after_the_minute_and_are_kept);
+    RUN(Every_mix_of_days_can_be_chosen);
+    RUN(The_alarm_hour_has_24_hours);
+    RUN(The_24_hour_display_has_no_AM_or_PM);
+    RUN(The_time_is_set_with_pickers_and_AM_or_PM);
+    RUN(The_date_is_set_with_pickers_and_has_only_days_that_exist);
+    RUN(An_unknown_clock_is_asked_for_the_date_and_the_time);
+    RUN(The_clock_page_leads_to_the_time_zone_and_switches_to_24_hours);
+    RUN(A_tap_ticks_and_unticks_a_line);
+    RUN(Holding_a_line_changes_its_text_or_deletes_it);
+    RUN(The_keyboard_button_adds_a_line);
+    RUN(A_full_list_takes_no_more);
+    RUN(A_long_list_scrolls_by_whole_lines);
+    RUN(The_longest_list_and_the_keyboard_fit_in_memory);
+    RUN(Covers_follow_the_finger_and_snap_with_the_title);
+    RUN(Covers_go_on_after_a_flick_and_stop_at_the_ends);
+    RUN(Only_a_tap_on_the_middle_cover_plays_its_album);
+    RUN(The_bar_shows_the_place_and_can_be_dragged);
+    RUN(Covers_load_as_their_albums_come_near);
+    RUN(The_cover_flow_comes_back_to_the_album_it_showed);
+    RUN(The_titles_and_covers_follow_the_library);
+    RUN(A_message_during_a_drag_leaves_a_cover_in_the_middle);
     RUN(Setters_and_names);
+    RUN(The_screensaver_looks_like_the_clock_and_tells_the_time);
+    RUN(The_screensaver_leaves_what_is_below_as_it_was);
+    RUN(The_touch_that_wakes_the_screensaver_does_nothing_else);
+    RUN(A_swipe_on_the_screensaver_does_nothing);
+    RUN(A_message_stays_above_the_screensaver);
+    RUN(The_screensaver_fits_over_every_screen);
     RUN(Fonts_have_accented_letters);
     RUN(Images_are_not_copied);
+    RUN(Curved_title_is_in_the_picture_and_follows_the_theme);
+    RUN(Curved_title_is_not_drawn_again_while_nothing_changes);
+    RUN(Curved_title_without_memory_is_straight);
+    RUN(Curved_title_reports_a_missing_letter);
+    RUN(Tapping_a_playlist_plays_it_and_opens_now_playing);
+    RUN(The_playlist_in_use_is_marked);
+    RUN(An_empty_card_says_why_there_is_nothing);
+    RUN(A_row_that_goes_away_under_a_finger_plays_nothing);
+    RUN(An_emptied_list_under_a_finger_plays_nothing);
+    RUN(A_playlist_that_moves_under_a_finger_is_not_swapped_for_another);
+    RUN(Many_playlists_scroll_all_the_way_and_back);
+    RUN(The_button_opens_the_menu_and_leaves_it_for_home);
+    RUN(The_button_under_a_resting_finger_presses_nothing);
+    RUN(Every_menu_entry_opens_its_screen_and_swipes_back);
+    RUN(The_menu_has_a_second_page_when_one_is_not_enough);
     RUN(Opening_and_closing_200_times_loses_no_memory);
     RUN(Only_one_screen_and_overlay_ever_existed);
     RUN(Only_leaks_count_as_leaks);  /* Last, because it leaks */

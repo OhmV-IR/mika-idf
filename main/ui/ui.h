@@ -14,11 +14,42 @@ extern "C" {
 #include "ui_screen.h"
 #include "ui_theme.h"
 #include "components/ui_comp.h"
+#include "components/ui_CheckRow.h"
+#include "components/ui_CurvedTitle.h"
+#include "components/ui_NumberPicker.h"
+#include "components/ui_WifiSignal.h"
+#include "components/ui_SettingsList.h"
+#include "components/ui_WifiRow.h"
 
-/* Screens. Also add each one to SCREENS in ui.c */
+/* Screens. Also add each one to SCREENS in ui.c, or to PAGES in ui_SettingsScreen.c */
+#include "screens/ui_AboutScreen.h"
+#include "screens/ui_AlarmHourScreen.h"
+#include "screens/ui_AlarmMinuteScreen.h"
+#include "screens/ui_AlarmRepeatScreen.h"
+#include "screens/ui_AmPmScreen.h"
+#include "screens/ui_AppMenuScreen.h"
 #include "screens/ui_ClockScreen.h"
+#include "screens/ui_ClockSettingsScreen.h"
+#include "screens/ui_CoverFlowScreen.h"
+#include "screens/ui_DateScreens.h"
+#include "screens/ui_DisplaySettingsScreen.h"
+#include "screens/ui_KeyboardScreen.h"
+#include "screens/ui_KeyboardTestScreen.h"
+#include "screens/ui_LicencesScreen.h"
+#include "screens/ui_MessageDialog.h"
+#include "screens/ui_NowPlayingScreen.h"
+#include "screens/ui_PlaylistsScreen.h"
 #include "screens/ui_QuickSettingsScreen.h"
+#include "screens/ui_SettingsScreen.h"
+#include "screens/ui_SettingsTestScreen.h"
+#include "screens/ui_SoundSettingsScreen.h"
+#include "screens/ui_StorageScreen.h"
+#include "screens/ui_TimezoneScreen.h"
+#include "screens/ui_ToDoScreen.h"
 #include "screens/ui_WelcomeScreen.h"
+#include "screens/ui_LowBatteryScreen.h"
+#include "screens/ui_WifiListScreen.h"
+#include "screens/ui_WifiStatusScreen.h"
 
 /* Images, drawn straight from flash */
 LV_IMG_DECLARE(ui_img_mascot1);
@@ -26,9 +57,75 @@ LV_IMG_DECLARE(ui_img_mascot2);
 LV_IMG_DECLARE(ui_img_mascot3);
 LV_IMG_DECLARE(ui_img_mascot4);
 LV_IMG_DECLARE(ui_img_mascot5);
+LV_IMG_DECLARE(ui_img_mascot_small);
+LV_IMG_DECLARE(ui_img_mascot_settings);
+LV_IMG_DECLARE(ui_img_speech_bubble);
+LV_IMG_DECLARE(ui_img_todo_bubble);
+LV_IMG_DECLARE(ui_img_todo_mascot);
+LV_IMG_DECLARE(ui_img_hello_bubble);
+LV_IMG_DECLARE(ui_img_mascot_stars);
+LV_IMG_DECLARE(ui_img_mascot_playlists);
+LV_IMG_DECLARE(ui_img_bubble_playlists);
+LV_IMG_DECLARE(ui_img_mascot_star);
+LV_IMG_DECLARE(ui_img_speech_bubble_wide);
 
-/* Sets up the theme and screen manager, and opens the first screen. */
+/* Icons, one colour each. Set it with img_recolor */
+LV_IMG_DECLARE(ui_img_about);
+LV_IMG_DECLARE(ui_img_bedtime);
+LV_IMG_DECLARE(ui_img_brightness);
+LV_IMG_DECLARE(ui_img_cancel);
+LV_IMG_DECLARE(ui_img_chevron);
+LV_IMG_DECLARE(ui_img_clock);
+LV_IMG_DECLARE(ui_img_cross);
+LV_IMG_DECLARE(ui_img_delete);
+LV_IMG_DECLARE(ui_img_display);
+LV_IMG_DECLARE(ui_img_forget);
+LV_IMG_DECLARE(ui_img_hide);
+LV_IMG_DECLARE(ui_img_keyboard);
+LV_IMG_DECLARE(ui_img_menu_alarm);
+LV_IMG_DECLARE(ui_img_menu_colours);
+LV_IMG_DECLARE(ui_img_menu_cover_flow);
+LV_IMG_DECLARE(ui_img_menu_messages);
+LV_IMG_DECLARE(ui_img_menu_mood);
+LV_IMG_DECLARE(ui_img_menu_playlists);
+LV_IMG_DECLARE(ui_img_menu_radio);
+LV_IMG_DECLARE(ui_img_menu_relax);
+LV_IMG_DECLARE(ui_img_menu_settings);
+LV_IMG_DECLARE(ui_img_menu_songs);
+LV_IMG_DECLARE(ui_img_menu_timer);
+LV_IMG_DECLARE(ui_img_menu_todo);
+LV_IMG_DECLARE(ui_img_menu_upload);
+LV_IMG_DECLARE(ui_img_pause);
+LV_IMG_DECLARE(ui_img_play);
+LV_IMG_DECLARE(ui_img_repeat);
+LV_IMG_DECLARE(ui_img_lock);
+LV_IMG_DECLARE(ui_img_quick_wifi);
+LV_IMG_DECLARE(ui_img_return);
+LV_IMG_DECLARE(ui_img_save);
+LV_IMG_DECLARE(ui_img_shift);
+LV_IMG_DECLARE(ui_img_show);
+LV_IMG_DECLARE(ui_img_shuffle);
+LV_IMG_DECLARE(ui_img_skip_next);
+LV_IMG_DECLARE(ui_img_skip_previous);
+LV_IMG_DECLARE(ui_img_sound);
+LV_IMG_DECLARE(ui_img_storage);
+LV_IMG_DECLARE(ui_img_tick);
+LV_IMG_DECLARE(ui_img_todo_weee);
+LV_IMG_DECLARE(ui_img_volume_off);
+LV_IMG_DECLARE(ui_img_volume_up);
+LV_IMG_DECLARE(ui_img_wifi);
+LV_IMG_DECLARE(ui_img_wifi_dot);
+LV_IMG_DECLARE(ui_img_wifi_inner_arc);
+LV_IMG_DECLARE(ui_img_wifi_outer_arc);
+LV_IMG_DECLARE(ui_img_wifi_small_dot);
+LV_IMG_DECLARE(ui_img_wifi_small_inner_arc);
+LV_IMG_DECLARE(ui_img_wifi_small_outer_arc);
+
+/* Sets up the theme and screen manager, and opens WelcomeScreen. */
 void ui_init(void);
+
+/* Call once, when the device has got ready: leaves WelcomeScreen for the home screen, NowPlayingScreen. */
+void ui_startup_done(void);
 
 /* Opens a screen by name, for example "ClockScreen", without sliding. Returns false if there is
  * no such screen. Used for device screenshots. */
@@ -41,6 +138,9 @@ bool ui_show_screen(const char * name);
  * bytes: how much less of it is free. A few are normal, because memory in more pieces needs more bookkeeping. */
 bool ui_test_open_close(int times, const ui_screen_t * extra, void (*wait)(uint32_t ms),
                         int32_t * blocks, int32_t * bytes);
+
+/* For measuring: slides between two full screens and back this many times. See ui_screen_watch for picture and slide */
+void ui_test_slides(int times, void (*wait)(uint32_t ms), void (*picture)(bool starts), void (*slide)(bool starts));
 #endif
 
 #ifdef __cplusplus

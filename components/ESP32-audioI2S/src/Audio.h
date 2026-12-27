@@ -1,4 +1,14 @@
 /*
+ * MODIFIED FOR MIKA-IDF. This is not the original ESP32-audioI2S by schreibfaul1 (GPL-3.0).
+ *
+ * Changes made by the mika-idf project, last on 26 December 2026:
+ *   May 2026          Two functions of Decoder given bodies, so that it links
+ *   24 December 2026  inputEnded, to end files that stop early
+ *   25 December 2026  AAC decoder restored, and changes for lost streams and long playlists
+ *   26 December 2026  seekToPart, to jump in a file
+ */
+
+/*
  * Audio.h
  *
  */
@@ -120,6 +130,16 @@ class Audio {
     bool             setAudioPlayTime(uint16_t sec);
     bool             setTimeOffset(int sec);
     bool             setPinout(uint8_t BCLK, uint8_t LRC, uint8_t DOUT, int8_t MCLK = I2S_GPIO_UNUSED);
+    // mika-idf: decode only. Instead of using I2S, passes the sound to this function, on the library's task. Samples are
+    // left and right in turn. It may wait for up to 0.2 s after stopSong was called. Use this instead of setPinout.
+    typedef void (*pcm_output_t)(const int32_t* samples, size_t frames, uint32_t sampleRate);
+    bool             beginWithoutI2S(pcm_output_t output);
+    // mika-idf: true once nothing more can be read from the local file: its end, or the card failed or was removed. The
+    // library itself only stops at the size it expects, so it waits forever if there is less.
+    bool             inputEnded() { return m_f_inputEnded; }
+    // mika-idf: jumps to this part, 0 to 1, of the local file's sound, in the next loop(). 1 if it will, 0 if it cannot
+    // yet, because too little of the file has been read, and -1 if this file does not allow it
+    int              seekToPart(float part);
     bool             pauseResume();
     bool             isRunning() { return m_f_running; }
     void             loop();
@@ -339,6 +359,9 @@ class Audio {
     NetworkClientSecure clientsecure;
     NetworkClient*      m_client = nullptr;
 
+    static constexpr size_t MOST_PLAYLIST_LINES = 1000; // mika-idf: see readPlayListData. Each takes 1 KB of PSRAM
+    pcm_output_t      m_pcm_output = nullptr; // mika-idf: see beginWithoutI2S
+    bool              m_f_inputEnded = false; // mika-idf: see inputEnded
     SemaphoreHandle_t mutex_playAudioData;
     SemaphoreHandle_t mutex_audioTask;
     SemaphoreHandle_t mutex_audioTaskIsDecoding;
@@ -440,6 +463,7 @@ class Audio {
     bool           m_f_ts = true;                   // transport stream
     bool           m_f_m4aID3dataAreRead = false;   // has the m4a-ID3data already been read?
     bool           m_f_psramFound = false;          // set in constructor, result of psramInit()
+    bool           m_f_restartWanted = false;       // mika-idf: the decoder asks loop() to stop, see decodeError
     bool           m_f_timeout = false;             //
     bool           m_f_audioTaskIsRunning = false;  //
     bool           m_f_allDataReceived = false;     //

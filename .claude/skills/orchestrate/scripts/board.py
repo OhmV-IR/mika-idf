@@ -9,7 +9,7 @@ python board.py --pages page1.txt page2.txt --edges edges.tsv --scope 1171 [1190
 --scope  ticket, Feature or Epic numbers; containers expand to everything below them
 --ahead  also accept blockers whose code is merged but which still wait for a board check
 --open-prs  tickets where only the merge is left; those they block can start, stacked on their branch.
-            One with a board check still blocks unless --ahead is given
+            One with a board check that is not ticked yet still blocks unless --ahead is given
 """
 import argparse
 import json
@@ -27,6 +27,12 @@ def link_id(link):
     return int(href.rsplit("/", 1)[1]) if href else None
 
 
+def needs_board(text):
+    """Whether the board check still has a box to tick. One without boxes always counts."""
+    check = re.search(r"Check on the board(.*?)(?=^#|\Z)", text, re.S | re.M)
+    return bool(check) and ("[ ]" in check[1] or not re.search(r"\[x\]", check[1], re.I))
+
+
 def load_pages(paths):
     tickets, total = {}, 0
     for path in paths:
@@ -42,7 +48,7 @@ def load_pages(paths):
                 flags.append("human")
             elif "Adrien" in text:
                 flags.append("needs-user")
-            if "Check on the board" in text:
+            if needs_board(text):
                 flags.append("board")
             if item["subject"].startswith("Figma:"):
                 flags.append("figma")

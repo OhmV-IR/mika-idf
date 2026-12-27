@@ -1,0 +1,114 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "PlaylistsEntry",
+      "type": "instance",
+      "box": [
+        46.0,
+        40.0,
+        88.0,
+        88.0
+      ]
+    },
+    {
+      "name": "SongsEntry",
+      "type": "instance",
+      "box": [
+        136.0,
+        40.0,
+        88.0,
+        88.0
+      ]
+    },
+    {
+      "name": "CoverFlowEntry",
+      "type": "instance",
+      "box": [
+        226.0,
+        40.0,
+        88.0,
+        88.0
+      ]
+    },
+    {
+      "name": "RadioEntry",
+      "type": "instance",
+      "box": [
+        46.0,
+        130.0,
+        88.0,
+        88.0
+      ]
+    },
+    {
+      "name": "UploadEntry",
+      "type": "instance",
+      "box": [
+        136.0,
+        130.0,
+        88.0,
+        88.0
+      ]
+    },
+    {
+      "name": "ToDoEntry",
+      "type": "instance",
+      "box": [
+        226.0,
+        130.0,
+        88.0,
+        88.0
+      ]
+    },
+    {
+      "name": "AlarmEntry",
+      "type": "instance",
+      "box": [
+        46.0,
+        220.0,
+        88.0,
+        88.0
+      ]
+    },
+    {
+      "name": "TimerEntry",
+      "type": "instance",
+      "box": [
+        136.0,
+        220.0,
+        88.0,
+        88.0
+      ]
+    },
+    {
+      "name": "SettingsEntry",
+      "type": "instance",
+      "box": [
+        226.0,
+        220.0,
+        88.0,
+        88.0
+      ]
+    },
+    {
+      "name": "PageDots",
+      "type": "frame",
+      "box": [
+        168.0,
+        322.0,
+        24.0,
+        8.0
+      ]
+    }
+  ]
+}

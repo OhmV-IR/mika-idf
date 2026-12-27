@@ -1,192 +1,80 @@
 #include "Audio_PCM5101.h"
 
-Audio audio;
-uint8_t Volume = Volume_MAX;
-bool audio_initialized = false;
+#include <cstdio>
 
-void IRAM_ATTR example_increase_audio_tick(void *arg)
-{
-  if (audio_initialized) {
-    audio.loop();
+#include "driver/i2s_std.h"
+
+// Together 60 ms at 48000 Hz. Nothing can add samples while flash is erased, which takes about 45 ms.
+// CONFIG_I2S_ISR_IRAM_SAFE keeps the buffers going round during that time.
+static constexpr uint32_t BUFFERS = 8;
+static constexpr uint32_t WRITE_TIMEOUT_MS = 1000;
+
+static i2s_chan_handle_t s_channel = NULL;
+static uint32_t s_rate = 48000;
+
+static bool Check(esp_err_t result, const char* action) {
+  if (result != ESP_OK) {
+    printf("Speaker: could not %s (%s)\n", action, esp_err_to_name(result));
   }
+  return result == ESP_OK;
 }
 
-esp_err_t Audio_Init() {
-  // Set initial state
-  audio_initialized = false;
+bool Speaker_Init() {
+  i2s_chan_config_t channel = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
+  channel.dma_desc_num = BUFFERS;
+  channel.dma_frame_num = SPEAKER_BUFFER_FRAMES;
+  channel.auto_clear = true;  // Silence when nothing is written, instead of repeating the last buffers
+  if (!Check(i2s_new_channel(&channel, &s_channel, NULL), "get an I2S channel")) {
+    s_channel = NULL;
+    return false;
+  }
 
-  try {
-    // Audio pins configuration
-    audio.setPinout(I2S_BCLK, I2S_LRC, I2S_DOUT);
-    audio.setVolume(21); // 0...21    
+  i2s_std_config_t config = {};
+  config.clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(s_rate);
+  config.slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_32BIT, I2S_SLOT_MODE_STEREO);
+  config.gpio_cfg.mclk = I2S_GPIO_UNUSED;  // The DAC makes its own from BCK
+  config.gpio_cfg.bclk = (gpio_num_t)SPEAKER_BCK_PIN;
+  config.gpio_cfg.ws = (gpio_num_t)SPEAKER_LRCK_PIN;
+  config.gpio_cfg.dout = (gpio_num_t)SPEAKER_DATA_PIN;
+  config.gpio_cfg.din = I2S_GPIO_UNUSED;
+  if (Check(i2s_channel_init_std_mode(s_channel, &config), "set up I2S") &&
+      Check(i2s_channel_enable(s_channel), "start I2S")) {
+    return true;
+  }
+  i2s_del_channel(s_channel);
+  s_channel = NULL;
+  return false;
+}
 
-    esp_timer_handle_t audio_tick_timer = NULL;
-    const esp_timer_create_args_t audio_tick_timer_args = {
-      .callback = &example_increase_audio_tick,
-      .arg = NULL,
-      .dispatch_method = ESP_TIMER_TASK,  
-      .name = "audio_tick",
-      .skip_unhandled_events = true       
-    };
-    
-    esp_err_t timer_result = esp_timer_create(&audio_tick_timer_args, &audio_tick_timer);
-    if (timer_result != ESP_OK) {
-      Serial.printf("Failed to create audio timer: %d\n", timer_result);
-      return ESP_FAIL;
+bool Speaker_SetSampleRate(uint32_t hz) {
+  if (s_channel == NULL) {
+    return false;
+  }
+  if (hz == s_rate) {
+    return true;
+  }
+  // Once these are all accepted, everything before them has been played
+  static const int32_t SILENCE[SPEAKER_BUFFER_FRAMES * 2] = {};
+  for (uint32_t i = 0; i < BUFFERS; i++) {
+    if (!Speaker_Write(SILENCE, SPEAKER_BUFFER_FRAMES)) {
+      return false;
     }
-    
-    timer_result = esp_timer_start_periodic(audio_tick_timer, EXAMPLE_Audio_TICK_PERIOD_MS * 1000);
-    if (timer_result != ESP_OK) {
-      Serial.printf("Failed to start audio timer: %d\n", timer_result);
-      return ESP_FAIL;
-    }
-    
-    // Mark as successfully initialized
-    audio_initialized = true;
-    Serial.println("Audio initialized successfully");
-    return ESP_OK;
-  } 
-  catch (...) {
-    Serial.println("Error during audio initialization");
-    return ESP_FAIL;
   }
+  if (!Check(i2s_channel_disable(s_channel), "pause I2S")) {
+    return false;
+  }
+  i2s_std_clk_config_t clock = I2S_STD_CLK_DEFAULT_CONFIG(hz);
+  const bool changed = Check(i2s_channel_reconfig_std_clock(s_channel, &clock), "change the sample rate");
+  if (changed) {
+    s_rate = hz;
+  }
+  return Check(i2s_channel_enable(s_channel), "restart I2S") && changed;
 }
 
-void Volume_adjustment(uint8_t Volume) {
-  if (!audio_initialized) {
-    Serial.println("Audio not initialized, cannot adjust volume");
-    return;
+bool Speaker_Write(const int32_t* samples, size_t frames) {
+  if (s_channel == NULL) {
+    return false;
   }
-
-  if(Volume > Volume_MAX )
-    printf("Audio : The volume value is incorrect. Please enter 0 to 21\r\n");
-  else
-    audio.setVolume(Volume); // 0...21    
-}
-
-void Play_Music_test() {
-  // Check if audio and SD card are available
-  if (!audio_initialized) {
-    Serial.println("Audio not initialized, cannot play music");
-    return;
-  }
-  
-  if (!SD_IsAvailable()) {
-    Serial.println("SD card not available, cannot play music");
-    return;
-  }
-  
-  // SD Card
-  if (SD_FS.exists("/A.mp3")) {
-    printf("File 'A.mp3' found in root directory.\r\n");
-  } else {
-    printf("File 'A.mp3' not found in root directory.\r\n");
-    return;
-  }
-  
-  bool ret = audio.connecttoFS(SD_FS,"/A.mp3");
-  if(ret) 
-    printf("Music Read OK\r\n");
-  else
-    printf("Music Read Failed\r\n");
-}
-
-void Play_Music(const char* directory, const char* fileName) {
-  // Safety checks
-  if (!audio_initialized) {
-    Serial.println("Audio not initialized, cannot play music");
-    return;
-  }
-  
-  if (!SD_IsAvailable()) {
-    Serial.println("SD card not available, cannot play music");
-    return;
-  }
-  
-  // SD Card
-  if (!File_Search(directory, fileName)) {
-    printf("%s file not found.\r\n", fileName);
-    return;
-  }
-  
-  const int maxPathLength = 100; 
-  char filePath[maxPathLength];
-  if (strcmp(directory, "/") == 0) {                                               
-    snprintf(filePath, maxPathLength, "%s%s", directory, fileName);   
-  } else {                                                            
-    snprintf(filePath, maxPathLength, "%s/%s", directory, fileName);
-  }
-  
-  // Safely play the file
-  audio.pauseResume();     
-  bool ret = audio.connecttoFS(SD_FS, (char*)filePath);
-  if(ret) 
-    printf("Music Read OK\r\n");
-  else
-    printf("Music Read Failed\r\n");
-  
-  Music_pause();           
-  Music_resume();               
-  Music_pause();     
-  vTaskDelay(pdMS_TO_TICKS(100));    
-}
-
-void Music_pause() {
-  if (!audio_initialized) return;
-  
-  if (audio.isRunning()) {            
-    audio.pauseResume();             
-    printf("The music pause\r\n");
-  }
-}
-
-void Music_resume() {
-  if (!audio_initialized) return;
-  
-  if (!audio.isRunning()) {           
-    audio.pauseResume();             
-    printf("The music begins\r\n");
-  } 
-}
-
-uint32_t Music_Duration() {
-  if (!audio_initialized) return 0;
-  
-  uint32_t Audio_duration = audio.getAudioFileDuration(); 
-  // Audio_duration = 360;
-  if(Audio_duration > 60)
-    printf("Audio duration is %u minutes and %u seconds\r\n", (unsigned)(Audio_duration/60), (unsigned)(Audio_duration%60));
-  else{
-    if(Audio_duration != 0)
-      printf("Audio duration is %u seconds\r\n", (unsigned)Audio_duration);
-    else
-      printf("Fail : Failed to obtain the audio duration.\r\n");
-  }
-  vTaskDelay(pdMS_TO_TICKS(10));
-  return Audio_duration;
-}
-
-uint32_t Music_Elapsed() {
-  if (!audio_initialized) return 0;
-  
-  uint32_t Audio_elapsed = audio.getAudioCurrentTime(); 
-  return Audio_elapsed;
-}
-
-uint16_t Music_Energy() {
-  if (!audio_initialized) return 0;
-  
-  uint16_t Audio_Energy = audio.getVUlevel(); 
-  return Audio_Energy;
-}
-
-void Audio_Loop() {
-  if (!audio_initialized) return;
-  
-  if (!audio.isRunning())
-    Play_Music_test();
-}
-
-bool Is_Audio_Initialized() {
-  return audio_initialized;
+  size_t written = 0;
+  return Check(i2s_channel_write(s_channel, samples, frames * 2 * sizeof(int32_t), &written, WRITE_TIMEOUT_MS), "play");
 }

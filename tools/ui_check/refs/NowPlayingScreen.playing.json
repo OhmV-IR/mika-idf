@@ -1,0 +1,164 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Title",
+      "type": "text",
+      "box": [
+        145.12,
+        10.12,
+        139.5,
+        29.25
+      ]
+    },
+    {
+      "name": "Artist",
+      "type": "text",
+      "box": [
+        214.88,
+        24.75,
+        112.5,
+        21.38
+      ]
+    },
+    {
+      "name": "ShuffleButton",
+      "type": "frame",
+      "box": [
+        48.0,
+        153.0,
+        27.0,
+        27.0
+      ]
+    },
+    {
+      "name": "PreviousButton",
+      "type": "instance",
+      "box": [
+        105.0,
+        153.0,
+        27.0,
+        27.0
+      ]
+    },
+    {
+      "name": "NextButton",
+      "type": "instance",
+      "box": [
+        219.0,
+        153.0,
+        27.0,
+        27.0
+      ]
+    },
+    {
+      "name": "RepeatButton",
+      "type": "frame",
+      "box": [
+        276.0,
+        153.0,
+        27.0,
+        27.0
+      ]
+    },
+    {
+      "name": "PauseButton",
+      "type": "instance",
+      "box": [
+        162.0,
+        153.0,
+        27.0,
+        27.0
+      ]
+    },
+    {
+      "name": "ProgressBar",
+      "type": "instance",
+      "box": [
+        47.25,
+        222.75,
+        264.38,
+        13.5
+      ]
+    },
+    {
+      "name": "ElapsedTime",
+      "type": "text",
+      "box": [
+        13.5,
+        222.75,
+        45.0,
+        13.5
+      ]
+    },
+    {
+      "name": "TotalTime",
+      "type": "text",
+      "box": [
+        320.62,
+        222.75,
+        29.25,
+        13.5
+      ]
+    },
+    {
+      "name": "Waveform",
+      "type": "frame",
+      "box": [
+        48.38,
+        200.25,
+        255.38,
+        16.88
+      ]
+    },
+    {
+      "name": "Mascot",
+      "type": "frame",
+      "box": [
+        250.88,
+        222.75,
+        61.37,
+        93.1
+      ]
+    },
+    {
+      "name": "AlbumArt",
+      "type": "rounded-rectangle",
+      "box": [
+        142.88,
+        55.12,
+        64.12,
+        64.12
+      ]
+    },
+    {
+      "name": "SpeechText",
+      "type": "text",
+      "box": [
+        160.88,
+        282.38,
+        105.75,
+        40.5
+      ]
+    },
+    {
+      "name": "SpeechBubble",
+      "type": "frame",
+      "box": [
+        159.75,
+        259.88,
+        103.81,
+        70.47
+      ]
+    }
+  ]
+}

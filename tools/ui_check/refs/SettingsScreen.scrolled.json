@@ -1,0 +1,104 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "List",
+      "type": "frame",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Title",
+      "type": "text",
+      "box": [
+        60.0,
+        -49.0,
+        240.0,
+        34.0
+      ]
+    },
+    {
+      "name": "WifiRow",
+      "type": "instance",
+      "box": [
+        108.0,
+        -8.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "DisplayRow",
+      "type": "instance",
+      "box": [
+        44.0,
+        56.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "SoundRow",
+      "type": "instance",
+      "box": [
+        44.0,
+        120.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "ClockRow",
+      "type": "instance",
+      "box": [
+        44.0,
+        184.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "StorageRow",
+      "type": "instance",
+      "box": [
+        44.0,
+        248.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "AboutRow",
+      "type": "instance",
+      "box": [
+        108.0,
+        312.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "Mascot",
+      "type": "rounded-rectangle",
+      "box": [
+        158.0,
+        372.0,
+        44.0,
+        49.4
+      ]
+    }
+  ]
+}

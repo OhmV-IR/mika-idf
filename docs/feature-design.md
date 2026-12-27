@@ -47,16 +47,6 @@ Board details and pins are in [hardware.md](hardware.md). Screens are listed in 
 
 ## Epic 1: Device foundation
 
-### Fixes
-
-All were found by reading the code and have not been tested on a device.
-
-| Problem | Why it matters |
-|---|---|
-| `Audio_Init` reports success even if the audio library did not start | The failure goes unnoticed |
-| Audio runs inside a system timer callback | Slow reads stall other timers. It needs its own task |
-| Wi-Fi password is read from the SSID file | Saved passwords cannot work |
-
 ### App structure
 
 Services do the work and publish events; screens show state and send commands. Only the UI task touches LVGL.
@@ -71,8 +61,9 @@ Services do the work and publish events; screens show state and send commands. O
 | Display | Brightness, idle timer, screensaver |
 | Clock | Time, time zone, alarms, timer |
 | Settings | Saved preferences, written a few seconds after the last change |
+| System | How full the storage is, and the factory reset |
 
-**Adding a service.** Power (`main/impl/PowerService.cpp`) is the shortest example.
+**Adding a service.** Clock (`main/impl/ClockService.cpp`) is the shortest example.
 
 1. Write `main/include/<Name>Service.h` and `main/impl/<Name>Service.cpp` with a `bool <Name>_Start()`. It sets up its
    hardware, starts a task with `Service_StartTask` if it needs one, and returns false if the service cannot work.
@@ -92,6 +83,42 @@ publish events, use a lock or driver, or start a task. Do that in `<Name>_Start`
 I2C devices are read and written with `I2C_Read` and `I2C_Write`, never with `Wire`, which mixes up reads from two tasks.
 Code that uses only standard C++, like the events, can be tested on the PC in `tests/`.
 
+**Showing a message.** Any task can call `Message_Show` to show an error, or `Message_Ask` to ask a question, whose answer
+arrives as an event. `main/include/Messages.h` has an example. Messages wait in a queue, repeats are merged, and each
+shows as `MessageDialog` on top of whatever is open, which stays as it was. An error closes by itself after 4 seconds plus
+0.07 for each letter. A question waits for its answer. Only something that opens later, such as an alarm, covers a message.
+Showing a message wakes the screen, but does not keep it on. While the screen is off, an error's time stands still, and it
+starts again when the screen wakes. A finger that was there when the screen dimmed, turned off or woke answers nothing.
+
+**Adding a setting.** A setting is one line in `main/include/Settings.h`, with its type (`IntSetting`, `BoolSetting` or
+`TextSetting`), key, default and range. That file also explains how settings behave.
+
+- The service that uses it applies `Get()` when it starts, and again after each `EVENT_SETTING` about it. Whoever changes
+  it, such as a slider's function in `main/impl`, only calls `Set`, which is quick enough for the UI task.
+- `Events_Latest` knows only the setting that changed last. A screen that shows settings needs all of them filled in from
+  `Get()` when it opens, in `ui_event_opened` in `main/impl/UiTask.cpp`.
+- Each setting is stored on its own, so a power cut can keep one change and lose another made at the same time. Put
+  values that belong together, such as a network's name and password, in one `TextSetting`.
+- Settings are for choices. A value that keeps changing by itself would hold up the writing of all of them.
+- Values are never logged, because they can be passwords. Keep it that way.
+
+**Playing sound.** `main/include/AudioService.h` plays a file, the built-in test sound or any other `AudioSource`, one at a
+time. Sources go through `AudioEngine`, which mixes them to mono, applies the volume and fades, to an `AudioOutput`.
+
+- **A new source** is an `AudioSource` that you pass to `Audio_Play`. It can calculate its sound, as `TestSound.cpp` and
+  the alarm's `AlarmSound.cpp` do. One that must be heard also while muted says how loud with `MinimumVolume`.
+- **Web radio** is `main/include/RadioService.h`. Its stream and the files share one decoder, in `AudioFile.cpp`.
+  Playing anything else stops the radio, and starting the radio stops what else plays.
+- **A new output**, such as Bluetooth, is an `AudioOutput`. If its `IsMono` returns false, it gets both channels. The one
+  for the speaker is in `AudioService.cpp`, which must then also choose between them.
+- The volume is `SETTING_VOLUME`, with `SETTING_MUTED` to mute. Its upper limit is `LIMIT_DB` in `AudioEngine.cpp`.
+- The sound settings page has `SETTING_BASS`, `SETTING_MID` and `SETTING_TREBLE` (-6 to 6 dB, split at 300 and 3000 Hz)
+  and `SETTING_VOLUME_LIMIT`, where the volume stops. The engine applies them to every source. Nothing goes above the
+  limit, which is never above `LIMIT_DB`. So that a changed tone cannot clip, it turns the whole sound down as far as
+  needed: hardly at a low volume, and at the limit by 6 dB for bass at +6 dB, and never by more than 11 dB.
+- To check the speaker by ear, flash the firmware that `sdkconfig.audio-test` describes. It goes through the test step by
+  step on the screen. The last step needs a file on the SD card, from `python tools/audio_test/make_right_wav.py E:/`.
+
 **Adding a screen.** `main/ui/screens/ui_ClockScreen.c` is an example that shows a live value and pictures. The screen
 manager is described in `main/ui/ui_screen.h`.
 
@@ -107,6 +134,9 @@ manager is described in `main/ui/ui_screen.h`.
 5. A button calls a function declared in `main/ui/ui_events.h` and implemented in `main/impl`, which publishes a command
    event.
 6. If `create` starts a timer, set `destroy` and delete the timer there. Widgets are deleted for you.
+7. A feature that the user opens goes in the app menu: add one line to `ENTRIES` in
+   `main/ui/screens/ui_AppMenuScreen.c`, with its name, the Figma layer's name, its icon and its screen. The icons of all
+   planned features are there, and the order is that of the design. Every screen needs a way back.
 
 Things to know:
 
@@ -114,47 +144,166 @@ Things to know:
   swiping up. If its background is see-through, such as for a dialog, it appears at once instead of sliding.
 - **Colours, text styles and fonts** are in `main/ui/ui_theme.h`, which says how to add one. A new font size also goes
   in `main/ui/fonts/make_fonts.py`.
+- **Curved titles** that follow the round edge, on `CoverFlowScreen`, `ToDoScreen`, `MoodIntroScreen`, `MoodPickerScreen`,
+  `MessagesScreen` and `RelaxStartScreen`: `ui_CurvedTitle_create` in `main/ui/components/ui_CurvedTitle.h`, with the
+  position and size of the text-path layer in Figma. `main/ui/screens/ui_CurvedTitleTestScreens.c` has the call for each
+  of these. The title is drawn once, into about 6 KB of PSRAM that is freed with the screen, and follows theme changes. Its
+  font holds only the letters of existing titles: add a new title to `CURVED_TITLES` in `main/ui/fonts/make_fonts.py` and
+  run `python main/ui/fonts/make_fonts.py 56`. `ui-check` fails if a letter is missing; the device then shows it straight.
 - **Dragging:** a widget that is dragged, such as a slider or an area to draw on, needs
   `lv_obj_clear_flag(widget, LV_OBJ_FLAG_GESTURE_BUBBLE)`, or a drag also counts as a swipe. It then keeps every drag
   that starts on it or on anything inside it, also at the top edge. When it covers the whole screen, as on
   `RelaxSpiralScreen` and `ColorPickerScreen`, no swipe works there: neither back nor quick settings. Give such a screen
   another way out, such as a button that calls `ui_back()`.
+- **Asking for text:** `ui_KeyboardScreen_open` shows the on-screen keyboard over the current screen, and calls a function
+  with the text when the user confirms. `main/ui/screens/ui_KeyboardScreen.h` has an example.
+- **Picking a number:** `ui_NumberPicker_create` in `main/ui/components/ui_NumberPicker.h` is a row of numbers to drag, for
+  any range, which starts again after the last number. `AlarmHourScreen` is an example.
+  `ui_AlarmTime_open` in `main/ui/screens/ui_AlarmMinuteScreen.h` asks for an hour and then a minute, on these two
+  screens. They go on with a tap on the box or a swipe to the left outside the numbers.
+  `ui_Alarm_open` in `main/ui/screens/ui_AlarmRepeatScreen.h` asks for a whole alarm: the time, then AM / PM and days.
+- **Ticking lines:** `ui_CheckRow_create` in `main/ui/components/ui_CheckRow.h` is one line of a checklist.
 - After `ui_open` or `ui_back`, the screen that called it may no longer exist, so return without touching its widgets.
+- A touch that is going on when an overlay or a message opens or closes is ignored until the finger is lifted.
+- A read of the touch panel can fail. The finger then stays as it was for up to 100 ms of failing reads, and counts as
+  lifted if they go on. `Touch_Read_Finger` in `components/Touch_CST816` does this, and logs how many reads failed, at
+  most every 10 seconds. Where a wrong tap does harm, see how `MessageDialog` also waits before a finger counts as lifted.
 - Swipes, opening and closing are tested with `python tools/ui_check/check.py --test`.
+
+**Adding a settings page.** `SettingsScreen` lists the pages in `PAGES` in `main/ui/screens/ui_SettingsScreen.c`.
+
+1. Write the page like any other screen, such as `ui_StorageScreen.c`. If it is a list, make it with
+   `main/ui/components/ui_SettingsList.h`, which has the title, the rows, the slider and the scrolling of the design. For
+   a list of hundreds of rows, use `ui_SettingsList_add_details`, whose rows take little of LVGL's heap.
+2. Include its header in `main/ui/ui.h`, and add one line to `PAGES`: its label, the row's name in Figma, its icon and the
+   screen. The order is Wi-Fi, Display, Sound, Clock, Storage, About, and the icons of all six are there. Do not add it to
+   `SCREENS` too. Screens that open from the page, such as a list of networks, do go there.
+3. If it shows settings, fill them in from `Show_Settings` in `main/impl/UiTask.cpp`.
+
+The app menu opens the settings. `sdkconfig.settings-test` builds firmware that starts with a button for them, and shows
+what is stored in flash.
+
+**Licences.** Settings show the licence of every font and library under About. After adding or updating one, build the
+firmware and run `python main/ui/licences/make_licences.py`. It says so if a library in the firmware has no entry yet.
 
 **Screen memory.** LVGL has 32 KB for widgets, of which the shared styles and the screen manager use about 2.5 KB. The
 screen manager creates a screen when it opens and destroys it when it closes. What slides is a picture of each screen,
 kept in 506 KB of PSRAM, because two screens never exist at once. Artwork is compiled into flash and read from there
 directly, so it does not need to be copied into RAM. Album art is decoded into PSRAM and only the visible covers are kept.
 
+**Slide speed.** Measured on the board with 40 slides between `WelcomeScreen` and `ClockScreen`, before and after ticket 1287:
+
+| | Before | After |
+|---|---|---|
+| Frames in a slide of 250 ms | 8.0 | 13.2 |
+| Making the pictures of the two screens, before the slide | 64 ms | 48 ms |
+| One frame | 34.3 ms | 19.6 ms |
+| of which drawing the two pictures | 18.5 ms | 8.7 ms |
+| of which swapping the bytes of each pixel, which the display needs | 3.9 ms | 2.8 ms |
+| of which waiting for the display | 4.3 ms | 2.2 ms |
+| of which between frames: touch, events and the 5 ms pause in `loop()` | 7.7 ms | 6.0 ms |
+| Sending a frame, mostly at the same time as the drawing | 11.5 ms | 8.5 ms |
+
+Copying the pictures out of PSRAM takes 4.4 ms of the drawing. To measure again, flash a build with
+`CONFIG_UI_SCREENSHOT=y` and run `python tools/ui_check/check.py --slides --device --port COM4`. A screen with more to
+draw takes longer to make a picture of, but its slide has as many frames. The display is sent to without waiting for its
+sync signal (GPIO18), so a frame can be shown while it is half replaced.
+
+**Internal memory.** The log says how much is free after startup, and again after each check for internet. The largest users
+are the sound buffers (48 KB), the two drawing buffers (51 KB), LVGL's widgets (32 KB) and the stacks of the tasks. Wi-Fi
+adds buffers and a stack of about 30 KB in all (calculated), and keeps the rest in PSRAM: see `sdkconfig.defaults`. Memory for something
+big belongs in PSRAM, with `heap_caps_malloc` and `MALLOC_CAP_SPIRAM`.
+
 ### Storage
 
-- Remove `FLASH_IN_PROJECT` from `main/CMakeLists.txt`. `idf.py flash` then leaves the 512 KB storage partition
-  alone, so **the normal flash command preserves user data**.
-- Add a separate, clearly named command that erases user data, and a factory reset in settings.
+- `idf.py flash` leaves the 512 KB storage partition alone, so **the normal flash command preserves user data**.
+- `idf.py erase-user-data` erases only that partition.
+- The factory reset in settings erases that partition and the one of NVS, and restarts once both are done. Both are really
+  erased, because otherwise passwords could still be read from the chip. Every Wi-Fi network is forgotten first, so that
+  none is saved while it is going on. A power cut before the end leaves a working device with a part of its data, so reset
+  it again. ESP-IDF keeps the radio's calibration in NVS too, and makes it again when it is missing.
 - Settings and Wi-Fi networks go in NVS (20 KB), which normal flashing already preserves.
-- To-dos, alarms, radio stations and similar go in the storage partition as small files.
-- `idf.py erase-flash`, or a change to the partition layout, still wipes everything.
+- To-dos, alarms, radio stations and similar go in the storage partition as small files. Save and load them with
+  `Storage_Save` and `Storage_Load` from `main/include/Storage.h`. An interrupted save keeps the previous version.
+- The partition is formatted only when it is blank or damaged beyond use. After a failed read, too little memory or a
+  firmware downgrade, the device runs without it, erases nothing, and tries again at the next start.
+- `idf.py erase-flash` still wipes everything. A smaller partition is not used until its size is restored or it is erased.
+  A larger one works at its old size. After moving its start, run `idf.py erase-user-data`: see the README.
 
 ### Wi-Fi
 
-- Scan, choose a network, type the password, and get a clear result: connected, wrong password, or not found.
-- Remembers about 8 networks and joins the strongest one. Networks can be forgotten.
-- Runs in the background; the current code blocks for up to 10 seconds.
+- Scan, choose a network, type the password, and get a clear result: connected, wrong password, not found, or no internet.
+- Remembers 8 networks and joins the strongest one. A ninth replaces the one unused for longest. Networks can be forgotten.
+- Runs in the background. After losing the network it searches after 1 second, then 5, 10, 20, 40, 80 and 160, and then every
+  5 minutes. Without internet it stays on the network and checks again after the same times.
+- To check for internet, it opens a small test page of Cloudflare, or of Google if that fails, each time it joins a network.
+- `WifiListScreen` lists the networks, and opens from the settings and from the Wi-Fi symbol in quick settings. It scans
+  every 10 seconds while the screen is on, and its rows stay as they are while it is touched or scrolls. Open and saved
+  networks join with one tap. After a wrong password, Retry brings the keyboard back with what was typed.
+- The services use `main/include/WifiService.h`, which explains how to join and list networks. Screens ask through
+  `main/ui/ui_events.h`.
+- To join a network without the screens, open `idf.py monitor` and type `wifi`, which lists the commands. Passwords are not
+  shown. `CONFIG_WIFI_COMMANDS=n` leaves this out.
 - **Limits:** 2.4 GHz only (iPhone hotspots need "Maximize Compatibility"). No hotel-style login pages or company
   networks that need a username. Typing on a 1.85" keyboard needs an early usability test.
 
 ### Clock
 
-- Syncs over Wi-Fi with NTP and stores the time in the RTC chip.
-- Finds the time zone from the internet connection's location, with a manual override. Handles daylight saving.
-- Without Wi-Fi, the time can be set by hand using the alarm's hour and minute pickers.
+- Syncs with `pool.ntp.org` after connecting and then every hour, and stores UTC in the RTC chip, which sets the system
+  time after a restart. A chip that does not answer is logged and tried again. The device works without it, but then
+  does not know the time after a restart until it syncs.
+- `main/include/ClockService.h` describes how services and screens use the time. There are no clock events until the time can
+  be trusted. The system time is always UTC; only what people see is local time.
+- Finds the time zone from the internet connection's location, with a manual override. Handles daylight saving: see
+  "Time zone" below.
+- The time and date can be set by hand on the Clock page of settings, with the alarm's hour and minute pickers, AM / PM,
+  and pickers for the year, month and day. It counts until the next sync. While the time is unknown, the page asks for
+  both before it sets the clock. `main/include/LocalTime.h` says what a time means that daylight saving skips or repeats.
+- A time set by hand while there is no time zone stays on the screen when one is chosen or found, also after a restart:
+  the RTC chip keeps that it was set so, and it is turned into UTC then. A sync replaces it, as any time set by hand.
 - **Limit:** without a rechargeable RTC battery, the time is lost when power is removed, until the next sync.
+
+### Time zone
+
+- `main/include/TimeZoneService.h` describes it, and has the zones by region and city, the choice and setting it.
+- Automatic is the default: looked up after the first connection since the start, then once a day. After a failure the
+  last zone is kept, and it is tried again after 1 minute, then twice as long each time, up to an hour. A zone chosen by
+  hand always wins, and then nothing is looked up.
+- Chosen by hand on `TimezoneScreen`, which gets each city's time from `TimeZone_SecondsAhead`, through the functions in
+  `main/ui/ui_events.h` that `main/impl/ui_zones.cpp` has. The Clock page of settings leads to it.
+- Times are shown in 12 or 24 hours after `SETTING_HOUR_24`, which the switch on the Clock page changes.
+- **Daylight saving rules** are in the firmware (`main/impl/TimeZoneData.cpp`, from tzdata 2026f, released 2026-10-27), so
+  clocks change on time without a network. Rules change a few times a year: to update, see
+  `tools/timezones/make_zones.py`, and give the new firmware to the device.
+- Cuba until March 2027, and Gaza, Hebron and most of Greenland for longer, cannot be written as one rule. Their changes are listed one
+  by one, and the service switches them, which needs it to run: a time worked out ahead, such as of an alarm beyond the
+  next change, can be an hour off there.
+- **Limit:** the zone is that of the internet connection. Behind a VPN, or with some mobile networks, it can be another
+  one. Choose it by hand then.
+
+**Lookup service: [ipwho.is](https://ipwho.is)**, by ipwhois.io. It is asked for
+`https://ipwho.is/?fields=success,timezone.id`, without a key or account. Its terms, read 2026-12-25:
+
+| Where | What it says |
+|---|---|
+| [Documentation](https://ipwhois.io/documentation) | The free endpoint costs $0, needs no key, takes HTTPS, allows 1,000 requests a day for each address and allows commercial use. No uptime guarantee |
+| [Terms of Service](https://ipwhois.io/terms), last updated 2026-05-21 | Use of the API is granted "for your personal or internal business purposes". No reselling or passing on of the service. Fair use: access can be limited for excessive use. Provided as is. They can change without notice |
+| [Privacy Policy](https://ipwhois.io/privacy), last updated 2026-01-18 | Usage data, which may include the IP address, can be kept in log files |
+
+Looked at and not chosen: [ipapi.co](https://ipapi.co/terms/), whose terms forbid keeping its data for more than 24 hours;
+[freeipapi.com](https://freeipapi.com), which answers with every zone of the country; and
+[GeoJS](https://www.geojs.io/tos/), whose terms do not say that it is free.
 
 ### Volume, brightness and quick settings
 
-- One pop-up with volume and brightness sliders, applied live and saved. Includes mute.
-- Brightness has a minimum of about 5%, so the screen cannot be made unreadable.
+- One pop-up with volume and brightness sliders, applied live and saved. Includes mute, which changing the volume ends.
+  A swipe up closes it, and so does a tap beside the controls. It does not open over the keyboard or a message.
+- Its Wi-Fi shortcut is dark when connected, pale when not, fades in and out while joining, and has a red cross after a
+  failure or without internet. A tap on it opens the list of networks.
+- Brightness has a minimum of about 5%, so the screen cannot be made unreadable. Its steps look even to the eye, so 50%
+  is 18% of the light.
+- One idle timer dims the screen, turns it off and wakes it. A screen or service that needs the display awake, or must
+  be seen while it is off, uses `main/include/DisplayService.h`. The touch that wakes the screen never reaches LVGL.
 - The V1 schematic has a small analog volume part (R42). If the speaker is too quiet at full software volume,
   look for it on the board and adjust it once.
 
@@ -168,12 +317,29 @@ BOOT is the only button firmware can read.
 | Double | Play / pause |
 | Long | Screen on / off |
 
+- Each press is an `EVENT_BUTTON`. The long press already works, and so does the double press, which the player takes.
+  The single press goes from `OnEvent` in `main/impl/UiTask.cpp` to `ui_AppMenu_button`. A screen that needs it for
+  something else is handled there, not in `Show`, which also gets old events.
+- Any press wakes a dimmed or dark screen and does nothing else. So a double press then counts as a single one.
+- While something rings, a single press is to snooze an alarm, so that a sleepy press cannot switch it off for good, and
+  to stop a finished timer, in place of opening the app menu. `Ringing_Snooze` does both.
+- To add a button, add it to `Button` in `Events.h` and to `BUTTONS` in `main/impl/InputService.cpp`.
+
 **Limit:** holding BOOT while powering on enters download mode, so the device looks dead until restarted.
 
 ### Power
 
-- A rough battery % works today with no changes, but reads high while charging.
-- Low battery: warn, then save state, stop playback and enter deep sleep at a safe voltage.
+- `EVENT_BATTERY` has the voltage and a rough battery %, which reads high while charging. It is unknown when the
+  reading makes no sense, such as with the slide switch off.
+- Low battery: `LowBatteryScreen` warns at 20% and at 10%, once each per discharge. The warning stays until a tap or a
+  swipe up or right. It takes the place of a message, so the two wait for each other.
+- At 3.40 V for half a minute, the device saves the settings, stops playback, uploads and the library scan, closes the
+  SD card and enters deep sleep. It waits at most 15 seconds for them, and leaves the card mounted if one is still
+  using it. BOOT wakes it. Below 3.60 V it says good night and sleeps again. `main/include/BatteryGuard.h` has the numbers.
+- If BOOT still reads as held 10 seconds into the sleep, the device sleeps without it. RESET starts it again, or the slide switch when USB is unplugged.
+- Something new that must be saved or closed before a shutdown goes in `Shut_Down` in `main/impl/PowerService.cpp`, and
+  something new that uses the SD card goes in `CARD_USERS` there. It also holds a `CardUse` of `main/include/CardUse.h`
+  while it has a file or folder open, so that no card is mounted under it.
 - The slide switch is the only true off.
 
 ### Bluetooth
@@ -182,7 +348,7 @@ There is no Bluetooth work in Epic 1. The chip's Bluetooth Low Energy cannot car
 
 ### Error handling
 
-One shared message pop-up, used everywhere.
+One shared message pop-up, used everywhere. See "Showing a message" above.
 
 | Problem | Behaviour |
 |---|---|
@@ -200,6 +366,16 @@ One shared message pop-up, used everywhere.
 - FAT32 cards. MP3, AAC, FLAC, WAV, Ogg and Opus.
 - Folders are playlists; all songs also appear in one list.
 - The scan runs in the background, and its result is saved so startup stays fast.
+- Screens and the player use `main/include/LibraryService.h`. Songs can be used as they are found.
+- The result is saved on the card, in `/.mika/library.bin`, because 2,000 songs do not fit in the internal storage. It is
+  all that the library writes, and it can be deleted: the next start then reads every file again. Only files whose size or
+  date changed are read again.
+- Hidden and system files and folders, and names that start with a dot, are ignored. A damaged file is left out.
+- **Covers:** the picture inside the song file, else an image in its folder named `cover`, `folder`, `front`, `albumart` or
+  `album` (`.jpg`, `.jpeg` or `.png`), else a placeholder. Screens use `main/include/CoverService.h` and
+  `main/ui/components/ui_Cover.h`. Pictures up to 4096 pixels a side, about 9 megapixels and 10 MB can be used. The
+  decoders are our own (`main/impl/JpegDecoder.cpp` and `PngDecoder.cpp`), because those that come with ESP-IDF and
+  LVGL cannot read progressive JPEG.
 
 **Player features**
 
@@ -215,7 +391,19 @@ One shared message pop-up, used everywhere.
 | Sound | Bass, mid and treble, plus a volume cap to protect the speaker |
 | Sleep timer | Stops the music when the timer ends |
 
-- **Now playing** shows title, artist, album art, progress, shuffle and repeat, with small battery and Wi-Fi icons.
+- The player is `main/include/PlayerService.h`: it publishes `EVENT_PLAYER` and takes commands from any task. The sound
+  settings and the sleep timer are not part of it.
+- A song that cannot be played is skipped with a message, and after 5 in a row the music stops. When the card is removed
+  it stops with a message, and a card that is put in is mounted and scanned again, once nothing has a file open any
+  more.
+- When the radio or another sound starts, the music pauses and keeps its place. A double press plays and pauses, and
+  stops and starts the radio while that is what plays.
+- Where it was is kept in NVS, in the namespace `player`, not in a setting: the position is saved every 10 seconds while
+  playing. After a restart with shuffle on, the order of the other songs is mixed anew.
+- Until the screens that choose what plays exist, the `music` commands of the development build do that, typed where the
+  `wifi` ones are.
+- **Now playing** is the home screen. It shows title, artist, album art, progress, shuffle and repeat, with small battery
+  and Wi-Fi icons. Long titles scroll and dragging the progress bar seeks. Without a card or without songs, it says so.
 - **Limits:** quieter on battery than on USB. The amplifier cannot be switched off, so faint hiss is possible.
   Check the speaker's label before setting the volume cap.
 
@@ -223,29 +411,72 @@ One shared message pop-up, used everywhere.
 
 - Saved station list, played through the normal player. Shows the station and, if sent, the current song.
 - Shows "Live" instead of a progress bar. Previous and next change station. No seek, shuffle or repeat.
-- Stations are added from the upload page.
+- Stations are added, changed, reordered, removed, imported and exported on the upload page. A new address is tested by
+  playing it silently before it can be saved. The test stops what the speaker plays, and a station that played goes on.
+- The list is the file `radio.txt` in user data, one station on a line: the name, a tab and the address.
+- Plays MP3 and AAC over HTTP and HTTPS, and playlist links. It does not check the certificate of an HTTPS station.
+- After a dropout it connects again, up to 4 times, and waits 3 minutes for lost Wi-Fi to come back.
+- Until it has a screen, the `radio` commands of the development build control it, typed where the `wifi` ones are.
 - **Limits:** needs internet, about 58 MB per hour at 128 kbps. Some stations block other regions or change address.
 
 ### Upload page
 
-- A web page served by the device for adding songs and radio stations from a phone or computer.
+- A web page served by the device, to add, rename and delete music and cover pictures from a phone or computer on the same
+  network. Folders are playlists. It also manages the radio stations, with or without an SD card.
+- Off until turned on, also after a restart. Screens use `main/include/UploadService.h`, which explains how.
+- Protected by a PIN of 6 digits shown on the device, new each time. After 10 wrong ones none is accepted until uploads
+  are turned off and on again.
+- It only reaches the music area of the card: no hidden or system entry, nothing whose name starts with a dot, and no other
+  kind of file than music, JPG and PNG. Nothing is written over. Deleting a folder keeps what else is in it.
+- A file arrives in `/.mika/upload` and is moved into its folder once it is complete and looks like what its name says, so
+  a dropped connection leaves no broken song. After a power cut, half a file is deleted, and a file that had arrived but
+  was not yet in its folder is moved there. It stays hidden in `/.mika/upload` only if that cannot be done, such as when
+  its folder is gone or something of its name is there.
+- A request without the right PIN is given up after 10 seconds, so a slow client cannot keep the server from others for
+  long, and turning uploads off does not wait for any client.
+- The library hears of changes 2 seconds after the last one, see `Library_Rescan`.
 - The device can create its own hotspot when there is no Wi-Fi.
-- Uploads are renamed only when complete, so a dropped connection leaves no broken song.
-- Protected by a PIN shown on the screen.
+- Before the upload screen exists, `wifi upload on` in `idf.py monitor` turns it on, see Wi-Fi.
+- To try the page on a PC, with a folder for the card: see `tests/upload_host.cpp`.
+- **Limits:** plain HTTP, so anyone who can listen on the network can read the PIN and the files. FAT cannot move a file in
+  one step: a power cut in the moment of renaming can leave a song or folder under both its old and new name, and deleting
+  one of the two then damages the other. Copy the card's music to a computer before deleting either. After a power cut
+  during an upload, start the device once before editing its card on a computer.
 
 ### App menu, to-do, alarm, timer, clock
 
-- **App menu:** list or grid of features, opened by the button.
-- **To-do:** daily checklist, edited with the on-screen keyboard. Resets each day.
+- **App menu:** a grid of the features that exist, nine to a page, opened by the button. The button again, or a swipe
+  right on the first page, returns to now playing. Music plays on.
+- **To-do:** daily checklist of up to 20 items of 40 characters, edited with the on-screen keyboard. A tap ticks an item,
+  holding it changes its text, and clearing the text deletes it. Ticks clear at local midnight, or at the next start if
+  the device was off, and never while the time is unknown; a date that moves back clears nothing. The days on which the
+  whole list was ticked off are kept for Epic 3. `main/include/TodoService.h` has the list and those days.
 - **Alarm:** several alarms with repeat days, stop and snooze. Uses a built-in sound, so it works without an SD card.
 - **Timer:** countdown with quick presets (1, 5, 10, 25 minutes) and custom time, pause and cancel. It keeps running
   while other screens are open and shares the alarm's ringing screen.
 - **Limits:** alarms and timers cannot ring when the slide switch is off or the battery is flat.
 
+`main/include/AlarmService.h` describes how screens set alarms and the timer, and stop or snooze what rings.
+
+- Up to 10 alarms, kept in `alarms.txt` in the storage partition. They ring at local time: one in the hour that daylight
+  saving skips rings when the clock jumps, and one in the repeated hour rings once.
+- An alarm that was due while the device was off, or the time unknown, is told in a message and not rung. While it runs,
+  one that a correction of the clock skips by up to 10 minutes still rings.
+- After a change of time zone, an alarm rings the next time the clock there shows its time, and a move west never
+  reports one as missed that was not due. A move east can skip past one, which then counts as above.
+- The timer and a snooze are lost at a restart.
+- Ringing beeps quietly at first and louder over 30 seconds, at least at volume 50 also while muted, unless the volume
+  limit is lower. Music and radio wait, and go on afterwards.
+
 ### Screensaver
 
-- After 20 seconds idle: dimmed `ClockScreen`. After longer on battery: backlight off, music continues.
+- After 20 seconds idle: dimmed `ClockScreen`. After 5 minutes: backlight off, music continues. Both can be changed.
 - Any touch or button press wakes it, and that first touch does nothing else.
+- It is `ui_Screensaver`, which covers what was open without closing it, so waking shows that as it was, also a list's
+  scroll position. A message stays above it. `UiTask.cpp` opens it when the display dims and closes it when it wakes.
+- It does not appear while the screen is kept awake with `Display_KeepAwake`. An open keyboard does that, for up to 15
+  minutes, and so does a file that arrives by upload. A ringing alarm or timer must do it too, with `AWAKE_RINGING`, and
+  call `Display_Wake`. One that is already there when a hold starts stays until something wakes the screen.
 
 ## Epic 3: Secondary features
 
@@ -387,6 +618,12 @@ is on, that pairing works from the main board, and whether real headphones repor
 
 - Each driver and feature ticket lists what to check on the real board before it is closed.
 - Code that does not need the hardware has tests in `tests/`. From that folder: `cmake --workflow --preset test`.
+- `python tools/bench/bench.py run <ticket>` does checks on the board without anybody touching it. It builds firmware
+  with `CONFIG_BENCH=y`, which takes commands over USB: they put a pretended finger under LVGL and the idle timer, pull
+  the button's pin low from inside the chip, and read the settings, events and memory. They also record the sound that
+  goes to the speaker, or what the board's own microphone hears. The laptop is the Wi-Fi router. Then the normal
+  firmware is put back. The checks are in `tools/bench/checks`. It can't prove what the glass, the button's contacts,
+  the colours or flicker are like, and a restart over USB is no power cut.
 - Screens are checked against Figma with `ui-check`. `python tools/ui_check/check.py --test` tests swiping between them,
   and that opening and closing each one 200 times loses no memory.
 - End of Epic 2: a long playback test with Wi-Fi on and screens changing, watching for dropouts and memory loss.

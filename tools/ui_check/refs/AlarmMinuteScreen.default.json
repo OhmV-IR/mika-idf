@@ -1,0 +1,114 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "MinuteOption1",
+      "type": "text",
+      "box": [
+        37.88,
+        165.38,
+        102.38,
+        37.12
+      ]
+    },
+    {
+      "name": "MinuteOption2",
+      "type": "text",
+      "box": [
+        93.0,
+        166.5,
+        42.0,
+        37.12
+      ]
+    },
+    {
+      "name": "MinuteOption5",
+      "type": "text",
+      "box": [
+        292.12,
+        165.38,
+        42.0,
+        37.12
+      ]
+    },
+    {
+      "name": "MinuteOption4",
+      "type": "text",
+      "box": [
+        219.0,
+        165.38,
+        42.0,
+        37.12
+      ]
+    },
+    {
+      "name": "MinuteOption3",
+      "type": "text",
+      "box": [
+        152.62,
+        165.38,
+        43.0,
+        37.12
+      ]
+    },
+    {
+      "name": "StepTitle",
+      "type": "text",
+      "box": [
+        133.88,
+        118.12,
+        130.5,
+        23.62
+      ]
+    },
+    {
+      "name": "HourValue",
+      "type": "text",
+      "box": [
+        114.75,
+        23.62,
+        32.62,
+        42.75
+      ]
+    },
+    {
+      "name": "Colon",
+      "type": "text",
+      "box": [
+        147.38,
+        23.62,
+        32.62,
+        42.75
+      ]
+    },
+    {
+      "name": "SelectionBox",
+      "type": "frame",
+      "box": [
+        144.12,
+        163.12,
+        60.0,
+        58.5
+      ]
+    },
+    {
+      "name": "MinuteValue",
+      "type": "text",
+      "box": [
+        178.88,
+        23.62,
+        79.88,
+        57.38
+      ]
+    }
+  ]
+}

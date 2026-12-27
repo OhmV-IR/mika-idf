@@ -1,0 +1,124 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "List",
+      "type": "frame",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Title",
+      "type": "text",
+      "box": [
+        60.0,
+        -241.0,
+        240.0,
+        34.0
+      ]
+    },
+    {
+      "name": "AutomaticRow",
+      "type": "instance",
+      "box": [
+        108.0,
+        -200.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "NorthAmericaRow",
+      "type": "instance",
+      "box": [
+        108.0,
+        -136.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "SouthAmericaRow",
+      "type": "instance",
+      "box": [
+        108.0,
+        -72.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "EuropeRow",
+      "type": "instance",
+      "box": [
+        108.0,
+        -8.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "AfricaRow",
+      "type": "instance",
+      "box": [
+        44.0,
+        56.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "AsiaRow",
+      "type": "instance",
+      "box": [
+        44.0,
+        120.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "AustraliaRow",
+      "type": "instance",
+      "box": [
+        44.0,
+        184.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "PacificRow",
+      "type": "instance",
+      "box": [
+        44.0,
+        248.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "Mascot",
+      "type": "rounded-rectangle",
+      "box": [
+        158.0,
+        308.0,
+        44.0,
+        49.4
+      ]
+    }
+  ]
+}

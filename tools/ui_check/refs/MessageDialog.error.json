@@ -1,0 +1,84 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Mascot",
+      "type": "rounded-rectangle",
+      "box": [
+        184.0,
+        24.0,
+        55.12,
+        61.88
+      ]
+    },
+    {
+      "name": "SpeechBubble",
+      "type": "rounded-rectangle",
+      "box": [
+        122.0,
+        14.0,
+        62.0,
+        42.0
+      ]
+    },
+    {
+      "name": "SpeechText",
+      "type": "text",
+      "box": [
+        137.0,
+        18.0,
+        32.0,
+        27.0
+      ]
+    },
+    {
+      "name": "Title",
+      "type": "text",
+      "box": [
+        40.0,
+        88.0,
+        280.0,
+        34.0
+      ]
+    },
+    {
+      "name": "Message",
+      "type": "text",
+      "box": [
+        28.0,
+        130.0,
+        304.0,
+        81.0
+      ]
+    },
+    {
+      "name": "MainButton",
+      "type": "frame",
+      "box": [
+        119.0,
+        252.0,
+        122.0,
+        48.0
+      ]
+    },
+    {
+      "name": "MainLabel",
+      "type": "text",
+      "box": [
+        168.5,
+        264.0,
+        23.0,
+        24.0
+      ]
+    }
+  ]
+}

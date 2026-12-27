@@ -28,29 +28,23 @@ void Lvgl_Display_LCD(lv_disp_drv_t *disp_drv, const lv_area_t *area, lv_color_t
 #endif
   // Cast the lv_color_t pointer to a uint16_t pointer for the LCD driver
   LCD_addWindow(area->x1, area->y1, area->x2, area->y2, reinterpret_cast<uint16_t *>(color_p));
+#if CONFIG_UI_SCREENSHOT
+  if (lv_disp_flush_is_last(disp_drv)) Screenshot_Frame_Ends();
+#endif
   lv_disp_flush_ready(disp_drv);
 }
 
 /*Read the touchpad*/
 void Lvgl_Touchpad_Read(lv_indev_drv_t * indev_drv, lv_indev_data_t* data)
 {
-  Touch_Read_Data();
-  if (touch_data.points != 0x00) {
-    data->point.x = touch_data.x;
-    data->point.y = touch_data.y;
+  uint16_t x, y;
+  if (Touch_Read_Finger(&x, &y)) {
+    data->point.x = x;
+    data->point.y = y;
     data->state = LV_INDEV_STATE_PR;
-    // printf("LVGL : X=%u Y=%u points=%d\r\n",  touch_data.x , touch_data.y,touch_data.points);
   } else {
     data->state = LV_INDEV_STATE_REL;
   }
-  
-  if (touch_data.gesture != NONE ) {    
-  }
-  
-  touch_data.x = 0;
-  touch_data.y = 0;
-  touch_data.points = 0;
-  touch_data.gesture = NONE;
 }
 
 void example_increase_lvgl_tick(void *arg)
@@ -72,6 +66,9 @@ void Lvgl_Init(void)
   disp_drv.ver_res = LCD_HEIGHT;
   disp_drv.flush_cb = Lvgl_Display_LCD;
   disp_drv.draw_buf = &draw_buf;
+#if CONFIG_UI_SCREENSHOT
+  disp_drv.render_start_cb = Screenshot_Frame_Starts;
+#endif
   lv_disp_drv_register(&disp_drv);
 
   /* Initialize the input device driver */
