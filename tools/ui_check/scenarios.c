@@ -335,6 +335,62 @@ const uint16_t * ui_event_album_cover(int album, int slot, int size)
 void ui_event_album_play(int album) { ui_sim_albums.played = album; }
 void ui_event_albums_closed(void) { memset(ui_sim_albums.held, 0, sizeof(ui_sim_albums.held)); }
 
+/* ---- The songs of LibraryScreen ----
+ * A song's number stays with it: the last of ui_sim_songs.count has count - added, and those added at the top follow.
+ * As in the firmware, what changes is seen once the screen has the songs listed again. */
+ui_sim_songs_t ui_sim_songs;
+static int s_listed_count, s_listed_added;
+
+static uint32_t song_id(int song)
+{
+    return (uint32_t)(song < s_listed_added ? s_listed_count - song : song - s_listed_added + 1);
+}
+
+int ui_event_songs(uint32_t playlist)
+{
+    ui_sim_songs.listings++;
+    ui_sim_songs.listed = playlist;
+    s_listed_count = ui_sim_songs.count;
+    s_listed_added = ui_sim_songs.added;
+    return s_listed_count;
+}
+
+bool ui_event_song(int song, ui_song_t * info)
+{
+    static char title[24];
+    if(song < 0 || song >= s_listed_count) return false;
+    lv_snprintf(title, sizeof(title), "Song %u", (unsigned)song_id(song));
+    info->id = song_id(song);
+    info->title = ui_sim_songs.songs ? ui_sim_songs.songs[song].title : title;
+    info->artist = ui_sim_songs.songs ? ui_sim_songs.songs[song].artist : "Artist";
+    return true;
+}
+
+int ui_event_song_position(uint32_t id)
+{
+    for(int i = 0; i < s_listed_count; i++) {
+        if(song_id(i) == id) return i;
+    }
+    return -1;
+}
+
+int ui_event_song_letter(int letter) { return ui_sim_songs.letters ? ui_sim_songs.letters[letter] : -1; }
+
+void ui_event_song_play(uint32_t playlist, uint32_t id)
+{
+    ui_sim_songs.plays++;
+    ui_sim_songs.playlist = playlist;
+    ui_sim_songs.id = id;
+}
+
+void ui_event_song_play_next(uint32_t id)
+{
+    ui_sim_songs.nexts++;
+    ui_sim_songs.id = id;
+}
+
+void ui_event_songs_closed(void) {}
+
 static lv_obj_t * open(const ui_screen_t * screen)
 {
     ui_init();
@@ -1066,7 +1122,7 @@ static lv_obj_t * todo_long_end(void)
  * Figma shows every feature that is planned, on two pages */
 static const ui_menu_entry_t PLANNED[] = {
     { "Playlists", "PlaylistsEntry", &ui_img_menu_playlists, &ui_PlaylistsScreen },
-    { "Songs", "SongsEntry", &ui_img_menu_songs, &ui_ClockScreen },
+    { "Songs", "SongsEntry", &ui_img_menu_songs, &ui_LibraryScreen },
     { "Cover flow", "CoverFlowEntry", &ui_img_menu_cover_flow, &ui_CoverFlowScreen },
     { "Radio", "RadioEntry", &ui_img_menu_radio, &ui_ClockScreen },
     { "Upload", "UploadEntry", &ui_img_menu_upload, &ui_ClockScreen },
@@ -1348,6 +1404,72 @@ static lv_obj_t * alarms_24_hour(void)
     return screen;
 }
 
+/* ---- LibraryScreen ----
+ * The songs of the Figma frames. The second one of each plays. */
+static const ui_sim_song_t ALL_SONGS[] = {
+    {"Africa", "Toto"}, {"Autumn Leaves", "Bill Evans"}, {"Better Together", "Jack Johnson"},
+    {"Blue in Green", "Miles Davis"}, {"Bohemian Rhapsody", "Queen"},
+};
+static const ui_sim_song_t FOLDER_SONGS[] = {
+    {"Highway", "Sam Fender"}, {"Fast Car", "Tracy Chapman"}, {"Dreams", "Fleetwood Mac"},
+    {"Ho Hey", "The Lumineers"}, {"Riptide", "Vance Joy"},
+};
+/* As the letters frame has them: none for '#', J, Q, U, X and Z, and the list is at A */
+static const int LETTERS[UI_SONG_LETTERS] = {
+    -1, 0, 1, 1, 1, 1, 1, 1, 1, 1, -1, 1, 1, 1, 1, 1, 1, -1, 1, 1, 1, -1, 1, 1, -1, 1, -1, 1,
+};
+
+static lv_obj_t * library(const ui_sim_song_t * songs, int count, bool scanning)
+{
+    ui_sim_songs = (ui_sim_songs_t) {.count = count, .songs = songs, .letters = LETTERS};
+    lv_obj_t * screen = open(&ui_LibraryScreen);
+    ui_LibraryScreen_set_playing(2);
+    ui_LibraryScreen_update(scanning);
+    return screen;
+}
+
+static lv_obj_t * library_list(void) { return library(ALL_SONGS, 5, false); }
+static lv_obj_t * library_scanning_list(void) { return library(ALL_SONGS, 5, true); }
+static lv_obj_t * library_scanning(void) { return library(NULL, 0, true); }
+static lv_obj_t * library_empty(void) { return library(NULL, 0, false); }
+
+/* The list is the first object of the screen */
+static lv_obj_t * library_scrolled(void)
+{
+    lv_obj_t * screen = library_list();
+    lv_obj_scroll_to_y(lv_obj_get_child(screen, 0), 64, LV_ANIM_OFF);
+    return screen;
+}
+
+static lv_obj_t * library_folder(void)
+{
+    ui_sim_songs = (ui_sim_songs_t) {.count = 5, .songs = FOLDER_SONGS};
+    open(&ui_ClockScreen);
+    ui_LibraryScreen_open_folder(3, "Songs for the road trip");
+    ui_open_now(&ui_LibraryFolderScreen);  /* Or it would still be sliding in */
+    ui_LibraryScreen_set_playing(2);
+    ui_LibraryScreen_update(false);
+    return lv_scr_act();
+}
+
+/* The A-Z button is the last object of the screen */
+static lv_obj_t * library_letters(void)
+{
+    lv_obj_t * screen = library_list();
+    lv_event_send(lv_obj_get_child(screen, -1), LV_EVENT_CLICKED, NULL);
+    return screen;
+}
+
+/* A long press on the third song. The list has its end and the title before the rows */
+static lv_obj_t * library_actions(void)
+{
+    lv_obj_t * screen = library_list();
+    lv_obj_t * row = lv_obj_get_child(lv_obj_get_child(screen, 0), 4);
+    lv_event_send(row, LV_EVENT_PRESSED, NULL);
+    lv_event_send(row, LV_EVENT_LONG_PRESSED, NULL);
+    return screen;
+}
+
 /* ---- RadioStationsScreen ---- */
 static lv_obj_t * stations(const char * const * names, int count, bool wifi, int playing, bool connecting)
 {
@@ -1426,6 +1548,14 @@ const ui_scenario_t ui_scenarios[] = {
     { "PlaylistsScreen", "end", playlists_end },
     { "PlaylistsScreen", "empty", playlists_empty },
     { "PlaylistsScreen", "scanning", playlists_scanning },
+    { "LibraryScreen", "list", library_list },
+    { "LibraryScreen", "scrolled", library_scrolled },
+    { "LibraryScreen", "folder", library_folder },
+    { "LibraryScreen", "scanning-list", library_scanning_list },
+    { "LibraryScreen", "scanning", library_scanning },
+    { "LibraryScreen", "empty", library_empty },
+    { "LibraryScreen", "letters", library_letters },
+    { "LibraryScreen", "actions", library_actions },
     { "WelcomeScreen", "default", welcome },
     { "NowPlayingScreen", "playing", now_playing_playing },
     { "NowPlayingScreen", "paused", now_playing_paused },

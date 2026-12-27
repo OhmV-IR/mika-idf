@@ -145,6 +145,11 @@ static void Show_Settings() {
     ui_TimerSetScreen_set_custom(SETTING_TIMER_CUSTOM.Get());
 }
 
+static bool Scanning() {
+    Event event;
+    return Events_Latest(EVENT_LIBRARY, &event) && event.library.scanning;
+}
+
 // Only while the screen is open, because listing them sorts
 static void Show_Playlists() {
     if (!ui_is_open(&ui_PlaylistsScreen)) {
@@ -157,9 +162,7 @@ static void Show_Playlists() {
             shown.push_back({playlist.id, playlist.name.c_str()});
         }
     }
-    Event event;
-    const bool scanning = Events_Latest(EVENT_LIBRARY, &event) && event.library.scanning;
-    ui_PlaylistsScreen_set(shown.data(), static_cast<uint32_t>(shown.size()), scanning);
+    ui_PlaylistsScreen_set(shown.data(), static_cast<uint32_t>(shown.size()), Scanning());
 }
 
 static_assert(UI_TODO_MAX == MOST_TODOS && UI_TODO_LENGTH == LONGEST_TODO, "The screen must take the whole list");
@@ -230,11 +233,13 @@ static void Show(const Event& event) {
             break;
         case EVENT_LIBRARY:
             Show_Playlists();
+            ui_LibraryScreen_update(event.library.scanning);
             ui_CoverFlowScreen_update_albums(event.library.scanning);
             NowPlaying_Show();
             break;
         case EVENT_PLAYER:  // Without a song, no playlist is in use
             ui_PlaylistsScreen_set_playing(event.player.song != LIBRARY_NO_SONG ? event.player.playlist : UI_NO_PLAYLIST);
+            ui_LibraryScreen_set_playing(event.player.state != PLAYER_STOPPED ? event.player.song : LIBRARY_NO_SONG);
             ui_CoverFlowScreen_update_song();
             NowPlaying_Show();
             Show_Upload();  // For the card
@@ -283,6 +288,7 @@ void ui_event_opened(void) {
     }
     if (!Events_Latest(EVENT_LIBRARY, &event)) {
         Show_Playlists();  // The same for the library
+        ui_LibraryScreen_update(false);
     }
     if (!Events_Latest(EVENT_ALARM, &event)) {
         AlarmList_Show();  // And for the alarms

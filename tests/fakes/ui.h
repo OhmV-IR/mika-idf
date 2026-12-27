@@ -204,6 +204,10 @@ void ui_RingingScreen_show(const ui_ringing_t* ringing);
 void ui_event_ringing_stop();
 void ui_event_ringing_snooze();
 
+extern const ui_screen_t ui_LibraryScreen;
+void ui_LibraryScreen_update(bool scanning);
+void ui_LibraryScreen_set_playing(uint32_t song);
+
 #define UI_STATIONS_MAX 32
 #define UI_STATION_NAME_LENGTH 64
 extern const ui_screen_t ui_RadioStationsScreen;

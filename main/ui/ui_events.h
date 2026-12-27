@@ -189,6 +189,25 @@ const uint16_t * ui_event_album_cover(int album, int slot, int size);
 void ui_event_album_play(int album);
 void ui_event_albums_closed(void);            /* Lets go of the albums and all covers */
 
+/* LibraryScreen, in SongList.cpp. It lists the songs of the card, all of them by title or a folder's in track order, and
+ * numbers them from 0. */
+#define UI_ALL_SONGS 0     /* The playlist with every song */
+#define UI_SONG_LETTERS 28 /* What "Jump to" offers: '#' for digits and symbols, 'A' to 'Z', and all sorted after Z */
+
+typedef struct {
+    uint32_t id;         /* Stays with the song while the device runs. Never 0 */
+    const char * title;  /* Both until the next ui_event_song or ui_event_songs */
+    const char * artist; /* "" if unknown */
+} ui_song_t;
+
+int ui_event_songs(uint32_t playlist);               /* Lists them again, which sorts. Returns how many there are */
+bool ui_event_song(int song, ui_song_t * info);      /* False if it is gone */
+int ui_event_song_position(uint32_t id);             /* Its number in the list, or -1 */
+int ui_event_song_letter(int letter);                /* The first song of a letter, or -1. Only for all songs */
+void ui_event_song_play(uint32_t playlist, uint32_t id);  /* The playlist, from this song */
+void ui_event_song_play_next(uint32_t id);
+void ui_event_songs_closed(void);                    /* Lets go of the list */
+
 /* RadioStationsScreen, in StationList.cpp. Stations are counted from 0, in the order that ui_RadioStationsScreen_set got
  * them. play returns false if the station was removed since. remove asks the user first, and does it after a yes. */
 bool ui_event_radio_play(int station);

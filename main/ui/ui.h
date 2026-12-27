@@ -37,6 +37,7 @@ extern "C" {
 #include "screens/ui_DisplaySettingsScreen.h"
 #include "screens/ui_KeyboardScreen.h"
 #include "screens/ui_KeyboardTestScreen.h"
+#include "screens/ui_LibraryScreen.h"
 #include "screens/ui_LicencesScreen.h"
 #include "screens/ui_MessageDialog.h"
 #include "screens/ui_NowPlayingScreen.h"

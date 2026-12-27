@@ -1,0 +1,104 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "List",
+      "type": "frame",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        304.0
+      ]
+    },
+    {
+      "name": "Title",
+      "type": "text",
+      "box": [
+        110.0,
+        15.0,
+        140.0,
+        34.0
+      ]
+    },
+    {
+      "name": "SongRow",
+      "type": "instance",
+      "box": [
+        44.0,
+        56.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "SongRow #2",
+      "type": "instance",
+      "box": [
+        44.0,
+        120.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "SongRow #3",
+      "type": "instance",
+      "box": [
+        44.0,
+        184.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "SongRow #4",
+      "type": "instance",
+      "box": [
+        44.0,
+        248.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "SongRow #5",
+      "type": "instance",
+      "box": [
+        108.0,
+        312.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "JumpButton",
+      "type": "frame",
+      "box": [
+        132.0,
+        308.0,
+        96.0,
+        44.0
+      ]
+    },
+    {
+      "name": "LetterLabel",
+      "type": "text",
+      "box": [
+        132.0,
+        318.0,
+        96.0,
+        24.0
+      ]
+    }
+  ]
+}
