@@ -17,8 +17,6 @@ struct lv_indev_t {
     lv_indev_drv_t* driver;
 };
 lv_indev_t* lv_indev_get_next(lv_indev_t* indev);
-lv_indev_t* lv_indev_get_act();
-void lv_indev_wait_release(lv_indev_t* indev);
 
 struct ui_screen_t {
     const char* name;
@@ -143,6 +141,7 @@ void ui_StorageScreen_set(const ui_storage_t* storage);
 void ui_MessageDialog_open(const ui_message_t* message);
 void ui_MessageDialog_set_light(ui_light_t light);
 void ui_MessageDialog_ignore_finger();
+void ui_drop_touch();
 
 extern const ui_screen_t ui_KeyboardScreen;
 extern const ui_screen_t ui_Screensaver;

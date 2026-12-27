@@ -109,7 +109,7 @@ static void keep_touches_that_wake(lv_indev_data_t * data)
 
     if(s_finger_is != FINGER_IGNORED) return;
     data->state = LV_INDEV_STATE_RELEASED;
-    lv_indev_wait_release(lv_indev_get_act());
+    ui_drop_touch();
     ui_MessageDialog_ignore_finger();
 }
 
@@ -643,6 +643,72 @@ static void A_scrolling_list_still_scrolls(void)
     const int destroyed = s_destroyed;
     ui_open(&ui_WelcomeScreen);
     CHECK(s_destroyed == destroyed + 1);
+    wait(500);
+}
+
+/* The list still glides when something opens over it, and LVGL must forget it: the next touch is not for the list, and the
+ * list can be deleted at any moment */
+static void A_list_stops_scrolling_when_something_opens_over_it(void)
+{
+    const lv_indev_t * finger = lv_indev_get_next(NULL);
+
+    /* A swipe right after the pull closes quick settings, and does not scroll the list below */
+    ui_open_now(&LIST);
+    wait(100);
+    SWIPE_UP();
+    swipe_without_waiting(180, 10, 180, 200);
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && !lv_indev_get_scroll_obj(finger));
+    const lv_coord_t scrolled = lv_obj_get_scroll_y(s_list);
+    CHECK(scrolled > 0);
+    swipe(180, 300, 180, 100);
+    CHECK(!ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&LIST) && lv_obj_get_scroll_y(s_list) == scrolled);
+
+    /* A list that rests at whole rows still goes to one */
+    lv_obj_set_scroll_snap_y(s_list, LV_SCROLL_SNAP_START);
+    SWIPE_UP();
+    swipe(180, 10, 180, 133);
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && lv_obj_get_scroll_y(s_list) > 0);
+    lv_point_t to_a_row;
+    lv_indev_scroll_get_snap_dist(s_list, &to_a_row);
+    CHECK(to_a_row.y == 0);
+    ui_back();
+    wait(500);
+    lv_obj_set_scroll_snap_y(s_list, LV_SCROLL_SNAP_NONE);
+
+    /* The list goes away while a finger is on quick settings */
+    swipe_without_waiting(180, 10, 180, 200);
+    CHECK(ui_is_open(&ui_QuickSettingsScreen));
+    press(180, 300);
+    drag_to(180, 280);
+    ui_open_now(&ui_WelcomeScreen);
+    CHECK(!lv_indev_get_scroll_obj(finger));
+    lift();
+
+    /* A message comes while the list glides after the finger was lifted. Its button takes the first tap */
+    ui_open_now(&LIST);
+    wait(100);
+    swipe_without_waiting(180, 300, 180, 100);
+    CHECK(lv_indev_get_scroll_obj(finger) == s_list);
+    ui_MessageDialog_open(&(ui_message_t){ .title = "Song skipped", .button = "OK" });
+    wait(50);
+    CHECK(!lv_indev_get_scroll_obj(finger));
+    ui_open_now(&ui_WelcomeScreen);
+    ui_MessageDialog_close();
+    wait(100);
+
+    /* The display turns off during the scroll */
+    ui_open_now(&LIST);
+    wait(100);
+    press(180, 300);
+    drag_to(180, 200);
+    drag_to(180, 100);
+    set_light(UI_LIGHT_OFF);
+    wait(50);
+    CHECK(!lv_indev_get_scroll_obj(finger));
+    ui_open_now(&ui_WelcomeScreen);
+    lift();
+    set_light(UI_LIGHT_ON);
+    s_clicks = 0;
     wait(500);
 }
 
@@ -9577,6 +9643,7 @@ int main(void)
     RUN(Swiping_down_opens_the_overlay_from_any_screen);
     RUN(Quick_settings_sliders_mute_and_closing);
     RUN(A_scrolling_list_still_scrolls);
+    RUN(A_list_stops_scrolling_when_something_opens_over_it);
     RUN(Swiping_presses_nothing_but_tapping_does);
     RUN(Back_returns_the_way_you_came);
     RUN(Opening_during_a_slide);
