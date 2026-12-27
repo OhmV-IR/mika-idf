@@ -17,5 +17,9 @@ std::vector<WifiFound> WifiDriver_TakeFound();
 bool WifiDriver_Connect(const WifiNetwork& network);
 void WifiDriver_Disconnect();  // Leads to UNLINKED
 
+// Makes a network of the device's own, with a password. If it returns false, a part of it may be there, so stop it.
+bool WifiDriver_StartHotspot(const WifiNetwork& network);
+bool WifiDriver_StopHotspot();  // Also if it is not there. False if it may still be
+
 // Leads to CHECKED with this number, unless a newer check replaces it. Can take a minute.
 void WifiDriver_CheckInternet(uint32_t check);

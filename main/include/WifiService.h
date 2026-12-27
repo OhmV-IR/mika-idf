@@ -52,6 +52,13 @@ void Wifi_Forget(const std::string& name);
 // the network in use. Wifi_Cancel is not enough: a join that just ends can still save its network then.
 void Wifi_ForgetAll();
 
+// Until Wifi_CloseHotspot, the device makes a network of its own whenever it cannot join a saved one. It looks for those
+// first, at once. EVENT_WIFI tells with `hotspot` when the network is there. Nothing else is searched or joined meanwhile,
+// apart from what the user joins, which ends it until that fails. Afterwards the device looks for the saved networks again.
+// The password needs 8 to 63 characters. For the upload service only, so that whatever ends uploads also ends this.
+void Wifi_OfferHotspot(const std::string& name, const std::string& password);
+void Wifi_CloseHotspot();
+
 // The results arrive as EVENT_WIFI_LIST with `scanning` false. If the scan fails, the previous results stay.
 void Wifi_Scan();
 

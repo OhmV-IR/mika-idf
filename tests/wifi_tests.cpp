@@ -76,6 +76,7 @@ struct Radio {
     std::vector<WifiNetwork> routers;
     bool internet = true;
     bool linked = false;
+    std::string hotspot;  // Name and password
 };
 static Radio s_radio;
 
@@ -140,6 +141,14 @@ void WifiDriver_Disconnect() {
         Report(WifiWork::UNLINKED, LEFT);
     }
 }
+bool WifiDriver_StartHotspot(const WifiNetwork& network) {
+    s_radio.hotspot = network.name + " " + network.password;
+    return Do("hotspot " + network.password);
+}
+bool WifiDriver_StopHotspot() {
+    s_radio.hotspot = s_radio.works ? "" : s_radio.hotspot;
+    return Do("no hotspot");
+}
 void WifiDriver_CheckInternet(uint32_t check) {
     Do("check");
     std::lock_guard<std::mutex> lock(s_radio.mutex);
@@ -196,6 +205,8 @@ struct Device {
     void Addressed() { logic.Addressed(now); Update(); }
     void Checked(bool online) { logic.Checked(s_radio.check, online, now); Update(); }
     void Joined() { Linked(); Addressed(); Checked(true); }
+    void Hotspot(const WifiNetwork& network) { logic.Hotspot(network, now); Update(); }
+    bool Is_Hotspot() const { return logic.Status().hotspot && Is(WIFI_DISCONNECTED, "", false); }
     void Hear_Forgotten() {
         for (const std::string& name : SavedNetworks_TakeForgotten()) {
             logic.Forget(name, now);
@@ -672,6 +683,188 @@ static void Forgetting_at_any_moment_is_final() {
     CHECK(device.Is(WIFI_CONNECTED, "Home", true) && Saved() == "Home");
 }
 
+static const WifiNetwork OWN = {"Mika", "own-password"};
+static const WifiNetwork OWN_AGAIN = {"Mika", "new-password"};
+static const WifiNetwork NONE = {};
+
+static void Makes_a_hotspot_when_there_is_nothing_to_join() {
+    Device device;  // Nothing saved, so nothing to look for
+    device.Hotspot(OWN);
+    CHECK(Done() == "hotspot own-password" && device.Is_Hotspot());
+    device.Wait(24h);
+    CHECK(Done().empty() && device.Is_Hotspot());
+    device.Hotspot(NONE);
+    CHECK(Done() == "no hotspot" && !device.logic.Status().hotspot);
+    device.Wait(1h);
+    CHECK(Done().empty());
+
+    Device away({HOME, WORK});
+    away.Found({});
+    away.Wait(2h);  // The searches are minutes apart by now
+    while (away.logic.Scanning()) {
+        away.Found({});
+    }
+    Done();
+    away.Hotspot(OWN);
+    CHECK(Done() == "scan" && !away.logic.Status().hotspot);  // Looks at once
+    away.Found({HOME_FOUND});
+    CHECK(Done() == "join Home");
+    away.Unlinked(GONE);  // It is there, but cannot be joined
+    CHECK(Done() == "hotspot own-password" && away.Is_Hotspot());
+    away.Wait(1h);
+    CHECK(Done().empty());
+    away.Hotspot(NONE);  // Back to normal: looks at once, and joins by itself
+    CHECK(Done() == "no hotspot; scan" && !away.logic.Status().hotspot);
+    away.Found({HOME_FOUND});
+    away.Joined();
+    CHECK(away.Is(WIFI_CONNECTED, "Home", false));
+}
+
+static void Needs_no_hotspot_on_a_network() {
+    Device device({HOME});
+    device.Found({HOME_FOUND});
+    device.Hotspot(OWN);  // While it is being joined
+    device.Joined();
+    device.Wait(1h);
+    CHECK(Done() == "scan; join Home; check" && device.Is(WIFI_CONNECTED, "Home", false));
+    device.Unlinked(BEACON_TIMEOUT);  // Until it is lost
+    CHECK(Done().empty());
+    device.Wait(1s);
+    device.Found({});
+    CHECK(Done() == "scan; hotspot own-password" && device.Is_Hotspot());
+    device.Hotspot(NONE);
+    Done();
+
+    Device offline({HOME});  // Without internet it is still a network
+    offline.Found({HOME_FOUND});
+    offline.Hotspot(OWN);
+    offline.Linked();
+    offline.Addressed();
+    offline.Checked(false);
+    CHECK(Done() == "scan; join Home; check" && offline.Failed(WIFI_NO_INTERNET));
+}
+
+static void The_user_can_join_a_network_during_the_hotspot() {
+    Device device;
+    device.Hotspot(OWN);
+    Done();
+    device.Join(HOME);
+    CHECK(Done() == "no hotspot; join Home" && device.Is(WIFI_CONNECTING, "Home", true) && !device.logic.Status().hotspot);
+    device.Unlinked(WRONG);
+    device.Unlinked(WRONG);
+    CHECK(device.Failed(WIFI_WRONG_PASSWORD));
+    Done();
+    device.Wait(10s);
+    CHECK(Done() == "hotspot own-password" && device.Is_Hotspot());
+    device.Join({"", ""});  // Fails at once, and the hotspot must not stay on unseen
+    CHECK(Done() == "no hotspot" && device.Failed(WIFI_NOT_FOUND));
+    device.Join(HOME);
+    device.Joined();
+    Done();
+    device.Hotspot(NONE);
+    CHECK(device.Is(WIFI_CONNECTED, "Home", true) && Done().empty());
+}
+
+static void The_hotspot_does_not_mind_other_requests() {
+    Device device({HOME});
+    device.Found({});
+    device.Hotspot(OWN);
+    device.Found({});
+    CHECK(device.Is_Hotspot());
+    Done();
+    device.Hotspot(OWN);
+    device.Cancel();
+    device.Forget("Home");
+    device.logic.ForgetAll(device.now);
+    device.Update();
+    device.Unlinked(LEFT);
+    device.Linked();
+    device.Addressed();
+    device.Checked(true);
+    CHECK(Done().empty() && device.Is_Hotspot());
+    device.Scan();  // Waits, because it would disturb whoever is on the hotspot
+    CHECK(Done().empty() && device.logic.Scanning());
+    device.Hotspot(OWN_AGAIN);
+    CHECK(Done() == "no hotspot; hotspot new-password" && device.Is_Hotspot());
+    device.Hotspot(NONE);
+    CHECK(Done() == "no hotspot; scan");
+
+    Device scanning;  // A scan is in the way, and must not leave a wait for its end
+    scanning.Scan();
+    scanning.Hotspot(OWN);
+    CHECK(Done() == "scan; stop scan; hotspot own-password" && !scanning.logic.Scanning());
+    scanning.Found({});
+    CHECK(scanning.Is_Hotspot() && Done().empty());
+}
+
+static void A_hotspot_that_fails_is_tried_again_and_never_stays() {
+    Device device({HOME});
+    device.Found({});
+    device.Hotspot(OWN);
+    s_radio.works = false;
+    device.Found({});
+    CHECK(!device.logic.Status().hotspot);
+    device.Wait(10min);
+    s_radio.works = true;
+    Done();
+    for (int i = 0; i < 10 && !device.Is_Hotspot(); i++) {
+        device.Wait(5min);
+        if (device.logic.Scanning()) {
+            device.Found({});
+        }
+    }
+    CHECK(device.Is_Hotspot());
+    Done();
+
+    s_radio.works = false;  // It cannot be turned off
+    device.logic.Hotspot(NONE, device.now);
+    CHECK(Done() == "no hotspot" && !device.logic.Status().hotspot);
+    s_radio.works = true;
+    device.Update();
+    CHECK(Done() == "scan");  // Networks do not wait for it
+    device.Found({HOME_FOUND});
+    device.Joined();
+    Done();
+    device.Wait(5s);
+    CHECK(Done() == "no hotspot" && device.Is(WIFI_CONNECTED, "Home", false));
+    device.Wait(1h);
+    CHECK(Done().empty() && s_radio.hotspot.empty());
+}
+
+// Turns it off at each moment of making it
+static void The_hotspot_can_be_turned_off_at_any_moment() {
+    for (int moment = 0; moment < 6; moment++) {
+        Device device({HOME});
+        device.Found({});
+        device.Hotspot(OWN);
+        if (moment >= 1) device.Found({HOME_FOUND});
+        if (moment >= 2) device.Linked();
+        if (moment == 3) device.Wait(15s);  // No address, so it is being left
+        if (moment >= 4) device.Unlinked(GONE);
+        if (moment == 5) device.Join(WORK);
+        CHECK(device.logic.Status().hotspot == (moment == 4));
+        device.Hotspot(NONE);
+        Done();
+        for (int i = 0; i < 100 && !device.Is(WIFI_CONNECTED, "Home", false); i++) {
+            const std::string done = Done();
+            CHECK(done.find("hotspot ") == std::string::npos);
+            if (device.logic.Scanning()) {
+                device.Found({HOME_FOUND});
+            } else if (device.Is(WIFI_CONNECTING, "Home", false)) {
+                device.Joined();
+                if (!device.Is(WIFI_CONNECTED, "Home", false)) {
+                    device.Unlinked(LEFT);
+                }
+            } else if (device.logic.Status().state == WIFI_CONNECTING) {
+                device.Unlinked(GONE);
+            } else {
+                device.Wait(5s);
+            }
+        }
+        CHECK(device.Is(WIFI_CONNECTED, "Home", false) && s_radio.hotspot.empty());
+    }
+}
+
 // ---- The whole service ----
 
 static EventInbox s_events("test", {EVENT_WIFI});
@@ -858,6 +1051,42 @@ static void Retry_does_not_bring_back_a_forgotten_network() {
     CHECK(Is_Gone("Work"));
 }
 
+static void The_service_makes_a_hotspot_and_joins_again_after_it() {
+    Wifi_Join("Home", "home-password");
+    CHECK(Joins("Home"));
+    Wifi_OfferHotspot("Mika", "own-password");
+    Settle();
+    CHECK(s_radio.hotspot.empty() && Joins("Home"));
+    const auto hotspot = [] {
+        Event event;
+        return Events_Latest(EVENT_WIFI, &event) && event.wifi.hotspot;
+    };
+    {
+        std::lock_guard<std::mutex> lock(s_radio.mutex);
+        s_radio.found.clear();  // The router goes off
+    }
+    Report(WifiWork::UNLINKED, BEACON_TIMEOUT);
+    CHECK(Becomes(hotspot));
+    CHECK(s_radio.hotspot == "Mika own-password");
+    {
+        std::lock_guard<std::mutex> lock(s_radio.mutex);
+        s_radio.found = {HOME_FOUND, WORK_FOUND};
+    }
+    Wifi_CloseHotspot();
+    CHECK(Joins("Home"));
+    CHECK(s_radio.hotspot.empty() && !hotspot());
+
+    for (int i = 0; i < 100; i++) {  // Only the last request counts
+        Wifi_OfferHotspot("Mika", "password-" + std::to_string(i));
+        if (i % 3 == 0) {
+            std::this_thread::sleep_for(microseconds(10 * i));
+        }
+        Wifi_CloseHotspot();
+    }
+    CHECK(Joins("Home"));
+    CHECK(s_radio.hotspot.empty());
+}
+
 int main() {
     g_started = true;  // See refusing_mutex.h
 #define RUN(test) (printf("%s\n", #test), test())
@@ -881,10 +1110,17 @@ int main() {
     RUN(Failed_scan_keeps_the_list);
     RUN(Forgetting_leaves_the_network);
     RUN(Forgetting_at_any_moment_is_final);
+    RUN(Makes_a_hotspot_when_there_is_nothing_to_join);
+    RUN(Needs_no_hotspot_on_a_network);
+    RUN(The_user_can_join_a_network_during_the_hotspot);
+    RUN(The_hotspot_does_not_mind_other_requests);
+    RUN(A_hotspot_that_fails_is_tried_again_and_never_stays);
+    RUN(The_hotspot_can_be_turned_off_at_any_moment);
     RUN(Service_that_cannot_start_fails_at_once);
     RUN(Service_does_it_all);
     RUN(Forgetting_during_a_join_is_final);
     RUN(Retry_does_not_bring_back_a_forgotten_network);
+    RUN(The_service_makes_a_hotspot_and_joins_again_after_it);
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures.load());
     fflush(stdout);
     std::_Exit(s_failures ? 1 : 0);  // The service's task is still running
