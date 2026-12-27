@@ -1,6 +1,7 @@
 // What screens ask for, see main/ui/ui_events.h. Runs on the UI task, so nothing here may wait.
 #include "ui_events.h"
 
+#include "AlarmService.h"
 #include "Events.h"
 #include "Messages.h"
 #include "LibraryService.h"
@@ -110,4 +111,17 @@ void ui_event_todo_tick(uint32_t id, bool ticked) {
 
 void ui_event_todo_full(void) {
     Message_Show("List is full", "Hold an item and clear its text to delete it, then add another.");
+}
+
+bool ui_event_timer_start(uint32_t seconds) {
+    return Timer_Start(seconds);
+}
+
+void ui_event_set_timer_custom(int seconds) {
+    SETTING_TIMER_CUSTOM.Set(seconds);
+}
+
+bool ui_event_timer_active(void) {
+    const TimerState state = Timer_Status().state;
+    return state == TIMER_RUNNING || state == TIMER_PAUSED;
 }

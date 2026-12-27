@@ -1,5 +1,6 @@
 // Tests for the factory reset and the storage sizes, with the real settings, messages and events, and pretend flash.
 // See CMakeLists.txt for how to run them.
+#include "AlarmService.h"
 #include "Events.h"
 #include "LibraryService.h"
 #include "Messages.h"
@@ -25,6 +26,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 using namespace std::chrono_literals;
@@ -664,6 +666,36 @@ static void Screens_change_the_to_do_list() {
     CHECK(s_todo_asked == "add Walk Benji;edit 3 ;tick 4 yes;");
 }
 
+// The timer itself is tested by alarm_tests.cpp. Here, what the screen asks for reaches it
+static std::vector<uint32_t> s_timers;
+static TimerState s_timer_state = TIMER_IDLE;
+bool Timer_Start(uint32_t seconds) {
+    if (seconds == 0) {
+        return false;
+    }
+    s_timers.push_back(seconds);
+    return true;
+}
+TimerEvent Timer_Status() { return {s_timer_state, 0, 0}; }
+
+static void Screens_start_the_timer_and_keep_the_custom_time() {
+    CHECK(ui_event_timer_start(300) && !ui_event_timer_start(0));
+    CHECK(s_timers == std::vector<uint32_t>{300});
+    CHECK(SETTING_TIMER_CUSTOM.Get() == 15 * 60);  // Only a custom time is kept
+    ui_event_set_timer_custom(4679);
+    CHECK(SETTING_TIMER_CUSTOM.Get() == 4679);
+    ui_event_set_timer_custom(1);
+    CHECK(SETTING_TIMER_CUSTOM.Get() == 5);
+    ui_event_set_timer_custom(100000);
+    CHECK(SETTING_TIMER_CUSTOM.Get() == 24 * 60 * 60);
+
+    for (const auto& [state, active] : {std::pair{TIMER_IDLE, false}, std::pair{TIMER_RUNNING, true},
+                                        std::pair{TIMER_PAUSED, true}, std::pair{TIMER_RINGING, false}}) {
+        s_timer_state = state;
+        CHECK(ui_event_timer_active() == active);
+    }
+}
+
 // Last of all, because it is for good
 static void A_shutdown_leaves_the_card_alone() {
     Event event;
@@ -739,6 +771,7 @@ int main(int argc, char** argv) {
     RUN(Storage_is_measured_when_asked);
     RUN(Screens_change_settings);
     RUN(Screens_change_the_to_do_list);
+    RUN(Screens_start_the_timer_and_keep_the_custom_time);
     RUN(A_playlist_is_played_from_its_start);
     RUN(A_screen_that_is_off_looks_for_no_networks);
     RUN(Only_a_yes_erases_anything);
