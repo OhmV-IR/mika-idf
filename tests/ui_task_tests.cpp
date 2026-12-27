@@ -248,6 +248,17 @@ void ui_MoodPickerScreen_set_today(bool date_known, ui_mood_t mood) {
     s_date_shown = date_known;
     s_mood_shown = mood;
 }
+static int s_chart_refreshes, s_mood_clears;
+static bool s_mood_chosen;
+static std::optional<MoodWeek> s_mood_week;
+static int s_weeks_ago;
+void ui_MoodChartScreen_refresh() { s_chart_refreshes++; }
+void ui_AppMenu_set_mood_chosen(bool chosen) { s_mood_chosen = chosen; }
+std::optional<MoodWeek> Mood_Week(int weeks_ago) {
+    s_weeks_ago = weeks_ago;
+    return s_mood_week;
+}
+void Mood_Clear() { s_mood_clears++; }
 static int s_screensaver_opens;
 void ui_open(const ui_screen_t* screen) {
     if (screen == &ui_MoodAskedScreen) {
@@ -1018,7 +1029,7 @@ static void The_mood_picker_follows_the_date_and_the_mood() {
         s_mood_today = mood;
         Events_Publish({EVENT_MOOD, {}});
         Ui_Loop();
-        CHECK(s_mood_shown == shown);
+        CHECK(s_mood_shown == shown && s_mood_chosen);
     }
     s_mood_shown = UI_MOOD_NONE;
     ui_event_opened();
@@ -1026,9 +1037,50 @@ static void The_mood_picker_follows_the_date_and_the_mood() {
 
     // Midnight
     s_mood_today.reset();
+    s_chart_refreshes = 0;
     Events_Publish({EVENT_CLOCK_CHANGE, {}});
     Ui_Loop();
-    CHECK(s_date_shown && s_mood_shown == UI_MOOD_NONE);
+    CHECK(s_date_shown && s_mood_shown == UI_MOOD_NONE && !s_mood_chosen && s_chart_refreshes == 1);
+}
+
+static void The_mood_chart_gets_its_weeks() {
+    ui_mood_week_t week = {};
+    CHECK(!ui_event_mood_week(0, &week));
+    s_mood_week = MoodWeek{};
+    s_mood_week->monday = std::chrono::year(2026) / 12 / 28;
+    s_mood_week->moods = {MOOD_SAD, std::nullopt, MOOD_NEUTRAL, MOOD_HAPPY};
+    s_mood_week->days = 4;
+    s_mood_week->earlier = true;
+    CHECK(ui_event_mood_week(2, &week) && s_weeks_ago == 2);
+    CHECK(week.days == 4 && week.earlier && !week.present);
+    CHECK(week.moods[0] == UI_MOOD_SAD && week.moods[1] == UI_MOOD_NONE && week.moods[2] == UI_MOOD_NEUTRAL &&
+          week.moods[3] == UI_MOOD_HAPPY && week.moods[4] == UI_MOOD_NONE);
+    CHECK(week.first.month == 12 && week.first.day == 28 && week.last.month == 1 && week.last.day == 3);
+}
+
+static void Moods_are_cleared_only_after_a_yes() {
+    if (s_open) {
+        Close(false);  // Left by the test before
+        Ui_Loop();
+    }
+    s_forgotten.clear();
+    for (const bool yes : {false, true}) {
+        ui_event_clear_moods();
+        ui_event_clear_moods();  // The same question
+        Ui_Loop();
+        CHECK(s_open && s_title == "Clear moods?" && s_mood_clears == 0);
+        CHECK(s_text == "This erases every mood you have saved. I cannot bring them back.");
+        Close(yes);
+        Ui_Loop();
+        CHECK(!s_open && s_mood_clears == (yes ? 1 : 0) && s_forgotten.empty());
+    }
+
+    // The yes to another question clears nothing
+    ui_event_wifi_forget("Home", true);
+    Ui_Loop();
+    Close(true);
+    Ui_Loop();
+    CHECK(s_mood_clears == 1 && s_forgotten.size() == 1);
 }
 
 int main() {
@@ -1061,6 +1113,8 @@ int main() {
     RUN(The_mood_question_does_not_interrupt);
     RUN(The_mood_intro_gets_its_button_when_there_is_history);
     RUN(The_mood_picker_follows_the_date_and_the_mood);
+    RUN(The_mood_chart_gets_its_weeks);
+    RUN(Moods_are_cleared_only_after_a_yes);
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures);
     fflush(stdout);
     std::_Exit(s_failures ? 1 : 0);  // The display's task is still running

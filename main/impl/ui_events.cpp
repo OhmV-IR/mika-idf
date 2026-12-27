@@ -146,7 +146,3 @@ void ui_event_set_ask_mood(bool on) {
 void ui_event_set_bedtime(int minute) {
     SETTING_BEDTIME.Set(minute);
 }
-
-void ui_event_clear_moods(void) {
-    // TODO: ticket 1257 keeps the moods. Ask with Message_Ask, as in MessageDialog:clear-moods in Figma, and erase them
-}

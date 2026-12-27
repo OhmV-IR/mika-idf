@@ -54,6 +54,26 @@ std::optional<Mood> MoodLog::Of(Day day) const {
     return place != days.end() && place->day == day ? std::optional<Mood>(place->mood) : std::nullopt;
 }
 
+std::optional<MoodWeek> MoodLog::Week(const std::optional<Day>& today, int weeks_ago) const {
+    if (weeks_ago < 0 || (!today && days.empty())) {
+        return std::nullopt;
+    }
+    const Day newest = today ? *today : days.back().day;
+    const Day this_monday = newest - (std::chrono::weekday(newest) - std::chrono::Monday);
+    MoodWeek week = {};
+    week.monday = this_monday - std::chrono::weeks(weeks_ago);
+    if (weeks_ago > 0 && (days.empty() || days.front().day >= week.monday + std::chrono::weeks(1))) {
+        return std::nullopt;
+    }
+    week.present = today && weeks_ago == 0;
+    week.earlier = !days.empty() && days.front().day < week.monday;
+    week.days = std::min<int>((newest - week.monday).count() + 1, 7);
+    for (int i = 0; i < week.days; i++) {
+        week.moods[i] = Of(week.monday + std::chrono::days(i));
+    }
+    return week;
+}
+
 bool MoodLog::Clear() {
     const bool any = !days.empty();
     days.clear();

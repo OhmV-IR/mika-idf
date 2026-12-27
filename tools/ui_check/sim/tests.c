@@ -3838,6 +3838,143 @@ static void Without_the_date_no_mood_can_be_chosen(void)
     ui_MoodPickerScreen_set_today(true, UI_MOOD_SAD);  /* Does nothing while it is closed */
 }
 
+/* ---- MoodChartScreen ---- */
+#define PLUS_THURSDAY() TAP(230, 193)
+
+/* A Thursday without a mood, a week with dates, and one that is the first */
+static void open_mood_chart(void)
+{
+    ui_sim_weeks[0] = (ui_mood_week_t){ .moods = { UI_MOOD_HAPPY }, .days = 4, .present = true, .earlier = true };
+    ui_sim_weeks[1] = (ui_mood_week_t){ .days = 7, .earlier = true, .first = { 12, 21 }, .last = { 12, 27 } };
+    ui_sim_weeks[2] = (ui_mood_week_t){ .moods = { UI_MOOD_SAD }, .days = 7, .first = { 11, 30 }, .last = { 12, 6 } };
+    ui_sim_week_count = 3;
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_open(&ui_MoodChartScreen);
+    wait(600);
+}
+
+static void The_mood_chart_goes_back_week_by_week(void)
+{
+    open_mood_chart();
+    CHECK(READS("Earlier") && !READS("Dec 21 to 27"));
+    SWIPE_LEFT();
+    CHECK(READS("Dec 21 to 27") && READS("Earlier"));
+    TAP(180, 329);
+    CHECK(READS("Nov 30 to Dec 6") && !READS("Earlier"));  /* The first one */
+    wait(100);
+    SWIPE_LEFT();
+    TAP(180, 329);
+    CHECK(READS("Nov 30 to Dec 6") && ui_is_open(&ui_MoodChartScreen));
+    SWIPE_RIGHT();
+    CHECK(READS("Dec 21 to 27"));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_MoodChartScreen) && !READS("Dec 21 to 27") && READS("Earlier"));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+
+    /* It opens on this week again, and quick settings still open over it */
+    open_mood_chart();
+    CHECK(!READS("Nov 30 to Dec 6"));
+    SWIPE_DOWN();
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&ui_MoodChartScreen));
+    SWIPE_UP();
+    wait(600);
+}
+
+static void Only_today_in_the_chart_opens_the_picker(void)
+{
+    open_mood_chart();
+    TAP(140, 88);   /* Monday, which has a mood */
+    TAP(247, 159);  /* Wednesday, which was missed */
+    TAP(140, 240);  /* Friday, which is still to come */
+    wait(600);
+    CHECK(ui_is_open(&ui_MoodChartScreen));
+    PLUS_THURSDAY();
+    wait(600);
+    CHECK(ui_is_open(&ui_MoodPickerScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_MoodChartScreen));
+    TAP(100, 190);  /* So does its name */
+    wait(600);
+    CHECK(ui_is_open(&ui_MoodPickerScreen));
+    SWIPE_RIGHT();
+
+    /* In an earlier week there is no today */
+    SWIPE_LEFT();
+    for(int y = 85; y < 310; y += 34) TAP(140, y);
+    wait(600);
+    CHECK(ui_is_open(&ui_MoodChartScreen));
+
+    /* On Sunday it is just above "Earlier", and each takes its own taps */
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_sim_weeks[0].days = 7;
+    ui_open(&ui_MoodChartScreen);
+    wait(600);
+    TAP(180, 312);
+    CHECK(READS("Dec 21 to 27"));
+    SWIPE_RIGHT();
+    wait(100);
+    TAP(180, 304);
+    wait(600);
+    CHECK(ui_is_open(&ui_MoodPickerScreen));
+    ui_open_now(&ui_NowPlayingScreen);
+}
+
+static void The_mood_chart_follows_changes(void)
+{
+    open_mood_chart();
+    const uint32_t children = lv_obj_get_child_cnt(lv_scr_act());
+    lv_obj_t * title = lv_obj_get_child(lv_scr_act(), 0);
+    ui_MoodChartScreen_refresh();  /* Every minute */
+    CHECK(lv_obj_get_child(lv_scr_act(), 0) == title && lv_obj_get_child_cnt(lv_scr_act()) == children);
+
+    /* Midnight: a finger that taps where today was finds nothing, and the new day is below it */
+    ui_sim_weeks[0].days = 5;
+    ui_MoodChartScreen_refresh();
+    wait(100);
+    PLUS_THURSDAY();
+    wait(600);
+    CHECK(ui_is_open(&ui_MoodChartScreen));
+    TAP(214, 229);
+    wait(600);
+    CHECK(ui_is_open(&ui_MoodPickerScreen));
+    SWIPE_RIGHT();
+
+    /* The week that is shown can go, and all of them */
+    SWIPE_LEFT();
+    SWIPE_LEFT();
+    CHECK(READS("Nov 30 to Dec 6"));
+    ui_sim_week_count = 1;
+    ui_sim_weeks[0].earlier = false;
+    ui_MoodChartScreen_refresh();
+    CHECK(!READS("Nov 30 to Dec 6") && !READS("Earlier"));
+    ui_sim_week_count = 0;
+    ui_MoodChartScreen_refresh();
+    SWIPE_LEFT();
+    CHECK(ui_is_open(&ui_MoodChartScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+    ui_MoodChartScreen_refresh();  /* Does nothing while it is closed */
+}
+
+static void The_menu_opens_the_chart_once_today_has_a_mood(void)
+{
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_AppMenu_set_mood_chosen(true);
+    ui_AppMenu_button();
+    wait(600);
+    TAP(180, 174);
+    wait(600);
+    CHECK(ui_is_open(&ui_MoodChartScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_AppMenuScreen));
+    ui_AppMenu_set_mood_chosen(false);  /* Midnight, or the moods were cleared */
+    TAP(180, 174);
+    wait(600);
+    CHECK(ui_is_open(&ui_MoodIntroScreen));
+    ui_open_now(&ui_NowPlayingScreen);
+}
+
 /* ---- MessagesScreen ---- */
 #define MAILS()       lv_obj_get_child(lv_scr_act(), 0)
 #define MAIL_COUNT(n) (lv_obj_get_child_cnt(MAILS()) == (n))
@@ -5735,6 +5872,10 @@ int main(void)
     RUN(The_mood_of_today_is_changed_from_the_chart);
     RUN(The_reaction_can_be_cut_short_and_covered);
     RUN(Without_the_date_no_mood_can_be_chosen);
+    RUN(The_mood_chart_goes_back_week_by_week);
+    RUN(Only_today_in_the_chart_opens_the_picker);
+    RUN(The_mood_chart_follows_changes);
+    RUN(The_menu_opens_the_chart_once_today_has_a_mood);
     RUN(Unread_messages_show_at_home_and_in_the_menu);
     RUN(New_messages_keep_their_mark_until_the_screen_closes);
     RUN(A_message_is_read_once_it_can_be_seen);

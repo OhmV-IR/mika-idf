@@ -41,6 +41,7 @@ class MoodLog {
         bool Choose(Day today, Mood mood);
         std::optional<Mood> Of(Day day) const;
         const std::vector<MoodDay>& Days() const { return days; }  // Oldest first
+        std::optional<MoodWeek> Week(const std::optional<Day>& today, int weeks_ago) const;  // See Mood_Week
         bool Clear();  // Every mood, but not which day was asked. True if there was any
 
         std::string Format() const;

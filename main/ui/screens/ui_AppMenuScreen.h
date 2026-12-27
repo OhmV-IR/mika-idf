@@ -27,6 +27,9 @@ void ui_AppMenu_button(void);
 /* How many messages of the device are unread, which the Messages entry shows. Does nothing while the menu is closed. */
 void ui_AppMenu_set_unread(int count);
 
+/* Whether today has a mood. The Mood entry then opens the chart, and not the question. Works while the menu is closed too. */
+void ui_AppMenu_set_mood_chosen(bool chosen);
+
 #ifdef UI_SIM
 /* For ui-check: shows these in place of the features that exist, from the next time the menu opens. NULL undoes it.
  * The entries must stay in memory. */

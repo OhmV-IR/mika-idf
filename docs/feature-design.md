@@ -518,7 +518,9 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
   chart" when there is any history.
 - The chart shows a week from Monday to Sunday. A swipe left, or "Earlier", goes a week back, and a swipe right comes
   forward again and then leaves. Missed days have a dashed ring, today without a mood has a plus, and future days are
-  pale. A tap on today opens `MoodPickerScreen`.
+  pale. A tap on today opens `MoodPickerScreen`. "Earlier" is there as long as an earlier day has a mood.
+- While the date is unknown, the chart starts at the week of the last mood, with its dates, and has no today.
+- "Clear moods" is also the way out when `mood.txt` cannot be read, which otherwise is left as it is and saves nothing.
 
 ### Messages from the device
 

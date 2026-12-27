@@ -1,0 +1,134 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "DayNames",
+      "type": "text",
+      "box": [
+        52.88,
+        70.88,
+        174.38,
+        186.75
+      ]
+    },
+    {
+      "name": "ScreenTitle",
+      "type": "text",
+      "box": [
+        99.0,
+        15.75,
+        172.12,
+        60.75
+      ]
+    },
+    {
+      "name": "MoodFill1",
+      "type": "ellipse",
+      "box": [
+        211.48,
+        69.72,
+        30.38,
+        30.38
+      ]
+    },
+    {
+      "name": "MoodFace1",
+      "type": "instance",
+      "box": [
+        210.38,
+        68.62,
+        32.62,
+        32.62
+      ]
+    },
+    {
+      "name": "MoodFill2",
+      "type": "ellipse",
+      "box": [
+        213.73,
+        106.85,
+        30.38,
+        30.38
+      ]
+    },
+    {
+      "name": "MoodFace2",
+      "type": "instance",
+      "box": [
+        212.62,
+        105.75,
+        32.62,
+        32.62
+      ]
+    },
+    {
+      "name": "MissedRing3",
+      "type": "ellipse",
+      "box": [
+        232.43,
+        144.68,
+        29.0,
+        29.0
+      ]
+    },
+    {
+      "name": "TodayRing",
+      "type": "ellipse",
+      "box": [
+        215.55,
+        178.43,
+        29.0,
+        29.0
+      ]
+    },
+    {
+      "name": "PlusAcross",
+      "type": "rounded-rectangle",
+      "box": [
+        223.55,
+        191.43,
+        13.0,
+        3.0
+      ]
+    },
+    {
+      "name": "PlusDown",
+      "type": "rounded-rectangle",
+      "box": [
+        228.55,
+        186.43,
+        3.0,
+        13.0
+      ]
+    },
+    {
+      "name": "EarlierButton",
+      "type": "frame",
+      "box": [
+        126.0,
+        314.0,
+        108.0,
+        30.0
+      ]
+    },
+    {
+      "name": "EarlierLabel",
+      "type": "text",
+      "box": [
+        126.0,
+        320.0,
+        108.0,
+        18.0
+      ]
+    }
+  ]
+}

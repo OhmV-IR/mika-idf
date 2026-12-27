@@ -1,0 +1,184 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "DayNames",
+      "type": "text",
+      "box": [
+        52.88,
+        70.88,
+        174.38,
+        186.75
+      ]
+    },
+    {
+      "name": "ScreenTitle",
+      "type": "text",
+      "box": [
+        99.0,
+        15.75,
+        172.12,
+        60.75
+      ]
+    },
+    {
+      "name": "MoodFill1",
+      "type": "ellipse",
+      "box": [
+        211.48,
+        69.72,
+        30.38,
+        30.38
+      ]
+    },
+    {
+      "name": "MoodFace1",
+      "type": "instance",
+      "box": [
+        210.38,
+        68.62,
+        32.62,
+        32.62
+      ]
+    },
+    {
+      "name": "MissedRing2",
+      "type": "ellipse",
+      "box": [
+        214.43,
+        107.55,
+        29.0,
+        29.0
+      ]
+    },
+    {
+      "name": "MoodFill3",
+      "type": "ellipse",
+      "box": [
+        231.73,
+        143.98,
+        30.38,
+        30.38
+      ]
+    },
+    {
+      "name": "MoodFace3",
+      "type": "instance",
+      "box": [
+        230.62,
+        142.88,
+        32.62,
+        32.62
+      ]
+    },
+    {
+      "name": "MoodFill4",
+      "type": "ellipse",
+      "box": [
+        214.85,
+        177.73,
+        30.38,
+        30.38
+      ]
+    },
+    {
+      "name": "MoodFace4",
+      "type": "instance",
+      "box": [
+        213.75,
+        176.62,
+        32.62,
+        32.62
+      ]
+    },
+    {
+      "name": "MoodFill5",
+      "type": "ellipse",
+      "box": [
+        199.1,
+        213.73,
+        30.38,
+        30.38
+      ]
+    },
+    {
+      "name": "MoodFace5",
+      "type": "instance",
+      "box": [
+        198.0,
+        212.62,
+        32.62,
+        32.62
+      ]
+    },
+    {
+      "name": "MissedRing6",
+      "type": "ellipse",
+      "box": [
+        227.93,
+        243.68,
+        29.0,
+        29.0
+      ]
+    },
+    {
+      "name": "MoodFill7",
+      "type": "ellipse",
+      "box": [
+        201.35,
+        272.23,
+        30.38,
+        30.38
+      ]
+    },
+    {
+      "name": "MoodFace7",
+      "type": "instance",
+      "box": [
+        200.25,
+        271.12,
+        32.62,
+        32.62
+      ]
+    },
+    {
+      "name": "WeekDates",
+      "type": "text",
+      "box": [
+        80.0,
+        46.0,
+        200.0,
+        18.0
+      ]
+    },
+    {
+      "name": "EarlierButton",
+      "type": "frame",
+      "box": [
+        126.0,
+        314.0,
+        108.0,
+        30.0
+      ]
+    },
+    {
+      "name": "EarlierLabel",
+      "type": "text",
+      "box": [
+        126.0,
+        320.0,
+        108.0,
+        18.0
+      ]
+    }
+  ]
+}
