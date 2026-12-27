@@ -78,6 +78,7 @@ LV_IMG_DECLARE(ui_img_mascot_playlists);
 LV_IMG_DECLARE(ui_img_bubble_playlists);
 LV_IMG_DECLARE(ui_img_mascot_star);
 LV_IMG_DECLARE(ui_img_speech_bubble_wide);
+LV_IMG_DECLARE(ui_img_relax_colours);          /* The whole screen: 253 KB */
 
 /* Icons, one colour each. Set it with img_recolor */
 LV_IMG_DECLARE(ui_img_about);

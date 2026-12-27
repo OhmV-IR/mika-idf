@@ -301,6 +301,18 @@
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58773:871"
       }
+    },
+    "RelaxColorsScreen": {
+      "prompt": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58775:1051"
+      },
+      "looking": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58775:1055"
+      }
     }
   }
 }

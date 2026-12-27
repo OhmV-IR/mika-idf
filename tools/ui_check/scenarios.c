@@ -1063,6 +1063,7 @@ static lv_obj_t * relax_breathe(void) { return open(&ui_RelaxBreatheScreen); }
 static lv_obj_t * relax_spiral(void) { return open(&ui_RelaxSpiralScreen); }
 static lv_obj_t * relax_five_things(void) { return open(&ui_RelaxFiveThingsScreen); }
 static lv_obj_t * relax_colors(void) { return open(&ui_RelaxColorsScreen); }
+static lv_obj_t * relax_colors_looking(void) { return relax_active(&ui_RelaxColorsScreen); }
 static lv_obj_t * relax_numbers(void) { return open(&ui_RelaxNumbersScreen); }
 static lv_obj_t * relax_squiggle(void) { return open(&ui_RelaxSquiggleScreen); }
 
@@ -1090,6 +1091,7 @@ const ui_scenario_t ui_scenarios[] = {
     { "RelaxSpiralScreen", "default", relax_spiral },
     { "RelaxFiveThingsScreen", "default", relax_five_things },
     { "RelaxColorsScreen", "prompt", relax_colors },
+    { "RelaxColorsScreen", "looking", relax_colors_looking },
     { "RelaxNumbersScreen", "default", relax_numbers },
     { "RelaxSquiggleScreen", "default", relax_squiggle },
     { "RelaxControls", "default", relax_controls },
