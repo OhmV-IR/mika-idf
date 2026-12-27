@@ -2,27 +2,17 @@
 
 #define LOOKING_MS (30 * 1000)
 
-static uint32_t s_time;     /* ms in the active phase */
-static bool s_finger_down;  /* At the last tick */
-static bool s_slid_here;    /* This touch began on RelaxControls, and slid off to cancel. It is not a tap on the picture */
-
-static void on_press(lv_event_t * e)
-{
-    LV_UNUSED(e);
-    s_slid_here = s_finger_down;
-}
+static uint32_t s_time;  /* ms in the active phase */
 
 static void on_tap(lv_event_t * e)
 {
     LV_UNUSED(e);
-    if(s_slid_here) return;
     ui_Relax_finish(false);  /* Before the instruction has gone, taps do not get here */
 }
 
 static void start(void)
 {
     s_time = 0;
-    s_finger_down = false;
 #ifdef UI_SIM
     /* The instruction is hidden now, and the frame of the active phase does not have it */
     lv_obj_t * plate = lv_obj_get_child(lv_scr_act(), 1);
@@ -33,14 +23,12 @@ static void start(void)
 
 static void tick(uint32_t ms)
 {
-    s_finger_down = lv_indev_get_next(NULL)->proc.state == LV_INDEV_STATE_PRESSED;
     s_time += ms;
     if(s_time >= LOOKING_MS) ui_Relax_finish(false);
 }
 
 static void create(lv_obj_t * screen)
 {
-    lv_obj_add_event_cb(screen, on_press, LV_EVENT_PRESSED, NULL);
     lv_obj_add_event_cb(screen, on_tap, LV_EVENT_CLICKED, NULL);
 
     /* Figma 58775:1052 and 58775:1056, a circle there. This fills the corners too, so that they do not show while the
