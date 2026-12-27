@@ -22,6 +22,7 @@
 #include "BenchDevices.h"
 #include "BenchLogic.h"
 #include "Events.h"
+#include "RadioService.h"
 #include "Settings.h"
 #include "TimeZoneService.h"
 #include "Touch_CST816.h"
@@ -332,6 +333,17 @@ static BenchAnswer Upload(const BenchWords& words) {
                                info.pin.empty() ? "-" : info.pin.c_str(), info.address.empty() ? "-" : info.address.c_str())};
 }
 
+// ---- The radio ----
+
+static const char* const RADIO[] = {"stopped", "connecting", "playing", "failed"};  // By RadioState
+
+// Without names, because the user chose the stations. The first is station 0
+static BenchAnswer Radio(const BenchWords&) {
+    const RadioStatus radio = Radio_Status();
+    return {true, Bench_Format("state=%s station=%u stations=%u song=%d", RADIO[radio.state], (unsigned)radio.station,
+                               (unsigned)Radio_Stations().size(), radio.title.empty() ? 0 : 1)};
+}
+
 // ---- Events ----
 
 static bool s_events_on = false;
@@ -369,6 +381,8 @@ static std::string Describe(const Event& event) {
                           event.wifi.hotspot ? " hotspot" : "");
         case EVENT_WIFI_LIST:
             return Bench_Format("wifi_list %d", event.wifi_list.scanning ? 1 : 0);
+        case EVENT_RADIO:
+            return Bench_Format("radio %s", RADIO[event.radio.state]);
 #if __has_include("InputService.h")
         case EVENT_BUTTON: {
             static const char* const PRESS[] = {"single", "double", "long"};
@@ -390,7 +404,7 @@ static std::string Describe(const Event& event) {
 
 void Bench_SendEvents() {
     static EventInbox inbox("Bench", {EVENT_BATTERY, EVENT_CLOCK, EVENT_SETTING, EVENT_SCREEN, EVENT_MESSAGE, EVENT_ANSWER,
-                                      EVENT_WIFI, EVENT_WIFI_LIST, EVENT_CLOCK_CHANGE, EVENT_TIMER,
+                                      EVENT_WIFI, EVENT_WIFI_LIST, EVENT_CLOCK_CHANGE, EVENT_TIMER, EVENT_RADIO,
 #if __has_include("InputService.h")
                                       EVENT_BUTTON,
 #endif
@@ -491,6 +505,7 @@ static struct {
     {"sleep", 1, 1, Sleep},            // sleep <seconds>: starts a timer that stops the music. sleep song: after the song
     {"alarm", 2, 2, Alarm_Command},    // alarm <hour> <minute>: rings once
     {"upload", 0, 1, Upload},          // upload on, upload off, or upload: how it is, with the PIN and the address
+    {"radio", 0, 0, Radio},            // What the radio does, and how many stations there are
     {"crash", 0, 0, Crash},
     {"leak", 0, 1, Leak},              // leak, or leak internal
     {"spin", 1, 1, Spin},              // spin <ms>: the watchdog complains after 5 seconds

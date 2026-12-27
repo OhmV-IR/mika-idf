@@ -1,5 +1,7 @@
 #include "ui_comp.h"
 
+#include "../ui_theme.h"
+
 lv_obj_t * ui_add_text(lv_obj_t * parent, lv_style_t * style, const char * text,
                        lv_coord_t x, lv_coord_t y, lv_coord_t width, lv_coord_t height)
 {
@@ -25,4 +27,37 @@ void ui_format_duration(char * text, size_t size, uint32_t seconds)
         if(parts[i] == 0 || length >= size) continue;
         length += (size_t)lv_snprintf(text + length, size - length, "%s%d %s", length ? " " : "", parts[i], UNITS[i]);
     }
+}
+
+void ui_add_message(lv_obj_t * screen, const char * text, lv_coord_t y)
+{
+    lv_obj_t * message = lv_label_create(screen);
+    lv_obj_add_style(message, &ui_style_text_body, 0);
+    lv_obj_set_style_text_align(message, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_text_static(message, text);
+    lv_obj_set_pos(message, 40, y);
+    lv_obj_set_width(message, 280);
+    UI_NAME(message, "Message");
+}
+
+void ui_add_main_button(lv_obj_t * screen, const char * text, lv_coord_t y, lv_event_cb_t clicked)
+{
+    lv_obj_t * button = lv_obj_create(screen);
+    lv_obj_remove_style_all(button);
+    lv_obj_clear_flag(button, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_color(button, ui_colors.text_blue, 0);
+    lv_obj_set_style_bg_color(button, ui_colors.accent, LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(button, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(button, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_pos(button, 105, y);
+    lv_obj_set_size(button, 150, 48);
+    lv_obj_add_event_cb(button, clicked, LV_EVENT_CLICKED, NULL);
+    UI_NAME(button, "MainButton");
+
+    lv_obj_t * label = lv_label_create(button);
+    lv_obj_add_style(label, &ui_style_text_key, 0);
+    lv_obj_set_style_text_color(label, ui_colors.background, 0);
+    lv_label_set_text_static(label, text);
+    lv_obj_center(label);
+    UI_NAME(label, "MainLabel");
 }

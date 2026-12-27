@@ -333,11 +333,12 @@ static void draw_line(lv_draw_ctx_t * ctx, const char * text, const lv_font_t * 
 }
 
 /* In the middle of the row's height, with its left side at x */
-static void draw_icon(lv_draw_ctx_t * ctx, const lv_img_dsc_t * image, const lv_area_t * row, lv_coord_t x)
+static void draw_icon(lv_draw_ctx_t * ctx, const lv_img_dsc_t * image, lv_color_t color, const lv_area_t * row,
+                      lv_coord_t x)
 {
     lv_draw_img_dsc_t dsc;
     lv_draw_img_dsc_init(&dsc);
-    dsc.recolor = ui_colors.text_blue;
+    dsc.recolor = color;
     dsc.recolor_opa = LV_OPA_COVER;
     const lv_coord_t y = (lv_coord_t)(row->y1 + (ROW_HEIGHT - image->header.h) / 2);
     const lv_area_t area = { x, y, (lv_coord_t)(x + image->header.w - 1), (lv_coord_t)(y + image->header.h - 1) };
@@ -351,22 +352,29 @@ static void draw_detail(const detail_row_t * row, lv_draw_ctx_t * ctx)
     lv_area_t area;
     lv_obj_get_coords(&row->obj, &area);
 
-    /* The icons from the right, and the texts in what is left */
+    /* The icons from both sides, and the texts in what is left */
+    lv_coord_t start = (lv_coord_t)(area.x1 + ROW_PAD);
+    if(detail.icon) {
+        draw_icon(ctx, detail.icon, detail.icon_color, &area, start);
+        start = (lv_coord_t)(start + detail.icon->header.w + ICON_GAP);
+    }
     lv_coord_t end = (lv_coord_t)(area.x1 + ROW_WIDTH - ROW_PAD);
     if(detail.chevron) {
         end = (lv_coord_t)(end - ui_img_chevron.header.w);
-        draw_icon(ctx, &ui_img_chevron, &area, end);
+        draw_icon(ctx, &ui_img_chevron, ui_colors.text_blue, &area, end);
         end = (lv_coord_t)(end - ICON_GAP);
     }
     if(detail.tick) {
         end = (lv_coord_t)(end - ui_img_tick.header.w);
-        draw_icon(ctx, &ui_img_tick, &area, end);
+        draw_icon(ctx, &ui_img_tick, ui_colors.text_blue, &area, end);
         end = (lv_coord_t)(end - ICON_GAP);
     }
 
-    lv_area_t line = { (lv_coord_t)(area.x1 + ROW_PAD), (lv_coord_t)(area.y1 + DETAIL_PAD), (lv_coord_t)(end - 1), 0 };
+    const lv_coord_t above = detail.text[0] ? DETAIL_PAD : (ROW_HEIGHT - ui_font_mogra_20.line_height) / 2;
+    lv_area_t line = { start, (lv_coord_t)(area.y1 + above), (lv_coord_t)(end - 1), 0 };
     line.y2 = (lv_coord_t)(line.y1 + ui_font_mogra_20.line_height - 1);
     draw_line(ctx, detail.name, &ui_font_mogra_20, ui_colors.text, &line);
+    if(!detail.text[0]) return;
     line.y1 = (lv_coord_t)(line.y2 + 1);
     line.y2 = (lv_coord_t)(line.y1 + ui_font_mogra_15.line_height - 1);
     draw_line(ctx, detail.text, &ui_font_mogra_15, ui_colors.text_blue, &line);
@@ -379,7 +387,16 @@ static void detail_event(const lv_obj_class_t * type, lv_event_t * e)
     detail_row_t * row = (detail_row_t *)lv_event_get_target(e);
     const lv_event_code_t code = lv_event_get_code(e);
     if(code == LV_EVENT_DRAW_MAIN) draw_detail(row, lv_event_get_draw_ctx(e));
-    else if(code == LV_EVENT_CLICKED) row->details->tapped(row->number);  /* The row may be deleted now */
+    /* The row may be deleted after each of these */
+    else if(code == LV_EVENT_LONG_PRESSED) {
+        if(row->details->held) row->details->held(row->number);
+    }
+    else if(code == LV_EVENT_SHORT_CLICKED) {  /* Not after a long press */
+        if(row->details->held) row->details->tapped(row->number);
+    }
+    else if(code == LV_EVENT_CLICKED) {
+        if(!row->details->held) row->details->tapped(row->number);
+    }
 }
 
 static const lv_obj_class_t detail_row_class = {

@@ -43,6 +43,7 @@ extern "C" {
 #include "screens/ui_NowPlayingScreen.h"
 #include "screens/ui_PlaylistsScreen.h"
 #include "screens/ui_QuickSettingsScreen.h"
+#include "screens/ui_RadioStationsScreen.h"
 #include "screens/ui_RingingScreen.h"
 #include "screens/ui_SettingsScreen.h"
 #include "screens/ui_SettingsTestScreen.h"
@@ -108,6 +109,8 @@ LV_IMG_DECLARE(ui_img_menu_upload);
 LV_IMG_DECLARE(ui_img_pause);
 LV_IMG_DECLARE(ui_img_playing);
 LV_IMG_DECLARE(ui_img_play);
+LV_IMG_DECLARE(ui_img_radio);
+LV_IMG_DECLARE(ui_img_radio_large);
 LV_IMG_DECLARE(ui_img_repeat);
 LV_IMG_DECLARE(ui_img_lock);
 LV_IMG_DECLARE(ui_img_quick_wifi);
@@ -120,6 +123,7 @@ LV_IMG_DECLARE(ui_img_shuffle);
 LV_IMG_DECLARE(ui_img_skip_next);
 LV_IMG_DECLARE(ui_img_skip_previous);
 LV_IMG_DECLARE(ui_img_sound);
+LV_IMG_DECLARE(ui_img_stop);
 LV_IMG_DECLARE(ui_img_storage);
 LV_IMG_DECLARE(ui_img_tick);
 LV_IMG_DECLARE(ui_img_todo_weee);
@@ -128,6 +132,7 @@ LV_IMG_DECLARE(ui_img_volume_up);
 LV_IMG_DECLARE(ui_img_wifi);
 LV_IMG_DECLARE(ui_img_wifi_dot);
 LV_IMG_DECLARE(ui_img_wifi_inner_arc);
+LV_IMG_DECLARE(ui_img_wifi_large);
 LV_IMG_DECLARE(ui_img_wifi_outer_arc);
 LV_IMG_DECLARE(ui_img_wifi_small_dot);
 LV_IMG_DECLARE(ui_img_wifi_small_inner_arc);

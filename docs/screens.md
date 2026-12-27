@@ -28,7 +28,7 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | `CoverFlowScreen` | 2 | 129:259 | Swipeable album covers. An album is a folder of the card with songs. The bar shows which album is in the middle and can be dragged, and a tap on the middle cover plays it. To stay smooth, covers are not scaled as they move: the one nearest the middle is large and the others small |
 | `PlaylistsScreen` | 2 | 129:271 | List of playlists, which are SD card folders |
 | `LibraryScreen` | 2 | 58759:744, 58759:773, 58759:800, 58759:805, 58759:812, 58759:872, 58764:786, 58764:814 | All songs with title and artist, the playing one marked. States: `list`, `scrolled`, `folder`, `scanning-list` (songs can be played while the scan goes on; no jumping until it ends), `scanning` (none found yet), `empty`, `letters` (jump by letter, from the `A-Z` button; letters without songs are faded), `actions` (long press on a song: "Play next"). The title scrolls with the rows. In `list` the rows end at y 304 and the `A-Z` button below them stays put. A folder's songs are in track order, so for them the title is the folder's name (one line of 140 px, which keeps it inside the round edge, ending in dots) and there is no `A-Z`. Jumps follow the library order: `#` is the top (digits and symbols), and `É` is for every title sorted after Z, such as accented ones. Rows are `SongRow` (58759:743), whose description says how it behaves. Nothing opens a folder's songs yet: `ui_LibraryScreen_open_folder` does that |
-| `RadioStationsScreen` | 2 | 58756:665, 58756:754, 58756:761 | Saved stations, the one that the radio is on marked. States: `list`, `empty`, `no-wifi`. Rows are `StationRow` (58756:664), whose description says how it behaves |
+| `RadioStationsScreen` | 2 | 58756:665, 58756:754, 58756:761 | Saved stations, the one that the radio is on marked. States: `list`, `empty`, `no-wifi`. Rows are `StationRow` (58756:664), whose description says how it behaves. Not in Figma: holding a station asks to remove it |
 | `ClockScreen` | 2 | 129:270 | Time with the star-catching mascots; the screensaver |
 | `ToDoScreen` | 2 | 134:252 | Daily checklist. Six lines show, and more scroll. Figma shows nothing ticked and no way to edit: a ticked line has a filled circle, holding a line edits it, and an empty list says "Nothing to do yet" |
 | `AlarmHourScreen` | 1 | 129:268 | Alarm step 1: pick the hour. Also used to set the clock by hand. Figma shows no next or cancel: tap the box or swipe left for next, swipe right to cancel |
@@ -79,8 +79,8 @@ they get their own screens.
 - Shared components, below the screens on the page: `CheckRow` (58698:324) for lists with ticks, `Keyboard` (58698:452) and
   `VerticalSlider` (58698:526).
 - While there is a timer, `NowPlayingScreen` shows `TimerMark` (58753:680): a small ring and the time left. A tap opens
-  `TimerRunningScreen`. In LVGL: `ui_TimerMark.h`. Figma does not say where it goes: it is right of the cover, below
-  the place of `UnreadMark` (58773:867).
+  `TimerRunningScreen`. In LVGL: `ui_TimerMark.h`. Figma does not say where it goes: it is right of the cover, or of
+  the picture of a radio station, below the place of `UnreadMark` (58773:867).
 - Settings pages are lists of `SettingsRow` (58716:282), which has the styles `open`, `switch`, `slider` and `value`. Its
   description in Figma gives the sizes and says how rows move at the round edge. In LVGL: `ui_SettingsList.h`.
 - The radio, playing and stop icons are the components `Icon/radio` (58756:646), `Icon/playing` (58756:649) and `Icon/stop`

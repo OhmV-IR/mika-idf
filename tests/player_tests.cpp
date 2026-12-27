@@ -202,6 +202,7 @@ RadioStatus Radio_Status() {
 void Radio_Play(size_t station) {
     std::lock_guard<std::mutex> lock(s_mutex);
     s_radio.state = RADIO_PLAYING;
+    s_radio.name = "FIP";
     s_radio.station = station;
     s_wanted = &s_other_source;
     s_radio_plays++;
@@ -209,6 +210,10 @@ void Radio_Play(size_t station) {
 void Radio_Stop() {
     std::lock_guard<std::mutex> lock(s_mutex);
     s_radio.state = RADIO_STOPPED;
+}
+static void Remove_Stations() {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    s_radio = {};
 }
 
 bool SD_IsAvailable() {
@@ -756,12 +761,26 @@ static void Test_Pause_All() {
     CHECK(Wait_For([] { return Radio_Status().state == RADIO_STOPPED; }));
     Double_Press();
     CHECK(Wait_For([radio_plays] { return s_radio_plays == radio_plays + 1; }));
+    Double_Press();  // The user stops it, and then the sleep timer ends
+    CHECK(Wait_For([] { return Radio_Status().state == RADIO_STOPPED; }));
+    Player_PauseAll();
+    Sleep(200);
+    const int plays = Plays();
+    Double_Press();
+    CHECK(Wait_For([radio_plays] { return s_radio_plays == radio_plays + 2; }) && Plays() == plays);
     Player_PauseAll();
     CHECK(Wait_For([] { return Radio_Status().state == RADIO_STOPPED; }));
     Player_Resume();  // The music was asked for, so a double press is about that again
     CHECK(Is(PLAYER_PLAYING, 2));
     Double_Press();
     CHECK(Is(PLAYER_PAUSED, 2));
+
+    Radio_Play(1);
+    Player_PauseAll();
+    CHECK(Wait_For([] { return Radio_Status().state == RADIO_STOPPED; }));
+    Remove_Stations();  // So there is only the music to go on with
+    Double_Press();
+    CHECK(Is(PLAYER_PLAYING, 2) && s_radio_plays == radio_plays + 3);
 }
 
 static void Test_Button() {

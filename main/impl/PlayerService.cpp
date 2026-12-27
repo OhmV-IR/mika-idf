@@ -550,9 +550,10 @@ static void Double_Press() {
     if (Stop_Radio()) {
         return;
     }
-    if (s_radio_paused && s_state != PLAYER_PLAYING) {
+    const RadioStatus radio = Radio_Status();
+    if (s_radio_paused && s_state != PLAYER_PLAYING && !radio.name.empty()) {  // No name: every station was removed
         s_radio_paused = false;
-        Radio_Play(Radio_Status().station);
+        Radio_Play(radio.station);
     } else {
         Carry_Out({Command::TOGGLE});
     }
@@ -693,7 +694,9 @@ static void Player_Run() {
                 command = s_commands.front();
                 s_commands.pop_front();
             }
-            s_radio_paused = false;  // The user has turned to the music
+            if (command.type != Command::PAUSE_ALL) {  // The sleep timer may end after the button stopped the radio
+                s_radio_paused = false;                // The user has turned to the music
+            }
             Carry_Out(command);
         }
         s_queue->SetShuffle(SETTING_SHUFFLE.Get());

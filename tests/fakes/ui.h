@@ -1,4 +1,5 @@
-// Stands in for LVGL and main/ui for the tests: only what UiTask.cpp, NowPlaying.cpp and AlarmList.cpp use
+// Stands in for LVGL and main/ui for the tests: only what UiTask.cpp, NowPlaying.cpp, AlarmList.cpp and
+// StationList.cpp use
 #pragma once
 #include <cstdint>
 
@@ -150,6 +151,13 @@ struct ui_now_playing_t {
     uint32_t seconds;
 };
 void ui_NowPlayingScreen_set(const ui_now_playing_t* now);
+enum ui_radio_state_t { UI_RADIO_STOPPED, UI_RADIO_CONNECTING, UI_RADIO_LIVE };
+struct ui_radio_t {
+    ui_radio_state_t state;
+    const char* station;
+    const char* song;
+};
+void ui_NowPlayingScreen_set_radio(const ui_radio_t* radio);
 void ui_event_play_pause();
 void ui_event_previous();
 void ui_event_next();
@@ -199,6 +207,14 @@ void ui_event_ringing_snooze();
 extern const ui_screen_t ui_LibraryScreen;
 void ui_LibraryScreen_update(bool scanning);
 void ui_LibraryScreen_set_playing(uint32_t song);
+
+#define UI_STATIONS_MAX 32
+#define UI_STATION_NAME_LENGTH 64
+extern const ui_screen_t ui_RadioStationsScreen;
+void ui_RadioStationsScreen_set(const char* const* names, int count, bool wifi);
+void ui_RadioStationsScreen_set_playing(int station, bool connecting);
+bool ui_event_radio_play(int station);
+void ui_event_radio_remove(int station);
 
 extern const ui_screen_t ui_LowBatteryScreen;
 bool ui_LowBatteryScreen_open(int percent, bool shutting_down, void (*closed)());

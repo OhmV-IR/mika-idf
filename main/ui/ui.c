@@ -45,6 +45,7 @@ static const ui_screen_t * const SCREENS[] = {
     &ui_TimerRunningScreen,
     &ui_RingingScreen,
     &ui_UploadScreen,
+    &ui_RadioStationsScreen,
 };
 #define SCREEN_COUNT (sizeof(SCREENS) / sizeof(SCREENS[0]))
 

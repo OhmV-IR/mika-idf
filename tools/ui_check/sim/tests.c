@@ -473,6 +473,102 @@ static void A_long_title_scrolls(void)
     CHECK(strlen(shown) == 119 && READS(shown) && !READS(endless));
 }
 
+static bool is_blue(int x, int y)
+{
+    return s_shown[y][x].full == ui_colors.text_blue.full;
+}
+
+static void The_radio_takes_the_place_of_the_music(void)
+{
+    ui_now_playing_t now = SONG;
+    open_now_playing(&now);
+    ui_radio_t radio = { .state = UI_RADIO_CONNECTING, .station = "Radio Paradise", .song = "Not yet" };
+    ui_NowPlayingScreen_set_radio(&radio);
+    wait(50);
+    CHECK(READS("Radio Paradise") && READS("Connecting\xE2\x80\xA6") && !READS("Live") && !READS("Not yet"));
+    CHECK(!READS("Yellow") && !READS("Cold play") && !READS("0:10") && !READS("3:20"));
+
+    /* The dots light up in turn */
+    CHECK(is_blue(158, 209) && !is_blue(180, 209) && !is_blue(202, 209));
+    wait(400);
+    CHECK(!is_blue(158, 209) && is_blue(180, 209) && !is_blue(202, 209));
+    wait(400);
+    CHECK(!is_blue(158, 209) && !is_blue(180, 209) && is_blue(202, 209));
+
+    radio.state = UI_RADIO_LIVE;
+    radio.song = "Miles Davis - So What";
+    ui_NowPlayingScreen_set_radio(&radio);
+    CHECK(READS("Radio Paradise") && READS("Miles Davis - So What") && READS("Live") && !READS("Connecting\xE2\x80\xA6"));
+    radio.song = "";
+    ui_NowPlayingScreen_set_radio(&radio);
+    CHECK(!READS("Miles Davis - So What") && READS("Live"));
+
+    /* No shuffle, repeat or seeking, and the other three ask for the same as with music */
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    TAP_SHUFFLE();
+    TAP_REPEAT();
+    press(100, 230);
+    drag_to(245, 230);
+    lift();
+    CHECK(ui_sim_asked.shuffles == 0 && ui_sim_asked.repeats == 0 && ui_sim_asked.seeks == 0);
+    TAP_PLAY();
+    TAP_PREVIOUS();
+    TAP_NEXT();
+    CHECK(ui_sim_asked.plays == 1 && ui_sim_asked.previous == 1 && ui_sim_asked.nexts == 1);
+
+    radio.state = UI_RADIO_STOPPED;
+    radio.station = "A station\nwith two lines";
+    radio.song = "Miles Davis - So What";
+    ui_NowPlayingScreen_set_radio(&radio);
+    CHECK(READS("A station with two lines") && !READS("Live") && !READS("Miles Davis - So What"));
+    TAP_PLAY();
+    CHECK(ui_sim_asked.plays == 2);
+
+    /* Back to the music, with everything it had */
+    now.shuffle = true;
+    now.repeat = UI_REPEAT_ONE;
+    ui_NowPlayingScreen_set(&now);
+    CHECK(READS("Yellow") && READS("Cold play") && READS("0:10") && READS("3:20") && READS("1"));
+    CHECK(!READS("A station with two lines"));
+    TAP_SHUFFLE();
+    CHECK(ui_sim_asked.shuffles == 1 && ui_sim_asked.shuffle == 0);
+
+    /* The radio starts while the finger is on the progress bar, and the music while it is on the radio's button */
+    press(100, 230);
+    drag_to(200, 230);
+    ui_NowPlayingScreen_set_radio(&radio);
+    drag_to(240, 230);
+    lift();
+    press(175, 166);
+    ui_NowPlayingScreen_set(&now);
+    wait(100);
+    lift();
+    CHECK(ui_sim_asked.seeks == 0 && ui_sim_asked.plays == 2 && READS("0:10"));
+
+    /* Closing it while the dots move, and hundreds of changes, leave nothing behind */
+    radio.state = UI_RADIO_CONNECTING;
+    ui_NowPlayingScreen_set_radio(&radio);
+    ui_open_now(&ui_WelcomeScreen);
+    wait(1000);
+    ui_open_now(&ui_NowPlayingScreen);
+    lv_mem_monitor_t before, after;
+    for(int i = 0; i < 300; i++) {
+        if(i == 20) lv_mem_monitor(&before);
+        radio.state = (ui_radio_state_t)(i % 3);
+        ui_NowPlayingScreen_set_radio(&radio);
+        if(i % 2) ui_NowPlayingScreen_set(&now);
+        wait(10);
+    }
+    for(int i = 20; i > 0; i--) {  /* The same as when it was measured first */
+        radio.state = (ui_radio_state_t)((20 - i) % 3);
+        ui_NowPlayingScreen_set_radio(&radio);
+        if((20 - i) % 2) ui_NowPlayingScreen_set(&now);
+        wait(10);
+    }
+    lv_mem_monitor(&after);
+    CHECK(after.used_cnt == before.used_cnt);
+}
+
 static void Swiping_down_opens_the_overlay_from_any_screen(void)
 {
     const ui_screen_t * screens[] = { &ui_WelcomeScreen, &ui_ClockScreen, &BUTTON };
@@ -3759,7 +3855,7 @@ static void A_timer_goes_on_behind_other_screens_and_its_mark_leads_back(void)
     wait(10500);
     CHECK(ui_is_open(&ui_AppMenuScreen));
     lift();
-    TAP(90, 264);
+    TAP(180, 264);
     wait(600);
     CHECK(ui_is_open(&ui_TimerRunningScreen) && ui_sim_timer.left_ms < 372000);
     SWIPE_RIGHT();
@@ -3778,6 +3874,135 @@ static void A_timer_goes_on_behind_other_screens_and_its_mark_leads_back(void)
     SWIPE_RIGHT();
     ui_event_timer_cancel();
     wait(200);
+    CHECK(ui_is_open(&ui_NowPlayingScreen) && !mark_text());
+}
+
+/* Where an object is on the screen, with the area around it that takes touches if it has one */
+static lv_area_t touched_area(lv_obj_t * obj)
+{
+    lv_area_t area;
+    lv_obj_get_click_area(obj, &area);
+    return area;
+}
+
+/* Whether the mark covers no label, picture or button of NowPlayingScreen, nor takes the touches of a button */
+static bool mark_is_clear(void)
+{
+    lv_obj_t * screen = lv_scr_act();
+    lv_obj_t * mark = lv_obj_get_child(screen, -1);
+    lv_area_t shown, both;
+    lv_obj_get_coords(mark, &shown);
+    const lv_area_t touched = touched_area(mark);
+    for(int i = 0; i < (int)lv_obj_get_child_cnt(screen) - 1; i++) {
+        lv_obj_t * other = lv_obj_get_child(screen, i);
+        if(lv_obj_has_flag(other, LV_OBJ_FLAG_HIDDEN)) continue;
+        if(_lv_area_intersect(&both, &shown, &other->coords)) return false;
+        const lv_area_t area = touched_area(other);
+        if(lv_obj_has_flag(other, LV_OBJ_FLAG_CLICKABLE) && _lv_area_intersect(&both, &touched, &area)) return false;
+    }
+    return true;
+}
+
+static void The_timer_mark_is_there_with_the_radio_too(void)
+{
+    ui_sim_timer_set(UI_TIMER_NONE, 0, 0);
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_screen_forget_history();
+    ui_radio_t radio = { .station = "Radio Suisse Classique, the station with a long name",
+                         .song = "Orchestre de la Suisse Romande - Symphony No. 9 in D minor, Op. 125" };
+    static const ui_radio_state_t STATES[] = { UI_RADIO_CONNECTING, UI_RADIO_LIVE, UI_RADIO_STOPPED };
+    for(int i = 0; i < 3; i++) {
+        radio.state = STATES[i];
+        ui_event_timer_cancel();
+        ui_NowPlayingScreen_set_radio(&radio);
+        wait(200);
+        CHECK(!mark_text());
+        TAP_TIMER_MARK();  /* Nothing is there */
+        CHECK(ui_is_open(&ui_NowPlayingScreen));
+
+        /* With the longest time, which makes the mark the widest */
+        ui_sim_timer_set(UI_TIMER_PAUSED, 24 * 60 * 60, 24 * 60 * 60 * 1000);
+        wait(200);
+        CHECK(mark_says("24:00:00") && mark_is_clear());
+
+        ui_sim_timer_set(UI_TIMER_RUNNING, 600, 384900);
+        wait(200);
+        CHECK(mark_says("6:25") && mark_is_clear());
+        memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+        TAP_TIMER_MARK();
+        CHECK(ui_is_open(&ui_TimerRunningScreen) && ui_sim_asked.nexts == 0 && ui_sim_asked.plays == 0);
+        SWIPE_RIGHT();
+        ui_NowPlayingScreen_set_radio(&radio);  /* As NowPlaying_Show does when it opens */
+        wait(200);
+        CHECK(ui_is_open(&ui_NowPlayingScreen) && mark_text() != NULL && mark_is_clear());
+        TAP_NEXT();     /* The button below it still works */
+        CHECK(ui_sim_asked.nexts == 1 && ui_is_open(&ui_NowPlayingScreen));
+    }
+
+    /* It stays when the radio or the music takes over. Without music, it is above the title of the problem, and then the
+     * radio has it beside the picture again */
+    ui_now_playing_t now = SONG;
+    ui_NowPlayingScreen_set(&now);
+    wait(50);
+    CHECK(mark_text() != NULL && mark_is_clear());
+    now.music = UI_MUSIC_NO_CARD;
+    ui_NowPlayingScreen_set(&now);
+    wait(50);
+    CHECK(mark_text() != NULL && mark_is_clear());
+    radio.state = UI_RADIO_CONNECTING;
+    ui_NowPlayingScreen_set_radio(&radio);
+    wait(50);
+    CHECK(mark_text() != NULL && mark_is_clear());
+    TAP_TIMER_MARK();
+    CHECK(ui_is_open(&ui_TimerRunningScreen));
+    SWIPE_RIGHT();
+    ui_event_timer_cancel();
+    wait(200);
+}
+
+/* As main/impl does it: the ringing stops the radio, and starts it again afterwards */
+static void A_timer_rings_over_the_radio(void)
+{
+    static const ui_ringing_t timer = { .timer = true, .timer_seconds = 5 }, nothing = { 0 };
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_screen_forget_history();
+    ui_radio_t radio = { .state = UI_RADIO_LIVE, .station = "Radio Paradise", .song = "Miles Davis - So What" };
+    ui_NowPlayingScreen_set_radio(&radio);
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    ui_event_timer_start(5);
+    wait(5200);
+    CHECK(ui_sim_timer.state == UI_TIMER_FINISHED && mark_says("0:00"));
+    ui_RingingScreen_show(&timer);
+    wait(700);
+    static lv_color_t before[H][W];
+    memcpy(before, s_shown, sizeof(before));
+
+    /* What the radio does below does not show, and takes no finger off the Stop button */
+    press(180, 216);
+    radio.state = UI_RADIO_STOPPED;
+    ui_NowPlayingScreen_set_radio(&radio);
+    wait(100);
+    lift();
+    CHECK(ui_sim_asked.ringing_stops == 1 && ui_sim_asked.plays == 0);
+    wait(500);
+    CHECK(ui_is_open(&ui_RingingScreen) && memcmp(before, s_shown, sizeof(before)) == 0);
+    TAP_NEXT();
+    CHECK(ui_sim_asked.nexts == 0);
+
+    ui_RingingScreen_show(&nothing);
+    radio.state = UI_RADIO_CONNECTING;
+    ui_NowPlayingScreen_set_radio(&radio);
+    wait(200);
+    CHECK(READS("Radio Paradise") && READS("Connecting\xE2\x80\xA6") && mark_says("0:00"));
+    radio.state = UI_RADIO_LIVE;
+    ui_NowPlayingScreen_set_radio(&radio);
+    wait(200);
+    CHECK(READS("Miles Davis - So What") && mark_says("0:00") && mark_is_clear());
+    TAP_TIMER_MARK();
+    CHECK(running_says("0:00", "of 5 s", "Close", "Again"));
+    TAP_TIMER_CANCEL();
     CHECK(ui_is_open(&ui_NowPlayingScreen) && !mark_text());
 }
 
@@ -3913,6 +4138,36 @@ static void Music_can_stop_instead_of_ringing(void)
     ui_sim_sound = UI_SOUND_NONE;
 }
 
+/* As main/impl does it: at the end of the time the radio stops, and the home screen goes on showing the station */
+static void The_radio_can_stop_instead_of_ringing(void)
+{
+    ui_radio_t radio = { .state = UI_RADIO_LIVE, .station = "Radio Paradise", .song = "Miles Davis - So What" };
+    open_sleep_timer(UI_SOUND_RADIO);
+    tap_at(113, 114);
+    CHECK(ui_sim_asked.sleep_starts == 1 && ui_is_open(&ui_TimerRunningScreen));
+    SWIPE_RIGHT();
+    ui_NowPlayingScreen_set_radio(&radio);
+    ui_sim_timer.left_ms = 1000;
+    wait(100);
+    CHECK(mark_says("0:01") && mark_is_clear() && READS("Miles Davis - So What"));
+    wait(1500);
+    radio.state = UI_RADIO_STOPPED;
+    ui_NowPlayingScreen_set_radio(&radio);
+    ui_sim_sound = UI_SOUND_NONE;
+    wait(200);
+    CHECK(ui_is_open(&ui_NowPlayingScreen) && !ui_has_overlay() && !mark_text());
+    CHECK(READS("Radio Paradise") && !READS("Miles Davis - So What"));
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    TAP_PLAY();
+    CHECK(ui_sim_asked.plays == 1);
+
+    /* Until it plays again, there is nothing to stop */
+    ui_open(&ui_TimerSetScreen);
+    wait(500);
+    TAP_STOP_MUSIC();
+    CHECK(ui_is_open(&ui_TimerSetScreen));
+}
+
 static void Music_can_stop_at_the_end_of_the_song(void)
 {
     /* The radio has none. The choice comes back with the music */
@@ -4018,11 +4273,12 @@ static void Every_menu_entry_opens_its_screen_and_swipes_back(void)
         {90, 84, &ui_PlaylistsScreen},
         {180, 84, &ui_LibraryScreen},
         {270, 84, &ui_CoverFlowScreen},
-        {90, 174, &ui_UploadScreen},
-        {180, 174, &ui_ToDoScreen},
-        {270, 174, &ui_AlarmListScreen},
-        {90, 264, &ui_TimerSetScreen},
-        {180, 264, &ui_SettingsScreen},
+        {90, 174, &ui_RadioStationsScreen},
+        {180, 174, &ui_UploadScreen},
+        {270, 174, &ui_ToDoScreen},
+        {90, 264, &ui_AlarmListScreen},
+        {180, 264, &ui_TimerSetScreen},
+        {270, 264, &ui_SettingsScreen},
     };
     ui_AppMenu_button();
     wait(600);
@@ -5318,6 +5574,203 @@ static void The_longest_list_and_the_keyboard_fit_in_memory(void)
     wait(500);
 }
 
+/* ---- RadioStationsScreen ---- */
+static const char * const STATIONS[] = { "Groove Salad", "Radio Paradise", "Swiss Jazz", "FIP", "Drone Zone", "Lush" };
+
+static void open_stations(int count, bool wifi)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_screen_forget_history();  /* Or now playing may be in it, and opening it goes back to it */
+    ui_open_now(&ui_RadioStationsScreen);
+    ui_RadioStationsScreen_set(STATIONS, count, wifi);
+    wait(100);
+    ui_sim_asked.station_plays = ui_sim_asked.station_removes = 0;
+    ui_sim_asked.station = -1;
+}
+
+/* Rows are 64 px apart. This is the middle of one that is wholly on the screen */
+#define ROW_Y(row) (84 + 64 * (row))
+#define TAP_ROW(row) tap_at(180, ROW_Y(row))
+
+static void hold_station(int row)
+{
+    press(180, ROW_Y(row));
+    wait(900);
+}
+
+static void A_tap_plays_a_station_and_opens_now_playing(void)
+{
+    for(int i = 0; i < 4; i++) {
+        open_stations(6, true);
+        TAP_ROW(i);
+        wait(600);
+        CHECK(ui_sim_asked.station_plays == 1 && ui_sim_asked.station == i && ui_sim_asked.station_removes == 0);
+        CHECK(ui_is_open(&ui_NowPlayingScreen));
+    }
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_RadioStationsScreen));
+
+    open_stations(6, true);
+    swipe(180, 280, 180, 150);  /* To the end */
+    CHECK(ui_sim_asked.station_plays == 0);
+    TAP_ROW(3);
+    CHECK(ui_sim_asked.station_plays == 1 && ui_sim_asked.station == 5);
+
+    open_stations(6, true);  /* The upload page removed it, and the screen has not heard of that yet */
+    ui_sim_asked.station_gone = true;
+    TAP_ROW(1);
+    wait(600);
+    CHECK(ui_sim_asked.station_plays == 1 && ui_is_open(&ui_RadioStationsScreen));
+    ui_sim_asked.station_gone = false;
+}
+
+static void Holding_a_station_asks_to_remove_it(void)
+{
+    open_stations(6, true);
+    hold_station(2);
+    CHECK(ui_sim_asked.station_removes == 1 && ui_sim_asked.station == 2);
+    lift();
+    CHECK(ui_sim_asked.station_plays == 0 && ui_sim_asked.station_removes == 1 && ui_is_open(&ui_RadioStationsScreen));
+
+    /* As in the firmware, the question opens under the finger */
+    hold_station(2);
+    ui_MessageDialog_open(&(ui_message_t){ .title = "Remove station?", .text = "", .button = "Remove", .cancel = "Cancel" });
+    wait(500);
+    lift();
+    CHECK(ui_is_open(&ui_MessageDialog) && ui_sim_asked.station_plays == 0);
+    ui_MessageDialog_close();
+
+    ui_RadioStationsScreen_set(STATIONS, 5, true);  /* The last one was removed */
+    wait(100);
+    TAP_ROW(0);
+    CHECK(ui_sim_asked.station_plays == 1 && ui_sim_asked.station == 0);
+}
+
+/* The bars icon, which the row of the station has that the radio is on */
+static bool has_bars(int row)
+{
+    int blue = 0;
+    for(int x = 64; x < 91; x++) {
+        for(int y = ROW_Y(row) - 13; y < ROW_Y(row) + 14; y++) blue += is_blue(x, y);
+    }
+    return blue > 50;
+}
+
+static void The_station_that_the_radio_is_on_is_marked(void)
+{
+    open_stations(4, true);
+    CHECK(!has_bars(0) && !has_bars(1) && !has_bars(2) && !has_bars(3));
+    ui_RadioStationsScreen_set_playing(1, true);
+    wait(100);
+    CHECK(!has_bars(0) && has_bars(1) && !has_bars(2) && !has_bars(3));
+    static lv_color_t connecting[20][100];
+    for(int y = 0; y < 20; y++) memcpy(connecting[y], &s_shown[ROW_Y(1) + 4 + y][100], sizeof(connecting[y]));
+    ui_RadioStationsScreen_set_playing(1, false);
+    wait(100);
+    int changed = 0;
+    for(int y = 0; y < 20; y++) changed += memcmp(connecting[y], &s_shown[ROW_Y(1) + 4 + y][100], sizeof(connecting[y])) != 0;
+    CHECK(has_bars(1) && changed > 5);  /* "Playing" in place of "Connecting..." */
+    ui_RadioStationsScreen_set_playing(3, false);
+    wait(100);
+    CHECK(!has_bars(1) && has_bars(3));
+    ui_RadioStationsScreen_set_playing(-1, false);
+    wait(100);
+    CHECK(!has_bars(3));
+}
+
+static void Without_wifi_or_stations_it_says_what_to_do(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_RadioStationsScreen);
+    wait(100);
+    CHECK(READS("Radio") && !READS("No stations yet.\nAdd them from\nthe upload page."));  /* Nobody knows yet */
+
+    open_stations(0, true);
+    CHECK(READS("Radio") && READS("No stations yet.\nAdd them from\nthe upload page.") && READS("Add stations"));
+    open_stations(4, false);
+    CHECK(READS("Radio") && READS("The radio needs\nWi-Fi to play.") && READS("Join Wi-Fi"));
+    CHECK(!READS("Add stations"));
+    open_stations(0, false);
+    CHECK(READS("Join Wi-Fi") && !READS("Add stations"));
+    tap_at(180, 272);
+    wait(600);
+    CHECK(ui_is_open(&ui_WifiListScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_RadioStationsScreen));
+
+    /* The network is there again while the finger is on the button, where the third row is then */
+    open_stations(4, false);
+    press(180, 250);
+    ui_RadioStationsScreen_set(STATIONS, 4, true);
+    wait(1000);
+    lift();
+    CHECK(!READS("Join Wi-Fi") && ui_is_open(&ui_RadioStationsScreen));
+    CHECK(ui_sim_asked.station_plays == 0 && ui_sim_asked.station_removes == 0);
+    TAP_ROW(3);
+    CHECK(ui_sim_asked.station_plays == 1);
+}
+
+static void Without_stations_it_leads_to_the_upload_page_and_back(void)
+{
+    open_stations(0, true);
+    ui_sim_asked.upload_ons = ui_sim_asked.upload_offs = 0;
+    tap_at(180, 276);
+    wait(600);
+    CHECK(ui_is_open(&ui_UploadScreen) && ui_sim_asked.upload_ons == 1 && ui_sim_asked.upload_offs == 0);
+
+    /* Back with what was added there */
+    SWIPE_RIGHT();
+    ui_RadioStationsScreen_set(STATIONS, 2, true);  /* As StationList_Show does when it opens */
+    wait(100);
+    CHECK(ui_is_open(&ui_RadioStationsScreen) && ui_sim_asked.upload_offs == 1 && !READS("Add stations"));
+    TAP_ROW(1);
+    CHECK(ui_sim_asked.station_plays == 1 && ui_sim_asked.station == 1);
+
+    /* The same when the uploads end by themselves */
+    open_stations(0, true);
+    tap_at(180, 276);
+    wait(600);
+    ui_UploadScreen_stopped();
+    wait(1000);
+    CHECK(ui_is_open(&ui_RadioStationsScreen));
+    ui_RadioStationsScreen_set(STATIONS, 0, true);
+    CHECK(READS("Add stations"));
+}
+
+static void The_station_list_stays_where_it_was_when_it_changes(void)
+{
+    static char names[UI_STATIONS_MAX][UI_STATION_NAME_LENGTH + 1];
+    const char * list[UI_STATIONS_MAX + 1];
+    for(int i = 0; i < UI_STATIONS_MAX; i++) {
+        lv_snprintf(names[i], sizeof(names[i]), "%02d%s", i, " a name that is as long as a name can be, which is 64 bytes..");
+        list[i] = names[i];
+    }
+    list[UI_STATIONS_MAX] = "One too many";
+    open_stations(0, true);
+    lv_mem_monitor_t before, after;
+    for(int i = 0; i < 30; i++) {
+        ui_RadioStationsScreen_set(list, i % 2 ? 1 : UI_STATIONS_MAX + 1, i % 3 != 0);
+        ui_RadioStationsScreen_set(list, UI_STATIONS_MAX + 1, true);
+        if(i == 0) lv_mem_monitor(&before);
+    }
+    lv_mem_monitor(&after);
+    CHECK(after.used_cnt == before.used_cnt);
+    printf("  %d stations leave %.1f KB of %.0f free\n", UI_STATIONS_MAX, after.free_size / 1024.0, after.total_size / 1024.0);
+    CHECK(after.free_size > 12 * 1024);  /* For quick settings, a message and the screensaver over it */
+
+    wait(100);
+    lv_obj_t * rows = lv_obj_get_child(lv_scr_act(), 0);
+    ui_SettingsList_scroll_to(rows, 64 * 10);
+    ui_RadioStationsScreen_set(list, UI_STATIONS_MAX, true);  /* The same: nothing moves */
+    CHECK(lv_obj_get_child(lv_scr_act(), 0) == rows && lv_obj_get_scroll_y(rows) == 640);
+    ui_RadioStationsScreen_set(list, 20, true);
+    CHECK(lv_obj_get_scroll_y(lv_obj_get_child(lv_scr_act(), 0)) == 640);
+    wait(100);
+    TAP_ROW(0);
+    CHECK(ui_sim_asked.station == 10);
+    open_stations(6, true);
+}
+
 /* ---- CoverFlowScreen ---- */
 #define FLOW()         lv_obj_get_child(lv_scr_act(), 0)
 #define MIDDLE_COVER() lv_obj_get_child(FLOW(), -1)  /* It lies on top */
@@ -6585,6 +7038,7 @@ int main(void)
     RUN(Dragging_the_progress_bar_seeks);
     RUN(The_home_screen_says_why_there_is_no_music);
     RUN(A_long_title_scrolls);
+    RUN(The_radio_takes_the_place_of_the_music);
     ui_open_now(&ui_WelcomeScreen);  /* Where the tests below start, with nothing to go back to */
     ui_screen_forget_history();
     RUN(The_overlay_slides_over_the_screen);
@@ -6702,13 +7156,22 @@ int main(void)
     RUN(A_timer_goes_on_behind_other_screens_and_its_mark_leads_back);
     RUN(A_timer_that_rang_can_run_again);
     RUN(Music_can_stop_instead_of_ringing);
+    RUN(The_radio_can_stop_instead_of_ringing);
     RUN(Music_can_stop_at_the_end_of_the_song);
+    RUN(The_timer_mark_is_there_with_the_radio_too);
+    RUN(A_timer_rings_over_the_radio);
     RUN(A_tap_ticks_and_unticks_a_line);
     RUN(Holding_a_line_changes_its_text_or_deletes_it);
     RUN(The_keyboard_button_adds_a_line);
     RUN(A_full_list_takes_no_more);
     RUN(A_long_list_scrolls_by_whole_lines);
     RUN(The_longest_list_and_the_keyboard_fit_in_memory);
+    RUN(A_tap_plays_a_station_and_opens_now_playing);
+    RUN(Holding_a_station_asks_to_remove_it);
+    RUN(The_station_that_the_radio_is_on_is_marked);
+    RUN(Without_wifi_or_stations_it_says_what_to_do);
+    RUN(Without_stations_it_leads_to_the_upload_page_and_back);
+    RUN(The_station_list_stays_where_it_was_when_it_changes);
     RUN(Covers_follow_the_finger_and_snap_with_the_title);
     RUN(Covers_go_on_after_a_flick_and_stop_at_the_ends);
     RUN(Only_a_tap_on_the_middle_cover_plays_its_album);

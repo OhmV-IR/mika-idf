@@ -1050,6 +1050,17 @@ static void The_service_stops_the_music_for_sleep() {
     CHECK(Wait_For([] { return Fake([] { return s_radio == RADIO_STOPPED; }); }));
     CHECK(Wait_For([] { return !Fades(); }));
     CHECK(Fake([] { return !s_loud_too_soon && s_radio_plays.empty(); }));
+    CHECK(!SleepTimer_StartForSong());
+
+    printf("A station that is played at once afterwards is as loud as before\n");
+    Fake([] { return s_radio = RADIO_PLAYING; });
+    CHECK(!SleepTimer_StartForSong() && SleepTimer_Start(1));  // The radio has no songs that end
+    CHECK(Wait_For([] { return Fake([] { return s_radio == RADIO_STOPPED; }); }));
+    CHECK(Fades());
+    Radio_Play(3);
+    CHECK(Wait_For([] { return !Fades(); }, 3s));
+    CHECK(Timer_Status().state == TIMER_IDLE && Fake([] { return s_radio == RADIO_PLAYING; }));
+    Fake([] { return s_radio = RADIO_STOPPED; });
 
     printf("Cancelling and pausing give the volume back at once\n");
     Play_Music();

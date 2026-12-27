@@ -11,6 +11,7 @@
 #include "Services.h"
 #include "Settings.h"
 #include "SettingsStore.h"
+#include "StationList.h"
 #include "TodoService.h"
 #include "UiTask.h"
 #include "UploadService.h"
@@ -155,6 +156,12 @@ static int s_alarm_shows;
 static MessageAnswer s_alarm_answer;
 void AlarmList_Show() { s_alarm_shows++; }
 void AlarmList_Answer(const MessageAnswer& answer) { s_alarm_answer = answer; }
+
+// The radio stations screen. StationList.cpp has tests of its own too
+static int s_station_shows;
+static std::vector<MessageAnswer> s_station_answers;
+void StationList_Show() { s_station_shows++; }
+void StationList_Answer(const MessageAnswer& answer) { s_station_answers.push_back(answer); }
 
 void Lvgl_Touchpad_Read(lv_indev_drv_t*, lv_indev_data_t* data) {
     data->state = s_pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
@@ -663,8 +670,23 @@ static void The_screensaver_does_not_appear_while_typing() {
     Run_For(100ms);
 }
 
+static void The_radio_stations_follow_the_radio_and_the_connection() {
+    for (const EventType type : {EVENT_RADIO, EVENT_WIFI}) {
+        const int shows = s_station_shows;
+        Events_Publish({type, {}});
+        Ui_Loop();
+        CHECK(s_station_shows == shows + 1);
+    }
+    s_station_answers.clear();
+    const uint32_t question = Message_Ask("Remove station?", "", "Remove");
+    Ui_Loop();
+    Close(true);
+    Ui_Loop();
+    CHECK(s_station_answers.size() == 1 && s_station_answers[0].question == question && s_station_answers[0].confirmed);
+}
+
 static void The_home_screen_follows_the_music_the_battery_and_the_connection() {
-    for (const EventType type : {EVENT_PLAYER, EVENT_LIBRARY, EVENT_COVER}) {
+    for (const EventType type : {EVENT_PLAYER, EVENT_LIBRARY, EVENT_COVER, EVENT_RADIO}) {
         const int shows = s_music_shows;
         Events_Publish({type, {}});
         Ui_Loop();
@@ -1118,6 +1140,7 @@ int main() {
     RUN(The_timer_screen_gets_the_last_custom_time);
     RUN(The_to_do_screen_shows_the_list_and_its_changes);
     RUN(The_home_screen_follows_the_music_the_battery_and_the_connection);
+    RUN(The_radio_stations_follow_the_radio_and_the_connection);
     RUN(The_cover_flow_hears_of_the_library_covers_and_player);
     RUN(The_list_screen_gets_the_networks);
     RUN(A_network_is_forgotten_only_after_a_yes);
