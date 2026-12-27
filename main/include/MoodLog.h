@@ -1,0 +1,38 @@
+/**
+ * What is remembered about moods, when that means that the device asks, and how it is saved. For MoodService.cpp and its
+ * tests only, everything else uses MoodService.h.
+ *
+ * Only the last day that was asked or skipped is kept, and any other day may ask, also an earlier one: after a clock that
+ * was far ahead is put right, it asks as usual.
+ *
+ * Uses only standard C++, so tests/ can run it on a PC.
+ */
+#pragma once
+#include <chrono>
+#include <optional>
+#include <string>
+
+class MoodLog {
+    public:
+        using Day = std::chrono::sys_days;
+
+        struct Now {  // Local time
+            Day day;
+            int hour;  // 0 to 23
+        };
+        static constexpr int ASK_FROM_HOUR = 18;
+
+        // The screen woke. `now` is empty while the time is unknown, and `busy` means that nothing may be interrupted.
+        // True if the device must ask now. Today then counts as asked, and there is something new to save
+        bool Ask(const std::optional<Now>& now, bool busy);
+
+        // Today must not be asked (again). True if there is something new to save
+        bool Skip(const std::optional<Now>& now);
+
+        std::string Format() const;
+        // Replaces everything. False, and nothing changes, if this is not a saved log, such as one from newer firmware
+        bool Parse(const std::string& contents);
+
+    private:
+        std::optional<Day> asked;  // The last day that was asked or skipped
+};

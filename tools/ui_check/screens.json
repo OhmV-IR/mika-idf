@@ -280,6 +280,23 @@
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58757:720"
       }
+    },
+    "MoodIntroScreen": {
+      "default": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "129:263"
+      },
+      "asked": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58773:878"
+      },
+      "from-menu": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58773:886"
+      }
     }
   }
 }

@@ -1,0 +1,314 @@
+// Tests for when the device asks for a mood: the rules, and the service with a pretend clock and storage. See
+// CMakeLists.txt for how to run them. With the argument "restart" the device asked today and restarted since, and with
+// "unreadable" the saved file cannot be read. What the UI task does with it is in ui_task_tests.cpp.
+#include "ClockService.h"
+#include "Events.h"
+#include "MoodLog.h"
+#include "MoodService.h"
+#include "Services.h"
+#include "Settings.h"
+#include "SettingsStore.h"
+#include "Storage.h"
+
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <mutex>
+#include <string>
+#include <thread>
+
+using namespace std::chrono;
+using namespace std::chrono_literals;
+
+static int s_failures = 0;
+
+#define CHECK(condition)                                                    \
+    do {                                                                    \
+        if (!(condition)) {                                                 \
+            printf("  line %d: CHECK(%s) failed\n", __LINE__, #condition);  \
+            s_failures++;                                                   \
+        }                                                                   \
+    } while (0)
+
+static sys_days Date(int year_number, unsigned month_number, unsigned day_number) {
+    return year(year_number) / month(month_number) / day(day_number);
+}
+
+// ---- The clock, the storage and the settings ----
+
+static std::mutex s_mutex;
+static time_t s_local = 0;  // What the local clock shows, as if it were UTC. 0: the time cannot be trusted
+static std::string s_file;
+static StorageLoadResult s_load = STORAGE_NO_FILE;
+static bool s_load_waits = false;
+static bool s_save_fails = false;
+static int s_saves = 0;
+
+bool Clock_Now(time_t* utc) {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    if (s_local != 0) {
+        *utc = s_local;
+    }
+    return s_local != 0;
+}
+
+struct tm Clock_ToLocal(time_t utc) {
+    const sys_seconds time{seconds(utc)};
+    const sys_days date = floor<days>(time);
+    const year_month_day ymd(date);
+    const hh_mm_ss<seconds> clock(time - date);
+    struct tm result = {};
+    result.tm_year = (int)ymd.year() - 1900;
+    result.tm_mon = (int)(unsigned)ymd.month() - 1;
+    result.tm_mday = (int)(unsigned)ymd.day();
+    result.tm_hour = (int)clock.hours().count();
+    result.tm_min = (int)clock.minutes().count();
+    result.tm_sec = (int)clock.seconds().count();
+    return result;
+}
+
+static void Set_Time(sys_days date, int hour, int minute = 0, int second = 0) {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    s_local = (time_t)(seconds(date.time_since_epoch()) + hours(hour) + minutes(minute) + seconds(second)).count();
+}
+
+bool Service_StartTask(const char*, void (*run)(), uint32_t stack_bytes, unsigned) {
+    CHECK(stack_bytes >= 8192);  // What Storage needs
+    std::thread(run).detach();
+    return true;
+}
+
+StorageLoadResult Storage_Load(const char* name, std::string* contents) {
+    CHECK(strcmp(name, "mood.txt") == 0);
+    while (true) {
+        {
+            std::lock_guard<std::mutex> lock(s_mutex);
+            if (!s_load_waits) {
+                if (s_load == STORAGE_LOADED) {
+                    *contents = s_file;
+                }
+                return s_load;
+            }
+        }
+        std::this_thread::sleep_for(1ms);
+    }
+}
+
+bool Storage_Save(const char* name, const std::string& contents) {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    CHECK(strcmp(name, "mood.txt") == 0);
+    s_saves++;
+    if (!s_save_fails) {
+        s_file = contents;
+    }
+    return !s_save_fails;
+}
+
+bool SettingsStore_Open() { return true; }
+bool SettingsStore_Read(const char*, int32_t*) { return false; }
+bool SettingsStore_Read(const char*, std::string*) { return false; }
+bool SettingsStore_Write(const char*, int32_t) { return true; }
+bool SettingsStore_Write(const char*, const std::string&) { return true; }
+bool SettingsStore_Erase() { return true; }
+bool SettingsStore_EraseFlash() { return true; }
+
+// ---- The rules ----
+
+static MoodLog::Now At(sys_days day, int hour) { return {day, hour}; }
+
+static const sys_days TODAY = Date(2026, 12, 31);
+static const sys_days TOMORROW = Date(2027, 1, 1);
+
+static void It_asks_once_a_day_from_18_00() {
+    MoodLog log;
+    for (const int hour : {0, 9, 17}) {
+        CHECK(!log.Ask(At(TODAY, hour), false));
+    }
+    CHECK(log.Ask(At(TODAY, 18), false));
+    for (const int hour : {18, 19, 23}) {
+        CHECK(!log.Ask(At(TODAY, hour), false));
+    }
+    CHECK(!log.Ask(At(TOMORROW, 0), false) && !log.Ask(At(TOMORROW, 17), false));
+    CHECK(log.Ask(At(TOMORROW, 23), false) && !log.Ask(At(TOMORROW, 23), false));  // However late the first wake is
+}
+
+static void Busy_or_without_the_time_it_asks_at_a_later_wake() {
+    MoodLog log;
+    CHECK(!log.Ask(At(TODAY, 18), true) && !log.Ask(At(TODAY, 19), true));
+    CHECK(log.Ask(At(TODAY, 20), false));
+
+    MoodLog other;
+    CHECK(!other.Ask(std::nullopt, false) && !other.Skip(std::nullopt));
+    CHECK(other.Format() == "mood 1\n");
+    CHECK(other.Ask(At(TODAY, 20), false));
+}
+
+static void Skipping_lasts_until_the_next_day() {
+    MoodLog log;
+    CHECK(log.Skip(At(TODAY, 10)));  // Such as on a question that was left open yesterday
+    CHECK(!log.Skip(At(TODAY, 10)));
+    CHECK(!log.Ask(At(TODAY, 18), false));
+    CHECK(log.Ask(At(TOMORROW, 18), false));
+    CHECK(!log.Skip(At(TOMORROW, 18)));  // It counts as asked already, so nothing is new
+}
+
+static void A_clock_that_jumps_neither_repeats_nor_silences_it() {
+    // Within the day, back and forth over 18:00
+    MoodLog log;
+    CHECK(log.Ask(At(TODAY, 18), false));
+    CHECK(!log.Ask(At(TODAY, 12), false) && !log.Ask(At(TODAY, 21), false));
+
+    // Ahead over 18:00
+    CHECK(!log.Ask(At(TOMORROW, 3), false) && log.Ask(At(TOMORROW, 19), false));
+
+    // It was years ahead, and is put right
+    CHECK(log.Ask(At(Date(2030, 6, 1), 20), false));
+    CHECK(!log.Ask(At(TOMORROW, 9), false));
+    CHECK(log.Ask(At(TOMORROW, 18), false) && !log.Ask(At(TOMORROW, 19), false));
+}
+
+static void The_log_is_saved_and_loaded() {
+    MoodLog log;
+    log.Ask(At(TODAY, 18), false);
+    CHECK(log.Format() == "mood 1\nasked 2026-12-31\n");
+    MoodLog loaded;
+    CHECK(loaded.Parse(log.Format()) && loaded.Format() == log.Format());
+    CHECK(!loaded.Ask(At(TODAY, 19), false));
+
+    CHECK(!loaded.Parse("") && !loaded.Parse("mood 2\nasked 2026-01-01\n") && !loaded.Parse("\x01garbage"));
+    CHECK(loaded.Format() == log.Format());  // Left as it was
+    CHECK(loaded.Parse("mood 1\nasked 2026-02-30\nmore\n\n") && loaded.Format() == "mood 1\n");
+}
+
+// ---- The service ----
+
+static void Wait() { std::this_thread::sleep_for(100ms); }
+
+static std::string Saved() {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return s_file;
+}
+
+static int Saves() {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return s_saves;
+}
+
+static void Publish_Alarm(bool alarm, bool timer) {
+    Event event = {EVENT_ALARM, {}};
+    event.alarm.alarm = alarm;
+    event.alarm.timer = timer;
+    Events_Publish(event);
+}
+
+static void Publish_Upload(UploadState state) {
+    Event event = {EVENT_UPLOAD, {}};
+    event.upload.state = state;
+    Events_Publish(event);
+}
+
+static EventInbox s_news("Test", {EVENT_MOOD});
+
+static void The_service_asks_and_remembers() {
+    // Nobody knows yet if today was asked
+    s_load_waits = true;
+    Set_Time(TODAY, 19);
+    CHECK(Mood_Start());
+    Wait();
+    CHECK(!Mood_Ask(false));
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        s_load_waits = false;
+        s_local = 0;
+    }
+    Wait();
+    Event event;
+    CHECK(s_news.Receive(&event, 0) && Saves() == 0);
+
+    CHECK(!Mood_Ask(false));  // The time is unknown
+    Mood_Skip();
+    Set_Time(TODAY, 17, 59, 59);
+    CHECK(!Mood_Ask(false));
+    Set_Time(TODAY, 18);
+    CHECK(!Mood_Ask(true));
+
+    Publish_Alarm(true, false);
+    CHECK(!Mood_Ask(false));
+    Publish_Alarm(false, true);
+    CHECK(!Mood_Ask(false));
+    Publish_Alarm(false, false);
+    for (const UploadState state : {UPLOAD_STARTING, UPLOAD_ON}) {
+        Publish_Upload(state);
+        CHECK(!Mood_Ask(false));
+    }
+    Publish_Upload(UPLOAD_OFF);
+    SETTING_ASK_MOOD.Set(false);
+    CHECK(!Mood_Ask(false));
+    SETTING_ASK_MOOD.Set(true);
+    Wait();
+    CHECK(Saves() == 0 && !s_news.Receive(&event, 0));  // None of these counted
+
+    CHECK(Mood_Ask(false) && !Mood_Ask(false));
+    Wait();
+    CHECK(Saved() == "mood 1\nasked 2026-12-31\n" && Saves() == 1 && s_news.Receive(&event, 0));
+    Mood_Skip();  // Nothing new
+    Wait();
+    CHECK(Saves() == 1);
+
+    // A save that fails still counts until a restart, and is not tried over and over
+    s_save_fails = true;
+    Set_Time(TOMORROW, 9);
+    Mood_Skip();
+    Wait();
+    CHECK(Saves() == 2);
+    Set_Time(TOMORROW, 18);
+    CHECK(!Mood_Ask(false));
+    s_save_fails = false;
+    Set_Time(Date(2027, 1, 2), 18);
+    CHECK(Mood_Ask(false));
+    Wait();
+    CHECK(Saved() == "mood 1\nasked 2027-01-02\n");
+}
+
+static void Asked_before_a_restart() {
+    s_file = "mood 1\nasked 2026-12-31\n";
+    s_load = STORAGE_LOADED;
+    CHECK(Mood_Start());
+    Wait();
+    Set_Time(TODAY, 20);
+    CHECK(!Mood_Ask(false));
+    Set_Time(TOMORROW, 20);
+    CHECK(Mood_Ask(false));
+}
+
+static void A_file_that_cannot_be_read_is_left_alone() {
+    s_file = "mood 9\nSomething from newer firmware\n";
+    s_load = STORAGE_LOADED;
+    CHECK(Mood_Start());
+    Wait();
+    Set_Time(TODAY, 20);
+    CHECK(Mood_Ask(false) && !Mood_Ask(false));
+    Wait();
+    CHECK(Saves() == 0);
+}
+
+int main(int argc, char** argv) {
+    g_started = true;  // See refusing_mutex.h
+    setvbuf(stdout, nullptr, _IONBF, 0);
+    const std::string run = argc > 1 ? argv[1] : "";
+    if (run == "restart") {
+        Asked_before_a_restart();
+    } else if (run == "unreadable") {
+        A_file_that_cannot_be_read_is_left_alone();
+    } else {
+        It_asks_once_a_day_from_18_00();
+        Busy_or_without_the_time_it_asks_at_a_later_wake();
+        Skipping_lasts_until_the_next_day();
+        A_clock_that_jumps_neither_repeats_nor_silences_it();
+        The_log_is_saved_and_loaded();
+        The_service_asks_and_remembers();
+    }
+    printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures);
+    fflush(stdout);
+    std::_Exit(s_failures ? 1 : 0);  // The mood task never ends
+}

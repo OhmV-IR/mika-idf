@@ -3,6 +3,7 @@
 #include "Events.h"
 #include "LibraryService.h"
 #include "Messages.h"
+#include "MoodService.h"
 #include "PlayerService.h"
 #include "SD_Card.h"
 #include "Services.h"
@@ -664,6 +665,15 @@ static void Screens_change_the_to_do_list() {
     CHECK(s_todo_asked == "add Walk Benji;edit 3 ;tick 4 yes;");
 }
 
+// The same for the mood question, which mood_tests.cpp tests
+static int s_mood_skips;
+void Mood_Skip() { s_mood_skips++; }
+
+static void Not_today_reaches_the_mood_service() {
+    ui_event_mood_skip();
+    CHECK(s_mood_skips == 1);
+}
+
 // Last of all, because it is for good
 static void A_shutdown_leaves_the_card_alone() {
     Event event;
@@ -739,6 +749,7 @@ int main(int argc, char** argv) {
     RUN(Storage_is_measured_when_asked);
     RUN(Screens_change_settings);
     RUN(Screens_change_the_to_do_list);
+    RUN(Not_today_reaches_the_mood_service);
     RUN(A_playlist_is_played_from_its_start);
     RUN(A_screen_that_is_off_looks_for_no_networks);
     RUN(Only_a_yes_erases_anything);
