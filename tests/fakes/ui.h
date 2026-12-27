@@ -128,6 +128,19 @@ extern const ui_screen_t ui_MoodChartScreen;
 void ui_MoodIntroScreen_set_history(bool history);
 enum ui_mood_t { UI_MOOD_NONE, UI_MOOD_SAD, UI_MOOD_NEUTRAL, UI_MOOD_HAPPY };
 void ui_MoodPickerScreen_set_today(bool date_known, ui_mood_t mood);
+struct ui_mood_week_t {
+    ui_mood_t moods[7];
+    int days;
+    bool present;
+    bool earlier;
+    struct {
+        int month, day;
+    } first, last;
+};
+bool ui_event_mood_week(int weeks_ago, ui_mood_week_t* week);
+void ui_event_clear_moods();
+void ui_MoodChartScreen_refresh();
+void ui_AppMenu_set_mood_chosen(bool chosen);
 bool ui_Relax_is_running();
 void ui_Relax_set_dark(bool dark);
 

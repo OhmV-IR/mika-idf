@@ -69,6 +69,12 @@ extern ui_sim_asked_t ui_sim_asked;
 /* Shows on MessagesSettingsScreen what scenarios.c keeps as its settings */
 void ui_sim_show_messages_settings(bool hour_24);
 
+/* The weeks of moods that scenarios.c pretends there are: this one, the one before it, and so on. Without any, the date is
+ * unknown and no day has a mood */
+#define UI_SIM_WEEKS 3
+extern ui_mood_week_t ui_sim_weeks[UI_SIM_WEEKS];
+extern int ui_sim_week_count;
+
 /* The clock that scenarios.c pretends there is */
 extern ui_date_time_t ui_sim_clock;
 extern bool ui_sim_clock_unknown;

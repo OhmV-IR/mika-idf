@@ -68,6 +68,14 @@ bool ui_event_mood_choose(ui_mood_t mood)
     ui_sim_asked.mood = mood;
     return true;
 }
+ui_mood_week_t ui_sim_weeks[UI_SIM_WEEKS];
+int ui_sim_week_count;
+bool ui_event_mood_week(int weeks_ago, ui_mood_week_t * week)
+{
+    if(weeks_ago >= ui_sim_week_count) return false;
+    *week = ui_sim_weeks[weeks_ago];
+    return true;
+}
 void ui_event_factory_reset(void) { ui_sim_asked.resets++; }
 /* The clock, at the time of the Figma frames of ClockSettingsScreen */
 ui_date_time_t ui_sim_clock = { 2026, 12, 26, 14, 41 };
@@ -543,6 +551,11 @@ static lv_obj_t * message_confirm(void)
 {
     return message("Factory reset?", "This erases your settings, Wi-Fi, alarms and to-dos. Music on the SD card stays.",
                    "Erase", "Cancel");
+}
+
+static lv_obj_t * message_clear_moods(void)
+{
+    return message("Clear moods?", "This erases every mood you have saved. I cannot bring them back.", "Clear", "Cancel");
 }
 
 static lv_obj_t * message_forget_network(void)
@@ -1079,6 +1092,54 @@ static lv_obj_t * mood_saved_sad(void) { return mood_saved(84); }
 static lv_obj_t * mood_saved_neutral(void) { return mood_saved(180); }
 static lv_obj_t * mood_saved_happy(void) { return mood_saved(276); }
 
+/* ---- MoodChartScreen ---- */
+#define SAD     UI_MOOD_SAD
+#define NEUTRAL UI_MOOD_NEUTRAL
+#define HAPPY   UI_MOOD_HAPPY
+
+static lv_obj_t * mood_chart(ui_mood_week_t week)
+{
+    ui_sim_weeks[0] = week;
+    ui_sim_week_count = 1;
+    return open(&ui_MoodChartScreen);
+}
+
+static lv_obj_t * mood_chart_full(void)
+{
+    return mood_chart((ui_mood_week_t){ .moods = { SAD, NEUTRAL, HAPPY, NEUTRAL, HAPPY, HAPPY, SAD }, .days = 7, .present = true });
+}
+
+static lv_obj_t * mood_chart_partly(void)
+{
+    return mood_chart((ui_mood_week_t){ .moods = { HAPPY, NEUTRAL }, .days = 4, .present = true, .earlier = true });
+}
+
+static lv_obj_t * mood_chart_earlier(void)
+{
+    return mood_chart((ui_mood_week_t){ .moods = { NEUTRAL, UI_MOOD_NONE, HAPPY, HAPPY, HAPPY, UI_MOOD_NONE, SAD }, .days = 7,
+                                        .earlier = true, .first = { 12, 14 }, .last = { 12, 20 } });
+}
+
+/* Not in Figma: every ring, the widest dates, and today on the last line, above the button */
+static lv_obj_t * mood_chart_missed(void)
+{
+    return mood_chart((ui_mood_week_t){ .days = 7, .earlier = true, .first = { 11, 30 }, .last = { 12, 6 } });
+}
+
+static lv_obj_t * mood_chart_sunday(void)
+{
+    return mood_chart((ui_mood_week_t){ .days = 7, .present = true, .earlier = true });
+}
+
+static lv_obj_t * mood_chart_nothing(void)
+{
+    ui_sim_week_count = 0;
+    return open(&ui_MoodChartScreen);
+}
+#undef SAD
+#undef NEUTRAL
+#undef HAPPY
+
 /* ---- PlaylistsScreen ----
  * The first is in Figma, with its three names */
 static const ui_playlist_t THREE[] = {
@@ -1335,6 +1396,12 @@ const ui_scenario_t ui_scenarios[] = {
     { "MoodPickerScreen", "saved-sad", mood_saved_sad },
     { "MoodPickerScreen", "change", mood_change },
     { "MoodPickerScreen", "no-date", mood_no_date },
+    { "MoodChartScreen", "default", mood_chart_full },
+    { "MoodChartScreen", "partly", mood_chart_partly },
+    { "MoodChartScreen", "earlier", mood_chart_earlier },
+    { "MoodChartScreen", "missed", mood_chart_missed },
+    { "MoodChartScreen", "sunday", mood_chart_sunday },
+    { "MoodChartScreen", "nothing", mood_chart_nothing },
     { "MessagesScreen", "messages", messages_messages },
     { "MessagesScreen", "empty", messages_empty },
     { "MessagesScreen", "unread", messages_unread },
@@ -1465,6 +1532,7 @@ const ui_scenario_t ui_scenarios[] = {
     { "MessageDialog", "error", message_error },
     { "MessageDialog", "confirm", message_confirm },
     { "MessageDialog", "forget-network", message_forget_network },
+    { "MessageDialog", "clear-moods", message_clear_moods },
     { "MessageDialog", "reset_failed", message_reset_failed },
     { "MessageDialog", "short", message_short },
     { "MessageDialog", "four_lines", message_four_lines },

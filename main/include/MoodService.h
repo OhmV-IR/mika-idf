@@ -11,6 +11,7 @@
  * All functions are quick and safe from any task, but not from an interrupt or the constructor of a global variable.
  */
 #pragma once
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -24,6 +25,15 @@ enum Mood : uint8_t { MOOD_SAD, MOOD_NEUTRAL, MOOD_HAPPY };
 struct MoodDay {
     std::chrono::sys_days day;  // Of local time, as LocalDay_Of gives it
     Mood mood;
+};
+
+// What the chart shows
+struct MoodWeek {
+    std::chrono::sys_days monday;
+    std::array<std::optional<Mood>, 7> moods;  // From Monday to Sunday
+    int days;      // How many of its days have begun. Those after them are in the future
+    bool present;  // This week, so the last day that has begun is today
+    bool earlier;  // A day before this week has a mood
 };
 
 bool Mood_Start();
@@ -50,5 +60,9 @@ std::vector<MoodDay> Mood_Days();
 // If any day has a mood, so that there is something to see in the chart
 bool Mood_HasHistory();
 
-// Erases the moods of all days
+// The present week, or the one so many weeks before it. Empty if no day in it or before it has a mood, except for the present
+// week. While the date is unknown, it counts from the last day that has a mood, and no week is the present one
+std::optional<MoodWeek> Mood_Week(int weeks_ago);
+
+// Erases the moods of all days, also from a saved file that could not be read
 void Mood_Clear();

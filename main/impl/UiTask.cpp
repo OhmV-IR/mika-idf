@@ -70,13 +70,28 @@ void ui_event_wifi_forget(const char* name, bool password) {
     s_forget_question = Message_Ask("Forget network?", text, "Forget");
 }
 
-static void Answer(const MessageAnswer& answer) {
-    if (s_forget_question == 0 || answer.question != s_forget_question) {
-        return;  // Somebody else's question
+// The same for clearing the moods
+static uint32_t s_clear_question = 0;
+
+void ui_event_clear_moods(void) {
+    s_clear_question = Message_Ask("Clear moods?", "This erases every mood you have saved. I cannot bring them back.", "Clear");
+}
+
+// True if this is the answer to that question, which is then no longer open
+static bool Is_Answer(const MessageAnswer& answer, uint32_t* question) {
+    if (*question == 0 || answer.question != *question) {
+        return false;
     }
-    s_forget_question = 0;
-    if (answer.confirmed) {
+    *question = 0;
+    return true;
+}
+
+static void Answer(const MessageAnswer& answer) {
+    if (Is_Answer(answer, &s_forget_question) && answer.confirmed) {
         Wifi_Forget(s_forget_name);
+    }
+    if (Is_Answer(answer, &s_clear_question) && answer.confirmed) {
+        Mood_Clear();
     }
 }
 
@@ -181,10 +196,31 @@ static ui_mood_t Mood_Shown(std::optional<Mood> mood) {
     }
 }
 
+bool ui_event_mood_week(int weeks_ago, ui_mood_week_t* week) {
+    const std::optional<MoodWeek> found = Mood_Week(weeks_ago);
+    if (!found) {
+        return false;
+    }
+    for (size_t i = 0; i < found->moods.size(); i++) {
+        week->moods[i] = Mood_Shown(found->moods[i]);
+    }
+    week->days = found->days;
+    week->present = found->present;
+    week->earlier = found->earlier;
+    const std::chrono::year_month_day first(found->monday);
+    const std::chrono::year_month_day last(found->monday + std::chrono::days(6));
+    week->first = {(int)(unsigned)first.month(), (int)(unsigned)first.day()};
+    week->last = {(int)(unsigned)last.month(), (int)(unsigned)last.day()};
+    return true;
+}
+
 static void Show_Mood() {
     time_t utc = 0;
-    ui_MoodPickerScreen_set_today(Clock_Now(&utc), Mood_Shown(Mood_Today()));
+    const ui_mood_t today = Mood_Shown(Mood_Today());
+    ui_MoodPickerScreen_set_today(Clock_Now(&utc), today);
     ui_MoodIntroScreen_set_history(Mood_HasHistory());
+    ui_MoodChartScreen_refresh();
+    ui_AppMenu_set_mood_chosen(today != UI_MOOD_NONE);
 }
 
 static_assert(UI_MAILS_MAX == MOST_MAILS, "The screen must take every message");
