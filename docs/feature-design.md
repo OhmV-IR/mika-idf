@@ -536,6 +536,8 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
   the cross leaves the session, and the arrow skips to the next activity.
 - Breathe is 5 breaths of 4 seconds in and 6 seconds out. Colours lasts 30 seconds or until a tap, and the squiggle one
   pass of about 40 seconds. The other three go at the user's own pace.
+- The spiral is traced from the middle outwards. A dot shows where to go on, also after the finger was lifted. A finger up to
+  40 px (5 mm) beside the line still counts, so small slips do no harm. Further off, the line waits.
 - It has no sound of its own, and music that plays goes on. Alarms and timers still ring.
 - The screen does not dim during a session. After 5 minutes without a touch on an activity that waits for one, the session
   ends by itself, so that a forgotten one cannot drain the battery.

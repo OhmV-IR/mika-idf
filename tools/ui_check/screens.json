@@ -301,6 +301,23 @@
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58773:871"
       }
+    },
+    "RelaxSpiralScreen": {
+      "default": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "129:251"
+      },
+      "tracing": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58775:1006"
+      },
+      "done": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58775:1019"
+      }
     }
   }
 }

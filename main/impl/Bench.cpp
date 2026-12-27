@@ -118,6 +118,39 @@ static BenchAnswer Show_Screen(const BenchWords& words) {
     return {shown, shown ? "" : "there is no such screen"};
 }
 
+// The frames that LVGL drew since the last time somebody asked. Times are in ms
+struct Frames {
+    uint32_t count = 0;
+    uint32_t first = 0;    // When it was ready
+    uint32_t last = 0;
+    uint32_t gap = 0;      // The longest from one to the next
+    uint32_t drawing = 0;  // The longest that one took to draw and send
+};
+
+static Frames s_frames;  // Only the UI task uses it
+
+static void Count_Frame(lv_disp_drv_t*, uint32_t ms, uint32_t) {
+    const uint32_t now = Now_Ms();
+    if (s_frames.count++ == 0) {
+        s_frames.first = now;
+    } else if (now - s_frames.last > s_frames.gap) {
+        s_frames.gap = now - s_frames.last;
+    }
+    s_frames.last = now;
+    s_frames.drawing = ms > s_frames.drawing ? ms : s_frames.drawing;
+}
+
+static BenchAnswer Count_Frames(const BenchWords&) {
+    Frames frames;
+    UsbCommands_OnUi([&] {
+        frames = s_frames;
+        s_frames = {};
+        lv_disp_get_default()->driver->monitor_cb = Count_Frame;  // Counts from the first time that somebody asks
+    });
+    return {true, Bench_Format("count=%" PRIu32 " span=%" PRIu32 " gap=%" PRIu32 " drawing=%" PRIu32, frames.count,
+                         frames.last - frames.first, frames.gap, frames.drawing)};
+}
+
 // ---- Touching ----
 
 struct Place {
@@ -373,6 +406,7 @@ static struct {
     {"open", 0, 0, Open},              // Which screen, overlay and message are open
     {"screen", 1, 1, Show_Screen},     // screen <name>: opens it, without sliding
     {"where", 1, 1, Where},            // where <layer>
+    {"frames", 0, 0, Count_Frames},    // How many frames were drawn since it was last asked, and their times in ms
     {"tap", 1, 2, Tap},                // tap <layer>, or tap <x> <y>
     {"hold", 2, 3, Hold},              // hold <ms> <layer>, or hold <ms> <x> <y>
     {"drag", 5, 5, Drag_Command},      // drag <from x> <from y> <to x> <to y> <ms>

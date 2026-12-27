@@ -1061,6 +1061,23 @@ static lv_obj_t * relax_active(const ui_screen_t * activity)
 
 static lv_obj_t * relax_breathe(void) { return open(&ui_RelaxBreatheScreen); }
 static lv_obj_t * relax_spiral(void) { return open(&ui_RelaxSpiralScreen); }
+
+/* The finger follows the spiral up to this angle, and is then lifted */
+static lv_obj_t * relax_spiral_traced(float end)
+{
+    lv_obj_t * screen = relax_active(&ui_RelaxSpiralScreen);
+    float x = 0, y = 0;
+    for(float angle = 0; angle < end;) {
+        angle = LV_MIN(ui_Spiral_ahead(angle, 30), end);
+        ui_Spiral_point(angle, &x, &y);
+        touch((int)x, (int)y, LV_INDEV_STATE_PRESSED);
+    }
+    for(int i = 0; i < 20; i++) touch((int)x, (int)y, LV_INDEV_STATE_RELEASED);
+    return screen;
+}
+
+static lv_obj_t * relax_spiral_tracing(void) { return relax_spiral_traced(10.21f); }
+static lv_obj_t * relax_spiral_done(void) { return relax_spiral_traced(UI_SPIRAL_END); }
 static lv_obj_t * relax_five_things(void) { return open(&ui_RelaxFiveThingsScreen); }
 static lv_obj_t * relax_colors(void) { return open(&ui_RelaxColorsScreen); }
 static lv_obj_t * relax_numbers(void) { return open(&ui_RelaxNumbersScreen); }
@@ -1088,6 +1105,8 @@ const ui_scenario_t ui_scenarios[] = {
     { "RelaxStartScreen", "default", relax_start },
     { "RelaxBreatheScreen", "default", relax_breathe },
     { "RelaxSpiralScreen", "default", relax_spiral },
+    { "RelaxSpiralScreen", "tracing", relax_spiral_tracing },
+    { "RelaxSpiralScreen", "done", relax_spiral_done },
     { "RelaxFiveThingsScreen", "default", relax_five_things },
     { "RelaxColorsScreen", "prompt", relax_colors },
     { "RelaxNumbersScreen", "default", relax_numbers },
