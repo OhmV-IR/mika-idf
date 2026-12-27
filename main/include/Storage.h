@@ -3,8 +3,8 @@
  * Settings and Wi-Fi networks go in NVS instead, and music stays on the SD card.
  *
  * There are 512 KB in total, so keep files small. A save takes about 0.1 seconds, or a few times that while others are
- * saving, so do not save from the UI task. It also uses 3.5 KB of stack: start a task that saves with 8192 bytes, as
- * Service_StartTask's default is too small.
+ * saving, so do not save from the UI task. Save from a task of Service_StartTaskInPsram: then another task does it, with
+ * a stack that is big enough. From any other task it uses 3.5 KB of that one's stack.
  */
 #pragma once
 #include <cstddef>
@@ -28,7 +28,7 @@ enum StorageLoadResult {
 // Only changes `contents` if the result is STORAGE_LOADED.
 StorageLoadResult Storage_Load(const char* name, std::string* contents);
 
-// How full it is, in bytes. False if it cannot be used.
+// How full it is, in bytes. False if it cannot be used. The caller's stack must be in internal memory.
 bool Storage_GetUsage(size_t* used, size_t* total);
 
 // For the factory reset: erases all user data, also if the storage could not be used. From then on saving and loading

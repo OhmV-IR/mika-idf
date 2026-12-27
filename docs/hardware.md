@@ -212,7 +212,8 @@ to regenerate `sdkconfig` from it.
 | SD card filenames | Up to 255 characters, as UTF-8. FatFS needs `components/SD_Card/long_file_names.h` for names in other scripts, and `readdir` and Arduino's `openNextFile` still cut names at 255 bytes, so list folders with `f_readdir` |
 
 **PSRAM cannot be read or written while flash is being written.** A task that writes flash (NVS, LittleFS,
-updates) needs its stack in internal memory, which is what `xTaskCreate` gives it. An interrupt that must
+updates), or reads it with those, needs its stack in internal memory, which is what `xTaskCreate` and
+`Service_StartTask` give it. A task of `Service_StartTaskInPsram` has `Service_UseFlash`. An interrupt that must
 run during the write needs its code in IRAM and its data in internal memory.
 
 ## Flash layout

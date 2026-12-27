@@ -689,6 +689,10 @@ bool Service_StartTask(const char*, void (*run)(), uint32_t stack_bytes, unsigne
     return true;
 }
 
+bool Service_StartTaskInPsram(const char* name, void (*run)(), uint32_t stack_bytes, unsigned priority) {
+    return Service_StartTask(name, run, stack_bytes, priority);
+}
+
 // ---- The service. In this order: it cannot be started again, as the device can ----
 
 static bool Wait_For(const std::function<bool()>& done, milliseconds longest = 5s) {

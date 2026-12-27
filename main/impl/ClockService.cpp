@@ -250,5 +250,5 @@ static void Clock_Run() {
 }
 
 bool Clock_Start() {
-    return Service_StartTask("Clock", Clock_Run);
+    return Service_StartTaskInPsram("Clock", Clock_Run);
 }
