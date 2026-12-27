@@ -2,6 +2,7 @@
  * Tests for the screen manager, theme and fonts, with a pretend finger. Run by check.py --test.
  * Every screen in SCREENS in main/ui/ui.c is opened and closed 200 times, so new screens are tested too.
  */
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
