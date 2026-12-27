@@ -402,7 +402,7 @@ static void set_title(void)
 static void on_add_songs(lv_event_t * e)
 {
     LV_UNUSED(e);
-    /* TODO(1233): ui_open(&ui_UploadScreen), once there is one */
+    ui_open(&ui_UploadScreen);
 }
 
 static void build_message(void)

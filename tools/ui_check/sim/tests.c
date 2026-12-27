@@ -6503,6 +6503,22 @@ static void A_scan_under_a_finger_chooses_no_song(void)
     CHECK(ui_is_open(&ui_ClockScreen) && ui_sim_songs.plays == 0);  /* Its button opens that */
 }
 
+static void Add_songs_opens_the_upload_page(void)
+{
+    To_the_top();
+    open_library(0, false, NULL);
+    ui_sim_asked = (ui_sim_asked_t) {0};
+    tap(180, 276);
+    wait(600);
+    CHECK(ui_is_open(&ui_UploadScreen) && ui_sim_asked.upload_ons == 1);
+    ui_sim_songs.count = 3;  /* They were added there */
+    SWIPE_RIGHT();
+    ui_LibraryScreen_update(false);
+    wait(100);
+    CHECK(ui_is_open(&ui_LibraryScreen) && top_song() == 1 && ui_sim_asked.upload_offs == 1);
+    CHECK(ui_sim_songs.plays == 0);
+}
+
 static void A_folder_has_its_own_songs_and_place(void)
 {
     To_the_top();
@@ -6735,6 +6751,7 @@ int main(void)
     RUN(The_list_comes_back_to_the_same_songs);
     RUN(Songs_can_be_played_while_the_scan_goes_on);
     RUN(A_scan_under_a_finger_chooses_no_song);
+    RUN(Add_songs_opens_the_upload_page);
     RUN(A_folder_has_its_own_songs_and_place);
     RUN(The_library_panels_lose_no_memory);
     RUN(The_button_opens_the_menu_and_leaves_it_for_home);
