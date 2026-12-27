@@ -193,8 +193,10 @@ static void Alarm_Run() {
     while (true) {
         Event event;
         if (s_inbox.Receive(&event, TICK_MS) && event.type == EVENT_LOW_BATTERY && event.low_battery.shutting_down) {
-            // The shutdown stops the sound and closes down, so the ringing ends here for good
+            // The shutdown stops the sound and closes down, so the ringing ends here for good. Say so, or the screen
+            // that shows it would stay over the good night
             Audio_StopIf(s_sound);
+            Publish(Alarm_List(), {}, Timer_Status());
             return;
         }
         Step();

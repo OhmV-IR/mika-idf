@@ -321,8 +321,9 @@ BOOT is the only button firmware can read.
   The single press goes from `OnEvent` in `main/impl/UiTask.cpp` to `ui_AppMenu_button`. A screen that needs it for
   something else is handled there, not in `Show`, which also gets old events.
 - Any press wakes a dimmed or dark screen and does nothing else. So a double press then counts as a single one.
-- While something rings, a single press is to snooze an alarm, so that a sleepy press cannot switch it off for good, and
-  to stop a finished timer, in place of opening the app menu. `Ringing_Snooze` does both.
+- While something rings, any press snoozes an alarm, so that a sleepy press cannot switch it off for good, and stops a
+  finished timer, and does nothing else. `Ringing_Snooze` does both. `InputService` marks such a press with
+  `event.button.ringing`; whoever acts on presses must leave a marked one alone.
 - To add a button, add it to `Button` in `Events.h` and to `BUTTONS` in `main/impl/InputService.cpp`.
 
 **Limit:** holding BOOT while powering on enters download mode, so the device looks dead until restarted.
@@ -467,6 +468,9 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 - The timer and a snooze are lost at a restart.
 - Ringing beeps quietly at first and louder over 30 seconds, at least at volume 50 also while muted, unless the volume
   limit is lower. Music and radio wait, and go on afterwards.
+- `RingingScreen` covers everything while something rings, also a message, and leaves what it covers as it was. It has
+  Snooze and Stop for an alarm and Stop for the timer; when both ring, the alarm's two buttons with the title "Alarm and
+  timer". The screen is as bright as the brightness setting. `Update_Ringing` in `UiTask.cpp` opens and closes it.
 
 ### Screensaver
 
@@ -475,8 +479,8 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 - It is `ui_Screensaver`, which covers what was open without closing it, so waking shows that as it was, also a list's
   scroll position. A message stays above it. `UiTask.cpp` opens it when the display dims and closes it when it wakes.
 - It does not appear while the screen is kept awake with `Display_KeepAwake`. An open keyboard does that, for up to 15
-  minutes, and so does a file that arrives by upload. A ringing alarm or timer must do it too, with `AWAKE_RINGING`, and
-  call `Display_Wake`. One that is already there when a hold starts stays until something wakes the screen.
+  minutes, and so does a file that arrives by upload. A ringing alarm or timer does it too, with `AWAKE_RINGING`, and
+  calls `Display_Wake`. One that is already there when a hold starts stays until something wakes the screen.
 
 ## Epic 3: Secondary features
 

@@ -287,6 +287,18 @@
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58753:644"
       }
+    },
+    "RingingScreen": {
+      "alarm": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58760:814"
+      },
+      "timer": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58760:823"
+      }
     }
   }
 }

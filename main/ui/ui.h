@@ -40,6 +40,7 @@ extern "C" {
 #include "screens/ui_NowPlayingScreen.h"
 #include "screens/ui_PlaylistsScreen.h"
 #include "screens/ui_QuickSettingsScreen.h"
+#include "screens/ui_RingingScreen.h"
 #include "screens/ui_SettingsScreen.h"
 #include "screens/ui_SettingsTestScreen.h"
 #include "screens/ui_SoundSettingsScreen.h"
@@ -61,6 +62,7 @@ LV_IMG_DECLARE(ui_img_mascot4);
 LV_IMG_DECLARE(ui_img_mascot5);
 LV_IMG_DECLARE(ui_img_mascot_small);
 LV_IMG_DECLARE(ui_img_mascot_settings);
+LV_IMG_DECLARE(ui_img_mascot_alarm);
 LV_IMG_DECLARE(ui_img_speech_bubble);
 LV_IMG_DECLARE(ui_img_todo_bubble);
 LV_IMG_DECLARE(ui_img_todo_mascot);
