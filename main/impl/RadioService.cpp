@@ -214,6 +214,13 @@ std::vector<RadioStation> Radio_Stations() {
     return s_stations;
 }
 
+void Radio_EachStation(const std::function<void(const RadioStation&)>& read) {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    for (const RadioStation& station : s_stations) {
+        read(station);
+    }
+}
+
 void Radio_Play(size_t station) {
     std::lock_guard<std::mutex> lock(s_mutex);
     if (station < s_stations.size()) {

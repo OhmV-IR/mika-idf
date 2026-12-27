@@ -379,6 +379,9 @@ static void Test_Service_Start() {
     CHECK(Radio_Start());
     CHECK(Wait_For([] { return !Radio_Stations().empty(); }));
     CHECK(Radio_Stations() == RadioStations_Builtin());
+    std::vector<RadioStation> each;
+    Radio_EachStation([&each](const RadioStation& station) { each.push_back(station); });
+    CHECK(each == RadioStations_Builtin());
     CHECK(s_largest_stack >= 8192);  // Saving needs it, see Storage.h
     CHECK(s_files["radio.txt"] == RadioStations_Format(RadioStations_Builtin()));
     CHECK(Radio_Status().state == RADIO_STOPPED);

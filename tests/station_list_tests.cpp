@@ -32,7 +32,12 @@ static bool s_wifi = true;
 static std::vector<size_t> s_plays;
 static std::vector<RadioStation> s_removed;
 
-std::vector<RadioStation> Radio_Stations() { return s_stations; }
+// Radio_Stations is not here, because it copies the list to internal memory
+void Radio_EachStation(const std::function<void(const RadioStation&)>& read) {
+    for (const RadioStation& station : s_stations) {
+        read(station);
+    }
+}
 RadioStatus Radio_Status() { return s_status; }
 bool Radio_HasWifi() { return s_wifi; }
 void Radio_Play(size_t station) { s_plays.push_back(station); }
@@ -125,6 +130,12 @@ static void What_was_tapped_plays_also_after_the_list_changed() {
     s_stations = {JAZZ, SALAD};
     CHECK(ui_event_radio_play(2) && s_plays == (std::vector<size_t>{2, 0}));
     CHECK(!ui_event_radio_play(1) && s_plays.size() == 2);
+
+    // Two with one name, and one that is in the list twice
+    const RadioStation other = {SALAD.name, "http://other"};
+    s_stations = {SALAD, other, other};
+    StationList_Show();
+    CHECK(ui_event_radio_play(1) && ui_event_radio_play(2) && s_plays == (std::vector<size_t>{2, 0, 1, 1}));
 }
 
 static void A_station_is_removed_only_after_a_yes() {

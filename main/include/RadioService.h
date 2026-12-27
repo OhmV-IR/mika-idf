@@ -18,6 +18,7 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -27,6 +28,10 @@
 bool Radio_Start();
 
 std::vector<RadioStation> Radio_Stations();
+
+// Calls this for each of them, in their order, without a copy of the list, which takes up to about 10 KB of internal
+// memory. It must be quick and call nothing of the radio.
+void Radio_EachStation(const std::function<void(const RadioStation&)>& read);
 
 // Plays this station of Radio_Stations. Does nothing if there is no such station.
 void Radio_Play(size_t station);
