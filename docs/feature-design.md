@@ -63,6 +63,7 @@ Services do the work and publish events; screens show state and send commands. O
 | Mood | When to ask for a mood, and the mood of each day |
 | Settings | Saved preferences, written a few seconds after the last change |
 | Mailbox | The messages that the device leaves, and the days in a row that the to-do list was finished |
+| Weather | The weather now, and the place that it is for |
 | System | How full the storage is, and the factory reset |
 
 **Adding a service.** Clock (`main/impl/ClockService.cpp`) is the shortest example.
@@ -527,7 +528,7 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 | Messages | Built-in encouragement and reminders, see "Messages from the device" below |
 | Relax activities | See "Relax" below |
 | Colour picker and themes | Unlocked by finishing the to-do list, see "Colours" below |
-| Weather | Needs an online service and a location |
+| Weather | See "Weather" below |
 | Calendar | Needs access to an online calendar. A private calendar link is far simpler than an account sign-in |
 | Spotify, AirPlay | See below |
 | Phone app over Bluetooth LE | A separate app project. Remote control only; files stay on Wi-Fi, because Bluetooth LE takes 1 to 2 minutes per song |
@@ -624,6 +625,44 @@ The phases and times are in `main/ui/ui_relax_logic.c`, which `tests/relax_tests
 - Unlocked for good once the whole to-do list was finished 7 days in a row, on any weekdays. Until then
   `ColorPickerScreen:locked` shows how many days in a row there are now. `Mailbox_ColoursUnlocked` and
   `Mailbox_TodoStreak` in `main/include/MailboxService.h` tell both.
+
+### Weather
+
+- `WeatherScreen`, in the app menu, shows the weather now: the place, the sky, the temperature, how old that is, and what
+  the mascot makes of it. No forecast. `main/include/WeatherService.h` describes the service behind it.
+- **The place** is that of the internet connection, looked up after connecting, once a day and on another network. A tap on
+  it leads to `WeatherSettingsScreen`, where a city can be chosen instead by typing its name. It is then kept in the
+  settings, and nothing is looked up about the connection. Behind a VPN the automatic place can be wrong, as with the zone.
+- Celsius, or Fahrenheit with the switch on `WeatherSettingsScreen` (`SETTING_FAHRENHEIT`).
+- **When it is asked for:** after connecting, and then every 30 minutes. After a failure again after 1 minute, then twice as
+  long each time up to 30, and every minute while the screen is open.
+- **Old data:** the screen always says how old the weather is. From 45 minutes on the mascot also says that it could not
+  look. After 24 hours it is no longer shown. Without internet nothing is tried and no message appears.
+- It is kept in memory only. Writing it to flash every half hour could disturb sound, for something that is old after a
+  restart anyway. The chosen city is written once.
+- **Memory:** a request takes about 5 KB of internal memory for less than a second, and all of it comes back. The rest,
+  such as the 16 KB buffers of the encryption and the task's stack, is in PSRAM. With less than 6 KB free, the request is
+  skipped and tried again later. Measured with the real code in Espressif's emulator, where another 6 KB went to the
+  packets of its network card. On the board those are Wi-Fi's, which are in PSRAM too. Not measured on the board yet, which
+  `python tools/bench/bench.py run 1252` does.
+- The task has the lowest priority of all services, because the encryption keeps the processor busy.
+
+**Weather service: [Open-Meteo](https://open-meteo.com)**. It is asked over HTTPS, without a key or account, for
+`https://api.open-meteo.com/v1/forecast` with the latitude and longitude, rounded to about a kilometre. Cities are looked up
+at `https://geocoding-api.open-meteo.com/v1/search`, with only the name that was typed. Its terms, read 2026-12-27:
+
+| Where | What it says |
+|---|---|
+| [Terms](https://open-meteo.com/en/terms) | The free service is for non-commercial use, such as private apps without advertisements or subscriptions. Fewer than 10,000 requests a day, 5,000 an hour, 600 a minute and 300,000 a month. This device makes about 50 a day. No guarantee. Logs with the requests, which can have the coordinates, are kept for up to 90 days |
+| [Licence](https://open-meteo.com/en/licence) | The data is under CC BY 4.0, and its source must be named next to it. `WeatherScreen` does, and so does "Weather data" under About, which also names [GeoNames](https://www.geonames.org), where the cities are from |
+
+The place of the connection is from the same service as the time zone, [ipwho.is](https://ipwho.is), as
+`https://ipwho.is/?fields=success,city,latitude,longitude`. Its terms are under "Time zone".
+
+Looked at and not chosen: [MET Norway](https://api.met.no/doc/TermsOfService), which wants a way to contact the maker in every
+request, and that would be public here.
+
+If the device is ever sold, or shows advertisements, another service or a paid plan is needed.
 
 ### Frames that are not used
 

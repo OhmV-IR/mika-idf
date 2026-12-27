@@ -119,6 +119,20 @@ typedef struct {
 } ui_sim_colours_t;
 extern ui_sim_colours_t ui_sim_colours;
 
+/* The weather, the place and the cities that scenarios.c pretends there are, and what the screens asked for */
+typedef struct {
+    ui_weather_t now;
+    bool watched, fahrenheit;
+    ui_weather_place_t place;
+    ui_cities_t search;
+    const ui_city_t * cities;
+    int count;
+    int searches, chosen;   /* How often, and the city that was chosen last, or -1 */
+    char name[64];          /* The last one that was looked for */
+} ui_sim_weather_t;
+extern ui_sim_weather_t ui_sim_weather;
+void ui_sim_weather_reset(void);  /* The ready frame in Figma */
+
 /* The clock that scenarios.c pretends there is */
 extern ui_date_time_t ui_sim_clock;
 extern bool ui_sim_clock_unknown;

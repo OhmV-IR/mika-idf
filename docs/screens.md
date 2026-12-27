@@ -3,7 +3,7 @@
 Status: work packages created in OpenProject (project `mika-idf`). Figma is the source of truth for layout; this list
 only names and describes. Epics are explained in [feature-design.md](feature-design.md).
 
-- **Drawn in Figma** (45): one LVGL ticket each.
+- **Drawn in Figma** (49): one LVGL ticket each.
 - **Not drawn yet** (1): one Figma ticket and one LVGL ticket each.
 
 ## Drawn in Figma
@@ -23,7 +23,7 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | `WifiStatusScreen` | 1 | 58730:538, 58730:550, 58730:559 | Joining a network. States: `connecting`, `connected`, `failed`. `failed` says why: "Wrong password" / "Check it and try again.", "Not found" / "Is it on and nearby?", or "No internet" / "Is the router online?". Limits: title 240 px, message one line of 280 px. After a wrong password, "Retry" asks for it again on `KeyboardScreen` |
 | `WelcomeScreen` | 2 | 129:273 | Handwritten "hello" shown at startup |
 | `NowPlayingScreen` | 2 | 129:266, 58756:774, 58756:847, 58762:778 | Home. Title, album art, controls with shuffle and repeat, and progress. Drawn playing; the hidden `PlayButton` layer is for paused. Radio states: `live` (58756:774: station name, current song, or no line if the station sends none, and "Live" instead of the progress bar; no shuffle or repeat; the centre button stops), `connecting` (58756:847) and `stopped` (58762:778: the centre button plays again; no song line, waveform or "Live". Also after a failure, behind its message). The waveform and speech bubble are decoration. Built without a frame: `paused`, `nothing-playing`, `no-card`, `unreadable-card`, `searching`, `no-songs` and the small battery and Wi-Fi icons |
-| `AppMenuScreen` | 2 | 58757:719, 58757:720 | All features, opened by the button, as pages of 3 x 3. Swipe left for `page-2`; swipe right is back, from `page-2` to `page-1` and from `page-1` out of the menu. Only features that exist are shown, filling the places in order, so there is one page without dots while there are nine or fewer. States: `page-1` (playlists, songs, cover flow, radio, upload, to-do, alarm, timer, settings), `page-2` (the Epic 3 entries: mood, messages, relax, colours). Entries are `AppMenuEntry` (58757:714), whose description gives the sizes |
+| `AppMenuScreen` | 2 | 58757:719, 58788:1300 | All features, opened by the button, as pages of 3 x 3. Swipe left for `page-2`; swipe right is back, from `page-2` to `page-1` and from `page-1` out of the menu. Only features that exist are shown, filling the places in order, so there is one page without dots while there are nine or fewer. States: `page-1` (playlists, songs, cover flow, radio, upload, to-do, alarm, timer, settings), `page-2` (the Epic 3 entries: mood, messages, relax, colours, weather; it replaces 58757:720). The examples `unread` and `theme-rose` are from before there was a weather entry. Entries are `AppMenuEntry` (58757:714), whose description gives the sizes |
 | `UploadScreen` | 2 | 58752:643, 58752:650, 58752:661, 58752:670 | Add music from a phone or computer: QR code, address and PIN. States: `ready`, `uploading` (file name, progress, files added), `hotspot` (the QR code joins the device's Wi-Fi; name, password, address and PIN), `no-card`. In LVGL, `QrCode` is a real code for the address or network. Built without a frame: `starting` (looking for Wi-Fi) and `unreadable_card` |
 | `CoverFlowScreen` | 2 | 129:259 | Swipeable album covers. An album is a folder of the card with songs. The bar shows which album is in the middle and can be dragged, and a tap on the middle cover plays it. To stay smooth, covers are not scaled as they move: the one nearest the middle is large and the others small |
 | `PlaylistsScreen` | 2 | 129:271 | List of playlists, which are SD card folders |
@@ -51,6 +51,10 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | `MoodIntroScreen` | 3 | 129:263, 58773:878, 58773:886 | "It will only take 1 minute" prompt. States: `default` (from the app menu, before there is any history), `asked` (it opened by itself: "Not today") and `from-menu` ("See chart"). A tap anywhere but on the button starts. In LVGL `asked` is a screen of its own, `MoodAskedScreen` |
 | `MoodPickerScreen` | 3 | 129:262, 58773:894, 58773:910, 58773:926, 58773:942, 58773:957 | Sad, neutral or happy face. States: `default`, `saved-happy`, `saved-neutral`, `saved-sad`, `change` (today already has a mood) and `no-date` |
 | `MoodChartScreen` | 3 | 129:264, 58774:882, 58774:919 | The week's moods, one face per day. States: `default` (a full week, with nothing earlier), `partly` (missed, today and future days) and `earlier` (with its dates) |
+| `WeatherScreen` | 3 | 58787:1085, 58787:1107, 58787:1131, 58787:1148, 58787:1167, 58787:1172, 58787:1185, 58787:1192 | The weather now, opened from the app menu. The place at the top leads to `WeatherSettingsScreen`. States: `ready`, `sunny`, `cold-night` (at 0 °C or less the mascot is cold), `old` (says why there is no newer one), `loading`, `no-wifi`, `no-place` (the internet connection does not tell where it is) and `no-answer`. The pictures are the component set `WeatherIcon` (58787:1078), baked at 104 px. The place is at most 144 px wide and ends in dots. Not in Figma: what the mascot says about the other kinds of weather |
+| `WeatherSettingsScreen` | 3 | 58788:1056 | The place, and the switch for Fahrenheit. The mascot is right below the rows, as on the next two |
+| `WeatherPlaceScreen` | 3 | 58788:1087, 58788:1151 | Where the weather is for. States: `automatic` and `by-hand`, which has a row for the chosen city. "Choose a city" opens `KeyboardScreen` |
+| `WeatherCityScreen` | 3 | 58788:1216, 58788:1281, 58788:1286, 58788:1293 | The cities of the name that was typed, up to 8. States: `list`, `searching`, `none` and `no-answer` |
 | `RelaxStartScreen` | 3 | 129:260 | "Ready to relax", tap to start |
 | `RelaxSpiralScreen` | 3 | 129:251, 58775:1006, 58775:1019 | Trace the spiral with your finger, from the middle outwards. States: `default` (the instruction), `tracing`, `done` |
 | `RelaxColorsScreen` | 3 | 58775:1051, 58775:1055 | Name all the colours in a vivid image. States: `prompt` (replaces 129:252, whose text is hard to read on the picture), `looking`. The picture is baked, 360 x 360 in RGB565: 259,200 bytes (253 KB) of flash. Its grain hides the steps between the colours of RGB565 |
@@ -68,8 +72,8 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | `BluetoothDevicesScreen` | 4 | Scan, pair and connect, with headphone battery |
 
 Weather and calendar (Epic 3) appear on the original quick settings design, kept as the frame
-`QuickSettingsScreen original (Epic 3)` (58698:251). It still uses Apple's fonts, so do not import it. Decide then whether
-they get their own screens.
+`QuickSettingsScreen original (Epic 3)` (58698:251). It still uses Apple's fonts, so do not import it. The weather got
+screens of its own instead. Decide about the calendar when it is built.
 
 ## Style for new screens
 
@@ -90,7 +94,7 @@ they get their own screens.
 - The radio, playing and stop icons are the components `Icon/radio` (58756:646), `Icon/playing` (58756:649) and `Icon/stop`
   (58756:652), from Google's Material icons.
 - The app menu icons are `Icon/radio` and, in the same style, `Icon/playlists`, `songs`, `cover-flow`, `upload`, `to-do`,
-  `alarm`, `timer`, `settings`, `mood`, `messages`, `relax` and `colours` (58757:680 to 58757:713).
+  `alarm`, `timer`, `settings`, `mood`, `messages`, `relax` and `colours` (58757:680 to 58757:713), and `weather` (58787:1082).
 - Lists of alarms use `AlarmRow` (58760:776), with the states `on` and `off`.
 - Lists of songs use `SongRow` (58759:743), with the states `idle` and `playing`.
 - Lists of networks use `WifiRow` (58730:457) and `WifiSignal` (58730:405). Their descriptions say how they behave.
@@ -102,7 +106,7 @@ timer or alarm, which are both not needed; a loose draft message, an alarm icon,
 
 | Font | Used for | Action |
 |---|---|---|
-| **Mogra Regular** | Nearly all text | Converted in 12 sizes. From [Google Fonts](https://fonts.google.com/specimen/Mogra) |
+| **Mogra Regular** | Nearly all text | Converted in 12 sizes, and the digits for a temperature at 64 px. From [Google Fonts](https://fonts.google.com/specimen/Mogra) |
 | **Festive Regular** | "hello" on `WelcomeScreen` | Converted at 78.75 px. From [Google Fonts](https://fonts.google.com/specimen/Festive) |
 | SF Pro, SF Compact | Only the kept copy of the original quick settings | Do not use. Apple licenses them for Apple platforms |
 | Roboto | A leftover number scroller | Not needed; use Mogra |

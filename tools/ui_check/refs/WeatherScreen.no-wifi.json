@@ -1,0 +1,84 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Title",
+      "type": "text",
+      "box": [
+        60.0,
+        15.0,
+        240.0,
+        34.0
+      ]
+    },
+    {
+      "name": "Mascot",
+      "type": "rounded-rectangle",
+      "box": [
+        72.0,
+        60.0,
+        90.0,
+        101.25
+      ]
+    },
+    {
+      "name": "Message",
+      "type": "text",
+      "box": [
+        40.0,
+        174.0,
+        280.0,
+        54.0
+      ]
+    },
+    {
+      "name": "MainButton",
+      "type": "frame",
+      "box": [
+        105.0,
+        248.0,
+        150.0,
+        48.0
+      ]
+    },
+    {
+      "name": "MainLabel",
+      "type": "text",
+      "box": [
+        131.5,
+        260.0,
+        97.0,
+        24.0
+      ]
+    },
+    {
+      "name": "WifiSymbol",
+      "type": "instance",
+      "box": [
+        186.0,
+        62.0,
+        84.0,
+        84.0
+      ]
+    },
+    {
+      "name": "NoWifiMark",
+      "type": "frame",
+      "box": [
+        252.0,
+        120.0,
+        36.0,
+        36.0
+      ]
+    }
+  ]
+}

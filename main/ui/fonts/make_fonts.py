@@ -38,6 +38,14 @@ CHARACTERS = "0x20-0x7E, 0x20=>0xA0, 0xA1-0x17F, 0x2013, 0x2014, 0x2018-0x201E, 
 CURVED_TITLES = ["Cover flow", "TO DO LIST", "How is your", "Messages", "Tap to start"]
 CURVED_TITLE_SIZE = 56.25
 
+# The temperature on WeatherScreen, which needs only these letters
+TEMPERATURE = "-0123456789\u00B0"
+TEMPERATURE_SIZE = 64
+
+
+def only(letters):
+    return ", ".join(hex(ord(letter)) for letter in sorted(set(letters)))
+
 
 def table(font, tag):
     """Where a table of the .ttf file starts."""
@@ -93,7 +101,9 @@ def main():
         if not wanted or str(int(size + 0.5)) in wanted:
             make(family, size, spacing=spacing)
     if not wanted or str(int(CURVED_TITLE_SIZE + 0.5)) in wanted:
-        make("Mogra", CURVED_TITLE_SIZE, ", ".join(hex(ord(letter)) for letter in sorted(set("".join(CURVED_TITLES)))))
+        make("Mogra", CURVED_TITLE_SIZE, only("".join(CURVED_TITLES)))
+    if not wanted or str(TEMPERATURE_SIZE) in wanted:
+        make("Mogra", TEMPERATURE_SIZE, only(TEMPERATURE))
 
 
 if __name__ == "__main__":

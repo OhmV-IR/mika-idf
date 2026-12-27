@@ -4758,6 +4758,7 @@ static void Every_menu_entry_opens_its_screen_and_swipes_back(void)
         {180, 84, &ui_MessagesScreen},
         {270, 84, &ui_RelaxStartScreen},
         {90, 174, &ui_ColorPickerScreen},
+        {180, 174, &ui_WeatherScreen},
     };
     ui_AppMenu_button();
     wait(600);
@@ -6898,6 +6899,177 @@ static void The_station_list_stays_where_it_was_when_it_changes(void)
     TAP_ROW(0);
     CHECK(ui_sim_asked.station == 10);
     open_stations(6, true);
+}
+
+/* ---- WeatherScreen, and the screens that it leads to ---- */
+static void open_weather(ui_weather_state_t state)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_screen_forget_history();
+    ui_sim_weather_reset();
+    ui_sim_weather.now.state = state;
+    ui_open_now(&ui_WeatherScreen);
+    wait(100);
+}
+
+static void leave_weather(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    wait(100);
+    ui_sim_weather_reset();
+}
+
+static void The_weather_is_watched_and_follows_changes(void)
+{
+    open_weather(UI_WEATHER_LOADING);
+    CHECK(ui_sim_weather.watched && READS("Weather") && READS("Looking outside..."));
+    ui_sim_weather.now.state = UI_WEATHER_READY;
+    wait(600);
+    CHECK(READS("Vancouver") && READS("9\xC2\xB0") && READS("Light rain") && READS("10 minutes ago"));
+    CHECK(READS("Take an\numbrella!") && READS("Weather data by Open-Meteo.com") && !READS("Looking outside..."));
+
+    /* Nothing is drawn again while nothing changes */
+    s_sent = 0;
+    wait(3000);
+    CHECK(s_sent == 0);
+    ui_sim_weather.now.age_minutes = 11;
+    wait(600);
+    CHECK(READS("11 minutes ago") && s_sent > 0 && s_sent < W * 40);
+
+    ui_sim_weather.now.state = UI_WEATHER_NO_WIFI;
+    wait(600);
+    CHECK(READS("The weather\nneeds Wi-Fi.") && !READS("Light rain"));
+    leave_weather();
+    CHECK(!ui_sim_weather.watched);
+}
+
+static void The_age_of_the_weather_is_told(void)
+{
+    static const struct { uint32_t minutes; bool late, connected; const char * age, * words; } AGE[] = {
+        { 0, false, true, "Just now", "Take an\numbrella!" },
+        { 1, false, true, "1 minute ago", "Take an\numbrella!" },
+        { 59, true, true, "59 minutes ago", "I got no\nanswer. :(" },
+        { 40, false, false, "40 minutes ago", "Take an\numbrella!" },
+        { 60, true, false, "From 1 hour ago, no Wi-Fi", "I cannot\nlook. :(" },
+        { 23 * 60 + 59, true, false, "From 23 hours ago, no Wi-Fi", "I cannot\nlook. :(" },
+    };
+    open_weather(UI_WEATHER_READY);
+    for(size_t i = 0; i < sizeof(AGE) / sizeof(AGE[0]); i++) {
+        ui_sim_weather.now.age_minutes = AGE[i].minutes;
+        ui_sim_weather.now.late = AGE[i].late;
+        ui_sim_weather.now.connected = AGE[i].connected;
+        wait(600);
+        CHECK(READS(AGE[i].age) && READS(AGE[i].words));
+    }
+    leave_weather();
+}
+
+static void A_weather_without_an_answer_says_what_to_do(void)
+{
+    open_weather(UI_WEATHER_NO_ANSWER);
+    CHECK(READS("I got no answer.\nI will try again\nin a minute."));
+    open_weather(UI_WEATHER_NO_WIFI);
+    tap_at(180, 272);
+    CHECK(ui_is_open(&ui_WifiListScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_WeatherScreen));
+    open_weather(UI_WEATHER_NO_PLACE);
+    CHECK(READS("I cannot find\nout where\nwe are."));
+    tap_at(180, 276);
+    CHECK(ui_is_open(&ui_WeatherPlaceScreen));
+
+    /* The weather comes while a finger is on the button, and nothing is pressed */
+    open_weather(UI_WEATHER_NO_PLACE);
+    press(180, 276);
+    ui_sim_weather.now.state = UI_WEATHER_READY;
+    wait(1000);
+    lift();
+    CHECK(ui_is_open(&ui_WeatherScreen) && READS("Light rain"));
+    leave_weather();
+}
+
+static void The_place_leads_to_the_weather_settings(void)
+{
+    open_weather(UI_WEATHER_READY);
+    tap_at(180, 38);
+    CHECK(ui_is_open(&ui_WeatherSettingsScreen));
+    tap_at(180, ROW_Y(1));
+    CHECK(ui_sim_weather.fahrenheit);
+    tap_at(180, ROW_Y(1));
+    CHECK(!ui_sim_weather.fahrenheit);
+    s_sent = 0;
+    wait(1500);
+    CHECK(s_sent == 0);
+    lv_snprintf(ui_sim_weather.place.found, sizeof(ui_sim_weather.place.found), "Oslo");
+    wait(600);
+    CHECK(s_sent > 0);  /* The row shows it */
+    tap_at(180, ROW_Y(0));
+    CHECK(ui_is_open(&ui_WeatherPlaceScreen));
+    swipe(80, 330, 280, 330);
+    CHECK(ui_is_open(&ui_WeatherSettingsScreen));
+    leave_weather();
+}
+
+static void A_city_is_typed_and_chosen(void)
+{
+    open_weather(UI_WEATHER_READY);
+    tap_at(180, 38);
+    tap_at(180, ROW_Y(0));
+    tap_at(180, ROW_Y(1));  /* Choose a city */
+    CHECK(ui_is_open(&ui_KeyboardScreen));
+    type("  ");
+    TAP_RETURN();
+    wait(500);
+    CHECK(ui_sim_weather.searches == 0 && ui_is_open(&ui_WeatherPlaceScreen));
+
+    tap_at(180, ROW_Y(1));
+    type("Vancouver");
+    TAP_RETURN();
+    wait(600);
+    CHECK(ui_sim_weather.searches == 1 && strcmp(ui_sim_weather.name, "Vancouver") == 0);
+    CHECK(ui_is_open(&ui_WeatherCityScreen) && READS("Looking for\nthat city..."));
+    ui_sim_weather.search = UI_CITIES_NONE;
+    wait(600);
+    CHECK(READS("I do not know\na city with\nthat name."));
+
+    tap_at(180, 276);  /* Try again, from here */
+    CHECK(ui_is_open(&ui_KeyboardScreen));
+    type("van");
+    TAP_RETURN();
+    wait(600);
+    CHECK(ui_sim_weather.searches == 2 && ui_is_open(&ui_WeatherCityScreen) && READS("Looking for\nthat city..."));
+    ui_sim_weather.search = UI_CITIES_FOUND;
+    wait(600);
+    CHECK(READS("Which one?"));
+    tap_at(180, ROW_Y(1));
+    CHECK(ui_sim_weather.chosen == 1 && !ui_sim_weather.place.automatic && ui_is_open(&ui_WeatherScreen));
+
+    /* Going back does not lead through the steps again */
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_WelcomeScreen) || ui_is_open(&ui_WeatherScreen));
+    CHECK(!ui_is_open(&ui_WeatherCityScreen) && !ui_is_open(&ui_WeatherPlaceScreen));
+
+    /* Back to automatic: the row of the chosen city goes away, and the last one takes its place */
+    ui_open_now(&ui_WeatherPlaceScreen);
+    tap_at(180, ROW_Y(1));
+    CHECK(!ui_is_open(&ui_KeyboardScreen) && !ui_sim_weather.place.automatic);
+    tap_at(180, ROW_Y(0));
+    CHECK(ui_sim_weather.place.automatic);
+    tap_at(180, ROW_Y(1));
+    CHECK(ui_is_open(&ui_KeyboardScreen));
+    leave_weather();
+}
+
+static void Cities_that_are_gone_are_not_chosen(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_sim_weather_reset();
+    ui_open_now(&ui_WeatherCityScreen);
+    wait(100);
+    ui_sim_weather.count = 1;
+    tap_at(180, ROW_Y(2));
+    CHECK(ui_sim_weather.chosen == -1 && ui_is_open(&ui_WeatherCityScreen));
+    leave_weather();
 }
 
 /* ---- CoverFlowScreen ---- */
@@ -9704,6 +9876,12 @@ int main(void)
     RUN(Without_wifi_or_stations_it_says_what_to_do);
     RUN(Without_stations_it_leads_to_the_upload_page_and_back);
     RUN(The_station_list_stays_where_it_was_when_it_changes);
+    RUN(The_weather_is_watched_and_follows_changes);
+    RUN(The_age_of_the_weather_is_told);
+    RUN(A_weather_without_an_answer_says_what_to_do);
+    RUN(The_place_leads_to_the_weather_settings);
+    RUN(A_city_is_typed_and_chosen);
+    RUN(Cities_that_are_gone_are_not_chosen);
     RUN(Covers_follow_the_finger_and_snap_with_the_title);
     RUN(Covers_go_on_after_a_flick_and_stop_at_the_ends);
     RUN(Only_a_tap_on_the_middle_cover_plays_its_album);

@@ -1,12 +1,22 @@
 #include "WeatherDriver.h"
 
+#include <cstdio>
+
 #include "esp_crt_bundle.h"
+#include "esp_heap_caps.h"
 #include "esp_http_client.h"
 
 static constexpr int TIMEOUT_MS = 10000;
 static constexpr size_t MOST = 64 * 1024;  // The answer about a large city has all its postal codes
+// The connection itself takes about 5 KB of internal memory for less than a second, and all else is in PSRAM. With less than
+// this it would still work, but leave next to nothing for Wi-Fi and sound, so the weather waits.
+static constexpr size_t LEAST_INTERNAL = 6 * 1024;
 
 bool WeatherDriver_Get(const char* url, PsramString* answer) {
+    if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) < LEAST_INTERNAL) {
+        printf("Weather: too little internal memory to ask now\n");
+        return false;
+    }
     esp_http_client_config_t config = {};
     config.url = url;
     config.timeout_ms = TIMEOUT_MS;

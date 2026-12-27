@@ -28,6 +28,7 @@
 #include "Touch_CST816.h"
 #include "UploadService.h"
 #include "UsbCommands.h"
+#include "WeatherService.h"
 #include "ui.h"
 #include "ui_bench.h"
 
@@ -55,6 +56,7 @@ static const KnownSetting SETTINGS[] = {
     Known<SETTING_HOUR_24>("hour_24"),
     Known<SETTING_TIMER_CUSTOM>("timer_custom"),
     Known<SETTING_THEME>("theme"),
+    Known<SETTING_FAHRENHEIT>("fahrenheit"),
 };
 
 static FakeTouch s_touch;
@@ -319,6 +321,30 @@ static BenchAnswer Zone(const BenchWords& words) {
     return {true, Bench_Format("automatic=%d zone=%s", choice.automatic ? 1 : 0, choice.zone.c_str())};
 }
 
+static const char* const WEATHER[] = {"loading", "ready", "no_wifi", "no_place", "no_answer"};  // By WeatherState
+static const char* const CITIES[] = {"searching", "found", "none", "not_asked"};              // By WeatherSearch
+
+// Without the name of the place, because the answers end up in logs
+static BenchAnswer Weather(const BenchWords& words) {
+    int32_t number = 0;
+    if (words.size() == 2 && words[1] == "auto") {
+        Weather_SetAutomatic();
+    } else if (words.size() == 3 && words[1] == "city") {
+        Weather_Search(words[2]);
+    } else if (words.size() == 3 && words[1] == "choose") {
+        if (!Bench_Number(words[2], &number) || !Weather_ChooseCity(number)) {
+            return {false, "no such city"};
+        }
+    } else if (words.size() > 1) {
+        return {false, "weather, weather auto, weather city <name> or weather choose <number>"};
+    }
+    const WeatherInfo info = Weather_Get();
+    return {true, Bench_Format("state=%s automatic=%d place=%d tenths=%d code=%d minutes=%u late=%d search=%s cities=%d",
+                               WEATHER[info.state], Weather_GetPlaces().automatic ? 1 : 0, info.place.empty() ? 0 : 1,
+                               info.report.tenths, info.report.code, (unsigned)info.age_minutes, info.late ? 1 : 0,
+                               CITIES[Weather_SearchState()], Weather_CityCount())};
+}
+
 // ---- What rings, and uploads ----
 
 // timer <seconds> starts it, and timer 0 cancels it
@@ -542,6 +568,7 @@ static struct {
     {"clock", 0, 2, Bench_Clock},      // The time. clock set <seconds since 1970>: as by hand. clock forget: the clock chip
                                        // loses the time, as without power, but the device still has it until it restarts
     {"zone", 0, 1, Zone},              // The time zone. zone <name>: as chosen by hand. zone auto
+    {"weather", 0, 2, Weather},        // The weather. weather auto, weather city <name> to look for it, weather choose <number>
     {"timer", 1, 1, Timer},            // timer <seconds>: starts the timer. timer 0: cancels it
     {"sleep", 1, 1, Sleep},            // sleep <seconds>: starts a timer that stops the music. sleep song: after the song
     {"alarm", 2, 2, Alarm_Command},    // alarm <hour> <minute>: rings once

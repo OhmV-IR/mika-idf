@@ -317,6 +317,46 @@ void ui_event_clear_moods(void) { ui_sim_asked.mood_clears++; }
 ui_sim_colours_t ui_sim_colours;
 bool ui_event_colours_unlocked(int * days) { *days = ui_sim_colours.days; return !ui_sim_colours.locked; }
 void ui_event_set_theme(int hue) { ui_sim_colours.themes++; ui_sim_colours.hue = hue; }
+
+/* The weather, as in the frames of WeatherScreen and the screens that it leads to */
+#define WEATHER_READY {.state = UI_WEATHER_READY, .place = "Vancouver", .sky = UI_SKY_RAIN, .text = "Light rain", \
+                       .degrees = 9, .age_minutes = 10, .connected = true}
+static const ui_city_t VANCOUVERS[] = {
+    { "Vancouver", "British Columbia, Canada" },
+    { "Vancouver", "Washington, United States" },
+    { "Vancouver Island", "British Columbia, Canada" },
+};
+#define WEATHER {.now = WEATHER_READY, .place = {.automatic = true, .found = "Vancouver"}, .search = UI_CITIES_FOUND, \
+                 .cities = VANCOUVERS, .count = 3, .chosen = -1}
+ui_sim_weather_t ui_sim_weather = WEATHER;
+void ui_sim_weather_reset(void) { ui_sim_weather = (ui_sim_weather_t)WEATHER; }
+void ui_event_weather_now(ui_weather_t * weather) { *weather = ui_sim_weather.now; }
+void ui_event_weather_watch(bool watching) { ui_sim_weather.watched = watching; }
+bool ui_event_fahrenheit(void) { return ui_sim_weather.fahrenheit; }
+void ui_event_set_fahrenheit(bool on) { ui_sim_weather.fahrenheit = on; }
+void ui_event_weather_place(ui_weather_place_t * place) { *place = ui_sim_weather.place; }
+void ui_event_weather_automatic(void) { ui_sim_weather.place.automatic = true; }
+void ui_event_city_search(const char * name)
+{
+    ui_sim_weather.searches++;
+    ui_sim_weather.search = UI_CITIES_SEARCHING;
+    lv_snprintf(ui_sim_weather.name, sizeof(ui_sim_weather.name), "%s", name);
+}
+ui_cities_t ui_event_city_state(void) { return ui_sim_weather.search; }
+int ui_event_city_count(void) { return ui_sim_weather.count; }
+bool ui_event_city(int i, ui_city_t * city)
+{
+    if(i < 0 || i >= ui_sim_weather.count) return false;
+    *city = ui_sim_weather.cities[i];
+    return true;
+}
+bool ui_event_city_choose(int i)
+{
+    if(!ui_event_city(i, &ui_sim_weather.place.chosen)) return false;
+    ui_sim_weather.chosen = i;
+    ui_sim_weather.place.automatic = false;
+    return true;
+}
 void ui_event_play_pause(void) { ui_sim_asked.plays++; }
 void ui_event_previous(void) { ui_sim_asked.previous++; }
 void ui_event_next(void) { ui_sim_asked.nexts++; }
@@ -1208,16 +1248,24 @@ static lv_obj_t * todo_long_end(void)
 /* ---- AppMenuScreen ---- */
 static lv_obj_t * menu_page_1(void) { return open(&ui_AppMenuScreen); }
 static lv_obj_t * menu_page_2(void) { return open(&ui_AppMenuPage2); }
+/* The frames of the next two are from before there was an entry for the weather */
+static lv_obj_t * menu_before_weather(void)
+{
+    ui_AppMenu_set_entries(NULL, 13);
+    lv_obj_t * screen = menu_page_2();
+    ui_AppMenu_set_entries(NULL, 0);
+    return screen;
+}
 static lv_obj_t * menu_unread(void)
 {
-    lv_obj_t * screen = menu_page_2();
+    lv_obj_t * screen = menu_before_weather();
     ui_AppMenu_set_unread(1);
     return screen;
 }
 static lv_obj_t * menu_rose(void)
 {
     s_hue = 338;
-    return menu_page_2();
+    return menu_before_weather();
 }
 
 /* ---- MessagesScreen ---- */
@@ -1753,6 +1801,88 @@ static lv_obj_t * stations_full(void)
     return screen;
 }
 
+/* ---- WeatherScreen, and the screens that it leads to ---- */
+static lv_obj_t * weather(ui_weather_t now)
+{
+    ui_sim_weather.now = now;
+    return open(&ui_WeatherScreen);
+}
+static lv_obj_t * weather_without(ui_weather_state_t state) { return weather((ui_weather_t){ .state = state }); }
+
+static lv_obj_t * weather_ready(void) { return weather((ui_weather_t)WEATHER_READY); }
+static lv_obj_t * weather_sunny(void)
+{
+    return weather((ui_weather_t){ .state = UI_WEATHER_READY, .place = "Vancouver", .sky = UI_SKY_CLEAR,
+                                   .text = "Clear sky", .degrees = 24, .connected = true });
+}
+static lv_obj_t * weather_cold_night(void)
+{
+    return weather((ui_weather_t){ .state = UI_WEATHER_READY, .place = "Montr\xC3\xA9" "al", .sky = UI_SKY_PARTLY_CLOUDY,
+                                   .night = true, .text = "Partly cloudy", .degrees = -12, .freezing = true,
+                                   .age_minutes = 25, .connected = true });
+}
+static lv_obj_t * weather_old(void)
+{
+    return weather((ui_weather_t){ .state = UI_WEATHER_READY, .place = "Vancouver", .sky = UI_SKY_SNOW,
+                                   .text = "Light snow", .degrees = -3, .freezing = true, .age_minutes = 3 * 60 + 10,
+                                   .late = true });
+}
+static lv_obj_t * weather_loading(void) { return weather_without(UI_WEATHER_LOADING); }
+static lv_obj_t * weather_no_wifi(void) { return weather_without(UI_WEATHER_NO_WIFI); }
+static lv_obj_t * weather_no_place(void) { return weather_without(UI_WEATHER_NO_PLACE); }
+static lv_obj_t * weather_no_answer(void) { return weather_without(UI_WEATHER_NO_ANSWER); }
+
+/* The longest of every text. Not in Figma */
+static lv_obj_t * weather_longest(void)
+{
+    return weather((ui_weather_t){ .state = UI_WEATHER_READY, .place = "Llanfairpwllgwyngyllgogerychwyrndrobwll",
+                                   .sky = UI_SKY_THUNDER, .night = true, .text = "Thunder with hail", .degrees = -100,
+                                   .age_minutes = 59, .late = true });
+}
+/* Each picture and saying that no frame has */
+static lv_obj_t * weather_of(ui_sky_t sky, bool night, const char * text)
+{
+    return weather((ui_weather_t){ .state = UI_WEATHER_READY, .place = "Rome", .sky = sky, .night = night, .text = text,
+                                   .degrees = 104, .age_minutes = 1, .connected = true });
+}
+static lv_obj_t * weather_clear_night(void) { return weather_of(UI_SKY_CLEAR, true, "Clear sky"); }
+static lv_obj_t * weather_partly_day(void) { return weather_of(UI_SKY_PARTLY_CLOUDY, false, "Mostly clear"); }
+static lv_obj_t * weather_partly_night(void) { return weather_of(UI_SKY_PARTLY_CLOUDY, true, "Mostly clear"); }
+static lv_obj_t * weather_cloudy(void) { return weather_of(UI_SKY_CLOUDY, false, "Cloudy"); }
+static lv_obj_t * weather_fog(void) { return weather_of(UI_SKY_FOG, false, "Fog"); }
+static lv_obj_t * weather_snow(void) { return weather_of(UI_SKY_SNOW, false, "Snow"); }
+static lv_obj_t * weather_thunder(void) { return weather_of(UI_SKY_THUNDER, false, "Thunderstorm"); }
+
+static lv_obj_t * weather_settings(void) { return open(&ui_WeatherSettingsScreen); }
+static lv_obj_t * weather_place_automatic(void) { return open(&ui_WeatherPlaceScreen); }
+static lv_obj_t * weather_place_by_hand(void)
+{
+    ui_sim_weather.place = (ui_weather_place_t){ .chosen = { "Kyoto", "Kyoto, Japan" }, .found = "Vancouver" };
+    return open(&ui_WeatherPlaceScreen);
+}
+static lv_obj_t * weather_cities(ui_cities_t search)
+{
+    ui_sim_weather.search = search;
+    return open(&ui_WeatherCityScreen);
+}
+static lv_obj_t * weather_city_list(void) { return weather_cities(UI_CITIES_FOUND); }
+static lv_obj_t * weather_city_searching(void) { return weather_cities(UI_CITIES_SEARCHING); }
+static lv_obj_t * weather_city_none(void) { return weather_cities(UI_CITIES_NONE); }
+static lv_obj_t * weather_city_no_answer(void) { return weather_cities(UI_CITIES_NO_ANSWER); }
+
+/* As many cities as there can be, with names as long as they can be. Not in Figma */
+static lv_obj_t * weather_city_full(void)
+{
+    static ui_city_t cities[8];
+    for(int i = 0; i < 8; i++) {
+        lv_snprintf(cities[i].name, sizeof(cities[i].name), "%d Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogog", i);
+        lv_snprintf(cities[i].detail, sizeof(cities[i].detail), "The region of the longest names of all, Great Britain");
+    }
+    ui_sim_weather.cities = cities;
+    ui_sim_weather.count = 8;
+    return weather_city_list();
+}
+
 /* ---- Relax ---- */
 static lv_obj_t * relax_start(void) { return open(&ui_RelaxStartScreen); }
 static lv_obj_t * relax_end(void) { return open(&ui_RelaxEndScreen); }
@@ -1956,6 +2086,30 @@ const ui_scenario_t ui_scenarios[] = {
     { "LibraryScreen", "empty", library_empty },
     { "LibraryScreen", "letters", library_letters },
     { "LibraryScreen", "actions", library_actions },
+    { "WeatherScreen", "ready", weather_ready },
+    { "WeatherScreen", "sunny", weather_sunny },
+    { "WeatherScreen", "cold-night", weather_cold_night },
+    { "WeatherScreen", "old", weather_old },
+    { "WeatherScreen", "loading", weather_loading },
+    { "WeatherScreen", "no-wifi", weather_no_wifi },
+    { "WeatherScreen", "no-place", weather_no_place },
+    { "WeatherScreen", "no-answer", weather_no_answer },
+    { "WeatherScreen", "longest", weather_longest },          /* These have no frame of their own */
+    { "WeatherScreen", "clear_night", weather_clear_night },
+    { "WeatherScreen", "partly_day", weather_partly_day },
+    { "WeatherScreen", "partly_night", weather_partly_night },
+    { "WeatherScreen", "cloudy", weather_cloudy },
+    { "WeatherScreen", "fog", weather_fog },
+    { "WeatherScreen", "snow", weather_snow },
+    { "WeatherScreen", "thunder", weather_thunder },
+    { "WeatherSettingsScreen", "default", weather_settings },
+    { "WeatherPlaceScreen", "automatic", weather_place_automatic },
+    { "WeatherPlaceScreen", "by-hand", weather_place_by_hand },
+    { "WeatherCityScreen", "list", weather_city_list },
+    { "WeatherCityScreen", "searching", weather_city_searching },
+    { "WeatherCityScreen", "none", weather_city_none },
+    { "WeatherCityScreen", "no-answer", weather_city_no_answer },
+    { "WeatherCityScreen", "full", weather_city_full },       /* Not in Figma */
     { "RelaxStartScreen", "default", relax_start },
     { "RelaxBreatheScreen", "default", relax_breathe },
     { "RelaxBreatheScreen", "in", relax_breathe_in },

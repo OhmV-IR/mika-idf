@@ -27,6 +27,10 @@ extern "C" {
 /* The title is copied. Call it once for a screen. */
 lv_obj_t * ui_SettingsList_create(lv_obj_t * screen, const char * title);
 
+/* For a page with fewer than four rows: moves the mascot from the bottom of the screen to right below the rows. Call it
+ * again when a row was added, removed, hidden or shown. */
+void ui_SettingsList_lift_mascot(lv_obj_t * list);
+
 /* The same without the mascot, for a list that is not a settings page. */
 lv_obj_t * ui_SettingsList_create_plain(lv_obj_t * screen, const char * title);
 

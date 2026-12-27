@@ -303,7 +303,7 @@
       "page-2": {
         "ignore": [],
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
-        "nodeId": "58757:720"
+        "nodeId": "58788:1300"
       },
       "unread": {
         "ignore": [],
@@ -673,6 +673,89 @@
         "ignore": [],
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58756:761"
+      }
+    },
+    "WeatherScreen": {
+      "ready": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58787:1085"
+      },
+      "sunny": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58787:1107"
+      },
+      "cold-night": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58787:1131"
+      },
+      "old": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58787:1148"
+      },
+      "loading": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58787:1167"
+      },
+      "no-wifi": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58787:1172"
+      },
+      "no-place": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58787:1185"
+      },
+      "no-answer": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58787:1192"
+      }
+    },
+    "WeatherSettingsScreen": {
+      "default": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58788:1056"
+      }
+    },
+    "WeatherPlaceScreen": {
+      "automatic": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58788:1087"
+      },
+      "by-hand": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58788:1151"
+      }
+    },
+    "WeatherCityScreen": {
+      "list": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58788:1216"
+      },
+      "searching": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58788:1281"
+      },
+      "none": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58788:1286"
+      },
+      "no-answer": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58788:1293"
       }
     }
   }
