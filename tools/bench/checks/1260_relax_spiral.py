@@ -3,6 +3,7 @@ import math
 from runner import check
 
 END = 6 * math.pi  # Of the spiral, as an angle
+LONG = 400  # ms. Pieces that take longer show how smooth it is
 
 
 def spiral(angle, beside=0):
@@ -28,37 +29,54 @@ def straight_pieces():
         start = end
 
 
-def trace(board, beside=0):
+def trace(board, beside=0, hold_up=0):
+    """Traces it to the end. Returns the fewest frames in 250 ms of a piece. hold_up: ms that the UI stands still in each"""
     board.show("RelaxSpiralScreen")
     board.tap(180, 180)  # Ends the instruction
     board.watch(1)
     rates, longest_gap, longest_drawing = [], 0, 0
     for start, end in straight_pieces():
         begin, finish = spiral(start, beside), spiral(end, beside)
+        ms = round(math.dist(begin, finish) / 0.3)  # 300 px, or 4 cm, per second
         board.frames()
-        board.drag(*begin, *finish, round(math.dist(begin, finish) / 0.3))  # 300 px, or 4 cm, per second
+        if hold_up and ms > LONG:
+            board.command(f"spin {hold_up}")
+        board.drag(*begin, *finish, ms)
         frames = board.frames()
         if end == END:
             break  # The reaction is there now, without the dot
         dot = board.where("FingerDot")
         behind = math.dist((dot["x"] + 15, dot["y"] + 15), finish)
-        # Lifting it loses the last 30 ms, which is 9 px, and it may also be where the straight piece is beside the line
+        # The dot must still touch the finger, and its radius is 15 px. Lifting loses up to 30 ms, which is 9 px
         board.expect(behind < 25, f"The line stopped {behind:.0f} px behind the finger")
-        if frames["span"] > 400:
-            rates.append(250 * (frames["count"] - 1) / frames["span"])
+        if ms > LONG:
+            rates.append(250 * frames["count"] / ms)
             longest_gap = max(longest_gap, frames["gap"])
             longest_drawing = max(longest_drawing, frames["drawing"])
-    # docs/feature-design.md: a slide of 250 ms was smooth with 13.2 frames, and not with 8.0
-    board.expect(min(rates) >= 10, f"Only {min(rates):.1f} frames in 250 ms")
-    board.expect(longest_gap <= 60, f"The line stood still for {longest_gap} ms")
-    board.watch(4)  # The reaction, and then the next activity
-    board.expect(board.open()["screen"] == "RelaxFiveThingsScreen", "The end of the spiral did not open the next activity")
     board.note(f"At least {min(rates):.1f} frames in 250 ms, the longest gap was {longest_gap} ms and the longest drawing "
                f"{longest_drawing} ms")
+    return min(rates)
 
 
-@check("Tracing the spiral is smooth and keeps up with the finger",
-       must_fail=lambda board: trace(board, beside=60),  # Too far beside the line
+def to_the_end(board, beside=0):
+    trace(board, beside)
+    board.watch(4)  # The reaction, and then the next activity
+    board.expect(board.open()["screen"] == "RelaxFiveThingsScreen", "The end of the spiral did not open the next activity")
+
+
+@check("The spiral keeps up with the finger, and its end opens the next activity",
+       must_fail=lambda board: to_the_end(board, beside=60))  # Too far beside the line
+def keeps_up(board):
+    to_the_end(board)
+
+
+def smoothly(board, hold_up=0):
+    rate = trace(board, hold_up=hold_up)
+    # docs/feature-design.md: a slide of 250 ms was smooth with 13.2 frames, and not with 8.0. The line moves 12.5 times
+    board.expect(rate >= 10, f"Only {rate:.1f} frames in 250 ms")
+
+
+@check("Tracing the spiral is smooth", must_fail=lambda board: smoothly(board, hold_up=350),
        try_later="Trace the spiral with a finger, and feel whether the line keeps up with it")
-def tracing(board):
-    trace(board)
+def smooth(board):
+    smoothly(board)

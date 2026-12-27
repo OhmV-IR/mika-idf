@@ -364,8 +364,8 @@ class Board:
         return fields(self.command(f"where {layer}"))
 
     def frames(self):
-        """The frames drawn since the last call: count, span from the first to the last, and the longest gap and drawing, in
-        ms. The first call only starts counting."""
+        """The frames drawn since the last call: their count, and the longest gap and drawing in ms. The first
+        call only starts counting."""
         return fields(self.command("frames"))
 
     def tap(self, *place):

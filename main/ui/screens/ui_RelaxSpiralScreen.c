@@ -108,7 +108,7 @@ static void start(void)
 
 static void tick(uint32_t ms)
 {
-    /* RelaxControls are there now. The line passes so close to them that a finger on the dot would leave the session */
+    /* RelaxControls are there now. The line passes so close to them that a finger on the dot could press one instead */
     lv_obj_move_foreground(s_dot);
     if(s_filled >= s_finger) return;
 

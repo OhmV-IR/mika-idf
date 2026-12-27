@@ -121,8 +121,7 @@ static BenchAnswer Show_Screen(const BenchWords& words) {
 // The frames that LVGL drew since the last time somebody asked. Times are in ms
 struct Frames {
     uint32_t count = 0;
-    uint32_t first = 0;    // When it was ready
-    uint32_t last = 0;
+    uint32_t last = 0;     // When it was ready
     uint32_t gap = 0;      // The longest from one to the next
     uint32_t drawing = 0;  // The longest that one took to draw and send
 };
@@ -131,9 +130,7 @@ static Frames s_frames;  // Only the UI task uses it
 
 static void Count_Frame(lv_disp_drv_t*, uint32_t ms, uint32_t) {
     const uint32_t now = Now_Ms();
-    if (s_frames.count++ == 0) {
-        s_frames.first = now;
-    } else if (now - s_frames.last > s_frames.gap) {
+    if (s_frames.count++ > 0 && now - s_frames.last > s_frames.gap) {
         s_frames.gap = now - s_frames.last;
     }
     s_frames.last = now;
@@ -147,8 +144,7 @@ static BenchAnswer Count_Frames(const BenchWords&) {
         s_frames = {};
         lv_disp_get_default()->driver->monitor_cb = Count_Frame;  // Counts from the first time that somebody asks
     });
-    return {true, Bench_Format("count=%" PRIu32 " span=%" PRIu32 " gap=%" PRIu32 " drawing=%" PRIu32, frames.count,
-                         frames.last - frames.first, frames.gap, frames.drawing)};
+    return {true, Bench_Format("count=%" PRIu32 " gap=%" PRIu32 " drawing=%" PRIu32, frames.count, frames.gap, frames.drawing)};
 }
 
 // ---- Touching ----
