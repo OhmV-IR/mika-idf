@@ -51,7 +51,7 @@ static void show_list(void)
 static void on_add(lv_event_t * e)
 {
     LV_UNUSED(e);
-    /* TODO(1233): ui_open(&ui_UploadScreen), once there is one */
+    ui_open(&ui_UploadScreen);
 }
 
 static void on_join(lv_event_t * e)

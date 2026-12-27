@@ -5709,6 +5709,33 @@ static void Without_wifi_or_stations_it_says_what_to_do(void)
     CHECK(ui_sim_asked.station_plays == 1);
 }
 
+static void Without_stations_it_leads_to_the_upload_page_and_back(void)
+{
+    open_stations(0, true);
+    ui_sim_asked.upload_ons = ui_sim_asked.upload_offs = 0;
+    tap_at(180, 276);
+    wait(600);
+    CHECK(ui_is_open(&ui_UploadScreen) && ui_sim_asked.upload_ons == 1 && ui_sim_asked.upload_offs == 0);
+
+    /* Back with what was added there */
+    SWIPE_RIGHT();
+    ui_RadioStationsScreen_set(STATIONS, 2, true);  /* As StationList_Show does when it opens */
+    wait(100);
+    CHECK(ui_is_open(&ui_RadioStationsScreen) && ui_sim_asked.upload_offs == 1 && !READS("Add stations"));
+    TAP_ROW(1);
+    CHECK(ui_sim_asked.station_plays == 1 && ui_sim_asked.station == 1);
+
+    /* The same when the uploads end by themselves */
+    open_stations(0, true);
+    tap_at(180, 276);
+    wait(600);
+    ui_UploadScreen_stopped();
+    wait(1000);
+    CHECK(ui_is_open(&ui_RadioStationsScreen));
+    ui_RadioStationsScreen_set(STATIONS, 0, true);
+    CHECK(READS("Add stations"));
+}
+
 static void The_station_list_stays_where_it_was_when_it_changes(void)
 {
     static char names[UI_STATIONS_MAX][UI_STATION_NAME_LENGTH + 1];
@@ -6687,6 +6714,7 @@ int main(void)
     RUN(Holding_a_station_asks_to_remove_it);
     RUN(The_station_that_the_radio_is_on_is_marked);
     RUN(Without_wifi_or_stations_it_says_what_to_do);
+    RUN(Without_stations_it_leads_to_the_upload_page_and_back);
     RUN(The_station_list_stays_where_it_was_when_it_changes);
     RUN(Covers_follow_the_finger_and_snap_with_the_title);
     RUN(Covers_go_on_after_a_flick_and_stop_at_the_ends);

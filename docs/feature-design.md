@@ -419,7 +419,7 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 - Plays MP3 and AAC over HTTP and HTTPS, and playlist links. It does not check the certificate of an HTTPS station.
 - After a dropout it connects again, up to 4 times, and waits 3 minutes for lost Wi-Fi to come back.
 - `RadioStationsScreen`, from the app menu, plays the station that is tapped, and asks to remove one that is held. Without
-  Wi-Fi it leads to the Wi-Fi settings.
+  Wi-Fi it leads to the Wi-Fi settings, and without stations to `UploadScreen`.
 - `NowPlayingScreen` shows whichever of music and radio played last, also after that stopped, and its buttons steer it.
 - The `radio` commands of the development build control it too, typed where the `wifi` ones are.
 - **Limits:** needs internet, about 58 MB per hour at 128 kbps. Some stations block other regions or change address.
