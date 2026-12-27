@@ -147,6 +147,9 @@ static void wait(uint32_t ms)
 
 static void swipe_without_waiting(int x0, int y0, int x1, int y1)
 {
+    /* What a test just added has no place until the next frame is drawn, and nobody can touch it before that */
+    lv_obj_update_layout(lv_scr_act());
+    lv_obj_update_layout(lv_layer_top());
     s_finger.state = LV_INDEV_STATE_PRESSED;
     for(int i = 0; i <= 10; i++) {
         s_finger.point.x = (lv_coord_t)(x0 + (x1 - x0) * i / 10);
