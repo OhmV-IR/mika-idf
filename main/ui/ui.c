@@ -92,6 +92,10 @@ bool ui_show_screen(const char * name)
     return false;
 }
 
+#ifdef UI_SIM
+const ui_screen_t * ui_test_screen(size_t i) { return screen_at(i); }
+#endif
+
 #if defined(UI_SIM) || CONFIG_UI_SCREENSHOT
 #define WAIT_FOR_SLIDE_MS 400  /* Longer than a slide */
 

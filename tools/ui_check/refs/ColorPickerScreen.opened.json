@@ -1,0 +1,64 @@
+{
+  "layers": [
+    {
+      "name": "ColorGradient",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Panel",
+      "type": "frame",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "PanelBackground",
+      "type": "rounded-rectangle",
+      "box": [
+        0.0,
+        214.0,
+        360.0,
+        146.0
+      ]
+    },
+    {
+      "name": "Hint",
+      "type": "text",
+      "box": [
+        60.0,
+        226.0,
+        240.0,
+        54.0
+      ]
+    },
+    {
+      "name": "CloseButton",
+      "type": "frame",
+      "box": [
+        119.0,
+        288.0,
+        122.0,
+        44.0
+      ]
+    },
+    {
+      "name": "CloseLabel",
+      "type": "text",
+      "box": [
+        119.0,
+        298.0,
+        122.0,
+        24.0
+      ]
+    }
+  ]
+}

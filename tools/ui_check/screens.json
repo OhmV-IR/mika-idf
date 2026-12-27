@@ -294,6 +294,11 @@
         "ignore": [],
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58774:1044"
+      },
+      "theme-rose": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58776:1054"
       }
     },
     "MessagesScreen": {
@@ -367,6 +372,11 @@
         "ignore": [],
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58773:957"
+      },
+      "theme-amber": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58776:1143"
       }
     },
     "MoodChartScreen": {
@@ -497,6 +507,23 @@
         "ignore": [],
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58775:1019"
+      }
+    },
+    "ColorPickerScreen": {
+      "opened": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58776:1018"
+      },
+      "choosing": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58776:1025"
+      },
+      "locked": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58776:1037"
       }
     }
   }

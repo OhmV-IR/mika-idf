@@ -134,6 +134,7 @@ static void Show_Storage(const StorageState& storage) {
 
 // All settings that a screen shows. Those that did not change cost next to nothing
 static void Show_Settings() {
+    ui_theme_set(SETTING_THEME.Get());  // Called as soon as WelcomeScreen exists, so everything else opens in it
     ui_QuickSettingsScreen_set_volume_limit(SETTING_VOLUME_LIMIT.Get());  // Before the volume, which stops at it
     ui_QuickSettingsScreen_set_volume(SETTING_VOLUME.Get(), SETTING_MUTED.Get());
     ui_QuickSettingsScreen_set_brightness(SETTING_BRIGHTNESS.Get());
@@ -252,6 +253,7 @@ static void Show(const Event& event) {
             // These show times without seconds, so once a minute is enough
             ui_TimezoneScreen_refresh();
             ui_ClockSettingsScreen_refresh();
+            ui_ColorPickerScreen_refresh();
             Show_Mood();  // The date can be known now, or it can be another day
             break;
         case EVENT_BATTERY:
@@ -279,9 +281,11 @@ static void Show(const Event& event) {
             break;
         case EVENT_TODO:
             Show_Todos();
+            ui_ColorPickerScreen_refresh();  // The days in a row
             break;
         case EVENT_MAILBOX:
             Show_Mailbox();
+            ui_ColorPickerScreen_refresh();  // Whether it is unlocked
             break;
         case EVENT_WIFI:
             Show_Wifi(event.wifi);

@@ -189,6 +189,9 @@ void ui_MessagesScreen_set(const ui_mail_t* mails, int count) {
                          mails[i].text + ";";
     }
 }
+static int s_theme = -2, s_picker_refreshes;
+void ui_theme_set(int hue) { s_theme = hue; }
+void ui_ColorPickerScreen_refresh() { s_picker_refreshes++; }
 static bool s_mails_awake;
 void ui_MessagesScreen_set_awake(bool awake) { s_mails_awake = awake; }
 void ui_NowPlayingScreen_set_unread(int count) { s_home_unread = count; }
@@ -514,6 +517,28 @@ static void Messages_and_how_many_are_unread_are_shown() {
     Ui_Loop();
     CHECK(!s_messages_on && !s_ask_mood && s_bedtime == 5 && s_messages_24_hour);
     SETTING_HOUR_24.Set(false);
+}
+
+static void The_colour_of_the_user_is_shown() {
+    ui_event_opened();  // As after the first screen is made
+    CHECK(s_theme == UI_THEME_ORIGINAL);
+    SETTING_THEME.Set(338);
+    Ui_Loop();
+    CHECK(s_theme == 338);
+    s_theme = -2;
+    ui_event_opened();
+    CHECK(s_theme == 338);
+    SETTING_THEME.Set(UI_THEME_ORIGINAL);
+    Ui_Loop();
+    CHECK(s_theme == UI_THEME_ORIGINAL);
+
+    // What can unlock the colours, or end the days in a row
+    for (const EventType type : {EVENT_TODO, EVENT_MAILBOX, EVENT_CLOCK_CHANGE}) {
+        s_picker_refreshes = 0;
+        Events_Publish({type, {}});
+        Ui_Loop();
+        CHECK(s_picker_refreshes == 1);
+    }
 }
 
 static void Publish_Playing(uint32_t playlist, uint32_t song) {
@@ -1129,6 +1154,7 @@ int main() {
     RUN(Times_follow_the_12_or_24_hour_setting_and_the_minute);
     RUN(The_to_do_screen_shows_the_list_and_its_changes);
     RUN(Messages_and_how_many_are_unread_are_shown);
+    RUN(The_colour_of_the_user_is_shown);
     RUN(The_home_screen_follows_the_music_the_battery_and_the_connection);
     RUN(The_cover_flow_hears_of_the_library_covers_and_player);
     RUN(The_list_screen_gets_the_networks);

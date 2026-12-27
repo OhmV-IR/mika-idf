@@ -146,3 +146,12 @@ bool ui_event_mood_choose(ui_mood_t mood) {
             return false;
     }
 }
+
+bool ui_event_colours_unlocked(int* days) {
+    *days = Mailbox_TodoStreak();
+    return Mailbox_ColoursUnlocked();
+}
+
+void ui_event_set_theme(int hue) {
+    SETTING_THEME.Set(hue);
+}

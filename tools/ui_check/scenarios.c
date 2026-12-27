@@ -220,6 +220,9 @@ void ui_event_set_bedtime(int minute)
     ui_sim_show_messages_settings(s_mail.hour_24);
 }
 void ui_event_clear_moods(void) { ui_sim_asked.mood_clears++; }
+ui_sim_colours_t ui_sim_colours;
+bool ui_event_colours_unlocked(int * days) { *days = ui_sim_colours.days; return !ui_sim_colours.locked; }
+void ui_event_set_theme(int hue) { ui_sim_colours.themes++; ui_sim_colours.hue = hue; }
 void ui_event_play_pause(void) { ui_sim_asked.plays++; }
 void ui_event_previous(void) { ui_sim_asked.previous++; }
 void ui_event_next(void) { ui_sim_asked.nexts++; }
@@ -275,9 +278,12 @@ const uint16_t * ui_event_album_cover(int album, int slot, int size)
 void ui_event_album_play(int album) { ui_sim_albums.played = album; }
 void ui_event_albums_closed(void) { memset(ui_sim_albums.held, 0, sizeof(ui_sim_albums.held)); }
 
+static int s_hue = UI_THEME_ORIGINAL;  /* Of the examples in another colour */
+
 static lv_obj_t * open(const ui_screen_t * screen)
 {
     ui_init();
+    ui_theme_set(s_hue);
     ui_open_now(screen);
     return lv_scr_act();
 }
@@ -333,6 +339,12 @@ static lv_obj_t * now_playing_unread(void)
     lv_obj_t * screen = now_playing_playing();
     ui_NowPlayingScreen_set_unread(1);
     return screen;
+}
+
+static lv_obj_t * now_playing_mint(void)
+{
+    s_hue = 155;
+    return now_playing_playing();
 }
 
 static lv_obj_t * now_playing_paused(void)
@@ -968,7 +980,7 @@ static const ui_menu_entry_t PLANNED[] = {
     { "Mood", "MoodEntry", &ui_img_menu_mood, &ui_MoodIntroScreen },
     { "Messages", "MessagesEntry", &ui_img_menu_messages, &ui_MessagesScreen },
     { "Relax", "RelaxEntry", &ui_img_menu_relax, &ui_RelaxStartScreen },
-    { "Colours", "ColoursEntry", &ui_img_menu_colours, &ui_ClockScreen },
+    { "Colours", "ColoursEntry", &ui_img_menu_colours, &ui_ColorPickerScreen },
 };
 
 static lv_obj_t * menu(const ui_screen_t * page, const ui_menu_entry_t * entries, int count)
@@ -984,6 +996,11 @@ static lv_obj_t * menu_unread(void)
     lv_obj_t * screen = menu_page_2();
     ui_AppMenu_set_unread(1);
     return screen;
+}
+static lv_obj_t * menu_rose(void)
+{
+    s_hue = 338;
+    return menu_page_2();
 }
 static lv_obj_t * menu_present(void) { return menu(&ui_AppMenuScreen, NULL, 0); }  /* The features that exist */
 
@@ -1091,6 +1108,11 @@ static lv_obj_t * mood_no_date(void) { return mood_picker(false, UI_MOOD_NONE); 
 static lv_obj_t * mood_saved_sad(void) { return mood_saved(84); }
 static lv_obj_t * mood_saved_neutral(void) { return mood_saved(180); }
 static lv_obj_t * mood_saved_happy(void) { return mood_saved(276); }
+static lv_obj_t * mood_amber(void)
+{
+    s_hue = 38;
+    return mood_saved_neutral();
+}
 
 /* ---- MoodChartScreen ---- */
 #define SAD     UI_MOOD_SAD
@@ -1139,6 +1161,28 @@ static lv_obj_t * mood_chart_nothing(void)
 #undef SAD
 #undef NEUTRAL
 #undef HAPPY
+
+/* ---- ColorPickerScreen ---- */
+static lv_obj_t * colours_opened(void) { return open(&ui_ColorPickerScreen); }
+
+static lv_obj_t * colours_choosing_at(int x, int y)
+{
+    lv_obj_t * screen = colours_opened();
+    touch(x, y, LV_INDEV_STATE_PRESSED);
+    touch(x, y, LV_INDEV_STATE_RELEASED);
+    return screen;
+}
+
+static lv_obj_t * colours_choosing(void) { return colours_choosing_at(44, 118); }
+static lv_obj_t * colours_choosing_yellow(void) { return colours_choosing_at(250, 20); }
+static lv_obj_t * colours_choosing_edge(void) { return colours_choosing_at(359, 213); }
+
+static lv_obj_t * colours_locked(void)
+{
+    ui_sim_colours.locked = true;
+    ui_sim_colours.days = 3;
+    return open(&ui_ColorPickerScreen);
+}
 
 /* ---- PlaylistsScreen ----
  * The first is in Figma, with its three names */
@@ -1386,6 +1430,12 @@ const ui_scenario_t ui_scenarios[] = {
     { "AppMenuScreen", "page-1", menu_page_1 },
     { "AppMenuScreen", "page-2", menu_page_2 },
     { "AppMenuScreen", "unread", menu_unread },
+    { "AppMenuScreen", "theme-rose", menu_rose },
+    { "ColorPickerScreen", "opened", colours_opened },
+    { "ColorPickerScreen", "choosing", colours_choosing },
+    { "ColorPickerScreen", "locked", colours_locked },
+    { "ColorPickerScreen", "choosing_yellow", colours_choosing_yellow },  /* Not in Figma, as is the next */
+    { "ColorPickerScreen", "choosing_edge", colours_choosing_edge },
     { "AppMenuScreen", "present", menu_present },  /* Not in Figma: only what exists */
     { "MoodIntroScreen", "default", mood_intro },
     { "MoodIntroScreen", "asked", mood_asked },
@@ -1396,6 +1446,7 @@ const ui_scenario_t ui_scenarios[] = {
     { "MoodPickerScreen", "saved-sad", mood_saved_sad },
     { "MoodPickerScreen", "change", mood_change },
     { "MoodPickerScreen", "no-date", mood_no_date },
+    { "MoodPickerScreen", "theme-amber", mood_amber },
     { "MoodChartScreen", "default", mood_chart_full },
     { "MoodChartScreen", "partly", mood_chart_partly },
     { "MoodChartScreen", "earlier", mood_chart_earlier },
@@ -1443,6 +1494,7 @@ const ui_scenario_t ui_scenarios[] = {
     { "NowPlayingScreen", "playing", now_playing_playing },
     { "NowPlayingScreen", "unread", now_playing_unread },
     { "NowPlayingScreen", "unreadable-unread", now_playing_unreadable_unread },
+    { "NowPlayingScreen", "theme-mint", now_playing_mint },
     { "NowPlayingScreen", "paused", now_playing_paused },
     { "NowPlayingScreen", "nothing-playing", now_playing_nothing },
     { "NowPlayingScreen", "long-texts", now_playing_long },

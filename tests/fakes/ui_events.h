@@ -49,6 +49,9 @@ void ui_event_set_messages(bool on);
 void ui_event_set_ask_mood(bool on);
 void ui_event_set_bedtime(int minute);
 
+bool ui_event_colours_unlocked(int* days);
+void ui_event_set_theme(int hue);
+
 #define UI_ALBUM_COVER_SLOTS 8
 int ui_event_albums(void);
 uint32_t ui_event_album_id(int album);

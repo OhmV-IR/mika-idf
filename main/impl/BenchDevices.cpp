@@ -373,6 +373,12 @@ BenchAnswer Bench_Secret(const BenchWords& words) {
     return {true, Bench_Format("setting=%d file=%d", setting, file)};
 }
 
+// What MailboxService has stored once the to-do list was finished 7 days in a row
+BenchAnswer Bench_Unlock(const BenchWords&) {
+    const bool stored = Storage_Save("mailbox.txt", "mailbox 1\nunlocked\n");
+    return {stored, stored ? "" : "could not store it"};
+}
+
 // ---- The clock ----
 
 BenchAnswer Bench_Clock(const BenchWords& words) {

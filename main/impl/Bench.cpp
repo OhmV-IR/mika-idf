@@ -49,6 +49,7 @@ static const KnownSetting SETTINGS[] = {
     Known<SETTING_DIM_AFTER>("dim_after"),
     Known<SETTING_OFF_AFTER>("off_after"),
     Known<SETTING_HOUR_24>("hour_24"),
+    Known<SETTING_THEME>("theme"),
 };
 
 static FakeTouch s_touch;
@@ -428,6 +429,7 @@ static struct {
     {"file", 2, 4, Bench_File},        // file put <name> <offset> <hexadecimal bytes>, or file remove <name>. In /bench
     {"card", 0, 0, Bench_Card},        // How many files are on the SD card, and a checksum of them all
     {"secret", 0, 1, Bench_Secret},    // secret <text>: stores it as a setting and as user data. secret: is it there?
+    {"unlock", 0, 0, Bench_Unlock},    // Unlocks the colours after the next restart. Deletes the messages
     {"clock", 0, 2, Bench_Clock},      // The time. clock set <seconds since 1970>: as by hand. clock forget: the clock chip
                                        // loses the time, as without power, but the device still has it until it restarts
     {"zone", 0, 1, Zone},              // The time zone. zone <name>: as chosen by hand. zone auto

@@ -1,0 +1,114 @@
+{
+  "layers": [
+    {
+      "name": "ColorGradient",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Panel",
+      "type": "frame",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "PanelBackground",
+      "type": "rounded-rectangle",
+      "box": [
+        0.0,
+        214.0,
+        360.0,
+        146.0
+      ]
+    },
+    {
+      "name": "Hint",
+      "type": "text",
+      "box": [
+        60.0,
+        224.0,
+        240.0,
+        27.0
+      ]
+    },
+    {
+      "name": "CancelButton",
+      "type": "frame",
+      "box": [
+        62.0,
+        258.0,
+        114.0,
+        44.0
+      ]
+    },
+    {
+      "name": "CancelLabel",
+      "type": "text",
+      "box": [
+        62.0,
+        268.0,
+        114.0,
+        24.0
+      ]
+    },
+    {
+      "name": "KeepButton",
+      "type": "frame",
+      "box": [
+        184.0,
+        258.0,
+        114.0,
+        44.0
+      ]
+    },
+    {
+      "name": "KeepLabel",
+      "type": "text",
+      "box": [
+        184.0,
+        268.0,
+        114.0,
+        24.0
+      ]
+    },
+    {
+      "name": "OriginalButton",
+      "type": "frame",
+      "box": [
+        112.0,
+        310.0,
+        136.0,
+        30.0
+      ]
+    },
+    {
+      "name": "OriginalLabel",
+      "type": "text",
+      "box": [
+        112.0,
+        316.0,
+        136.0,
+        18.0
+      ]
+    },
+    {
+      "name": "PickRing",
+      "type": "ellipse",
+      "box": [
+        18.0,
+        92.0,
+        52.0,
+        52.0
+      ]
+    }
+  ]
+}
