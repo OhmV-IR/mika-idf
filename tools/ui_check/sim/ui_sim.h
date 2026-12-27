@@ -61,12 +61,15 @@ typedef struct {
     int timer_starts;         /* How often a timer was started */
     uint32_t timer_seconds;   /* The last one */
     int timer_custom;         /* The custom time that was last kept */
+    int sleep_starts;         /* How often a sleep timer was started */
+    uint32_t sleep_seconds;   /* The last one, or 0 for the end of the song */
 } ui_sim_asked_t;
 extern ui_sim_asked_t ui_sim_asked;
 
 /* The timer that scenarios.c pretends there is */
 extern ui_timer_t ui_sim_timer;     /* Counts with LVGL's clock while it runs, and is then right after ui_event_timer_now */
 extern bool ui_sim_timer_refused;   /* None can be started */
+extern ui_sound_t ui_sim_sound;     /* What plays */
 void ui_sim_timer_set(ui_timer_state_t state, uint32_t seconds, uint32_t left_ms);
 
 /* The clock that scenarios.c pretends there is */

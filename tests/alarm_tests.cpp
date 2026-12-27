@@ -3,6 +3,7 @@
 // See CMakeLists.txt for how to run them.
 #include "AlarmService.h"
 #include "AlarmSound.h"
+#include "AudioFile.h"
 #include "AudioService.h"
 #include "ClockService.h"
 #include "DisplayService.h"
@@ -579,6 +580,47 @@ static void The_timer_and_an_alarm_at_once() {
     CHECK(!rig.Ringing() && !rig.logic.TimerRinging());
 }
 
+static void A_sleep_timer_stops_the_music_and_does_not_ring() {
+    printf("A sleep timer says once that the music must stop, and does not ring\n");
+    Rig rig(std::nullopt);
+    const uint32_t starts = rig.logic.Starts();
+    CHECK(!rig.logic.StartTimer(0, rig.steady, TIMER_STOPS_MUSIC));
+    CHECK(rig.logic.StartTimer(1800, rig.steady, TIMER_STOPS_MUSIC));
+    CHECK((rig.logic.Timer(rig.steady) == TimerEvent{TIMER_RUNNING, 1800, 1800, TIMER_STOPS_MUSIC}));
+    rig.Pass(100s);
+    rig.logic.SetSong(200, 5);  // Not about this one
+    rig.logic.EndSong();
+    rig.logic.PauseTimer(rig.steady);
+    rig.Pass(1h);
+    CHECK((rig.logic.Timer(rig.steady) == TimerEvent{TIMER_PAUSED, 1800, 1700, TIMER_STOPS_MUSIC}));
+    rig.logic.ResumeTimer(rig.steady);
+    rig.Pass(1699s);
+    CHECK(!rig.logic.TakeMusicStop() && rig.logic.TimerLeft(rig.steady) == 1s);
+    rig.Pass(1s);
+    CHECK(rig.logic.Timer(rig.steady).state == TIMER_IDLE && rig.logic.Starts() == starts);
+    CHECK(rig.logic.TakeMusicStop() && !rig.logic.TakeMusicStop());
+
+    CHECK(rig.logic.StartTimer(60, rig.steady, TIMER_STOPS_MUSIC));
+    rig.logic.CancelTimer();
+    rig.Pass(2min);
+    CHECK(!rig.logic.TakeMusicStop());
+    CHECK(rig.logic.StartTimer(60, rig.steady, TIMER_STOPS_MUSIC) && rig.logic.StartTimer(60, rig.steady));
+    rig.Pass(1min);  // The one after it rings as ever
+    CHECK(rig.logic.TimerRinging() && !rig.logic.TakeMusicStop());
+    rig.logic.Stop();
+
+    // For the end of the song, it follows that, however long it takes
+    rig.logic.StartSongTimer(200, 150);
+    CHECK((rig.logic.Timer(rig.steady) == TimerEvent{TIMER_RUNNING, 200, 150, TIMER_STOPS_AFTER_SONG}));
+    rig.Pass(1h);
+    rig.logic.PauseTimer(rig.steady);
+    rig.logic.SetSong(180, 90);
+    CHECK((rig.logic.Timer(rig.steady) == TimerEvent{TIMER_RUNNING, 180, 90, TIMER_STOPS_AFTER_SONG}));
+    CHECK(rig.logic.TimerLeft(rig.steady) == 90s && !rig.logic.TakeMusicStop());
+    rig.logic.EndSong();
+    CHECK(rig.logic.Timer(rig.steady).state == TIMER_IDLE && rig.logic.Starts() == starts + 1);
+}
+
 // ---- What the service needs ----
 
 static std::mutex s_fake_mutex;
@@ -595,6 +637,13 @@ static int s_pauses = 0;
 static int s_resumes = 0;
 static RadioState s_radio = RADIO_STOPPED;
 static std::vector<size_t> s_radio_plays;
+static bool s_stop_after_song = false;
+static uint32_t s_position = 0;
+static constexpr uint32_t SONG_SECONDS = 200;
+static std::optional<milliseconds> s_fade;  // Over how long the music fades out, while it does
+static int s_fades = 0;
+static bool s_loud_too_soon = false;  // The fade was ended while the music still played
+static bool s_slow_player = false;    // It carries nothing out
 static int s_wakes = 0;
 static seconds s_kept_awake = 0s;
 
@@ -666,7 +715,7 @@ void Audio_StopIf(const AudioSource& source) {
 }
 
 PlayerEvent Player_Status() {
-    return Fake([] { return PlayerEvent{s_player, REPEAT_OFF, false, 1, 0, 0}; });
+    return Fake([] { return PlayerEvent{s_player, REPEAT_OFF, false, 1, s_position, SONG_SECONDS}; });
 }
 void Player_Pause() {
     Fake([] {
@@ -678,6 +727,36 @@ void Player_Resume() {
     Fake([] {
         s_player = PLAYER_PLAYING;
         return ++s_resumes;
+    });
+}
+
+void Player_PauseAll() {
+    Fake([] {
+        if (!s_slow_player) {
+            s_player = s_player == PLAYER_PLAYING ? PLAYER_PAUSED : s_player;
+            s_radio = RADIO_STOPPED;
+        }
+        return 0;
+    });
+}
+void Player_StopAfterSong(bool stop) {
+    Fake([stop] { return s_stop_after_song = stop; });
+}
+bool Player_StopsAfterSong() {
+    return Fake([] { return s_stop_after_song; });
+}
+
+void AudioFile_FadeOut(milliseconds over) {
+    Fake([over] {
+        s_fade = over;
+        return ++s_fades;
+    });
+}
+void AudioFile_EndFade() {
+    Fake([] {
+        s_loud_too_soon = s_loud_too_soon || s_player == PLAYER_PLAYING || s_radio == RADIO_PLAYING;
+        s_fade.reset();
+        return 0;
     });
 }
 
@@ -849,6 +928,160 @@ static void The_service_rings_and_gives_the_sound_back() {
     CHECK(!Latest_Alarm().alarm && !Latest_Alarm().timer);  // Or the ringing screen would stay
 }
 
+static bool Fades() {
+    return Fake([] { return s_fade.has_value(); });
+}
+
+static bool Timer_Is_Over() {
+    return Wait_For([] { return Timer_Status().state == TIMER_IDLE; });
+}
+
+static void Play_Music(uint32_t position = 0) {
+    Fake([position] {
+        s_player = PLAYER_PLAYING;
+        s_position = position;
+        s_loud_too_soon = false;
+        return s_fades = 0;
+    });
+}
+
+// Runs in a process of its own, because the other test of the service ends with a shutdown
+static void The_service_stops_the_music_for_sleep() {
+    printf("A sleep timer fades music out, pauses it, and has it as loud as before afterwards\n");
+    Start_Service();
+    Play_Music();
+    CHECK(SleepTimer_Start(30) && !SleepTimer_Start(0));
+    Settle();
+    CHECK(!Fades());  // Only in the last 20 seconds
+    CHECK(SleepTimer_Start(2));
+    CHECK(Wait_For(Fades));
+    CHECK(Fake([] { return *s_fade > 1500ms && *s_fade <= 2000ms && s_player == PLAYER_PLAYING; }));
+    CHECK(Timer_Is_Over());
+    CHECK(Wait_For([] { return Fake([] { return s_player == PLAYER_PAUSED; }); }));
+    CHECK(Wait_For([] { return !Fades(); }));
+    CHECK(Fake([] { return !s_loud_too_soon && s_fades == 1 && s_resumes == 0; }));
+    CHECK(!Plays_The_Alarm() && Fake([] { return s_wakes == 0; }));  // Nothing rings, and the screen stays dark
+
+    printf("It stays silent until the player has stopped, however long that takes\n");
+    Play_Music();
+    Fake([] { return s_slow_player = true; });
+    CHECK(SleepTimer_Start(1) && Timer_Is_Over());
+    Settle();
+    CHECK(Fades());
+    Fake([] { return s_player = PLAYER_PAUSED; });
+    CHECK(Wait_For([] { return !Fades(); }));
+    CHECK(Fake([] { return !s_loud_too_soon; }));
+    Fake([] { return s_slow_player = false; });
+
+    printf("The radio stops in the same way\n");
+    Play_Music();
+    Fake([] { return s_player = PLAYER_STOPPED; });
+    Fake([] { return s_radio = RADIO_PLAYING; });
+    CHECK(SleepTimer_Start(1));
+    CHECK(Wait_For(Fades) && Timer_Is_Over());
+    CHECK(Wait_For([] { return Fake([] { return s_radio == RADIO_STOPPED; }); }));
+    CHECK(Wait_For([] { return !Fades(); }));
+    CHECK(Fake([] { return !s_loud_too_soon && s_radio_plays.empty(); }));
+
+    printf("Cancelling and pausing give the volume back at once\n");
+    Play_Music();
+    CHECK(SleepTimer_Start(15) && Wait_For(Fades));
+    Timer_Pause();
+    CHECK(Wait_For([] { return !Fades(); }));
+    Timer_Resume();
+    CHECK(Wait_For(Fades));
+    Timer_Cancel();
+    CHECK(Wait_For([] { return !Fades(); }));
+    CHECK(Fake([] { return s_player == PLAYER_PLAYING; }));
+
+    printf("An alarm during a sleep timer rings, and the music comes back only if the timer still runs\n");
+    Set_Clock(At(2027, 1, 5, 5, 59, 59));
+    CHECK(Alarm_Add(7, 0, 127) == ALARM_OK && SleepTimer_Start(60));
+    Settle();
+    Set_Clock(At(2027, 1, 5, 6, 0));
+    CHECK(Wait_For(Plays_The_Alarm));
+    CHECK(Fake([] { return s_player == PLAYER_PAUSED; }));
+    Ringing_Stop();
+    CHECK(Wait_For([] { return Fake([] { return s_player == PLAYER_PLAYING && s_resumes == 1; }); }));
+    CHECK(Timer_Status().state == TIMER_RUNNING && Timer_Status().end == TIMER_STOPS_MUSIC);
+    CHECK(SleepTimer_Start(1));
+    Set_Clock(At(2027, 1, 6, 5, 59, 59));
+    Settle();
+    Set_Clock(At(2027, 1, 6, 6, 0));
+    CHECK(Wait_For(Plays_The_Alarm) && Timer_Is_Over());
+    CHECK(Plays_The_Alarm() && Latest_Alarm().alarm);  // It rings on
+    Settle();
+    Ringing_Stop();
+    CHECK(Wait_For([] { return !Plays_The_Alarm(); }));
+    Settle();
+    CHECK(Fake([] { return s_resumes == 1 && s_player == PLAYER_PAUSED && !s_fade; }));
+
+    printf("An alarm at the moment that the music stops does not start it again, and rings\n");
+    Play_Music();
+    Fake([] { return s_slow_player = true; });
+    CHECK(SleepTimer_Start(1) && Timer_Is_Over());
+    Set_Clock(At(2027, 1, 7, 6, 0));
+    CHECK(Wait_For(Plays_The_Alarm));
+    Fake([] { return s_slow_player = false; });
+    Settle();
+    Ringing_Stop();
+    CHECK(Wait_For([] { return !Plays_The_Alarm(); }));
+    Settle();
+    CHECK(Fake([] { return s_resumes == 1 && s_player == PLAYER_PAUSED; }));
+    CHECK(Alarm_Delete(Alarm_List()[0].id) == ALARM_OK);
+
+    printf("For the end of the song, the player stops there and the end of the song fades\n");
+    CHECK(!SleepTimer_StartForSong());  // Nothing plays
+    Play_Music(100);
+    CHECK(SleepTimer_StartForSong());
+    CHECK((Timer_Status() == TimerEvent{TIMER_RUNNING, SONG_SECONDS, 100, TIMER_STOPS_AFTER_SONG}));
+    CHECK(Wait_For(Player_StopsAfterSong));
+    CHECK(!Fades());
+    Fake([] { return s_position = 181; });
+    CHECK(Wait_For(Fades));
+    CHECK(Fake([] { return *s_fade == 19s; }));
+    CHECK(Timer_Status().left == 19);
+    Fake([] { return s_position = 50; });  // Back in the song, or another one
+    CHECK(Wait_For([] { return !Fades(); }));
+    Fake([] { return s_position = 190; });
+    CHECK(Wait_For(Fades));
+    Fake([] { return s_position = 183; });
+    CHECK(Wait_For([] { return Fake([] { return s_fade == 17s; }); }));
+    Fake([] { return s_player = PLAYER_PAUSED; });  // By the user, who then hears it as before
+    CHECK(Wait_For([] { return !Fades(); }));
+    CHECK(Timer_Status().state == TIMER_RUNNING && Player_StopsAfterSong());
+    Play_Music(195);
+    CHECK(Wait_For(Fades));
+    Fake([] { return s_stop_after_song = false; });  // The song is over, and the player says so a little later
+    CHECK(Timer_Is_Over());
+    CHECK(Fades());
+    Fake([] { return s_player = PLAYER_PAUSED; });
+    CHECK(Wait_For([] { return !Fades(); }));
+    CHECK(Fake([] { return !s_loud_too_soon && s_resumes == 1; }));
+
+    printf("It is over too when it is cancelled, or when there is no song any more\n");
+    Play_Music(100);
+    CHECK(SleepTimer_StartForSong() && Wait_For(Player_StopsAfterSong));
+    Timer_Cancel();
+    CHECK(Wait_For([] { return !Player_StopsAfterSong(); }));
+    CHECK(SleepTimer_StartForSong() && Wait_For(Player_StopsAfterSong));
+    CHECK(Timer_Start(1000));  // The usual timer in its place
+    CHECK(Wait_For([] { return !Player_StopsAfterSong(); }));
+    CHECK(Timer_Status().state == TIMER_RUNNING && Timer_Status().end == TIMER_RINGS);
+    for (const bool radio : {false, true}) {
+        Play_Music(100);
+        CHECK(SleepTimer_StartForSong() && Wait_For(Player_StopsAfterSong));
+        Fake([radio] {
+            s_player = radio ? PLAYER_PAUSED : PLAYER_STOPPED;
+            s_radio = radio ? RADIO_PLAYING : RADIO_STOPPED;
+            return 0;
+        });
+        CHECK(Timer_Is_Over() && !Player_StopsAfterSong());
+        Settle();
+        CHECK(Fake([radio] { return !radio || s_radio == RADIO_PLAYING; }));  // Nobody asked to stop that
+    }
+}
+
 static void A_missed_alarm_is_told_after_a_restart(bool hour_24) {
     printf("After a restart, a missed alarm is told and not rung\n");
     SETTING_HOUR_24.Set(hour_24);
@@ -889,6 +1122,8 @@ int main(int argc, char** argv) {
     const std::string mode = argc > 1 ? argv[1] : "";
     if (mode == "restart" || mode == "restart_24_hour") {
         A_missed_alarm_is_told_after_a_restart(mode == "restart_24_hour");
+    } else if (mode == "sleep") {
+        The_service_stops_the_music_for_sleep();
     } else if (mode == "unreadable") {
         Unreadable_alarms_are_not_written_over();
     } else {
@@ -907,6 +1142,7 @@ int main(int argc, char** argv) {
         Alarms_are_kept_as_text();
         The_timer_counts_down();
         The_timer_and_an_alarm_at_once();
+        A_sleep_timer_stops_the_music_and_does_not_ring();
         The_service_rings_and_gives_the_sound_back();
     }
     printf(s_failures == 0 ? "All passed\n" : "%d checks FAILED\n", s_failures.load());

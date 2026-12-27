@@ -270,6 +270,18 @@ static BenchAnswer Timer(const BenchWords& words) {
     return {Timer_Start((uint32_t)seconds), ""};
 }
 
+// sleep <seconds>, or sleep song. timer 0 cancels it too
+static BenchAnswer Sleep(const BenchWords& words) {
+    if (words[1] == "song") {
+        return {SleepTimer_StartForSong(), "no song plays"};
+    }
+    int32_t seconds = 0;
+    if (!Bench_Number(words[1], &seconds) || seconds < 0) {
+        return {false, "sleep <seconds>, or sleep song"};
+    }
+    return {SleepTimer_Start((uint32_t)seconds), ""};
+}
+
 // alarm <hour> <minute> adds one that rings once. It stays, so a check that uses it starts fresh
 static BenchAnswer Alarm_Command(const BenchWords& words) {
     int32_t hour = 0, minute = 0;
@@ -440,6 +452,7 @@ static struct {
                                        // loses the time, as without power, but the device still has it until it restarts
     {"zone", 0, 1, Zone},              // The time zone. zone <name>: as chosen by hand. zone auto
     {"timer", 1, 1, Timer},            // timer <seconds>: starts the timer. timer 0: cancels it
+    {"sleep", 1, 1, Sleep},            // sleep <seconds>: starts a timer that stops the music. sleep song: after the song
     {"alarm", 2, 2, Alarm_Command},    // alarm <hour> <minute>: rings once
     {"upload", 0, 1, Upload},          // upload on, upload off, or upload: how it is, with the PIN and the address
     {"crash", 0, 0, Crash},

@@ -3831,6 +3831,128 @@ static void A_timer_that_rang_can_run_again(void)
     CHECK(ui_is_open(&ui_NowPlayingScreen) && !ui_has_overlay());
 }
 
+#define TAP_STOP_MUSIC()  tap_at(180, 308)
+#define TAP_END_OF_SONG() tap_at(247, 182)
+
+/* SleepTimerScreen, from the menu's Timer while this plays */
+static void open_sleep_timer(ui_sound_t sound)
+{
+    ui_sim_sound = sound;
+    open_timer(900);
+    TAP_STOP_MUSIC();
+    CHECK(ui_is_open(&ui_SleepTimerScreen));
+}
+
+static void Music_can_stop_instead_of_ringing(void)
+{
+    /* With nothing to stop, it is not offered. It comes and goes with the sound */
+    ui_sim_sound = UI_SOUND_NONE;
+    open_timer(900);
+    TAP_STOP_MUSIC();
+    CHECK(ui_is_open(&ui_TimerSetScreen));
+    ui_sim_sound = UI_SOUND_MUSIC;
+    wait(300);
+    ui_sim_sound = UI_SOUND_NONE;
+    wait(300);
+    TAP_STOP_MUSIC();
+    CHECK(ui_is_open(&ui_TimerSetScreen));
+
+    static const struct { int x, y; uint32_t seconds; } PRESETS[] = {
+        { 113, 114, 900 }, { 247, 114, 1800 }, { 113, 182, 3600 },
+    };
+    for(size_t i = 0; i < sizeof(PRESETS) / sizeof(PRESETS[0]); i++) {
+        open_sleep_timer(i == 0 ? UI_SOUND_RADIO : UI_SOUND_MUSIC);
+        tap_at(PRESETS[i].x, PRESETS[i].y);
+        CHECK(ui_sim_asked.sleep_starts == 1 && ui_sim_asked.sleep_seconds == PRESETS[i].seconds);
+        CHECK(ui_sim_asked.timer_starts == 0 && ui_is_open(&ui_TimerRunningScreen));
+    }
+    ui_sim_timer.left_ms = 1104000;
+    wait(100);
+    CHECK(running_says("18:24", "until the music stops", "Cancel", "Pause"));
+    TAP_TIMER_MAIN();
+    CHECK(running_says("18:24", "Paused", "Cancel", "Resume"));
+    TAP_TIMER_MAIN();
+    CHECK(running_says("18:24", "until the music stops", "Cancel", "Pause"));
+
+    /* Home from there, with the mark. At the end it is just gone: nothing rings, and nothing is offered again */
+    SWIPE_RIGHT();
+    CHECK(mark_text() != NULL);
+    TAP_TIMER_MARK();
+    CHECK(ui_is_open(&ui_TimerRunningScreen));
+    ui_sim_timer.left_ms = 1000;
+    wait(2000);
+    CHECK(ui_sim_timer.state == UI_TIMER_NONE && ui_is_open(&ui_NowPlayingScreen) && !mark_text());
+
+    /* A custom time, which is not the one of the timer that rings */
+    open_sleep_timer(UI_SOUND_MUSIC);
+    TAP_CUSTOM();
+    CHECK(ui_is_open(&ui_TimerHoursScreen) && timer_at_the_top("0:45:00"));
+    ui_TimerHoursScreen.swipe(LV_DIR_LEFT);
+    wait(500);
+    ui_TimerMinutesScreen.swipe(LV_DIR_LEFT);
+    wait(500);
+    ui_TimerSecondsScreen.swipe(LV_DIR_LEFT);
+    wait(500);
+    CHECK(ui_sim_asked.sleep_starts == 1 && ui_sim_asked.sleep_seconds == 2700 && ui_sim_asked.timer_custom == 0);
+    CHECK(running_says("45:00", "until the music stops", "Cancel", "Pause"));
+
+    /* Swiping right goes back to the timer, and while one runs neither screen opens */
+    open_sleep_timer(UI_SOUND_MUSIC);
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_TimerSetScreen) && ui_sim_asked.sleep_starts == 0);
+    ui_event_timer_start(60);
+    ui_open(&ui_SleepTimerScreen);
+    wait(500);
+    CHECK(ui_is_open(&ui_TimerRunningScreen));
+
+    ui_sim_timer_refused = true;
+    open_sleep_timer(UI_SOUND_MUSIC);
+    tap_at(113, 114);
+    CHECK(ui_sim_asked.sleep_starts == 1 && ui_is_open(&ui_SleepTimerScreen));
+    ui_sim_timer_refused = false;
+    ui_sim_sound = UI_SOUND_NONE;
+}
+
+static void Music_can_stop_at_the_end_of_the_song(void)
+{
+    /* The radio has none. The choice comes back with the music */
+    open_sleep_timer(UI_SOUND_RADIO);
+    TAP_END_OF_SONG();
+    CHECK(ui_sim_asked.sleep_starts == 0 && ui_is_open(&ui_SleepTimerScreen));
+    ui_sim_sound = UI_SOUND_MUSIC;
+    wait(300);
+    TAP_END_OF_SONG();
+    CHECK(ui_sim_asked.sleep_starts == 1 && ui_sim_asked.sleep_seconds == 0);
+    CHECK(ui_is_open(&ui_TimerRunningScreen));
+    CHECK(!strcmp(running_text(3), "until this song ends") && ring_end() > 180);
+
+    /* It cannot be paused, so Cancel is alone in the middle */
+    TAP_TIMER_MAIN();
+    CHECK(ui_sim_timer.state == UI_TIMER_RUNNING);
+    ui_sim_timer.seconds = 0;  /* A song whose length is unknown */
+    ui_sim_timer.left_ms = 60000;
+    wait(100);
+    CHECK(!strcmp(running_text(2), "--:--"));
+    SWIPE_RIGHT();
+    CHECK(mark_says("--:--"));
+    TAP_TIMER_MARK();
+    tap_at(180, 240);
+    CHECK(ui_sim_timer.state == UI_TIMER_NONE && ui_is_open(&ui_NowPlayingScreen) && !mark_text());
+
+    /* Another timer has both buttons again, also if it comes while the screen is open */
+    ui_sim_timer_set(UI_TIMER_RUNNING, 200, 100000);
+    ui_sim_timer.end = UI_TIMER_STOPS_AFTER_SONG;
+    ui_open(&ui_TimerRunningScreen);
+    wait(500);
+    ui_sim_timer_set(UI_TIMER_RUNNING, 600, 384500);
+    wait(100);
+    TAP_TIMER_MAIN();
+    CHECK(ui_sim_timer.state == UI_TIMER_PAUSED);
+    TAP_TIMER_CANCEL();
+    CHECK(ui_sim_timer.state == UI_TIMER_NONE);
+    ui_sim_sound = UI_SOUND_NONE;
+}
+
 /* ---- AppMenuScreen ---- */
 static void The_button_opens_the_menu_and_leaves_it_for_home(void)
 {
@@ -5666,6 +5788,8 @@ int main(void)
     RUN(The_running_timer_moves_smoothly);
     RUN(A_timer_goes_on_behind_other_screens_and_its_mark_leads_back);
     RUN(A_timer_that_rang_can_run_again);
+    RUN(Music_can_stop_instead_of_ringing);
+    RUN(Music_can_stop_at_the_end_of_the_song);
     RUN(A_tap_ticks_and_unticks_a_line);
     RUN(Holding_a_line_changes_its_text_or_deletes_it);
     RUN(The_keyboard_button_adds_a_line);
