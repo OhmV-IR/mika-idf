@@ -101,6 +101,10 @@ void ui_event_todo_edit(uint32_t id, const char * text);
 void ui_event_todo_tick(uint32_t id, bool ticked);
 void ui_event_todo_full(void);
 
+/* UploadScreen opens and closes: turn the upload page on and off. The device's own Wi-Fi goes with it. */
+void ui_event_upload_on(void);
+void ui_event_upload_off(void);
+
 /* The controls of NowPlayingScreen, which steer the music. In NowPlaying.cpp. */
 typedef enum { UI_REPEAT_OFF, UI_REPEAT_ALL, UI_REPEAT_ONE } ui_repeat_t;
 

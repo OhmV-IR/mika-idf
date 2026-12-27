@@ -46,6 +46,7 @@ extern "C" {
 #include "screens/ui_StorageScreen.h"
 #include "screens/ui_TimezoneScreen.h"
 #include "screens/ui_ToDoScreen.h"
+#include "screens/ui_UploadScreen.h"
 #include "screens/ui_WelcomeScreen.h"
 #include "screens/ui_LowBatteryScreen.h"
 #include "screens/ui_WifiListScreen.h"
@@ -102,6 +103,7 @@ LV_IMG_DECLARE(ui_img_lock);
 LV_IMG_DECLARE(ui_img_quick_wifi);
 LV_IMG_DECLARE(ui_img_return);
 LV_IMG_DECLARE(ui_img_save);
+LV_IMG_DECLARE(ui_img_sd_card);
 LV_IMG_DECLARE(ui_img_shift);
 LV_IMG_DECLARE(ui_img_show);
 LV_IMG_DECLARE(ui_img_shuffle);

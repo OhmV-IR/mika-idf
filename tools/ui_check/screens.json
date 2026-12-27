@@ -280,6 +280,28 @@
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58757:720"
       }
+    },
+    "UploadScreen": {
+      "ready": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58752:643"
+      },
+      "uploading": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58752:650"
+      },
+      "hotspot": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58752:661"
+      },
+      "no-card": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58752:670"
+      }
     }
   }
 }

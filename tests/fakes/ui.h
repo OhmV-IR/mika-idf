@@ -59,6 +59,28 @@ extern const ui_screen_t ui_WifiListScreen;
 void ui_WifiListScreen_set(const ui_wifi_network_t* networks, int count, bool scanning);
 void ui_event_wifi_forget(const char* name, bool password);
 
+enum ui_upload_state_t {
+    UI_UPLOAD_STARTING,
+    UI_UPLOAD_READY,
+    UI_UPLOAD_HOTSPOT,
+    UI_UPLOAD_RECEIVING,
+    UI_UPLOAD_NO_CARD,
+    UI_UPLOAD_UNREADABLE_CARD,
+};
+struct ui_upload_t {
+    ui_upload_state_t state;
+    const char* address;
+    const char* pin;
+    const char* network;
+    const char* password;
+    const char* file;
+    int percent;
+    int files;
+};
+extern const ui_screen_t ui_UploadScreen;
+void ui_UploadScreen_set(const ui_upload_t* upload);
+void ui_UploadScreen_stopped();
+
 extern const ui_screen_t ui_MessageDialog;
 void ui_init();
 void ui_startup_done();

@@ -1,0 +1,74 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Title",
+      "type": "text",
+      "box": [
+        80.0,
+        20.0,
+        200.0,
+        27.0
+      ]
+    },
+    {
+      "name": "QrCode",
+      "type": "frame",
+      "box": [
+        110.0,
+        52.0,
+        140.0,
+        140.0
+      ]
+    },
+    {
+      "name": "NetworkName",
+      "type": "text",
+      "box": [
+        40.0,
+        196.0,
+        280.0,
+        23.0
+      ]
+    },
+    {
+      "name": "NetworkPassword",
+      "type": "text",
+      "box": [
+        40.0,
+        220.0,
+        280.0,
+        20.0
+      ]
+    },
+    {
+      "name": "Address",
+      "type": "text",
+      "box": [
+        40.0,
+        247.0,
+        280.0,
+        20.0
+      ]
+    },
+    {
+      "name": "Pin",
+      "type": "text",
+      "box": [
+        60.0,
+        270.0,
+        240.0,
+        27.0
+      ]
+    }
+  ]
+}

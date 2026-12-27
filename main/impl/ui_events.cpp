@@ -7,6 +7,7 @@
 #include "PlayerService.h"
 #include "Settings.h"
 #include "TodoService.h"
+#include "UploadService.h"
 #include "WifiService.h"
 
 static void Publish_Command(EventType type) {
@@ -94,6 +95,14 @@ void ui_event_measure_storage(void) {
 
 void ui_event_factory_reset(void) {
     Publish_Command(EVENT_FACTORY_RESET);
+}
+
+void ui_event_upload_on(void) {
+    Upload_TurnOn();
+}
+
+void ui_event_upload_off(void) {
+    Upload_TurnOff();
 }
 
 void ui_event_todo_add(const char* text) {

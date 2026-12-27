@@ -57,6 +57,7 @@ typedef struct {
     uint32_t seek;
     int playlist_plays;   /* How often a playlist was chosen */
     uint32_t playlist;    /* The last one */
+    int upload_ons, upload_offs; /* How often */
 } ui_sim_asked_t;
 extern ui_sim_asked_t ui_sim_asked;
 

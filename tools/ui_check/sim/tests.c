@@ -3546,8 +3546,9 @@ static void Every_menu_entry_opens_its_screen_and_swipes_back(void)
     static const struct { int x, y; const ui_screen_t * screen; } ENTRY[] = {
         {90, 84, &ui_PlaylistsScreen},
         {180, 84, &ui_CoverFlowScreen},
-        {270, 84, &ui_ToDoScreen},
-        {90, 174, &ui_SettingsScreen},
+        {270, 84, &ui_UploadScreen},
+        {90, 174, &ui_ToDoScreen},
+        {180, 174, &ui_SettingsScreen},
     };
     ui_AppMenu_button();
     wait(600);
@@ -3593,7 +3594,7 @@ static void The_menu_has_a_second_page_when_one_is_not_enough(void)
     ui_AppMenu_set_entries(NULL, 0);
     ui_AppMenu_button();
     wait(600);
-    SWIPE_LEFT();  /* Four features fit on one page */
+    SWIPE_LEFT();  /* The features that exist fit on one page */
     wait(600);
     CHECK(ui_is_open(&ui_AppMenuScreen));
     ui_AppMenu_button();
@@ -4130,6 +4131,133 @@ static void Wifi_changes_look_like_opening(void)
             CHECK(memcmp(fresh, s_shown, sizeof(fresh)) == 0);
         }
     }
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* ---- UploadScreen ---- */
+static void set_upload(ui_upload_state_t state, int percent, int files)
+{
+    ui_UploadScreen_set(&(ui_upload_t){
+        .state = state, .address = "http://192.168.1.20", .pin = "482913", .network = "Mika-upload",
+        .password = "starlight", .file = state == UI_UPLOAD_RECEIVING ? "Song.mp3" : "", .percent = percent, .files = files,
+    });
+}
+
+static void open_upload(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_sim_asked.upload_ons = ui_sim_asked.upload_offs = 0;
+    ui_open_now(&ui_UploadScreen);
+    wait(100);
+}
+
+static void Uploads_are_on_while_the_screen_is_open(void)
+{
+    open_upload();
+    CHECK(ui_sim_asked.upload_ons == 1 && ui_sim_asked.upload_offs == 0);
+    SWIPE_DOWN();  /* Quick settings cover it, and it stays open below them */
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_sim_asked.upload_offs == 0);
+    ui_back();
+    wait(600);
+    ui_open(&ui_Screensaver);
+    wait(600);
+    ui_close_screensaver();
+    wait(600);
+    CHECK(ui_is_open(&ui_UploadScreen) && ui_sim_asked.upload_ons == 1 && ui_sim_asked.upload_offs == 0);
+
+    /* Every way out: a swipe, the button, another screen on top */
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_WelcomeScreen) && ui_sim_asked.upload_offs == 1);
+    open_upload();
+    ui_AppMenu_button();
+    wait(600);
+    CHECK(ui_is_open(&ui_AppMenuScreen) && ui_sim_asked.upload_offs == 1);
+    open_upload();
+    ui_open(&ui_ClockScreen);
+    wait(600);
+    CHECK(ui_sim_asked.upload_ons == 1 && ui_sim_asked.upload_offs == 1);
+    ui_back();  /* It opens again, so they are on again */
+    wait(600);
+    CHECK(ui_is_open(&ui_UploadScreen) && ui_sim_asked.upload_ons == 2 && ui_sim_asked.upload_offs == 1);
+    ui_open_now(&ui_WelcomeScreen);
+    ui_screen_forget_history();  /* The button put the home screen in it */
+}
+
+static void Upload_screen_goes_back_when_uploads_end(void)
+{
+    open_upload();
+    set_upload(UI_UPLOAD_HOTSPOT, 0, 0);
+    ui_UploadScreen_stopped();
+    wait(600);
+    CHECK(ui_is_open(&ui_WelcomeScreen) && ui_sim_asked.upload_offs == 1);
+
+    open_upload();  /* Not while an overlay is on top, which going back would close instead */
+    ui_open(&ui_QuickSettingsScreen);
+    wait(600);
+    ui_UploadScreen_stopped();
+    wait(600);
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&ui_UploadScreen));
+    ui_back();
+    wait(1000);
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+    ui_UploadScreen_stopped();  /* Too late, and not remembered for the next time */
+    open_upload();
+    wait(1000);
+    CHECK(ui_is_open(&ui_UploadScreen));
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* Whatever it showed before, a state looks as if the screen had opened with it */
+static void Upload_changes_look_like_opening(void)
+{
+    static lv_color_t fresh[H][W];
+    static const ui_upload_state_t STATES[] = {UI_UPLOAD_READY, UI_UPLOAD_HOTSPOT, UI_UPLOAD_RECEIVING, UI_UPLOAD_NO_CARD};
+    for(int from = 0; from < 4; from++) {
+        for(int to = 0; to < 4; to++) {
+            open_upload();
+            set_upload(STATES[to], 40, 1);
+            wait(300);
+            memcpy(fresh, s_shown, sizeof(fresh));
+            open_upload();
+            set_upload(STATES[from], 90, 3);
+            wait(300);
+            set_upload(STATES[to], 40, 1);
+            wait(4000);
+            CHECK(memcmp(fresh, s_shown, sizeof(fresh)) == 0);
+        }
+    }
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void Upload_progress_stays_between_two_files(void)
+{
+    static lv_color_t ready[H][W], between[H][W];
+    open_upload();
+    set_upload(UI_UPLOAD_READY, 0, 0);
+    wait(300);
+    memcpy(ready, s_shown, sizeof(ready));
+    set_upload(UI_UPLOAD_RECEIVING, 99, 0);
+    wait(5000);  /* However long it takes */
+    set_upload(UI_UPLOAD_READY, 100, 1);
+    wait(300);
+    memcpy(between, s_shown, sizeof(between));
+    CHECK(memcmp(ready, between, sizeof(ready)) != 0);
+    wait(1500);
+    CHECK(memcmp(s_shown, between, sizeof(between)) == 0);
+    set_upload(UI_UPLOAD_RECEIVING, 10, 1);  /* The next one */
+    wait(3000);
+    set_upload(UI_UPLOAD_READY, 100, 2);
+    wait(1500);
+    CHECK(memcmp(ready, s_shown, sizeof(ready)) != 0);
+    wait(2000);
+    CHECK(memcmp(ready, s_shown, sizeof(ready)) == 0);
+
+    set_upload(UI_UPLOAD_RECEIVING, 10, 2);  /* A card that is taken out shows at once */
+    set_upload(UI_UPLOAD_NO_CARD, 10, 2);
+    wait(300);
+    memcpy(between, s_shown, sizeof(between));
+    wait(4000);
+    CHECK(memcmp(s_shown, between, sizeof(between)) == 0);
     ui_open_now(&ui_WelcomeScreen);
 }
 
@@ -5183,6 +5311,10 @@ int main(void)
     RUN(Wifi_cancel_and_retry);
     RUN(Wifi_goes_back_by_itself);
     RUN(Wifi_changes_look_like_opening);
+    RUN(Uploads_are_on_while_the_screen_is_open);
+    RUN(Upload_screen_goes_back_when_uploads_end);
+    RUN(Upload_changes_look_like_opening);
+    RUN(Upload_progress_stays_between_two_files);
     RUN(Wifi_list_scans_and_shows_what_it_found);
     RUN(Wifi_list_joins_what_is_tapped);
     RUN(Wifi_bin_forgets_a_saved_network);

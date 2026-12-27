@@ -23,6 +23,7 @@
 #include "Settings.h"
 #include "TimeZoneService.h"
 #include "Touch_CST816.h"
+#include "UploadService.h"
 #include "UsbCommands.h"
 #include "ui.h"
 #include "ui_bench.h"
@@ -252,6 +253,15 @@ static BenchAnswer Zone(const BenchWords& words) {
     return {true, Bench_Format("automatic=%d zone=%s", choice.automatic ? 1 : 0, choice.zone.c_str())};
 }
 
+// The PIN and password are new each time and gone once uploads are off, so they may be in a log
+static BenchAnswer Upload(const BenchWords&) {
+    static const char* const STATE[] = {"off", "starting", "on", "failed"};
+    const UploadInfo info = Upload_Info();
+    return {true, Bench_Format("state=%s hotspot=%d address=%s pin=%s network=%s password=%s files=%" PRIu32 " idle=%" PRIu32,
+                               STATE[info.status.state], info.hotspot ? 1 : 0, info.address.c_str(), info.pin.c_str(),
+                               info.network.c_str(), info.password.c_str(), info.status.files, Upload_IdleSeconds())};
+}
+
 // ---- Events ----
 
 static bool s_events_on = false;
@@ -284,8 +294,9 @@ static std::string Describe(const Event& event) {
         case EVENT_ANSWER:
             return Bench_Format("answer %d", event.answer.confirmed ? 1 : 0);
         case EVENT_WIFI:
-            return Bench_Format("wifi %s%s%s", WIFI[event.wifi.state], event.wifi.state == WIFI_FAILED ? " " : "",
-                          event.wifi.state == WIFI_FAILED ? FAILURE[event.wifi.failure] : "");
+            return Bench_Format("wifi %s%s%s%s", WIFI[event.wifi.state], event.wifi.state == WIFI_FAILED ? " " : "",
+                          event.wifi.state == WIFI_FAILED ? FAILURE[event.wifi.failure] : "",
+                          event.wifi.hotspot ? " hotspot" : "");
         case EVENT_WIFI_LIST:
             return Bench_Format("wifi_list %d", event.wifi_list.scanning ? 1 : 0);
 #if __has_include("InputService.h")
@@ -391,6 +402,7 @@ static struct {
     {"secret", 0, 1, Bench_Secret},    // secret <text>: stores it as a setting and as user data. secret: is it there?
     {"clock", 0, 2, Bench_Clock},      // The time. clock set <seconds since 1970>: as by hand. clock forget: the clock chip
                                        // loses the time, as without power, but the device still has it until it restarts
+    {"upload", 0, 0, Upload},          // If the upload page is on, and how to reach it
     {"zone", 0, 1, Zone},              // The time zone. zone <name>: as chosen by hand. zone auto
     {"crash", 0, 0, Crash},
     {"leak", 0, 0, Leak},
