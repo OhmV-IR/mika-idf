@@ -221,9 +221,10 @@ sync signal (GPIO18), so a frame can be shown while it is half replaced.
 
 **Internal memory.** The log says how much is free after startup, and again after each check for internet. The largest users
 are the sound buffers (48 KB), the two drawing buffers (51 KB), LVGL's widgets (32 KB) and the stacks of the tasks that
-make sound, use Wi-Fi or write settings. The other services have their stack in PSRAM, 68 KB in all. Wi-Fi
-adds buffers and a stack of about 30 KB in all (calculated), and keeps the rest in PSRAM: see `sdkconfig.defaults`. Memory for something
-big belongs in PSRAM, with `heap_caps_malloc` and `MALLOC_CAP_SPIRAM`.
+make sound, use Wi-Fi, read the button, watch the power, or write flash (for settings, a factory reset and storage). The
+other services have their stack in PSRAM, 68 KB in all. Wi-Fi adds buffers and a stack of about 30 KB in all (calculated),
+and keeps the rest in PSRAM: see `sdkconfig.defaults`. Memory for something big belongs in PSRAM, with `heap_caps_malloc`
+and `MALLOC_CAP_SPIRAM`.
 
 ### Storage
 
