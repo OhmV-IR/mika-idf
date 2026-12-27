@@ -1,16 +1,21 @@
 #include "MoodLog.h"
 
+#include <algorithm>
 #include <string_view>
+#include <utility>
 
 #include "LocalDay.h"
 
 static constexpr std::string_view HEADER = "mood 1";
 
+// In the order of Mood
+static constexpr std::string_view NAMES[] = {"sad", "neutral", "happy"};
+
 bool MoodLog::Ask(const std::optional<Now>& now, bool busy) {
-    if (busy || !now || now->hour < ASK_FROM_HOUR || asked == now->day) {
+    // Today can have a mood already, such as one chosen before 18:00 from the app menu
+    if (busy || !now || now->hour < ASK_FROM_HOUR || asked == now->day || Of(now->day)) {
         return false;
     }
-    // Ticket 1256: also return false here if today has a mood already, such as one saved before 18:00 from the app menu
     asked = now->day;
     return true;
 }
@@ -24,16 +29,53 @@ bool MoodLog::Skip(const std::optional<Now>& now) {
     return true;
 }
 
+static bool Is_Before(const MoodDay& entry, MoodLog::Day day) {
+    return entry.day < day;
+}
+
+bool MoodLog::Choose(Day today, Mood mood) {
+    const auto place = std::lower_bound(days.begin(), days.end(), today, Is_Before);
+    if (place != days.end() && place->day == today) {
+        const bool changed = place->mood != mood;
+        place->mood = mood;
+        return changed;
+    }
+    const bool is_oldest = place == days.begin();
+    days.insert(place, {today, mood});
+    if (days.size() > MOST_MOODS) {
+        // The clock can be behind the other days, and what was just chosen must not be the one that goes
+        days.erase(days.begin() + (is_oldest ? 1 : 0));
+    }
+    return true;
+}
+
+std::optional<Mood> MoodLog::Of(Day day) const {
+    const auto place = std::lower_bound(days.begin(), days.end(), day, Is_Before);
+    return place != days.end() && place->day == day ? std::optional<Mood>(place->mood) : std::nullopt;
+}
+
+bool MoodLog::Clear() {
+    const bool any = !days.empty();
+    days.clear();
+    return any;
+}
+
 // ---- Saving ----
-// One thing on a line:
+// One thing on a line, and the days oldest first:
 //     mood 1
 //     asked 2026-12-26
+//     day 2026-12-25 happy
 
 std::string MoodLog::Format() const {
     std::string contents(HEADER);
     contents += '\n';
     if (asked) {
         contents += "asked " + LocalDay_Format(*asked) + '\n';
+    }
+    for (const MoodDay& entry : days) {
+        contents += "day " + LocalDay_Format(entry.day) + ' ';
+        contents += NAMES[entry.mood];
+        contents += '\n';
     }
     return contents;
 }
@@ -55,11 +97,17 @@ bool MoodLog::Parse(const std::string& contents) {
             header = true;
         } else if (line.starts_with("asked ")) {
             parsed.asked = LocalDay_Parse(line.substr(6));
+        } else if (line.starts_with("day ") && line.size() > 15) {  // Up to the name of the mood
+            const std::optional<Day> day = LocalDay_Parse(line.substr(4, 10));
+            const auto name = std::find(std::begin(NAMES), std::end(NAMES), line.substr(15));
+            if (day && line[14] == ' ' && name != std::end(NAMES)) {
+                parsed.Choose(*day, static_cast<Mood>(name - std::begin(NAMES)));
+            }
         }
     }
     if (!header) {
         return false;
     }
-    *this = parsed;
+    *this = std::move(parsed);
     return true;
 }

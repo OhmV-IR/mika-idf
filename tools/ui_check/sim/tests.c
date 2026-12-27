@@ -151,6 +151,9 @@ static void wait(uint32_t ms)
 
 static void swipe_without_waiting(int x0, int y0, int x1, int y1)
 {
+    /* What a test just added has no place until the next frame is drawn, and nobody can touch it before that */
+    lv_obj_update_layout(lv_scr_act());
+    lv_obj_update_layout(lv_layer_top());
     s_finger.state = LV_INDEV_STATE_PRESSED;
     for(int i = 0; i <= 10; i++) {
         s_finger.point.x = (lv_coord_t)(x0 + (x1 - x0) * i / 10);
@@ -3938,11 +3941,167 @@ static void The_mood_intro_leads_to_the_chart_once_there_is_one(void)
     CHECK(ui_is_open(&ui_NowPlayingScreen) && ui_sim_asked.mood_skips == 0);  /* The user opened it, so nothing is put off */
 }
 
+/* ---- MoodPickerScreen ---- */
+#define SAD_X     84
+#define NEUTRAL_X 180
+#define HAPPY_X   276
+#define FACE_Y    165
+
+/* Goes from the app menu to the picker, on a day whose mood is this one */
+static void open_mood_picker(ui_mood_t today)
+{
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_open_now(&ui_AppMenuScreen);
+    ui_open_now(&ui_MoodIntroScreen);
+    ui_open(&ui_MoodPickerScreen);
+    ui_MoodPickerScreen_set_today(true, today);
+    wait(600);
+    ui_sim_asked.mood_choices = 0;
+}
+
+static void A_tap_on_a_face_saves_it_reacts_and_goes_on_to_the_chart(void)
+{
+    static const struct {
+        int x;
+        ui_mood_t mood;
+        const char * reaction;
+    } FACES[] = {
+        {SAD_X, UI_MOOD_SAD, "Oh no. Here\nis a hug. :("},
+        {NEUTRAL_X, UI_MOOD_NEUTRAL, "Okay is\nokay. :)"},
+        {HAPPY_X, UI_MOOD_HAPPY, "Yay! I am\nhappy too. :D"},
+    };
+    for(size_t i = 0; i < sizeof(FACES) / sizeof(FACES[0]); i++) {
+        open_mood_picker(UI_MOOD_NONE);
+        TAP(180, 270);  /* Not on a face */
+        CHECK(ui_sim_asked.mood_choices == 0);
+        TAP(FACES[i].x, FACE_Y);
+        CHECK(ui_sim_asked.mood_choices == 1 && ui_sim_asked.mood == FACES[i].mood);
+        CHECK(READS(FACES[i].reaction));
+
+        /* The service tells the screen what it chose itself, and more taps change nothing */
+        ui_MoodPickerScreen_set_today(true, FACES[i].mood);
+        CHECK(READS(FACES[i].reaction) && !READS("You said okay today.\nTap another face\nto change it."));
+        TAP(SAD_X, FACE_Y);
+        TAP(HAPPY_X, FACE_Y);
+        CHECK(ui_sim_asked.mood_choices == 1 && ui_is_open(&ui_MoodPickerScreen));
+
+        wait(3000);
+        CHECK(ui_is_open(&ui_MoodChartScreen));
+        SWIPE_RIGHT();  /* The question is answered, so not back to that */
+        CHECK(ui_is_open(&ui_AppMenuScreen));
+        wait(3000);  /* And nothing opens the chart again */
+        CHECK(ui_is_open(&ui_AppMenuScreen));
+    }
+}
+
+static void The_question_of_the_device_goes_back_to_what_was_open(void)
+{
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_open_now(&ui_ClockScreen);
+    ui_open_now(&ui_MoodAskedScreen);
+    wait(1000);
+    TAP(180, 180);
+    wait(600);
+    TAP(HAPPY_X, FACE_Y);
+    wait(3500);
+    CHECK(ui_is_open(&ui_MoodChartScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_ClockScreen));
+}
+
+static void The_mood_of_today_is_changed_from_the_chart(void)
+{
+    open_mood_picker(UI_MOOD_SAD);
+    CHECK(READS("You said sad today.\nTap another face\nto change it."));
+    ui_MoodPickerScreen_set_today(true, UI_MOOD_HAPPY);
+    CHECK(READS("You said happy today.\nTap another face\nto change it."));
+    ui_MoodPickerScreen_set_today(true, UI_MOOD_NONE);  /* Midnight */
+    CHECK(!READS("You said happy today.\nTap another face\nto change it."));
+    SWIPE_RIGHT();  /* Leaves without a choice */
+    CHECK(ui_is_open(&ui_MoodIntroScreen) && ui_sim_asked.mood_choices == 0);
+
+    ui_open_now(&ui_AppMenuScreen);
+    ui_open_now(&ui_MoodChartScreen);
+    ui_open(&ui_MoodPickerScreen);
+    ui_MoodPickerScreen_set_today(true, UI_MOOD_NEUTRAL);
+    wait(600);
+    CHECK(READS("You said okay today.\nTap another face\nto change it."));
+    TAP(SAD_X, FACE_Y);
+    CHECK(ui_sim_asked.mood_choices == 1 && ui_sim_asked.mood == UI_MOOD_SAD);
+    CHECK(!READS("You said okay today.\nTap another face\nto change it."));
+    wait(3000);
+    CHECK(ui_is_open(&ui_MoodChartScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_AppMenuScreen));
+}
+
+static void The_reaction_can_be_cut_short_and_covered(void)
+{
+    /* A swipe to either side goes on at once */
+    open_mood_picker(UI_MOOD_NONE);
+    TAP(NEUTRAL_X, FACE_Y);
+    SWIPE_RIGHT();
+    wait(600);
+    CHECK(ui_is_open(&ui_MoodChartScreen));
+    SWIPE_RIGHT();
+    wait(3000);
+    CHECK(ui_is_open(&ui_AppMenuScreen));
+
+    /* Quick settings stay open as long as the user wants, and then it goes on */
+    open_mood_picker(UI_MOOD_NONE);
+    TAP(NEUTRAL_X, FACE_Y);
+    SWIPE_DOWN();
+    wait(5000);
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&ui_MoodPickerScreen));
+    SWIPE_UP();
+    wait(1000);
+    CHECK(!ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&ui_MoodChartScreen));
+
+    /* The button leaves it, and the chart does not open later */
+    open_mood_picker(UI_MOOD_NONE);
+    TAP(NEUTRAL_X, FACE_Y);
+    ui_AppMenu_button();
+    wait(4000);
+    CHECK(ui_is_open(&ui_AppMenuScreen));
+}
+
+static void Without_the_date_no_mood_can_be_chosen(void)
+{
+    open_mood_picker(UI_MOOD_NONE);
+    ui_MoodPickerScreen_set_today(false, UI_MOOD_NONE);
+    CHECK(READS("I do not know what\nday it is yet, so I\ncannot save a mood.") && !READS("day going"));
+    TAP(SAD_X, FACE_Y);
+    TAP(HAPPY_X, FACE_Y);
+    CHECK(ui_sim_asked.mood_choices == 0 && ui_is_open(&ui_MoodPickerScreen));
+    TAP(180, 256);
+    wait(600);
+    CHECK(ui_is_open(&ui_ClockSettingsScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_MoodPickerScreen));
+
+    /* It becomes known while the screen is open */
+    ui_MoodPickerScreen_set_today(false, UI_MOOD_NONE);
+    ui_MoodPickerScreen_set_today(true, UI_MOOD_NONE);
+    CHECK(READS("day going") && !READS("--:--"));
+    TAP(HAPPY_X, FACE_Y);
+    CHECK(ui_sim_asked.mood_choices == 1 && READS("Yay! I am\nhappy too. :D"));
+
+    /* A choice that is not taken gets no reaction */
+    open_mood_picker(UI_MOOD_NONE);
+    ui_sim_clock_unknown = true;
+    TAP(HAPPY_X, FACE_Y);
+    wait(3000);
+    ui_sim_clock_unknown = false;
+    CHECK(ui_sim_asked.mood_choices == 0 && !READS("Yay! I am\nhappy too. :D") && ui_is_open(&ui_MoodPickerScreen));
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_MoodPickerScreen_set_today(true, UI_MOOD_SAD);  /* Does nothing while it is closed */
+}
+
 static void Opening_and_closing_200_times_loses_no_memory(void)
 {
     CHECK(open_and_close(200, NULL));
     for(int i = 0; i < UI_CURVED_TITLE_TEST_COUNT; i++) CHECK(open_and_close(200, &ui_CurvedTitleTestScreens[i]));
-    CHECK(ui_CurvedTitle_drawings == 0);
+    CHECK(ui_CurvedTitle_drawings == 0 && ui_RelaxSquiggle_maps == 0);
 }
 
 /* Like a new screen would be. It doesn't leak, but leaves the free memory in more pieces */
@@ -5841,6 +6000,66 @@ static void A_resting_finger_presses_nothing_on_a_screen_that_replaces_another(v
     end_session();
 }
 
+/* ---- The colours of a relax session ---- */
+static void start_colours(void)
+{
+    static const ui_screen_t * const LIST_WITH_COLOURS[] = { &ui_RelaxColorsScreen, &RELAX[0] };
+    ui_Relax_set_activities(LIST_WITH_COLOURS, 2);
+    s_relax.waits = true;
+    ui_open_now(&LIST);
+    ui_Relax_start();
+    wait(FADE_WAIT);
+    CHECK(ui_is_open(&ui_RelaxColorsScreen) && ui_Relax_is_running());
+}
+
+static bool prompt_can_be_read(void) { return s_shown[126][180].full == ui_colors.background.full; }
+
+static void The_colours_last_30_seconds_or_until_a_tap(void)
+{
+    /* Without a tap: the prompt for 4 seconds, and then the picture for 30. Twice, as after "Again" */
+    for(int round = 0; round < 2; round++) {
+        start_colours();
+        CHECK(prompt_can_be_read());
+        wait(5000 - FADE_WAIT);
+        CHECK(!prompt_can_be_read());
+        wait(28 * 1000);
+        CHECK(ui_is_open(&ui_RelaxColorsScreen));
+        wait(3000);
+        CHECK(ui_is_open(&RELAX[0]) && ui_Relax_is_running());
+    }
+
+    /* The first tap ends the prompt, and the next one the picture */
+    start_colours();
+    tap_at(180, 180);
+    wait(FADE_WAIT);
+    CHECK(ui_is_open(&ui_RelaxColorsScreen) && !prompt_can_be_read());
+    /* Sliding off the cross or the arrow cancels it, and is no tap on the picture either */
+    for(int x = 152; x <= 208; x += 56) {
+        press(x, 312);
+        slide_slowly(x, 280);
+        lift();
+        wait(FADE_WAIT);
+        CHECK(ui_is_open(&ui_RelaxColorsScreen));
+    }
+    tap_at(60, 180);
+    wait(FADE_WAIT);
+    CHECK(ui_is_open(&RELAX[0]) && ui_Relax_is_running());
+
+    /* Quick settings stop the 30 seconds, and closing them is not a tap */
+    start_colours();
+    tap_at(180, 180);
+    wait(FADE_WAIT);
+    SWIPE_DOWN();
+    CHECK(ui_is_open(&ui_QuickSettingsScreen));
+    wait(60 * 1000);
+    ui_back();
+    wait(20 * 1000);
+    CHECK(ui_is_open(&ui_RelaxColorsScreen));
+    wait(10 * 1000);
+    CHECK(ui_is_open(&RELAX[0]));
+    end_session();
+}
+
 static void Relax_sessions_lose_no_memory(void)
 {
     lv_mem_monitor_t before = {0}, after;
@@ -5852,6 +6071,525 @@ static void Relax_sessions_lose_no_memory(void)
         if(i % 3 == 1) TAP_LEAVE();
         end_session();
         wait(100);
+        if(i == 0) lv_mem_monitor(&before);
+    }
+    lv_mem_monitor(&after);
+    CHECK(after.used_cnt == before.used_cnt);
+}
+
+/* ---- RelaxNumbersScreen ---- */
+#define NUMBERS 10
+
+/* The circle that marks a number, from 1. All are there from the start, and hidden */
+static lv_obj_t * number_mark(int number)
+{
+    lv_obj_t * screen = lv_scr_act();
+    for(uint32_t i = 0; i < lv_obj_get_child_cnt(screen); i++) {
+        lv_obj_t * obj = lv_obj_get_child(screen, (int32_t)i);
+        if(lv_obj_get_width(obj) == 48 && lv_obj_get_height(obj) == 48 && --number == 0) return obj;
+    }
+    return NULL;
+}
+
+static lv_point_t number_place(int number)
+{
+    const lv_obj_t * mark = number_mark(number);
+    CHECK(mark);
+    if(!mark) return (lv_point_t){ 0, 0 };
+    return (lv_point_t){ (lv_coord_t)(mark->coords.x1 + 24), (lv_coord_t)(mark->coords.y1 + 24) };
+}
+
+static int numbers_marked(void)
+{
+    int marked = 0;
+    for(int i = 1; i <= NUMBERS; i++) marked += !lv_obj_has_flag(number_mark(i), LV_OBJ_FLAG_HIDDEN);
+    return marked;
+}
+
+static void open_numbers(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&LIST);
+    ui_open_now(&ui_RelaxNumbersScreen);
+    lv_obj_update_layout(lv_scr_act());
+}
+
+/* In the active phase, with the controls */
+static void open_finding(void)
+{
+    open_numbers();
+    tap_at(180, 180);
+    wait(FADE_WAIT);
+}
+
+static int distance_squared(lv_point_t a, lv_point_t b)
+{
+    return (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y);
+}
+
+static void Numbers_are_somewhere_else_every_time_and_never_overlap(void)
+{
+    static const lv_point_t MIDDLE = { 180, 180 };
+    lv_point_t before[NUMBERS + 1] = {0};
+    int quarters[NUMBERS + 1][4] = {0};
+    for(int round = 0; round < 1000; round++) {
+        open_numbers();
+        int moved = 0;
+        lv_point_t places[NUMBERS + 1];
+        for(int i = 1; i <= NUMBERS; i++) {
+            const lv_point_t at = places[i] = number_place(i);
+            /* All that can be tapped, 62 px across, is in the round area and beside the buttons at the bottom */
+            CHECK(distance_squared(at, MIDDLE) <= (180 - 31) * (180 - 31));
+            CHECK(at.x + 31 <= 130 || at.x - 31 >= 230 || at.y + 31 <= 290);
+            for(int other = 1; other < i; other++) CHECK(distance_squared(at, places[other]) >= 62 * 62);
+            moved += distance_squared(at, before[i]) > 0;
+            quarters[i][(at.x > 180) + 2 * (at.y > 180)]++;
+        }
+        CHECK(moved >= NUMBERS - 2);
+        memcpy(before, places, sizeof(before));
+    }
+    /* Every number gets to all parts of the screen */
+    for(int i = 1; i <= NUMBERS; i++) {
+        for(int quarter = 0; quarter < 4; quarter++) CHECK(quarters[i][quarter] > 100);
+    }
+}
+
+static void Numbers_are_marked_in_order_and_a_wrong_tap_does_nothing(void)
+{
+    for(int round = 0; round < 12; round++) {
+        open_numbers();
+        const lv_point_t first = number_place(1);
+        tap_at(first.x, first.y);  /* Only ends the instruction */
+        wait(FADE_WAIT);
+        CHECK(numbers_marked() == 0);
+        for(int i = 1; i <= NUMBERS; i++) {
+            const lv_point_t at = number_place(i);
+            /* One that comes later, and one that was found */
+            const lv_point_t wrong = number_place(i < NUMBERS ? i + 1 : 1);
+            tap_at(wrong.x, wrong.y);
+            CHECK(numbers_marked() == i - 1);
+            if(round == 0) {
+                /* Just beside it, and a swipe that ends on it. To the left, because one to the right leaves */
+                tap_at(at.x < 180 ? at.x + 32 : at.x - 32, at.y);
+                CHECK(numbers_marked() == i - 1);
+                if(at.x < 260) swipe(at.x + 90, at.y, at.x, at.y);
+                CHECK(numbers_marked() == i - 1);
+            }
+
+            /* Near the edge of its area, each time on another side */
+            static const lv_point_t SIDES[4] = { {30, 0}, {-21, 21}, {0, -30}, {21, 21} };
+            const lv_point_t * side = &SIDES[(i + round) % 4];
+            tap_at(at.x + side->x, at.y + side->y);
+            CHECK(ui_is_open(&ui_RelaxNumbersScreen) && numbers_marked() == i);
+            CHECK(!lv_obj_has_flag(number_mark(i), LV_OBJ_FLAG_HIDDEN));
+        }
+    }
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void Finding_all_numbers_gives_a_reaction_and_moves_on(void)
+{
+    open_finding();
+    CHECK(READS("1") && READS("10") && !READS("You found\nthem all! :D"));
+    for(int i = 1; i <= NUMBERS; i++) {
+        const lv_point_t at = number_place(i);
+        press(at.x, at.y);
+        lift();
+    }
+    CHECK(ui_is_open(&ui_RelaxNumbersScreen) && READS("You found\nthem all! :D") && numbers_marked() == NUMBERS);
+    CHECK(lv_obj_get_style_bg_opa(number_mark(1), 0) > 46);  /* On its way to pale */
+    wait(600);
+    CHECK(!READS("1") && !READS("10"));
+    for(int i = 1; i <= NUMBERS; i++) CHECK(lv_obj_get_style_bg_opa(number_mark(i), 0) == 46);
+    tap_at(152, 312);  /* The controls are gone */
+    CHECK(ui_is_open(&ui_RelaxNumbersScreen));
+    wait(2500);
+    CHECK(ui_is_open(&ui_RelaxSquiggleScreen) && ui_Relax_is_running());
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* Ten in the middle of the instruction, and 4 between its lines and the edge */
+static void The_instruction_of_the_numbers_can_be_read(void)
+{
+    static const lv_point_t PLACES[NUMBERS] = {
+        { 110, 250 }, { 40, 165 }, { 300, 150 }, { 278, 240 }, { 225, 70 },
+        { 75, 100 }, { 165, 100 }, { 130, 40 }, { 205, 240 }, { 185, 172 },
+    };
+    ui_RelaxNumbersScreen_set_places(PLACES);
+    open_numbers();
+    CHECK(READS("Find the\nnumbers 1-10") && !READS("10"));
+    for(char digit = '1'; digit <= '9'; digit++) CHECK(READS(((char[]){ digit, '\0' })));
+    tap_at(180, 180);
+    wait(FADE_WAIT);
+    CHECK(!READS("Find the\nnumbers 1-10") && READS("10"));
+    ui_RelaxNumbersScreen_set_places(NULL);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void Leaving_the_numbers_at_any_moment_loses_no_memory(void)
+{
+    lv_mem_monitor_t before = {0}, after;
+    for(int round = 0; round <= 20; round++) {
+        open_finding();
+        for(int i = 1; i <= NUMBERS; i++) {
+            const lv_point_t at = number_place(i);
+            press(at.x, at.y);
+            if(i < NUMBERS) lift();
+        }
+        /* While the numbers fade, and with the finger still on the last one */
+        s_finger.state = LV_INDEV_STATE_RELEASED;
+        wait((uint32_t)round * 30);
+        ui_open_now(&ui_WelcomeScreen);
+        wait(600);
+        if(round == 0) lv_mem_monitor(&before);
+    }
+    lv_mem_monitor(&after);
+    CHECK(after.used_cnt == before.used_cnt);
+}
+
+/* ---- RelaxBreatheScreen ---- */
+
+/* A visible label that starts so. NULL if there is none */
+static lv_obj_t * label_starting(const char * start)
+{
+    for(uint32_t i = 0; i < lv_obj_get_child_cnt(lv_scr_act()); i++) {
+        lv_obj_t * const child = lv_obj_get_child(lv_scr_act(), (int32_t)i);
+        if(!lv_obj_check_type(child, &lv_label_class) || lv_obj_has_flag(child, LV_OBJ_FLAG_HIDDEN)) continue;
+        if(strncmp(lv_label_get_text(child), start, strlen(start)) == 0) return child;
+    }
+    return NULL;
+}
+
+static bool waves_are_at(const float tops[4])
+{
+    for(int i = 0; i < 4; i++) {
+        if(LV_ABS(ui_RelaxBreatheScreen_edge(i, 20) - 20 - tops[i]) > 0.1f) return false;
+    }
+    return true;
+}
+
+static void Breathing_goes_4_seconds_in_and_6_out_5_times(void)
+{
+    static const float FULL[] = {-12, 60, 134, 207}, EMPTY[] = {78, 150, 224, 297};  /* As in Figma */
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_RelaxBreatheScreen);
+    wait(100);
+    const float rest = ui_RelaxBreatheScreen_edge(3, 180);
+    wait(3000);
+    CHECK(ui_RelaxBreatheScreen_edge(3, 180) == rest && label_starting("Breathe in\nand out"));
+    while(!label_starting("1 of 5")) wait(TICK_MS);
+    CHECK(LV_ABS(ui_RelaxBreatheScreen_edge(3, 180) - rest) < 1);  /* The first breath starts from there */
+
+    for(int breath = 1; breath <= 5; breath++) {
+        for(int out = 0; out < 2; out++) {
+            char count[8];
+            lv_snprintf(count, sizeof(count), "%d of 5", breath);
+            const uint32_t start = lv_tick_get();
+            float before[4];
+            for(int i = 0; i < 4; i++) before[i] = ui_RelaxBreatheScreen_edge(i, 180);
+            while(ui_is_open(&ui_RelaxBreatheScreen) && label_starting(out ? "Breathe out" : "Breathe in")) {
+                CHECK(label_starting(count));
+                for(int i = 0; i < 4; i++) {
+                    /* Up while breathing in and down while breathing out, never by a jump */
+                    const float now = ui_RelaxBreatheScreen_edge(i, 180), moved = out ? now - before[i] : before[i] - now;
+                    CHECK(moved >= 0 && moved < 1.5f);
+                    before[i] = now;
+                }
+                wait(TICK_MS);
+                /* In the last moment it has turned, or will be gone. It is slow there, so this is close enough */
+                if(lv_tick_elaps(start) == (out ? 5940 : 3940)) CHECK(waves_are_at(out ? EMPTY : FULL));
+            }
+            const uint32_t took = lv_tick_elaps(start);
+            CHECK(took >= (out ? 5940 : 3940) && took <= (out ? 6060 : 4060));
+        }
+    }
+    CHECK(ui_is_open(&ui_RelaxSpiralScreen));  /* It ended with the last breath out */
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* Each frame only draws what moved. Together that must look the same as when everything is drawn */
+static void Breathing_leaves_no_traces_of_where_the_waves_were(void)
+{
+    static lv_color_t shown[H][W];
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_RelaxBreatheScreen);
+    tap_at(180, 180);
+    wait(1000);
+    for(int i = 0; i < 40; i++) {
+        wait(330);
+        lv_refr_now(NULL);
+        memcpy(shown, s_shown, sizeof(shown));
+        lv_obj_invalidate(lv_scr_act());
+        lv_refr_now(NULL);
+        CHECK(memcmp(shown, s_shown, sizeof(shown)) == 0);
+    }
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void Breathing_goes_on_where_it_was_after_an_alarm(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_RelaxBreatheScreen);
+    tap_at(180, 180);
+    wait(3000);
+    ui_open(&ALARM);
+    const float before = ui_RelaxBreatheScreen_edge(3, 180);
+    wait(60 * 1000);
+    CHECK(ui_RelaxBreatheScreen_edge(3, 180) == before && label_starting("1 of 5"));
+    ui_back();
+    wait(1000);
+    CHECK(ui_RelaxBreatheScreen_edge(3, 180) < before && label_starting("1 of 5"));
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* ---- Follow the squiggle ---- */
+static lv_obj_t * find_dot(void)
+{
+    for(uint32_t i = 0; i < lv_obj_get_child_cnt(lv_scr_act()); i++) {
+        lv_obj_t * child = lv_obj_get_child(lv_scr_act(), (int32_t)i);
+        if(lv_obj_get_width(child) == 22 && lv_obj_get_height(child) == 22) return child;
+    }
+    return NULL;
+}
+
+static bool dot_is_at(int x, int y)
+{
+    lv_obj_t * dot = find_dot();
+    return dot && LV_ABS(dot->coords.x1 + 11 - x) <= 2 && LV_ABS(dot->coords.y1 + 11 - y) <= 2;
+}
+
+/* Ends the instruction, and returns as soon as the dot is there */
+static void wait_for_the_dot(void)
+{
+    press(180, 180);
+    lift();
+    for(int t = 0; t < 1000 && !find_dot(); t += TICK_MS) wait(TICK_MS);
+}
+
+/* From LIST, as the only activity */
+static void open_squiggle(void)
+{
+    static const ui_screen_t * const ONLY[] = { &ui_RelaxSquiggleScreen };
+    ui_Relax_set_activities(ONLY, 1);
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&LIST);
+    ui_open_now(&ui_RelaxStartScreen);
+    tap_at(180, 180);
+    wait(FADE_WAIT);
+    CHECK(ui_is_open(&ui_RelaxSquiggleScreen) && !find_dot());  /* The instruction */
+    wait_for_the_dot();
+}
+
+static void The_dot_follows_the_squiggle_once_and_then_the_activity_ends(void)
+{
+    open_squiggle();
+    CHECK(dot_is_at(21, 167));  /* The left end */
+    int x = 21, y = 167, furthest = 0;
+    float gone = 0, half = 0;
+    for(int t = 0; t < 40 * 1000 - 100; t += 100) {
+        wait(100);
+        CHECK(find_dot());
+        const int new_x = find_dot()->coords.x1 + 11, new_y = find_dot()->coords.y1 + 11;
+        const int dx = new_x - x, dy = new_y - y;
+        furthest = LV_MAX(furthest, dx * dx + dy * dy);
+        gone += sqrtf((float)(dx * dx + dy * dy));
+        if(t == 20 * 1000) half = gone;
+        x = new_x;
+        y = new_y;
+    }
+    CHECK(furthest <= 8 * 8);  /* 5 px, and what rounding adds: slowly, and never a jump */
+    CHECK(half > gone * 0.48f && half < gone * 0.52f);
+    CHECK(gone > 1950 && gone < 2150);
+    CHECK(x > 300 && LV_ABS(y - 162) <= 2 && ui_Relax_is_running());  /* Almost at the right end */
+    wait(200);
+    CHECK(dot_is_at(312, 162) || ui_is_open(&ui_RelaxEndScreen));
+    wait(FADE_WAIT);
+    CHECK(ui_is_open(&ui_RelaxEndScreen) && ui_RelaxSquiggle_maps == 0);
+
+    /* Again starts at the beginning */
+    tap_at(113, 276);
+    wait(FADE_WAIT);
+    wait_for_the_dot();
+    CHECK(dot_is_at(21, 167));
+    end_session();
+    CHECK(ui_RelaxSquiggle_maps == 0);
+}
+
+static void The_dot_stands_still_while_it_is_covered(void)
+{
+    open_squiggle();
+    wait(10 * 1000);
+    ui_open(&ui_QuickSettingsScreen);
+    wait(600);
+    const lv_area_t before = find_dot()->coords;
+    wait(60 * 1000);
+    CHECK(_lv_area_is_equal(&find_dot()->coords, &before));
+    ui_back();
+    wait(1000);
+    CHECK(!_lv_area_is_equal(&find_dot()->coords, &before) && ui_Relax_is_running());
+    end_session();
+}
+
+/* Only the part around the dot is drawn again. That must give the same picture as drawing everything, also after a
+ * moment in which the UI task had no time and the dot has to jump */
+static void Nothing_of_the_trail_is_left_out_or_behind(void)
+{
+    static lv_color_t shown[H][W];
+    open_squiggle();
+    for(int i = 0; i < 13; i++) {
+        wait(2000);
+        lv_tick_inc(1000);
+        lv_timer_handler();
+        s_light = UI_LIGHT_OFF;  /* The dot stands still */
+        wait(100);
+        memcpy(shown, s_shown, sizeof(shown));
+        lv_obj_invalidate(lv_scr_act());
+        wait(100);
+        CHECK(memcmp(shown, s_shown, sizeof(shown)) == 0);
+        s_light = UI_LIGHT_ON;
+    }
+    CHECK(count_pixels(ui_colors.text_blue) > 2000);
+    end_session();
+}
+
+static void The_squiggle_without_memory_still_has_its_dot(void)
+{
+    ui_RelaxSquiggle_no_memory = true;
+    open_squiggle();
+    CHECK(ui_RelaxSquiggle_maps == 0 && dot_is_at(21, 167));
+    wait(20 * 1000);
+    CHECK(find_dot() && !dot_is_at(21, 167));
+    wait(21 * 1000);
+    CHECK(ui_is_open(&ui_RelaxEndScreen));
+    ui_RelaxSquiggle_no_memory = false;
+    end_session();
+}
+
+/* ---- RelaxFiveThingsScreen ---- */
+/* How many parts of the ring are full, from the first one on. -1 if a later one is, or if one is only partly full */
+static int things_found(void)
+{
+    static const lv_point_t PART[5][3] = {  /* Near its start, in its middle and near its end */
+        {{200, 14}, {278, 44}, {331, 109}}, {{343, 148}, {338, 231}, {293, 302}}, {{260, 326}, {180, 347}, {99, 326}},
+        {{66, 302}, {21, 231}, {16, 148}}, {{28, 109}, {81, 44}, {159, 14}},
+    };
+    int found = 0;
+    for(int i = 0; i < 5; i++) {
+        int blue = 0;
+        for(int p = 0; p < 3; p++) blue += s_shown[PART[i][p].y][PART[i][p].x].full == ui_colors.text_blue.full;
+        if((blue != 0 && blue != 3) || (blue == 3 && found != i)) return -1;
+        if(blue == 3) found++;
+    }
+    return found;
+}
+
+static void name_a_thing(int x, int y)
+{
+    s_finger.point.x = (lv_coord_t)x;
+    s_finger.point.y = (lv_coord_t)y;
+    s_finger.state = LV_INDEV_STATE_PRESSED;
+    wait(60);
+    s_finger.state = LV_INDEV_STATE_RELEASED;
+    wait(60);
+}
+
+static void open_five_things(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&LIST);
+    ui_open_now(&ui_RelaxFiveThingsScreen);
+}
+
+static void Each_thing_fills_a_fifth_of_the_ring_and_the_fifth_moves_on(void)
+{
+    open_five_things();
+    CHECK(READS("Name 5 things\nyou can see") && !READS("Tap for each one"));
+    wait(600);  /* The text stays, so there is nothing to wait for or to tap away */
+    CHECK(things_found() == 0 && READS("Name 5 things\nyou can see") && READS("Tap for each one"));
+    for(int i = 1; i <= 4; i++) {
+        name_a_thing(60 * i, 170);  /* Anywhere */
+        wait(150);
+        CHECK(things_found() == -1);  /* It fills gently */
+        wait(300);
+        CHECK(things_found() == i && READS("Tap for each one"));
+    }
+    name_a_thing(180, 312);  /* Also between the controls */
+    wait(500);
+    CHECK(things_found() == 5 && READS("You found\nall 5! :D"));
+    CHECK(!READS("Name 5 things\nyou can see") && !READS("Tap for each one"));
+    static lv_color_t bit_by_bit[H][W];  /* As the sweeps left it. Drawing all of it again changes nothing */
+    memcpy(bit_by_bit, s_shown, sizeof(bit_by_bit));
+    lv_obj_invalidate(lv_scr_act());
+    lv_refr_now(NULL);
+    CHECK(memcmp(bit_by_bit, s_shown, sizeof(bit_by_bit)) == 0);
+    name_a_thing(180, 100);  /* One more does nothing */
+    wait(1700);
+    CHECK(ui_is_open(&ui_RelaxFiveThingsScreen) && things_found() == 5);
+    wait(FADE_WAIT);
+    CHECK(ui_is_open(&ui_RelaxColorsScreen) && ui_Relax_is_running());
+
+    /* Another session starts with an empty ring, also after one that was left halfway. Fast taps all count */
+    for(int round = 0; round < 2; round++) {
+        open_five_things();
+        wait(600);
+        CHECK(things_found() == 0);
+        for(int i = 0; i < 3; i++) name_a_thing(180, 100);
+        wait(500);
+        CHECK(things_found() == 3);
+        if(round == 0) TAP_LEAVE();
+        else TAP_SKIP();
+        wait(FADE_WAIT);
+        CHECK(ui_is_open(round == 0 ? &LIST : &ui_RelaxColorsScreen));
+    }
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void Finding_five_things_has_no_time_limit_and_ignores_swipes(void)
+{
+    open_five_things();
+    wait(5000);
+    CHECK(things_found() == 0 && READS("Tap for each one"));
+    for(int i = 1; i <= 4; i++) {
+        wait(4 * 60 * 1000 + 30 * 1000);
+        CHECK(ui_is_open(&ui_RelaxFiveThingsScreen) && things_found() == i - 1);
+        tap_at(180, 100);
+        wait(500);
+    }
+    SWIPE_LEFT();
+    SWIPE_DOWN();
+    CHECK(ui_is_open(&ui_QuickSettingsScreen));
+    SWIPE_UP();
+    CHECK(!ui_has_overlay() && ui_is_open(&ui_RelaxFiveThingsScreen) && things_found() == 4);
+
+    /* Sliding off the cross or the arrow cancels it, and is not a thing either. The next tap is */
+    open_five_things();
+    wait(600);
+    for(int i = 0; i < 2; i++) {
+        press(152 + 56 * i, 312);
+        slide_slowly(152 + 56 * i, 270);
+        lift();
+        wait(500);
+        CHECK(ui_is_open(&ui_RelaxFiveThingsScreen) && things_found() == i);
+        name_a_thing(152 + 56 * i, 270);
+        wait(500);
+        CHECK(things_found() == i + 1);
+    }
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&LIST) && !ui_Relax_is_running());
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* Closing it at any moment, also while the ring fills or the new text appears */
+static void Leaving_five_things_loses_no_memory(void)
+{
+    lv_mem_monitor_t before = {0}, after;
+    for(int i = 0; i <= 30; i++) {
+        open_five_things();
+        wait(i % 4 < 2 ? 600 : 100);  /* Or while the ring appears */
+        for(int t = 0; t < i % 6; t++) name_a_thing(180, 100);
+        wait(TICK_MS * (i % 5));
+        ui_open_now(&ui_WelcomeScreen);
+        wait(600);
         if(i == 0) lv_mem_monitor(&before);
     }
     lv_mem_monitor(&after);
@@ -6286,6 +7024,11 @@ int main(void)
     RUN(The_menu_has_a_second_page_when_one_is_not_enough);
     RUN(The_mood_question_starts_and_is_put_off);
     RUN(The_mood_intro_leads_to_the_chart_once_there_is_one);
+    RUN(A_tap_on_a_face_saves_it_reacts_and_goes_on_to_the_chart);
+    RUN(The_question_of_the_device_goes_back_to_what_was_open);
+    RUN(The_mood_of_today_is_changed_from_the_chart);
+    RUN(The_reaction_can_be_cut_short_and_covered);
+    RUN(Without_the_date_no_mood_can_be_chosen);
     RUN(Unread_messages_show_at_home_and_in_the_menu);
     RUN(New_messages_keep_their_mark_until_the_screen_closes);
     RUN(A_message_is_read_once_it_can_be_seen);
@@ -6302,7 +7045,23 @@ int main(void)
     RUN(A_forgotten_relax_session_ends);
     RUN(Replacing_a_screen_fades_and_is_forgotten_by_back);
     RUN(A_resting_finger_presses_nothing_on_a_screen_that_replaces_another);
+    RUN(The_colours_last_30_seconds_or_until_a_tap);
     RUN(Relax_sessions_lose_no_memory);
+    RUN(Numbers_are_somewhere_else_every_time_and_never_overlap);
+    RUN(Numbers_are_marked_in_order_and_a_wrong_tap_does_nothing);
+    RUN(Finding_all_numbers_gives_a_reaction_and_moves_on);
+    RUN(The_instruction_of_the_numbers_can_be_read);
+    RUN(Leaving_the_numbers_at_any_moment_loses_no_memory);
+    RUN(Breathing_goes_4_seconds_in_and_6_out_5_times);
+    RUN(Breathing_leaves_no_traces_of_where_the_waves_were);
+    RUN(Breathing_goes_on_where_it_was_after_an_alarm);
+    RUN(The_dot_follows_the_squiggle_once_and_then_the_activity_ends);
+    RUN(The_dot_stands_still_while_it_is_covered);
+    RUN(Nothing_of_the_trail_is_left_out_or_behind);
+    RUN(The_squiggle_without_memory_still_has_its_dot);
+    RUN(Each_thing_fills_a_fifth_of_the_ring_and_the_fifth_moves_on);
+    RUN(Finding_five_things_has_no_time_limit_and_ignores_swipes);
+    RUN(Leaving_five_things_loses_no_memory);
     RUN(Tracing_the_spiral_to_the_end_gives_a_reaction_and_moves_on);
     RUN(Lifting_the_finger_keeps_what_is_traced);
     RUN(The_spiral_forgives_a_small_slip_and_waits_after_a_large_one);

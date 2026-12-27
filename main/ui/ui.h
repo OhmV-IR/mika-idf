@@ -76,7 +76,9 @@ LV_IMG_DECLARE(ui_img_mascot4);
 LV_IMG_DECLARE(ui_img_mascot5);
 LV_IMG_DECLARE(ui_img_mascot_small);
 LV_IMG_DECLARE(ui_img_mascot_settings);
+LV_IMG_DECLARE(ui_img_mascot_tiny);
 LV_IMG_DECLARE(ui_img_speech_bubble);
+LV_IMG_DECLARE(ui_img_speech_bubble_mood);
 LV_IMG_DECLARE(ui_img_todo_bubble);
 LV_IMG_DECLARE(ui_img_todo_mascot);
 LV_IMG_DECLARE(ui_img_hello_bubble);
@@ -86,6 +88,7 @@ LV_IMG_DECLARE(ui_img_bubble_playlists);
 LV_IMG_DECLARE(ui_img_bubble_messages);
 LV_IMG_DECLARE(ui_img_mascot_star);
 LV_IMG_DECLARE(ui_img_speech_bubble_wide);
+LV_IMG_DECLARE(ui_img_relax_colours);          /* The whole screen: 253 KB */
 
 /* Icons, one colour each. Set it with img_recolor */
 LV_IMG_DECLARE(ui_img_about);
@@ -114,6 +117,12 @@ LV_IMG_DECLARE(ui_img_menu_timer);
 LV_IMG_DECLARE(ui_img_menu_todo);
 LV_IMG_DECLARE(ui_img_menu_upload);
 LV_IMG_DECLARE(ui_img_messages);
+LV_IMG_DECLARE(ui_img_mood_sad_54);
+LV_IMG_DECLARE(ui_img_mood_sad_78);
+LV_IMG_DECLARE(ui_img_mood_neutral_54);
+LV_IMG_DECLARE(ui_img_mood_neutral_78);
+LV_IMG_DECLARE(ui_img_mood_happy_54);
+LV_IMG_DECLARE(ui_img_mood_happy_78);
 LV_IMG_DECLARE(ui_img_pause);
 LV_IMG_DECLARE(ui_img_play);
 LV_IMG_DECLARE(ui_img_repeat);
