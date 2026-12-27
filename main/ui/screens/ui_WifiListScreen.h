@@ -1,7 +1,7 @@
 /**
  * @file ui_WifiListScreen.h
- * The Wi-Fi networks, to join one or forget a saved one. Figma frames 58730:458 (scanning), 58730:468 (list) and
- * 58730:531 (empty).
+ * The Wi-Fi networks, to join one or forget a saved one, and a way to choose and type on a phone instead. Figma frames
+ * 58730:458 (scanning), 58790:1118 (list) and 58730:531 (empty).
  *
  * It asks for a scan when it opens and every 10 seconds, see ui_events.h. While a finger is on the screen, what it shows
  * stays as it is, so that nothing appears under the finger. The rows also wait while the list scrolls. Both catch up

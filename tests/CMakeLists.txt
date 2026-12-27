@@ -52,7 +52,7 @@ add_test(NAME cover_tests COMMAND cover_tests)
 set_tests_properties(cover_tests PROPERTIES TIMEOUT 300)
 
 # The upload page: the requests, what they may do on a pretend SD card, and turning uploads on and off
-add_executable(upload_tests upload_tests.cpp "${MAIN}/impl/UploadFiles.cpp" "${MAIN}/impl/UploadApi.cpp"
+add_executable(upload_tests upload_tests.cpp "${MAIN}/impl/UploadFiles.cpp" "${MAIN}/impl/UploadApi.cpp" "${MAIN}/impl/WebRequest.cpp"
     "${MAIN}/impl/UploadService.cpp" "${MAIN}/impl/SongTags.cpp" "${MAIN}/impl/RadioStations.cpp"
     "${MAIN}/impl/Events.cpp" fakes/radio_list.cpp)
 target_include_directories(upload_tests PRIVATE "${MAIN}/include" fakes/library)
@@ -65,7 +65,7 @@ add_test(NAME upload_tests COMMAND upload_tests)
 set_tests_properties(upload_tests PROPERTIES TIMEOUT 120)
 
 # The upload page in a browser on the PC, see upload_host.cpp
-add_executable(upload_host upload_host.cpp "${MAIN}/impl/UploadFiles.cpp" "${MAIN}/impl/UploadApi.cpp"
+add_executable(upload_host upload_host.cpp "${MAIN}/impl/UploadFiles.cpp" "${MAIN}/impl/UploadApi.cpp" "${MAIN}/impl/WebRequest.cpp"
     "${MAIN}/impl/SongTags.cpp" "${MAIN}/impl/RadioStations.cpp" fakes/radio_list.cpp)
 target_include_directories(upload_host PRIVATE "${MAIN}/include" fakes/library)
 target_compile_definitions(upload_host PRIVATE UPLOAD_PAGE="${MAIN}/upload/upload.html")
@@ -173,6 +173,28 @@ target_link_libraries(wifi_tests PRIVATE Threads::Threads)
 target_compile_options(wifi_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
     $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
 add_test(NAME wifi_tests COMMAND wifi_tests)
+
+# Setting up Wi-Fi from a phone: the requests, the name server and the service, with the real Wi-Fi service
+set(SETUP_SOURCES "${MAIN}/impl/SetupApi.cpp" "${MAIN}/impl/WebRequest.cpp" "${MAIN}/impl/WifiService.cpp"
+    "${MAIN}/impl/WifiLogic.cpp" "${MAIN}/impl/WifiNetworks.cpp" "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
+add_executable(setup_tests setup_tests.cpp "${MAIN}/impl/SetupService.cpp" "${MAIN}/impl/DnsAnswer.cpp" ${SETUP_SOURCES})
+target_include_directories(setup_tests PRIVATE "${MAIN}/include" fakes/library fakes)
+target_link_libraries(setup_tests PRIVATE Threads::Threads)
+target_compile_definitions(setup_tests PRIVATE SETUP_IDLE_SECONDS=8)
+target_compile_options(setup_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME setup_tests COMMAND setup_tests)
+set_tests_properties(setup_tests PROPERTIES TIMEOUT 120)
+
+# The setup page in a browser on the PC, see setup_host.cpp
+add_executable(setup_host setup_host.cpp ${SETUP_SOURCES})
+target_include_directories(setup_host PRIVATE "${MAIN}/include" fakes/library fakes)
+target_link_libraries(setup_host PRIVATE Threads::Threads)
+target_compile_definitions(setup_host PRIVATE SETUP_PAGE="${MAIN}/setup/setup.html")
+target_compile_options(setup_host PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4$<SEMICOLON>/utf-8,-Wall>)
+if(WIN32)
+    target_link_libraries(setup_host PRIVATE ws2_32)
+endif()
 
 set(RTC "${CMAKE_CURRENT_LIST_DIR}/../components/RTC_PCF85063")
 add_executable(clock_tests clock_tests.cpp "${MAIN}/impl/ClockService.cpp" "${RTC}/RTC_PCF85063.cpp" "${MAIN}/impl/Events.cpp")

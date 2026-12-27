@@ -19,8 +19,10 @@ class WifiLogic {
         void Join(const WifiNetwork& network, Time now);
         void Cancel(Time now);
         void Scan() { scan_wanted = true; }
-        // Makes this network whenever no saved one can be joined. Without a name: not any more
-        void Hotspot(const WifiNetwork& network, Time now);
+        // Makes this network whenever no saved one can be joined. Without a name: not any more.
+        // For the setup from a phone it is made at once, whatever is joined, and is still there while a network is joined
+        // that the phone chose. It ends for good once that worked, or here, which also stops joining
+        void Hotspot(const WifiNetwork& network, bool for_setup, Time now);
 
         // What the driver reports. See WifiDriver.h
         void Scanned(const std::vector<WifiFound>* new_found, Time now);  // Null if the scan failed
@@ -49,6 +51,7 @@ class WifiLogic {
             LEAVING,     // The old network, before joining the target or resting
             LINKING,     // Joining the target
             ADDRESSING,  // Joined, waiting for an address
+            TELLING,     // It has one. The phone on the hotspot hears that before the hotspot ends
             CHECKING,    // Is there internet?
             ONLINE,
             OFFLINE,     // Joined, but without internet
@@ -88,6 +91,8 @@ class WifiLogic {
         Time joined_at = {};
 
         WifiNetwork hotspot;                   // To make when nothing can be joined. No name if that is not wanted
+        bool setup = false;                    // It is for the setup from a phone
+        bool hotspot_on = false;
         Time hotspot_retry = Time::max();      // When to try again to turn it off
         bool hotspot_next = false;             // The search for something to join was in vain
 

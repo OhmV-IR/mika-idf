@@ -17,6 +17,7 @@
 #include "StationList.h"
 #include "TodoService.h"
 #include "UiTask.h"
+#include "SetupService.h"
 #include "UploadService.h"
 #include "WifiService.h"
 #include "esp_app_desc.h"
@@ -209,6 +210,24 @@ void ui_UploadScreen_set(const ui_upload_t* upload) {
 }
 void ui_UploadScreen_stopped() { s_upload_stops++; }
 
+// The screen for setting up from a phone, and the service behind it
+const ui_screen_t ui_PhoneSetupScreen = {"PhoneSetupScreen"};
+static bool s_setup_open;
+static int s_setup_sets;
+static std::string s_setup_ends;
+static ui_setup_state_t s_setup_state;
+static ui_wifi_state_t s_setup_failure;
+static std::string s_setup_texts;
+static SetupInfo s_setup;
+SetupInfo Setup_Info() { return s_setup; }
+void ui_PhoneSetupScreen_set(const ui_setup_t* setup) {
+    s_setup_sets++;
+    s_setup_state = setup->state;
+    s_setup_failure = setup->failure;
+    s_setup_texts = std::string(setup->network) + " " + setup->password + " " + setup->address + " " + setup->chosen;
+}
+void ui_PhoneSetupScreen_ended(bool joined) { s_setup_ends += joined ? "joined;" : "back;"; }
+
 // The messages of the device, and the screens that show them
 static std::vector<MailboxItem> s_mails;
 static std::string s_mails_shown;  // As the screen got them last
@@ -384,6 +403,7 @@ bool ui_is_open(const ui_screen_t* screen) {
            (screen == &ui_PlaylistsScreen && s_playlists_open) || (screen == &ui_WifiListScreen && s_list_open) ||
            (screen == &ui_ToDoScreen && s_todo_open) || (screen == &ui_Screensaver && s_screensaver) ||
            (screen == &ui_KeyboardScreen && s_keyboard) || (screen == &ui_UploadScreen && s_upload_open) ||
+           (screen == &ui_PhoneSetupScreen && s_setup_open) ||
            (screen == &ui_MessagesScreen && s_mails_open) || (s_mood_open != nullptr && screen == s_mood_open);
 }
 bool ui_LowBatteryScreen_open(int percent, bool shutting_down, void (*closed)()) {
@@ -680,7 +700,7 @@ static void The_library_screen_hears_of_the_library_and_the_player() {
 
 static void Publish_Wifi(WifiState state, WifiFailure failure, bool asked) {
     Event event = {EVENT_WIFI, {}};
-    event.wifi = {state, failure, asked, false, "Home"};
+    event.wifi = {state, failure, asked, false, false, "Home"};
     Events_Publish(event);
     Ui_Loop();
 }
@@ -1270,6 +1290,52 @@ static void The_upload_screen_closes_when_uploads_end() {
     Ui_Loop();
 }
 
+static void Publish_Setup(SetupState state, WifiFailure failure = {}) {
+    s_setup.status = {state, failure};
+    Event event = {EVENT_SETUP, {}};
+    event.setup = s_setup.status;
+    Events_Publish(event);
+    Ui_Loop();
+}
+
+static void The_phone_setup_screen_follows_the_setup() {
+    Publish_Setup(SETUP_STARTING);
+    CHECK(s_setup_sets == 0);  // It is closed
+    s_setup_open = true;
+    ui_event_opened();
+    CHECK(s_setup_sets == 1 && s_setup_state == UI_SETUP_STARTING);
+    s_setup = {{}, "Mika-abcd", "own-password", "http://192.168.4.1", "Home"};
+    Publish_Setup(SETUP_WAITING);
+    CHECK(s_setup_state == UI_SETUP_WAITING && s_setup_texts == "Mika-abcd own-password http://192.168.4.1 Home");
+    Publish_Setup(SETUP_PHONE);
+    CHECK(s_setup_state == UI_SETUP_PHONE);
+    Publish_Setup(SETUP_JOINING);
+    CHECK(s_setup_state == UI_SETUP_JOINING);
+    Publish_Setup(SETUP_FAILED, WIFI_NOT_FOUND);
+    CHECK(s_setup_state == UI_SETUP_FAILED && s_setup_failure == UI_WIFI_NOT_FOUND);
+    Publish_Setup(SETUP_FAILED, WIFI_WRONG_PASSWORD);
+    CHECK(s_setup_failure == UI_WIFI_WRONG_PASSWORD && s_setup_ends.empty() && s_setup_sets == 6);
+
+    Publish_Setup(SETUP_JOINED);
+    Ui_Loop();
+    CHECK(s_setup_ends == "joined;" && s_setup_sets == 6 && !s_open);  // Once
+    for (const SetupState state : {SETUP_OFF, SETUP_BROKEN}) {
+        s_setup_ends.clear();
+        s_setup_open = false;
+        Publish_Setup(SETUP_STARTING);
+        s_setup_open = true;
+        Ui_Loop();
+        CHECK(s_setup_ends.empty());
+        Publish_Setup(state);
+        Ui_Loop();
+        CHECK(s_setup_ends == "back;" && s_open == (state == SETUP_BROKEN));
+    }
+    CHECK(s_title == "Setup failed");
+    Close(false);
+    s_setup_open = false;
+    Ui_Loop();
+}
+
 static void Ringing_does_not_disturb_the_upload_screen() {
     s_upload = {};
     s_upload.status.state = UPLOAD_ON;
@@ -1510,6 +1576,7 @@ int main() {
     RUN(The_upload_screen_follows_uploads_and_the_card);
     RUN(The_upload_screen_closes_when_uploads_end);
     RUN(Ringing_does_not_disturb_the_upload_screen);
+    RUN(The_phone_setup_screen_follows_the_setup);
     RUN(The_mood_question_opens_when_the_screen_wakes);
     RUN(The_mood_question_does_not_interrupt);
     RUN(The_mood_intro_gets_its_button_when_there_is_history);

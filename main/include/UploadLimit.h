@@ -1,8 +1,8 @@
 /**
- * For how long a connection may hold the web server of the upload page. For UploadServer.cpp only.
+ * For how long a connection may hold the web server of the pages. For WebServer.cpp only.
  *
  * The server has one task, which reads and answers one request at a time and has no limit of its own on how long that
- * takes: a byte every few seconds keeps it busy for hours, also without the PIN. So UploadServer.cpp asks here before
+ * takes: a byte every few seconds keeps it busy for hours, also without the PIN. So WebServer.cpp asks here before
  * each receive and send, and closes the connection if the answer is no.
  *
  * Uses only standard C++, so tests/ can run it on a PC. Only Stop may be called by another task than the server's.

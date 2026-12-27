@@ -290,6 +290,8 @@ bool ui_event_timer_active(void)
 }
 void ui_event_upload_on(void) { ui_sim_asked.upload_ons++; }
 void ui_event_upload_off(void) { ui_sim_asked.upload_offs++; }
+void ui_event_setup_on(void) { ui_sim_asked.setup_ons++; }
+void ui_event_setup_off(void) { ui_sim_asked.setup_offs++; }
 void ui_event_messages_read(void) { ui_sim_asked.messages_read++; }
 /* The settings page is told about a change, as main/impl does by way of the settings */
 static struct { bool messages, ask_mood, hour_24; int bedtime; } s_mail = { true, true, false, 20 * 60 + 30 };
@@ -1492,9 +1494,8 @@ static lv_obj_t * wifi_list_list(void)
         {"Mika's phone",          2, true,  true, true,  false, true},
         {"TP-Link_5C3E_Extender", 2, true,  true, false, false, true},
         {"Cafe Central",          1, false, true, false, false, true},
-        {"Livebox-4F2A",          1, true,  true, false, false, true},
     };
-    return wifi_list(NETWORKS, 5, false);
+    return wifi_list(NETWORKS, 4, false);
 }
 
 /* More networks than there are rows, with all the saved ones there can be. Not in Figma */
@@ -1608,6 +1609,28 @@ static lv_obj_t * upload(ui_upload_state_t state, const char * address, const ch
     });
     return lv_scr_act();
 }
+
+/* ---- PhoneSetupScreen ---- */
+static lv_obj_t * setup(ui_setup_state_t state, ui_wifi_state_t failure, const char * chosen)
+{
+    ui_init();
+    ui_open_now(&ui_PhoneSetupScreen);
+    ui_PhoneSetupScreen_set(&(ui_setup_t){
+        .state = state, .failure = failure, .network = "Mika-3f7a", .password = "k7wm3xpqh4ne",
+        .address = "http://192.168.4.1", .chosen = chosen,
+    });
+    /* As in wifi_connecting */
+    if(state == UI_SETUP_JOINING) for(int i = 0; i < 40; i++) { lv_tick_inc(10); lv_timer_handler(); }
+    return lv_scr_act();
+}
+
+static lv_obj_t * setup_waiting(void) { return setup(UI_SETUP_WAITING, 0, ""); }
+static lv_obj_t * setup_phone(void) { return setup(UI_SETUP_PHONE, 0, ""); }
+static lv_obj_t * setup_joining(void) { return setup(UI_SETUP_JOINING, 0, "Home Wi-Fi"); }
+static lv_obj_t * setup_failed(void) { return setup(UI_SETUP_FAILED, UI_WIFI_WRONG_PASSWORD, "Home Wi-Fi"); }
+static lv_obj_t * setup_starting(void) { return setup(UI_SETUP_STARTING, 0, ""); }
+static lv_obj_t * setup_not_found(void) { return setup(UI_SETUP_FAILED, UI_WIFI_NOT_FOUND, "The Wonderful WiFi of the Wizard"); }
+static lv_obj_t * setup_no_answer(void) { return setup(UI_SETUP_FAILED, UI_WIFI_NO_INTERNET, "Home Wi-Fi"); }
 
 static lv_obj_t * upload_ready(void) { return upload(UI_UPLOAD_READY, "http://192.168.1.20", ""); }
 static lv_obj_t * upload_hotspot(void) { return upload(UI_UPLOAD_HOTSPOT, "http://192.168.4.1", ""); }
@@ -2109,6 +2132,13 @@ const ui_scenario_t ui_scenarios[] = {
     /* These have no frame of their own */
     { "WifiListScreen", "full", wifi_list_full },
     { "WifiListScreen", "most", wifi_list_most },
+    { "PhoneSetupScreen", "waiting", setup_waiting },
+    { "PhoneSetupScreen", "phone-connected", setup_phone },
+    { "PhoneSetupScreen", "joining", setup_joining },
+    { "PhoneSetupScreen", "failed", setup_failed },
+    { "PhoneSetupScreen", "starting", setup_starting },  /* These have no frame of their own */
+    { "PhoneSetupScreen", "not_found", setup_not_found },
+    { "PhoneSetupScreen", "no_answer", setup_no_answer },
     { "WifiStatusScreen", "connecting", wifi_connecting },
     { "WifiStatusScreen", "connected", wifi_connected },
     { "WifiStatusScreen", "failed", wifi_failed },

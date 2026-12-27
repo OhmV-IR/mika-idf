@@ -82,30 +82,12 @@ static lv_obj_t * add_box(lv_obj_t * parent, lv_coord_t x, lv_coord_t y, lv_coor
     return box;
 }
 
-/* The white card has a border as Figma draws it, which a camera needs. modules is the size of the code on it */
-static void add_qr(lv_coord_t y, lv_coord_t size, lv_coord_t modules)
-{
-    lv_obj_t * card = add_box(s_screen, (lv_coord_t)((LV_HOR_RES - size) / 2), y, size, size);
-    lv_obj_set_style_radius(card, 12, 0);
-    lv_obj_set_style_bg_color(card, lv_color_white(), 0);  /* Not from the theme: a code must be black on white */
-    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
-    UI_NAME(card, "QrCode");
-
-    s_qr = lv_qrcode_create(card, modules, lv_color_black(), lv_color_white());
-    lv_obj_center(s_qr);
-}
-
-static void set_qr(const char * text)
-{
-    if(lv_qrcode_update(s_qr, text, (uint32_t)strlen(text)) != LV_RES_OK) UI_ERROR("No QR code for %s", text);
-}
-
 /* ---- The views ---- */
 static void add_ready(void)
 {
     /* Figma 58752:645, 58752:646, 58752:648, 58752:649. 25 x 25 modules of 5 pixels, for up to 26 letters */
     add_title("Upload music", 30);
-    add_qr(72, 155, 125);
+    s_qr = ui_QrCode_create(s_screen, 72, 155, 125);
     s_address = add_text(&ui_style_text_label, &ui_font_mogra_19, 234, 280, 1, "");
     lv_obj_add_style(s_address, &ui_style_text_black, 0);
     UI_NAME(s_address, "Address");
@@ -119,7 +101,7 @@ static void add_hotspot(void)
     lv_obj_t * title = add_text(&ui_style_text_body, &ui_font_mogra_23, 20, 200, 1, "Join my Wi-Fi");
     UI_NAME(title, "Title");
     LV_UNUSED(title);
-    add_qr(52, 140, 116);
+    s_qr = ui_QrCode_create(s_screen, 52, 140, 116);
     /* Figma 58752:666, 58752:667 */
     s_network = add_text(&ui_style_text_label, &ui_font_mogra_19, 196, 280, 1, "");
     lv_obj_add_style(s_network, &ui_style_text_black, 0);
@@ -238,12 +220,12 @@ static void fill_in_qr(void)
 {
     char text[128];
     if(s_view == VIEW_READY) {
-        set_qr(s_new.address);
+        ui_QrCode_set(s_qr, s_new.address);
     }
     else if(s_view == VIEW_HOTSPOT) {
         /* The name and password have none of the letters that would need a backslash */
         lv_snprintf(text, sizeof(text), "WIFI:T:WPA;S:%s;P:%s;;", s_new.network, s_new.password);
-        set_qr(text);
+        ui_QrCode_set(s_qr, text);
     }
 }
 

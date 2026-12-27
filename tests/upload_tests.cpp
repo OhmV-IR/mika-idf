@@ -388,9 +388,10 @@ void Wifi_OfferHotspot(const std::string& name, const std::string& password) {
     s_hotspot = name + " " + password;
     s_offers++;
 }
-void Wifi_CloseHotspot() {
+void Wifi_CloseHotspot(const std::string& name) {
     CHECK(!s_serving);  // Its last answers still need the network
     std::lock_guard<std::mutex> lock(s_hotspot_mutex);
+    CHECK(s_hotspot.empty() || s_hotspot.starts_with(name + " "));
     s_hotspot.clear();
 }
 static std::string Hotspot() {
@@ -404,7 +405,7 @@ uint32_t UploadServer_Random() { return s_random += 7654321; }
 static bool s_holds_card = false;  // The request's body is only read while the card is held
 
 // The body of a request, which arrives in pieces
-struct Wire : UploadSource {
+struct Wire : WebSource {
     std::string data;
     size_t at = 0;
     size_t piece = 1000;
@@ -449,15 +450,15 @@ struct Watcher : UploadWatcher {
 
 static Watcher s_watcher;
 
-static UploadReply Send(const char* request, Wire& body, const char* pin = "123456") {
+static WebReply Send(const char* request, Wire& body, const char* pin = "123456") {
     const std::string path = std::string("/api/") + request;
     s_holds_card = true;
-    const UploadReply reply = UploadApi_Handle({path, pin, body.data.size(), &body});
+    const WebReply reply = UploadApi_Handle({path, pin, body.data.size(), &body});
     s_holds_card = false;
     return reply;
 }
 
-static UploadReply Post(const char* request, const std::string& text, const char* pin = "123456") {
+static WebReply Post(const char* request, const std::string& text, const char* pin = "123456") {
     Wire body;
     body.data = text;
     return Send(request, body, pin);
@@ -469,12 +470,12 @@ static Wire File(const std::string& folder, const std::string& name, const std::
     return wire;
 }
 
-static UploadReply Upload(const std::string& folder, const std::string& name, const std::string& contents) {
+static WebReply Upload(const std::string& folder, const std::string& name, const std::string& contents) {
     Wire wire = File(folder, name, contents);
     return Send("upload", wire);
 }
 
-static bool Has(const UploadReply& reply, const std::string& text) {
+static bool Has(const WebReply& reply, const std::string& text) {
     return std::string(reply.body.c_str()).find(text) != std::string::npos;
 }
 
@@ -508,7 +509,7 @@ static void Adds_music_and_covers() {
     Fresh();
     const std::string song = Sample("cbr.mp3");
     CHECK(song.size() > 3 * UPLOAD_CHUNK / 2 || !song.empty());
-    UploadReply reply = Upload("/Jazz", "New Song.mp3", song);
+    WebReply reply = Upload("/Jazz", "New Song.mp3", song);
     CHECK(reply.status == 200 && !reply.close);
     CHECK(s_card["/Jazz/New Song.mp3"].data == song);
     CHECK(Upload("/", "Ünïcode 漢字.flac", Sample("lossless.flac")).status == 200);
@@ -538,7 +539,7 @@ static void Files_of_any_size_arrive_whole() {
             contents.resize(size);
             Wire wire = File("/Jazz", "big.jpg", contents);
             wire.piece = piece;
-            const UploadReply reply = Send("upload", wire);
+            const WebReply reply = Send("upload", wire);
             if (size < 3) {
                 CHECK(reply.status == 415);  // Too short to be a picture
             } else {
@@ -559,10 +560,10 @@ static void Nothing_reaches_outside_the_music() {
         "/loose.mp3/x", "/%2e%2e", "/Jazz%2F..", "/\xC0\xAE\xC0\xAE", "/\xC0\xAF.mika", "/Jazz\x01/x",
         std::string("/Jazz\0/..", 9), "/" + std::string(2000, 'a'), "/Jazz/\xEF\xBC\x8E\xEF\xBC\x8E"};
     for (const std::string& folder : folders) {
-        const UploadReply listed = Post("list", folder + "\n");
-        const UploadReply added = Upload(folder, "x.mp3", song);
-        const UploadReply made = Post("mkdir", folder + "\nx\n");
-        const UploadReply checked = Post("check", folder + "\nx.mp3\n10\n");
+        const WebReply listed = Post("list", folder + "\n");
+        const WebReply added = Upload(folder, "x.mp3", song);
+        const WebReply made = Post("mkdir", folder + "\nx\n");
+        const WebReply checked = Post("check", folder + "\nx.mp3\n10\n");
         if (listed.status == 200 || added.status == 200 || made.status == 200 || checked.status == 200) {
             printf("  '%s': %d %d %d %d\n", folder.c_str(), listed.status, added.status, made.status, checked.status);
             s_failures++;
@@ -581,9 +582,9 @@ static void Nothing_reaches_outside_the_music() {
         "\xC0\xAF.mp3", "\xED\xA0\x80.mp3", "\xF4\x90\x80\x80.mp3", "\x80.mp3", "x\xC3.mp3",
         std::string("x\0.mp3", 6), std::string(252, 'a') + ".mp3"};
     for (const std::string& name : names) {
-        const UploadReply added = Upload("/Jazz", name, song);
-        const UploadReply made = Post("mkdir", "/Jazz\n" + name + "\n");
-        const UploadReply renamed = Post("rename", "/Jazz/So What.mp3\n" + name + "\n");
+        const WebReply added = Upload("/Jazz", name, song);
+        const WebReply made = Post("mkdir", "/Jazz\n" + name + "\n");
+        const WebReply renamed = Post("rename", "/Jazz/So What.mp3\n" + name + "\n");
         if (added.status == 200 || made.status == 200 || renamed.status == 200) {
             printf("  '%s': %d %d %d\n", name.c_str(), added.status, made.status, renamed.status);
             s_failures++;
@@ -639,7 +640,7 @@ static void Never_writes_over_anything() {
     CHECK(Music() == before);
     CHECK(Temporaries().empty());
     // A folder that is there already is picked, also in other capitals
-    UploadReply reply = Post("mkdir", "/\njazz\n");
+    WebReply reply = Post("mkdir", "/\njazz\n");
     CHECK(reply.status == 200 && reply.body == "{\"name\":\"Jazz\"}");
     CHECK(Music() == before);
 }
@@ -667,7 +668,7 @@ static void Deleting_a_folder_keeps_what_is_not_music() {
     Add_File("/Mix/b/._d.flac", "apple");
     Add_File("/Mix/.DS_Store", "apple");
     Add_File("/Mix/b/Thumbs.db", "windows", true);
-    UploadReply reply = Post("delete", "/Mix\n");
+    WebReply reply = Post("delete", "/Mix\n");
     CHECK(reply.body == "{\"removed\":3,\"kept\":0}");
     CHECK(s_card.count("/Mix") == 0 && s_card.count("/Mix/b/c") == 0);
 
@@ -690,7 +691,7 @@ static void Deleting_a_folder_keeps_what_is_not_music() {
 
 static void Lists_only_the_music_area() {
     Fresh();
-    UploadReply reply = Post("list", "/\n");
+    WebReply reply = Post("list", "/\n");
     CHECK(reply.status == 200);
     CHECK(Has(reply, "\"folders\":[\"Jazz\"]"));
     CHECK(Has(reply, "{\"name\":\"loose.mp3\",\"size\":5}") && Has(reply, "A very long name.mp3"));
@@ -727,7 +728,7 @@ static void An_upload_that_fails_leaves_nothing() {
         const auto before = s_card;
         Wire wire = File("/Jazz", "new.mp3", song);
         c.spoil(wire);
-        const UploadReply reply = Send("upload", wire);
+        const WebReply reply = Send("upload", wire);
         if (reply.status != c.status || reply.close != c.close || Music() != before || !Temporaries().empty() ||
             s_watcher.given_up != 1 || s_watcher.changed != 0 || !s_open.empty()) {
             printf("  when %s: status %d, close %d, %u left over\n", c.what, reply.status, reply.close,
@@ -847,7 +848,7 @@ static void Says_why_a_file_is_refused() {
     CHECK(Upload("/", "fake.mp3", "this is not music at all, only text in a file that says so").status == 415);
     CHECK(Upload("/", "fake.flac", std::string(5000, 'x')).status == 415);
     CHECK(Upload("/", "fake.jpg", "GIF89a").status == 415);
-    UploadReply reply = Upload("/", "empty.mp3", "");
+    WebReply reply = Upload("/", "empty.mp3", "");
     CHECK(reply.status == 400 && Has(reply, "empty"));
     CHECK(Music() == before);
 
@@ -876,7 +877,7 @@ static void Says_why_a_file_is_refused() {
 static void Refused_files_are_read_to_the_end() {
     Fresh();
     Wire wire = File("/Jazz", "So What.mp3", std::string(100000, 'x'));
-    UploadReply reply = Send("upload", wire);
+    WebReply reply = Send("upload", wire);
     CHECK(reply.status == 409 && !reply.close && wire.at == wire.data.size());
     wire = File("/Jazz", "So What.mp3", std::string(2000000, 'x'));
     reply = Send("upload", wire);
@@ -927,7 +928,7 @@ static void Needs_the_pin() {
                     {"delete", "/loose.mp3\n"}, {"check", "/\nx.mp3\n5\n"}, {"upload", "/\nx.mp3\ndata"}};
     for (const auto& r : requests) {
         for (const char* pin : {static_cast<const char*>(nullptr), ""}) {
-            const UploadReply reply = Post(r.request, r.text, pin);
+            const WebReply reply = Post(r.request, r.text, pin);
             CHECK(reply.status == 401 && reply.close);
         }
     }
@@ -946,7 +947,7 @@ static void Needs_the_pin() {
     CHECK(Post("list", "/\n").status == 200);  // Does not give new tries
     CHECK(Post("list", "/\n", "123457").status == 429);
     for (const auto& r : requests) {
-        const UploadReply reply = Post(r.request, r.text);
+        const WebReply reply = Post(r.request, r.text);
         CHECK(reply.status == 429 && Has(reply, "Too many"));
     }
     CHECK(Music() == before);
@@ -962,7 +963,7 @@ static void Manages_radio_stations() {
     const std::vector<RadioStation> before = Radio_Stations();
     // All of them need the PIN
     for (const char* request : {"stations", "station-test", "station-tested", "stations-save"}) {
-        const UploadReply reply = Post(request, "", "000000");
+        const WebReply reply = Post(request, "", "000000");
         CHECK(reply.status == 401 && !Has(reply, "http"));
     }
     CHECK(Radio_Stations() == before);
@@ -970,7 +971,7 @@ static void Manages_radio_stations() {
 
     // They need no SD card
     s_there = false;
-    UploadReply reply = Post("stations", "");
+    WebReply reply = Post("stations", "");
     CHECK(reply.status == 200 && Has(reply, "{\"name\":\"One\",\"url\":\"http://one/\"}") && Has(reply, "\"most\":32"));
 
     // A test is started and then asked about

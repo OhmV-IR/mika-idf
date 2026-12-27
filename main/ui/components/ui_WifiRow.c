@@ -104,6 +104,46 @@ lv_obj_t * ui_WifiRow_create(lv_obj_t * list, lv_event_cb_t tapped, void * user_
     return row;
 }
 
+/* Figma: UsePhoneRow 58793:1168, a phone with its button */
+static void draw_phone(lv_event_t * e)
+{
+    const lv_obj_t * row = lv_event_get_target(e);
+    lv_draw_ctx_t * ctx = lv_event_get_draw_ctx(e);
+    lv_draw_rect_dsc_t dsc;
+    lv_draw_rect_dsc_init(&dsc);
+    dsc.radius = 5;
+    dsc.bg_opa = LV_OPA_TRANSP;
+    dsc.border_width = 3;
+    dsc.border_color = ui_colors.text_blue;
+    lv_area_t area;
+    area.x1 = (lv_coord_t)(row->coords.x1 + 25);
+    area.y1 = (lv_coord_t)(row->coords.y1 + 13);
+    area.x2 = (lv_coord_t)(area.x1 + 18 - 1);
+    area.y2 = (lv_coord_t)(area.y1 + 30 - 1);
+    lv_draw_rect(ctx, &dsc, &area);
+
+    lv_draw_rect_dsc_init(&dsc);
+    dsc.radius = LV_RADIUS_CIRCLE;
+    dsc.bg_color = ui_colors.text_blue;
+    area.x1 = (lv_coord_t)(area.x1 + 7);
+    area.y1 = (lv_coord_t)(area.y1 + 21);
+    area.x2 = (lv_coord_t)(area.x1 + 4 - 1);
+    area.y2 = (lv_coord_t)(area.y1 + 4 - 1);
+    lv_draw_rect(ctx, &dsc, &area);
+
+    draw_text(ctx, row, "Use phone", &ui_font_mogra_20, ui_colors.text, TEXT_X, NAME_Y);
+    draw_text(ctx, row, "Easier typing", &ui_font_mogra_15, ui_colors.text_blue, TEXT_X, STATUS_Y);
+}
+
+lv_obj_t * ui_WifiRow_create_phone(lv_obj_t * list, lv_event_cb_t tapped)
+{
+    lv_obj_t * row = ui_SettingsList_add_empty(list);
+    lv_obj_add_style(row, &ui_style_row_pressed, LV_STATE_PRESSED);
+    lv_obj_add_event_cb(row, draw_phone, LV_EVENT_DRAW_MAIN, NULL);
+    lv_obj_add_event_cb(row, tapped, LV_EVENT_CLICKED, NULL);
+    return row;
+}
+
 static void add_bin(lv_obj_t * row, lv_event_cb_t forget, void * user_data)
 {
     static bool made;

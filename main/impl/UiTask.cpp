@@ -17,6 +17,7 @@
 #include "MoodService.h"
 #include "NowPlaying.h"
 #include "Settings.h"
+#include "SetupService.h"
 #include "StationList.h"
 #include "TodoService.h"
 #include "UploadService.h"
@@ -29,16 +30,17 @@
 // List every event the screens show
 static EventInbox s_inbox("UI", {EVENT_ALARM, EVENT_ANSWER, EVENT_BATTERY, EVENT_BUTTON, EVENT_CLOCK,
                                  EVENT_CLOCK_CHANGE, EVENT_COVER, EVENT_LIBRARY, EVENT_MAILBOX, EVENT_MESSAGE, EVENT_MOOD,
-                                 EVENT_PLAYER, EVENT_RADIO, EVENT_SETTING, EVENT_STORAGE, EVENT_TODO, EVENT_UPLOAD,
-                                 EVENT_WIFI, EVENT_WIFI_LIST});
+                                 EVENT_PLAYER, EVENT_RADIO, EVENT_SETTING, EVENT_SETUP, EVENT_STORAGE, EVENT_TODO,
+                                 EVENT_UPLOAD, EVENT_WIFI, EVENT_WIFI_LIST});
 
 // The open question about forgetting a network. 0 if there is none
 static uint32_t s_forget_question = 0;
 static char s_forget_name[33];
 
+static const ui_wifi_state_t FAILURES[] = {UI_WIFI_WRONG_PASSWORD, UI_WIFI_NOT_FOUND, UI_WIFI_NO_INTERNET};  // By WifiFailure
+
 // Only what the user chose to join. What the device does by itself is not news for WifiStatusScreen
 static void Show_Wifi(const WifiStatus& wifi) {
-    static const ui_wifi_state_t FAILURES[] = {UI_WIFI_WRONG_PASSWORD, UI_WIFI_NOT_FOUND, UI_WIFI_NO_INTERNET};
     if (!wifi.asked || wifi.state == WIFI_DISCONNECTED) {
         return;
     }
@@ -232,6 +234,39 @@ static void Show_Upload() {
     ui_UploadScreen_set(&shown);
 }
 
+static void Show_Setup() {
+    if (!ui_is_open(&ui_PhoneSetupScreen)) {
+        return;
+    }
+    const SetupInfo info = Setup_Info();
+    ui_setup_t shown = {};
+    switch (info.status.state) {
+        case SETUP_STARTING:
+            shown.state = UI_SETUP_STARTING;
+            break;
+        case SETUP_WAITING:
+            shown.state = UI_SETUP_WAITING;
+            break;
+        case SETUP_PHONE:
+            shown.state = UI_SETUP_PHONE;
+            break;
+        case SETUP_JOINING:
+            shown.state = UI_SETUP_JOINING;
+            break;
+        case SETUP_FAILED:
+            shown.state = UI_SETUP_FAILED;
+            shown.failure = FAILURES[info.status.failure];
+            break;
+        default:  // It has ended, so the screen closes. See Close_Setup_Screen
+            return;
+    }
+    shown.network = info.network.c_str();
+    shown.password = info.password.c_str();
+    shown.address = info.address.c_str();
+    shown.chosen = info.chosen.c_str();
+    ui_PhoneSetupScreen_set(&shown);
+}
+
 static ui_mood_t Mood_Shown(std::optional<Mood> mood) {
     if (!mood) {
         return UI_MOOD_NONE;
@@ -349,6 +384,9 @@ static void Show(const Event& event) {
             break;
         case EVENT_UPLOAD:
             Show_Upload();
+            break;
+        case EVENT_SETUP:
+            Show_Setup();
             break;
         case EVENT_WIFI:
             Show_Wifi(event.wifi);
@@ -570,6 +608,22 @@ static void Close_Upload_Screen() {
     closing = ended;
 }
 
+// The same for PhoneSetupScreen, whose place WifiStatusScreen takes if the setup worked
+static void Close_Setup_Screen() {
+    static bool closing = false;
+    Event event = {EVENT_SETUP, {}};
+    const bool open = ui_is_open(&ui_PhoneSetupScreen) && Events_Latest(EVENT_SETUP, &event);
+    const SetupState state = event.setup.state;
+    const bool ended = open && (state == SETUP_OFF || state == SETUP_JOINED || state == SETUP_BROKEN);
+    if (ended && !closing) {
+        if (state == SETUP_BROKEN) {
+            Message_Show("Setup failed", "I could not make my own Wi-Fi. Please try again.");
+        }
+        ui_PhoneSetupScreen_ended(state == SETUP_JOINED);
+    }
+    closing = ended;
+}
+
 // The screen must not dim, and so the screensaver not appear, while the user types. An open keyboard counts as typing.
 // DisplayService limits that to 15 minutes, so that a forgotten one does not drain the battery
 static void Stay_Awake_While_Typing() {
@@ -646,6 +700,7 @@ void Ui_Loop() {
     Update_Ringing();
     Update_Light();
     Close_Upload_Screen();
+    Close_Setup_Screen();
     Lvgl_Loop();
     Stay_Awake_While_Typing();  // After LVGL, which opens and closes the keyboard
     Stay_Awake_While_Relaxing();

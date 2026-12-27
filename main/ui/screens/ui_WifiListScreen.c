@@ -55,6 +55,12 @@ static void on_forget(lv_event_t * e)
     ui_event_wifi_forget(network->name, network->secured);
 }
 
+static void on_use_phone(lv_event_t * e)
+{
+    LV_UNUSED(e);
+    ui_open(&ui_PhoneSetupScreen);
+}
+
 static void on_scroll_begin(lv_event_t * e)
 {
     LV_UNUSED(e);
@@ -110,9 +116,12 @@ static void show_view(view_t view)
     s_view = view;
 
     if(view == VIEW_LIST) {
-        /* Figma 58730:470 */
+        /* Figma 58790:1120, 58793:1169 */
         s_list = ui_SettingsList_create_plain(s_screen, "Wi-Fi");
         lv_obj_add_event_cb(s_list, on_scroll_begin, LV_EVENT_SCROLL_BEGIN, NULL);
+        lv_obj_t * use_phone = ui_WifiRow_create_phone(s_list, on_use_phone);
+        UI_NAME(use_phone, "UsePhoneRow");
+        LV_UNUSED(use_phone);
         return;
     }
 

@@ -1,5 +1,5 @@
 /**
- * The requests of the upload page, without the web server around them. For UploadServer.cpp and UploadService.cpp only.
+ * The requests of the upload page. For UploadServer.cpp and UploadService.cpp only.
  *
  * All are POSTs under "/api/", with the PIN in the header "X-Pin". The body is text, one value per line, and the answer
  * is JSON. An answer with an error has a status of 400 or more, and {"error": "a text to show"}.
@@ -27,8 +27,7 @@
 #include <cstdint>
 #include <string_view>
 
-#include "PsramAllocator.h"
-#include "UploadFiles.h"
+#include "WebRequest.h"
 
 constexpr int UPLOAD_PIN_TRIES = 10;  // Wrong PINs until uploads are turned on again
 
@@ -44,20 +43,8 @@ class UploadWatcher {
         ~UploadWatcher() = default;
 };
 
-struct UploadRequest {
-    std::string_view path;      // Such as "/api/list"
-    const char* pin = nullptr;  // NULL if none was sent
-    uint64_t length = 0;        // Of the body
-    UploadSource* body = nullptr;
-};
-
-struct UploadReply {
-    int status = 200;
-    PsramString body = "{}";  // JSON
-    bool close = false;       // Close the connection, because the rest of the request was not read
-};
-
 // A new session: with this PIN, and all tries again. The watcher must stay until the next call.
 void UploadApi_Start(const char* pin, UploadWatcher* watcher);
 
-UploadReply UploadApi_Handle(const UploadRequest& request);
+// The key of the request is the PIN.
+WebReply UploadApi_Handle(const WebRequest& request);

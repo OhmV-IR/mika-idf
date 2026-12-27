@@ -84,6 +84,7 @@ typedef struct {
     int sleep_starts;         /* How often a sleep timer was started */
     uint32_t sleep_seconds;   /* The last one, or 0 for the end of the song */
     int upload_ons, upload_offs; /* How often */
+    int setup_ons, setup_offs;
     int station_plays, station_removes; /* How often */
     int station;          /* The last one of either */
     bool station_gone;    /* Set by tests.c: no station can be played, because it was removed since */

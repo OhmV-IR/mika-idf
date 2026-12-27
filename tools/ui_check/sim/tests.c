@@ -3875,6 +3875,8 @@ static void open_recoloured(const ui_screen_t * screen)
     ui_open_now(screen);
 }
 
+static void set_setup(ui_setup_state_t state, const char * chosen);
+
 /* The same for what the screens of the alarms, the timer, uploads, songs and the radio show in their other states */
 static void Every_state_of_a_screen_follows_the_colour(void)
 {
@@ -3921,6 +3923,14 @@ static void Every_state_of_a_screen_follows_the_colour(void)
         if(state == UI_UPLOAD_READY || state == UI_UPLOAD_HOTSPOT) {
             CHECK(count_pixels(lv_color_white()) > 3000 && count_pixels(lv_color_black()) > 2000);
         }
+    }
+
+    for(int state = UI_SETUP_STARTING; state <= UI_SETUP_FAILED; state++) {
+        open_recoloured(&ui_PhoneSetupScreen);
+        set_setup((ui_setup_state_t)state, "Home Wi-Fi");
+        wait(200);
+        CHECK(has_no_original_colour("PhoneSetupScreen"));
+        if(state == UI_SETUP_WAITING) CHECK(count_pixels(lv_color_white()) > 3000 && count_pixels(lv_color_black()) > 2000);
     }
 
     static const ui_alarm_item_t ALARMS[] = { { 1, { 6, 30, 0x1F }, true }, { 2, { 9, 0, 0 }, false } };
@@ -5988,7 +5998,7 @@ static void The_screensaver_fits_over_every_screen(void)
     static const char * const NAMES[] = {
         "SettingsScreen", "DisplaySettingsScreen", "AboutScreen", "StorageScreen", "LicencesScreen", "LicenceScreen",
         "AlarmHourScreen", "AlarmMinuteScreen", "AlarmRepeatScreen", "WifiStatusScreen", "LowBatteryScreen",
-        "UploadScreen",
+        "UploadScreen", "PhoneSetupScreen",
     };
     for(size_t i = 0; i < sizeof(NAMES) / sizeof(NAMES[0]); i++) {
         CHECK(ui_show_screen(NAMES[i]));
@@ -7144,7 +7154,7 @@ static void open_wifi_list(const ui_wifi_network_t * networks, int count)
 static lv_obj_t * network_row(const char * name)
 {
     lv_obj_t * list = lv_obj_get_child(lv_scr_act(), 0);
-    for(uint32_t i = 2; i < lv_obj_get_child_cnt(list); i++) {  /* After the title and the mascot's place */
+    for(uint32_t i = 3; i < lv_obj_get_child_cnt(list); i++) {  /* After the title, the mascot's place and "Use phone" */
         lv_obj_t * row = lv_obj_get_child(list, (int32_t)i);
         const ui_wifi_network_t * network = lv_obj_get_user_data(row);
         if(network && strcmp(network->name, name) == 0) return row;
@@ -7154,7 +7164,7 @@ static lv_obj_t * network_row(const char * name)
 
 static int network_rows(void)
 {
-    return (int)lv_obj_get_child_cnt(lv_obj_get_child(lv_scr_act(), 0)) - 2;
+    return (int)lv_obj_get_child_cnt(lv_obj_get_child(lv_scr_act(), 0)) - 3;  /* Also after "Use phone" */
 }
 
 /* At this point of the row, from its top left corner */
@@ -7482,6 +7492,87 @@ static void Wifi_list_opens_from_quick_settings_and_settings(void)
     SWIPE_DOWN();
     TAP(180, 311);
     CHECK(ui_is_open(&ui_WifiListScreen) && !ui_has_overlay() && network_row("Cafe"));
+}
+
+/* ---- PhoneSetupScreen ---- */
+static void set_setup(ui_setup_state_t state, const char * chosen)
+{
+    ui_PhoneSetupScreen_set(&(ui_setup_t){
+        .state = state, .failure = UI_WIFI_NOT_FOUND, .network = "Mika-3f7a", .password = "k7wm3xpqh4ne",
+        .address = "http://192.168.4.1", .chosen = chosen,
+    });
+    wait(100);  /* Until its labels have a size, they are cut to nothing and have dots */
+}
+
+/* From the list, as a user does */
+static void open_setup(void)
+{
+    open_wifi_list(NETWORKS, NETWORK_COUNT);
+    ui_sim_asked.setup_ons = ui_sim_asked.setup_offs = 0;
+    TAP(180, 84);  /* The first row */
+    wait(1000);
+    CHECK(ui_is_open(&ui_PhoneSetupScreen));
+}
+
+static void Use_phone_sets_up_while_its_screen_is_open(void)
+{
+    open_setup();
+    CHECK(ui_sim_asked.setup_ons == 1 && ui_sim_asked.setup_offs == 0);
+    CHECK(READS("One moment...") && !READS("Scan with phone"));
+    set_setup(UI_SETUP_WAITING, "");
+    CHECK(READS("Scan with phone") && READS("Mika-3f7a") && READS("Password: k7wm3xpqh4ne"));
+    set_setup(UI_SETUP_PHONE, "");
+    CHECK(READS("No page? Open 192.168.4.1") && !READS("Mika-3f7a"));
+    set_setup(UI_SETUP_JOINING, "Cafe");
+    CHECK(READS("Connecting...") && READS("Cafe"));
+    set_setup(UI_SETUP_FAILED, "Cafe");
+    CHECK(READS("Not found") && READS("Try again on your phone."));
+    SWIPE_DOWN();  /* Quick settings cover it, and it stays open below them */
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_sim_asked.setup_offs == 0);
+    ui_back();
+    wait(600);
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_WifiListScreen) && ui_sim_asked.setup_ons == 1 && ui_sim_asked.setup_offs == 1);
+    open_setup();
+    ui_AppMenu_button();
+    wait(600);
+    CHECK(ui_is_open(&ui_AppMenuScreen) && ui_sim_asked.setup_offs == 1);
+    ui_open_now(&ui_WelcomeScreen);
+    ui_screen_forget_history();  /* The button put the home screen in it */
+}
+
+static void Setup_ends_in_the_right_place(void)
+{
+    open_setup();  /* It worked, so the usual screen shows the rest, and the list is below that */
+    ui_WifiStatusScreen_set(UI_WIFI_CONNECTING, "Cafe");
+    ui_PhoneSetupScreen_ended(true);
+    wait(1000);
+    CHECK(ui_is_open(&ui_WifiStatusScreen) && READS("Cafe") && ui_sim_asked.setup_offs == 1);
+    ui_WifiStatusScreen_set(UI_WIFI_CONNECTED, "Cafe");
+    wait(3000);
+    CHECK(ui_is_open(&ui_WifiListScreen));
+
+    open_setup();
+    ui_PhoneSetupScreen_ended(false);
+    wait(600);
+    CHECK(ui_is_open(&ui_WifiListScreen));
+
+    open_setup();  /* Not while an overlay is on top, which going back would close instead */
+    ui_open(&ui_QuickSettingsScreen);
+    wait(600);
+    ui_PhoneSetupScreen_ended(true);
+    wait(600);
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&ui_PhoneSetupScreen));
+    ui_back();
+    wait(1000);
+    CHECK(ui_is_open(&ui_WifiStatusScreen));
+    ui_PhoneSetupScreen_ended(false);  /* Too late, and not remembered for the next time */
+    set_setup(UI_SETUP_WAITING, "");
+    open_setup();
+    wait(1000);
+    CHECK(ui_is_open(&ui_PhoneSetupScreen));
+    ui_open_now(&ui_WelcomeScreen);
+    ui_WifiStatusScreen_set(UI_WIFI_CONNECTING, "Home Wi-Fi");
 }
 
 /* ---- Setting the clock by hand ---- */
@@ -9662,6 +9753,8 @@ int main(void)
     RUN(Wifi_list_comes_back_to_the_same_place);
     RUN(Wifi_list_keeps_the_saved_networks_when_there_are_too_many);
     RUN(Wifi_list_opens_from_quick_settings_and_settings);
+    RUN(Use_phone_sets_up_while_its_screen_is_open);
+    RUN(Setup_ends_in_the_right_place);
     RUN(The_alarm_days_come_after_the_minute_and_are_kept);
     RUN(Every_mix_of_days_can_be_chosen);
     RUN(The_alarm_hour_has_24_hours);

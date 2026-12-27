@@ -1,0 +1,286 @@
+<!doctype html>
+<!-- The page for setting up Wi-Fi from a phone, which the device serves on its own network. It is built into the firmware,
+     so it uses nothing from the internet. The requests are described in main/include/SetupApi.h. To try it on a PC, see
+     tests/setup_host.cpp. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Mika Wi-Fi setup</title>
+<style>
+  :root { --text: #1d1d1f; --soft: #435998; --back: #d6d6ff; --row: #c3c7fb; --field: #fff; --main: #435998;
+    --on-main: #fff; --bad: #a3150f; }
+  @media (prefers-color-scheme: dark) {
+    :root { --text: #f1f1f4; --soft: #b4c2f5; --back: #1b1c2b; --row: #2b2d45; --field: #12131d; --main: #b4c2f5;
+      --on-main: #1b1c2b; --bad: #ff9a92; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--back); color: var(--text); font: 17px/1.4 -apple-system, system-ui, sans-serif; }
+  main { max-width: 440px; margin: 0 auto; padding: 24px 16px calc(32px + env(safe-area-inset-bottom)); }
+  h1 { color: var(--soft); font-size: 26px; line-height: 1.2; margin: 0 0 16px; overflow-wrap: anywhere; }
+  p { margin: 0 0 16px; overflow-wrap: anywhere; }
+  [hidden] { display: none !important; }
+  button { font: inherit; color: var(--text); background: var(--row); border: 0; border-radius: 26px; min-height: 52px;
+    padding: 8px 20px; cursor: pointer; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  button.main { background: var(--main); color: var(--on-main); font-weight: 600; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--soft); outline-offset: 2px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { margin-bottom: 8px; }
+  li button { width: 100%; display: flex; align-items: center; gap: 14px; text-align: left; }
+  .name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+  small { color: var(--soft); font-size: 14px; white-space: nowrap; }
+  svg { width: 24px; height: 20px; flex: none; fill: none; stroke: var(--text); stroke-width: 3; stroke-linecap: round; }
+  svg .off { opacity: 0.25; }
+  label { display: block; margin-bottom: 16px; color: var(--soft); }
+  input[type=text], input[type=password] { display: block; width: 100%; min-height: 52px; margin-top: 6px; padding: 8px 16px;
+    font: inherit; color: var(--text); background: var(--field); border: 1px solid var(--soft); border-radius: 14px; }
+  .check { display: flex; align-items: center; gap: 10px; min-height: 44px; color: var(--text); }
+  .check input { width: 22px; height: 22px; margin: 0; accent-color: var(--main); }
+  .row { display: flex; gap: 12px; }
+  .row button { flex: 1; }
+  .note { color: var(--soft); font-size: 15px; }
+  .bad { color: var(--bad); font-weight: 600; }
+  .dots { display: flex; gap: 10px; margin: 24px 0; }
+  .dots i { width: 14px; height: 14px; border-radius: 50%; background: var(--main); animation: wait 1.2s infinite; }
+  .dots i:nth-child(2) { animation-delay: 0.2s; }
+  .dots i:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes wait { 0%, 60%, 100% { opacity: 0.25; } 30% { opacity: 1; } }
+</style>
+</head>
+<body>
+<main>
+  <section id="choose" hidden>
+    <h1>Choose Mika’s Wi-Fi</h1>
+    <p id="choose-message" class="bad" role="alert" hidden></p>
+    <p id="looking" class="note" role="status">Looking for networks…</p>
+    <ul id="networks"></ul>
+    <ul>
+      <li><button type="button" id="other"><span class="name">Another network</span></button></li>
+    </ul>
+    <p class="note">Mika can only use 2.4 GHz Wi-Fi.</p>
+    <button type="button" id="again">Look again</button>
+  </section>
+
+  <form id="enter" autocomplete="off" hidden>
+    <h1 id="enter-title"></h1>
+    <p id="enter-message" class="bad" role="alert" hidden></p>
+    <label id="name-label">Network name
+      <input type="text" id="name" maxlength="32" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+    <label>Password
+      <input type="password" id="password" maxlength="64" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+    <label class="check"><input type="checkbox" id="show"> Show password</label>
+    <div class="row">
+      <button type="button" id="back">Back</button>
+      <button class="main">Join</button>
+    </div>
+  </form>
+
+  <section id="joining" hidden>
+    <h1>Joining <span id="joining-name"></span></h1>
+    <div class="dots"><i></i><i></i><i></i></div>
+    <p role="status">This can take a minute. Keep this page open.</p>
+  </section>
+
+  <section id="joined" hidden>
+    <h1>Mika has joined <span id="joined-name"></span></h1>
+    <p>You’re done. This page is no longer needed, and your phone goes back to its own Wi-Fi.</p>
+  </section>
+
+  <section id="lost" hidden>
+    <h1>Look at Mika’s screen</h1>
+    <p>Your phone is no longer on Mika’s own Wi-Fi, so this page can’t tell whether it worked. Mika can.</p>
+    <p>If Mika shows the code again, scan it once more.</p>
+  </section>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const VIEWS = ['choose', 'enter', 'joining', 'joined', 'lost'];
+const FAILURES = {
+  'password': () => 'That password did not work. Check it and try again.',
+  'not found': name => 'Mika could not reach ' + name + '. Is it on and nearby?',
+  'no address': name => name + ' let Mika in, but did not answer. Is the router working?',
+};
+
+let view = '';
+let chosen = null;  // The network from the list, or null for another one
+
+function show(next) {
+  view = next;
+  for (const id of VIEWS) byId(id).hidden = id !== next;
+  window.scrollTo(0, 0);
+}
+
+function say(id, text) {
+  byId(id).textContent = text || '';
+  byId(id).hidden = !text;
+}
+
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+async function api(request, ...values) {
+  // The header keeps out what other pages in this browser may send. A phone can wait long for a network that is gone
+  const response = await fetch('/api/' + request, {method: 'POST', headers: {'X-Setup': '1'}, body: values.join('\n'),
+                                                   signal: AbortSignal.timeout ? AbortSignal.timeout(5000) : undefined});
+  let data = {};
+  try { data = await response.json(); } catch { /* Not ours, such as an answer of the server itself */ }
+  if (!response.ok) throw {message: data.error || 'Something went wrong. Please try again.'};
+  return data;
+}
+
+// ---- Choosing a network ----
+
+function signal(level) {
+  const drawing = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  drawing.setAttribute('viewBox', '0 0 24 20');
+  drawing.setAttribute('aria-hidden', 'true');
+  ['M12 17.5v0', 'M7 12a7 7 0 0 1 10 0', 'M2.5 7a13.5 13.5 0 0 1 19 0'].forEach((path, i) => {
+    const arc = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    arc.setAttribute('d', path);
+    if (i > 0 && level <= i) arc.setAttribute('class', 'off');
+    drawing.append(arc);
+  });
+  return drawing;
+}
+
+function showNetworks(networks) {
+  const list = byId('networks');
+  list.textContent = '';
+  for (const network of networks) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = network.name;  // Never as HTML: anybody nearby can give a network any name
+    const kind = document.createElement('small');
+    kind.textContent = network.locked ? 'Locked' : 'Open';
+    button.append(signal(network.level), name, kind);
+    button.addEventListener('click', () => choose(network));
+    const item = document.createElement('li');
+    item.append(button);
+    list.append(item);
+  }
+}
+
+let looking = false;
+
+async function look(again) {
+  if (looking) return;
+  looking = true;
+  byId('again').disabled = true;
+  try {
+    if (again) await api('scan');
+    for (let failed = 0; failed < 5;) {
+      try {
+        const found = await api('networks');
+        failed = 0;
+        if (view === 'choose') showNetworks(found.networks);
+        say('looking', found.scanning ? 'Looking for networks…' : found.networks.length ? '' : 'Mika found no networks.');
+        if (!found.scanning) break;
+      } catch {
+        failed++;
+      }
+      await wait(1000);
+    }
+  } catch { /* The list stays as it is, and the button is there to try again */ }
+  looking = false;
+  byId('again').disabled = false;
+}
+
+function choose(network, message) {
+  if (network && !network.locked) {
+    join(network, '');
+    return;
+  }
+  chosen = network;
+  byId('enter-title').textContent = network ? network.name : 'Another network';
+  byId('name-label').hidden = Boolean(network);
+  if (!message) byId('name').value = byId('password').value = '';
+  say('enter-message', message);
+  show('enter');
+  byId(network || message ? 'password' : 'name').focus();
+}
+
+// ---- Joining ----
+
+function failed(network, state) {
+  const message = (FAILURES[state.why] || FAILURES['not found'])(network.name);
+  if (state.why === 'password' && (network.locked || !chosen)) {
+    choose(chosen, message);
+  } else {
+    show('choose');
+    say('choose-message', message);
+    look();
+  }
+}
+
+// Until there is a result. The phone can lose the page meanwhile, because Mika's own Wi-Fi moves to the channel of the
+// network it joins, and ends once that worked
+async function follow(network) {
+  byId('joining-name').textContent = network.name;
+  show('joining');
+  for (let lost = 0; lost < 6;) {
+    await wait(1000);
+    try {
+      const state = await api('state');
+      lost = 0;
+      if (state.state === 'joined') {
+        byId('joined-name').textContent = network.name;
+        show('joined');
+        return;
+      }
+      if (state.state === 'failed') return failed(network, state);
+      if (state.state === 'choosing') {  // Cancelled on Mika
+        show('choose');
+        return look();
+      }
+    } catch {
+      lost++;
+    }
+  }
+  show('lost');
+}
+
+async function join(network, password) {
+  say('choose-message', '');
+  try {
+    await api('join', network.name, password);
+  } catch (error) {
+    const message = error.name ? 'Mika did not answer. Is your phone still on Mika’s Wi-Fi?' : error.message;
+    if (view === 'enter') say('enter-message', message);
+    else say('choose-message', message);
+    return;
+  }
+  await follow(network);
+}
+
+byId('enter').addEventListener('submit', event => {
+  event.preventDefault();
+  document.activeElement.blur();  // Puts the phone's keyboard away
+  join(chosen || {name: byId('name').value, locked: true}, byId('password').value);
+});
+byId('show').addEventListener('change', () => {
+  byId('password').type = byId('show').checked ? 'text' : 'password';
+});
+byId('back').addEventListener('click', () => {
+  show('choose');
+  look();
+});
+byId('other').addEventListener('click', () => choose(null));
+byId('again').addEventListener('click', () => {
+  say('choose-message', '');
+  look(true);
+});
+
+(async () => {
+  show('choose');
+  let state = {};
+  try { state = await api('state'); } catch { /* The list tells */ }
+  if (state.state === 'joining') await follow({name: state.name, locked: true});  // The page was loaded again
+  else look();
+})();
+</script>
+</body>
+</html>

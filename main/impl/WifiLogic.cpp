@@ -16,6 +16,8 @@ static constexpr seconds LINK_LIMIT(20);
 static constexpr seconds ADDRESS_LIMIT(15);
 static constexpr seconds CHECK_LIMIT(60);
 
+static constexpr seconds TELL_TIME(3);  // The page asks every second
+
 static constexpr seconds HOTSPOT_OFF_RETRY(5);
 
 // Between searches for a saved network, and between checks for internet
@@ -58,6 +60,7 @@ void WifiLogic::Set_Status(WifiState state, bool asked, const std::string& name)
     status = {};
     status.state = state;
     status.asked = asked;
+    status.hotspot = hotspot_on;
     memcpy(status.name, name.data(), std::min(name.size(), sizeof(status.name) - 1));
 }
 
@@ -71,7 +74,9 @@ void WifiLogic::Join(const WifiNetwork& network, Time now) {
         !Connected().empty() && target.name == network.name && target.password == network.password;
     hotspot_next = false;
     if (phase == Phase::HOTSPOT) {
-        End_Hotspot(now);
+        if (!setup) {
+            End_Hotspot(now);
+        }
         phase = Phase::RESTING;
     }
     Set_Status(WIFI_CONNECTING, true, network.name);
@@ -172,13 +177,23 @@ void WifiLogic::Next_Candidate(Time now) {
     Stop(hotspot_next ? Duration(0) : Search_Delay(), now);
 }
 
-void WifiLogic::Hotspot(const WifiNetwork& network, Time now) {
-    if (network == hotspot) {
+void WifiLogic::Hotspot(const WifiNetwork& network, bool for_setup, Time now) {
+    if (network == hotspot && for_setup == setup) {
         return;
     }
+    const bool ends_setup = setup;
     hotspot = network;
+    setup = for_setup;
     hotspot_next = false;
-    if (phase == Phase::HOTSPOT) {
+    if (setup || (ends_setup && phase != Phase::HOTSPOT)) {  // Now, whatever it is doing
+        if (hotspot_on) {
+            End_Hotspot(now);
+        }
+        Set_Status(WIFI_DISCONNECTED, false, "");
+        candidates.clear();
+        searches = 0;
+        Stop(seconds(0), now);
+    } else if (phase == Phase::HOTSPOT) {
         End_Hotspot(now);
         Set_Status(WIFI_DISCONNECTED, false, "");
         hotspot_next = !hotspot.name.empty();  // The same with another password
@@ -195,20 +210,22 @@ void WifiLogic::Start_Hotspot(Time now) {
         WifiDriver_StopScan();
         scanning = false;
     }
-    if (!WifiDriver_StartHotspot(hotspot)) {
+    if (!WifiDriver_StartHotspot(hotspot, setup ? 1 : 2)) {  // One phone, or a phone and a computer
         End_Hotspot(now);
         Rest(Search_Delay(), now);  // And then all of it again
         return;
     }
     hotspot_retry = Time::max();
+    hotspot_on = true;
     phase = Phase::HOTSPOT;
     deadline = Time::max();
     Set_Status(WIFI_DISCONNECTED, false, "");
-    status.hotspot = true;
 }
 
 // If this fails, networks can still be joined, so that does not wait for it
 void WifiLogic::End_Hotspot(Time now) {
+    hotspot_on = false;
+    status.hotspot = false;
     hotspot_retry = WifiDriver_StopHotspot() ? Time::max() : now + HOTSPOT_OFF_RETRY;
 }
 
@@ -235,10 +252,11 @@ void WifiLogic::Fail(WifiFailure failure, Time now) {
     status.state = WIFI_FAILED;
     status.failure = failure;
     searches = 0;
-    Stop(REST_AFTER_FAILURE, now);
+    Stop(setup ? seconds(0) : REST_AFTER_FAILURE, now);
 }
 
 void WifiLogic::Check(Time now) {
+    status.joined = false;
     phase = Phase::CHECKING;
     deadline = now + CHECK_LIMIT;
     WifiDriver_CheckInternet(++check);
@@ -298,7 +316,15 @@ void WifiLogic::Addressed(Time now) {
     }
     joined_at = now;
     checks_offline = 0;
-    Check(now);
+    if (hotspot_on) {
+        phase = Phase::TELLING;
+        deadline = now + TELL_TIME;
+        status.joined = true;
+        hotspot = {};
+        setup = false;
+    } else {
+        Check(now);
+    }
     if (std::none_of(found.begin(), found.end(), [&](const WifiFound& each) { return each.name == target.name; })) {
         scan_wanted = true;  // To have its signal strength in the list
     }
@@ -322,6 +348,8 @@ void WifiLogic::Unlinked(uint8_t reason, Time now) {
             Attempt_Failed(Failure(reason), now);
             break;
         case Phase::ADDRESSING:
+        case Phase::TELLING:
+            status.joined = false;
             Attempt_Failed(WIFI_NOT_FOUND, now);
             break;
         case Phase::CHECKING:
@@ -378,14 +406,17 @@ void WifiLogic::Update(Time now) {
         WifiDriver_StopScan();
         Scanned(nullptr, now);
     }
-    if (now >= hotspot_retry) {
+    // It is not wanted any more, but the network that it was for was lost, cancelled or forgotten right after joining it
+    if (now >= hotspot_retry || (hotspot_on && hotspot.name.empty() && phase != Phase::TELLING)) {
         End_Hotspot(now);
     }
     if (now >= deadline) {
         deadline = Time::max();
         switch (phase) {
             case Phase::RESTING:
-                if (!hotspot.name.empty() && (hotspot_next || SavedNetworks_Get().empty())) {
+                if (setup && hotspot_on) {  // What the phone chose could not be joined, which the status still tells
+                    phase = Phase::HOTSPOT;
+                } else if (!hotspot.name.empty() && (setup || hotspot_next || SavedNetworks_Get().empty())) {
                     Start_Hotspot(now);
                 } else if (!SavedNetworks_Get().empty()) {  // Otherwise wait until the user joins a network
                     phase = Phase::SEARCHING;
@@ -401,6 +432,10 @@ void WifiLogic::Update(Time now) {
             case Phase::ADDRESSING:
                 Attempt_Failed(WIFI_NO_INTERNET, now);
                 break;
+            case Phase::TELLING:
+                End_Hotspot(now);
+                Check(now);
+                break;
             case Phase::CHECKING:
                 Conclude(false, now);
                 break;
@@ -414,7 +449,7 @@ void WifiLogic::Update(Time now) {
         }
     }
     const bool can_scan = phase == Phase::RESTING || phase == Phase::SEARCHING || phase == Phase::ONLINE ||
-                          phase == Phase::OFFLINE;
+                          phase == Phase::OFFLINE || (phase == Phase::HOTSPOT && setup);
     if (scan_wanted && can_scan) {
         Start_Scan(now);
     }

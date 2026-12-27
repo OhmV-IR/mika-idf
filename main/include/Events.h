@@ -34,6 +34,7 @@ enum EventType : uint8_t {
     EVENT_COVER_WORK,  // Only for the cover service
     EVENT_UPLOAD,     // Event::upload, when uploads are turned on or off and while a file arrives. See UploadService.h
     EVENT_UPLOAD_WORK,  // No payload. Only for the upload service
+    EVENT_SETUP,      // Event::setup, while Wi-Fi is set up from a phone. See SetupService.h
     EVENT_LOW_BATTERY,  // Event::low_battery, when the user must be told that the battery is low. See PowerService.h
     EVENT_PLAYER,       // Event::player, when the music player changes, and every second while it plays. See PlayerService.h
     EVENT_PLAYER_WORK,  // No payload. Only for the player service
@@ -160,6 +161,7 @@ struct WifiStatus {
     WifiFailure failure;  // Only if the state is WIFI_FAILED
     bool asked : 1;       // The user is joining this network. False if the device reconnects by itself
     bool hotspot : 1;     // The device's own network is on, so it is not on another. See Wifi_OfferHotspot
+    bool joined : 1;      // While WIFI_CONNECTING after Wifi_OpenSetup: it worked, and the hotspot ends within seconds
     char name[33];        // Empty if disconnected
     bool operator==(const WifiStatus&) const = default;
 };
@@ -182,6 +184,23 @@ struct UploadStatus {
     uint32_t received;  // Bytes of that file, or of the last one
     uint32_t size;      // Of that file
     uint32_t files;     // Added since uploads were turned on
+};
+
+enum SetupState : uint8_t {
+    SETUP_OFF,       // Also after a while without use
+    SETUP_STARTING,
+    SETUP_WAITING,   // For a phone to join the device's own network
+    SETUP_PHONE,     // One did, and somebody chooses a network on it
+    SETUP_JOINING,   // The network that was chosen
+    SETUP_FAILED,    // Why is in SetupStatus::failure. The phone can try again
+    SETUP_JOINED,    // Done, and off. EVENT_WIFI tells whether there is internet
+    SETUP_BROKEN,    // It could not start, and is off
+};
+
+struct SetupStatus {
+    SetupState state;
+    WifiFailure failure;  // Only if the state is SETUP_FAILED
+    bool operator==(const SetupStatus&) const = default;
 };
 
 struct LowBattery {
@@ -209,6 +228,7 @@ struct Event {
         WifiWork wifi_work;
         RadioEvent radio;
         UploadStatus upload;
+        SetupStatus setup;
         LowBattery low_battery;
         PlayerEvent player;
         AlarmEvent alarm;

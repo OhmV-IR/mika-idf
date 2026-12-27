@@ -25,13 +25,19 @@ struct Request {
     WifiNetwork network;  // To join, unless it is a cancel
 };
 
+struct HotspotRequest {
+    WifiNetwork network;  // Without a name, to close it
+    bool setup = false;
+};
+
 // Held while using anything below. Never held while using the radio, so that no other task waits for that
 static std::mutex s_mutex;
 static bool s_running = false;
 static std::optional<Request> s_request;  // The newest one. It replaces one that the Wi-Fi task has not seen yet
 static std::optional<WifiNetwork> s_last_joined;  // The network of the last request to join, for Wifi_Retry
 static bool s_last_was_saved = false;             // At that request or later
-static std::optional<WifiNetwork> s_hotspot_request;  // The newest one. Without a name, to close it
+static std::optional<HotspotRequest> s_hotspot_request;  // The newest one
+static std::string s_hotspot;                 // The name of the network in the last request, or empty
 static bool s_scan_requested = false;
 static bool s_task_woken = false;            // For the requests above, or because a network was forgotten
 static std::vector<std::string> s_saved;     // The names that were saved when Take_Forgotten was last called
@@ -104,6 +110,7 @@ static void Request_Join(const WifiNetwork& network) {
     status.state = s_running ? WIFI_CONNECTING : WIFI_FAILED;
     status.failure = s_running ? WifiFailure() : WIFI_NOT_FOUND;
     status.asked = true;
+    status.hotspot = s_status.hotspot;  // It may stay on. The task knows
     memcpy(status.name, network.name.data(), std::min(network.name.size(), sizeof(status.name) - 1));
     Publish_Status(status);
     if (s_running) {
@@ -167,20 +174,30 @@ void Wifi_ForgetAll() {
     }
 }
 
-static void Request_Hotspot(const WifiNetwork& network) {
-    std::lock_guard<std::mutex> lock(s_mutex);
+// Call with s_mutex held
+static void Request_Hotspot(const HotspotRequest& request) {
     if (s_running) {
         Wake_Task();
-        s_hotspot_request = network;
+        s_hotspot_request = request;
+        s_hotspot = request.network.name;
     }
 }
 
 void Wifi_OfferHotspot(const std::string& name, const std::string& password) {
-    Request_Hotspot({name, password});
+    std::lock_guard<std::mutex> lock(s_mutex);
+    Request_Hotspot({{name, password}, false});
 }
 
-void Wifi_CloseHotspot() {
-    Request_Hotspot({});
+void Wifi_OpenSetup(const std::string& name, const std::string& password) {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    Request_Hotspot({{name, password}, true});
+}
+
+void Wifi_CloseHotspot(const std::string& name) {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    if (name == s_hotspot) {
+        Request_Hotspot({});
+    }
 }
 
 void Wifi_Scan() {
@@ -241,7 +258,7 @@ static void Handle_Forgotten() {
 static void Handle_Requests() {
     std::vector<std::string> forgotten;
     std::optional<Request> request;
-    std::optional<WifiNetwork> hotspot;
+    std::optional<HotspotRequest> hotspot;
     bool all = false;
     bool scan = false;
     {
@@ -255,7 +272,7 @@ static void Handle_Requests() {
     }
     Forget(forgotten, all);
     if (hotspot) {
-        s_logic.Hotspot(*hotspot, steady_clock::now());
+        s_logic.Hotspot(hotspot->network, hotspot->setup, steady_clock::now());
     }
     if (request) {
         if (request->cancel) {
