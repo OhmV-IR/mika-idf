@@ -6337,9 +6337,10 @@ static void A_forgotten_relax_session_ends(void)
     CHECK(ui_Relax_is_running());
     wait(61 * 1000);
     CHECK(!ui_Relax_is_running() && ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&RELAX[0]));
+    CHECK(ui_Relax_is_open());  /* So the mood question waits */
     ui_back();
     wait(1000);
-    CHECK(ui_is_open(&LIST));
+    CHECK(ui_is_open(&LIST) && !ui_Relax_is_open());
     end_session();
 }
 

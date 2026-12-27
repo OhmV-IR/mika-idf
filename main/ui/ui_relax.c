@@ -55,6 +55,11 @@ bool ui_Relax_is_running(void)
     return s_open.screen && ui_relax_logic_is_running(&s_open.logic);
 }
 
+bool ui_Relax_is_open(void)
+{
+    return s_open.screen != NULL;
+}
+
 void ui_Relax_set_dark(bool dark)
 {
     s_dark = dark;

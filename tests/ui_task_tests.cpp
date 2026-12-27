@@ -286,6 +286,8 @@ void ui_AppMenu_button() { s_menu_presses++; }
 // The relax session
 static bool s_relaxing;
 bool ui_Relax_is_running() { return s_relaxing; }
+static bool s_relax_open;  // Also a session that has ended, until its activity is gone
+bool ui_Relax_is_open() { return s_relax_open; }
 static bool s_relax_dark;
 void ui_Relax_set_dark(bool dark) { s_relax_dark = dark; }
 
@@ -1039,11 +1041,11 @@ static void The_mood_question_does_not_interrupt() {
     CHECK(s_low_battery && Screen() == SCREEN_ACTIVE && s_mood_calls == 4 && s_mood_busy == 4);
     Dismiss_Warning();
 
-    // The button can turn the screen off and on during a relax session
-    s_relaxing = true;
+    // The button can turn the screen off and on during a relax session, which may have ended in the dark
+    s_relax_open = true;
     Sleep_And_Wake();
     CHECK(s_mood_calls == 5 && s_mood_busy == 5);
-    s_relaxing = false;
+    s_relax_open = false;
 
     // While the user looks at moods, it does not even count as asked
     for (const ui_screen_t* screen : {&ui_MoodPickerScreen, &ui_MoodChartScreen}) {

@@ -95,6 +95,10 @@ void ui_Relax_start(void);
 /* True from the first activity to the end of the last one. The display must not dim then. See UiTask.cpp. */
 bool ui_Relax_is_running(void);
 
+/* True while an activity is open. A session that ended below something, or in the dark, no longer runs, but its activity
+ * is there until it can be seen again. Nothing may open above it before that, or a way back would lead into it. */
+bool ui_Relax_is_open(void);
+
 /* Whether the display is off, which the user can do at any time. The session then stands still, as when it is covered.
  * For UiTask.cpp. */
 void ui_Relax_set_dark(bool dark);

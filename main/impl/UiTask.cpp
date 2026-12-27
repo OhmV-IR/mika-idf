@@ -426,7 +426,7 @@ static void Ask_Mood() {
     }
     const bool busy =
         ui_is_open(&ui_KeyboardScreen) || ui_is_open(&ui_MessageDialog) || ui_is_open(&ui_LowBatteryScreen) ||
-        ui_Relax_is_running();
+        ui_Relax_is_open();
     if (Mood_Ask(busy) && !ui_is_open(&ui_MoodIntroScreen)) {
         ui_open(&ui_MoodAskedScreen);
     }

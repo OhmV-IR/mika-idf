@@ -145,6 +145,7 @@ void ui_event_clear_moods();
 void ui_MoodChartScreen_refresh();
 void ui_AppMenu_set_mood_chosen(bool chosen);
 bool ui_Relax_is_running();
+bool ui_Relax_is_open();
 void ui_Relax_set_dark(bool dark);
 
 extern const ui_screen_t ui_NowPlayingScreen;

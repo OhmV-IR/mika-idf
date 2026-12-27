@@ -221,7 +221,7 @@ sync signal (GPIO18), so a frame can be shown while it is half replaced.
 
 **Internal memory.** The log says how much is free after startup, and again after each check for internet. The largest users
 are the sound buffers (48 KB), the two drawing buffers (51 KB), LVGL's widgets (32 KB) and the stacks of the tasks that
-make sound, use Wi-Fi or write settings. The other services have their stack in PSRAM, 52 KB in all. Wi-Fi
+make sound, use Wi-Fi or write settings. The other services have their stack in PSRAM, 68 KB in all. Wi-Fi
 adds buffers and a stack of about 30 KB in all (calculated), and keeps the rest in PSRAM: see `sdkconfig.defaults`. Memory for something
 big belongs in PSRAM, with `heap_caps_malloc` and `MALLOC_CAP_SPIRAM`.
 
@@ -461,7 +461,8 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 - **To-do:** daily checklist of up to 20 items of 40 characters, edited with the on-screen keyboard. A tap ticks an item,
   holding it changes its text, and clearing the text deletes it. Ticks clear at local midnight, or at the next start if
   the device was off, and never while the time is unknown; a date that moves back clears nothing. The days on which the
-  whole list was ticked off are kept for Epic 3. `main/include/TodoService.h` has the list and those days.
+  whole list was ticked off are kept for the messages and colours of Epic 3. `main/include/TodoService.h` has the list and
+  those days.
 - **Alarm:** several alarms with repeat days, stop and snooze. Uses a built-in sound, so it works without an SD card.
 - **Timer:** countdown with quick presets (1, 5, 10, 25 minutes) and custom time, pause and cancel. It keeps running
   while other screens are open and shares the alarm's ringing screen.
@@ -579,8 +580,7 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
    function that starts the active phase, and whether it waits for touches. Do not add `RelaxControls`. What moves or ends
    by itself takes its time from `tick`, which stands still with the session. LVGL's timers and animations do not.
 2. When it is done, show the reaction, if it has one, and call `ui_Relax_finish`. The next activity opens by itself.
-3. Add the screen to `ui.h`, to `SCREENS`, and to `ACTIVITIES` in `main/ui/ui_relax.c`, which is the order. All six are
-   there already. Those that say so at the top of their file are placeholders, whose file only needs to be replaced.
+3. Add the screen to `ui.h`, to `SCREENS`, and to `ACTIVITIES` in `main/ui/ui_relax.c`, which is the order.
 4. In `tools/ui_check/scenarios.c`, `relax_active` opens an activity in its active phase.
 
 The phases and times are in `main/ui/ui_relax_logic.c`, which `tests/relax_tests.cpp` tests.
