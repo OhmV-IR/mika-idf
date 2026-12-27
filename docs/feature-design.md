@@ -68,7 +68,8 @@ Services do the work and publish events; screens show state and send commands. O
 **Adding a service.** Clock (`main/impl/ClockService.cpp`) is the shortest example.
 
 1. Write `main/include/<Name>Service.h` and `main/impl/<Name>Service.cpp` with a `bool <Name>_Start()`. It sets up its
-   hardware, starts a task with `Service_StartTask` if it needs one, and returns false if the service cannot work.
+   hardware, starts a task with `Service_StartTaskInPsram` if it needs one, and returns false if the service cannot work.
+   `main/include/Services.h` says which tasks need `Service_StartTask` instead.
 2. Add it to `SERVICES` in `main/main.cpp`, after the services it needs. They start in that order, and one that
    fails is logged and skipped, so check that yours copes when one it uses is missing.
 3. Add its events to `main/include/Events.h`, and publish them with `Events_Publish`.
@@ -219,7 +220,8 @@ draw takes longer to make a picture of, but its slide has as many frames. The di
 sync signal (GPIO18), so a frame can be shown while it is half replaced.
 
 **Internal memory.** The log says how much is free after startup, and again after each check for internet. The largest users
-are the sound buffers (48 KB), the two drawing buffers (51 KB), LVGL's widgets (32 KB) and the stacks of the tasks. Wi-Fi
+are the sound buffers (48 KB), the two drawing buffers (51 KB), LVGL's widgets (32 KB) and the stacks of the tasks that
+make sound, use Wi-Fi or write settings. The other services have their stack in PSRAM, 52 KB in all. Wi-Fi
 adds buffers and a stack of about 30 KB in all (calculated), and keeps the rest in PSRAM: see `sdkconfig.defaults`. Memory for something
 big belongs in PSRAM, with `heap_caps_malloc` and `MALLOC_CAP_SPIRAM`.
 

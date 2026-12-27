@@ -163,6 +163,5 @@ static void Todo_Run() {
 }
 
 bool Todo_Start() {
-    // Saving needs more stack than usual, see Storage.h
-    return Service_StartTask("To-do", Todo_Run, 8192);
+    return Service_StartTaskInPsram("To-do", Todo_Run, 8192);
 }

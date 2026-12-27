@@ -123,6 +123,10 @@ bool Service_StartTask(const char*, void (*run)(), uint32_t, unsigned) {
     return true;
 }
 
+bool Service_StartTaskInPsram(const char* name, void (*run)(), uint32_t stack_bytes, unsigned priority) {
+    return Service_StartTask(name, run, stack_bytes, priority);
+}
+
 void Service_LogMemory(const char*) {}
 
 // ---- What the C library of the device makes of a rule ----

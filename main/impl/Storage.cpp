@@ -12,6 +12,8 @@
 #include "esp_littlefs.h"
 #include "esp_partition.h"
 
+#include "Services.h"
+
 #define ESP_LITTLEFS_RAW_API  // For lfs_mount, see Inspect
 #include "lfs.h"
 
@@ -169,7 +171,7 @@ static bool Write(const char* path, const std::string& contents) {
     return fclose(file) == 0 && written;
 }
 
-bool Storage_Save(const char* name, const std::string& contents) {
+static bool Save(const char* name, const std::string& contents) {
     const std::string path = std::string(FOLDER "/") + name;
     std::lock_guard<std::mutex> lock(s_mutex);
     // Opening a file for writing empties it at once, so write a new one. Renaming it either happens completely
@@ -182,7 +184,12 @@ bool Storage_Save(const char* name, const std::string& contents) {
     return false;
 }
 
-StorageLoadResult Storage_Load(const char* name, std::string* contents) {
+bool Storage_Save(const char* name, const std::string& contents) {
+    bool saved = false;
+    return Service_UseFlash([&] { saved = Save(name, contents); }) && saved;
+}
+
+static StorageLoadResult Load(const char* name, std::string* contents) {
     const std::string path = std::string(FOLDER "/") + name;
     std::lock_guard<std::mutex> lock(s_mutex);
     if (!s_mounted) {
@@ -211,6 +218,12 @@ StorageLoadResult Storage_Load(const char* name, std::string* contents) {
     }
     *contents = std::move(loaded);
     return STORAGE_LOADED;
+}
+
+StorageLoadResult Storage_Load(const char* name, std::string* contents) {
+    StorageLoadResult result = STORAGE_ERROR;
+    Service_UseFlash([&] { result = Load(name, contents); });
+    return result;
 }
 
 bool Storage_GetUsage(size_t* used, size_t* total) {

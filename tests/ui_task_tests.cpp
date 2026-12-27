@@ -56,6 +56,10 @@ bool Service_StartTask(const char*, void (*run)(), uint32_t, unsigned) {
     return true;
 }
 
+bool Service_StartTaskInPsram(const char* name, void (*run)(), uint32_t stack_bytes, unsigned priority) {
+    return Service_StartTask(name, run, stack_bytes, priority);
+}
+
 static lv_indev_drv_t s_driver;
 static lv_indev_t s_indev = {&s_driver};
 static bool s_pressed;           // What the touch panel sees

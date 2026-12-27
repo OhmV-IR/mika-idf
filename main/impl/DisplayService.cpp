@@ -108,7 +108,7 @@ bool Display_Start() {
     if (!backlight_works) {
         return false;
     }
-    if (!Service_StartTask("Display", Display_Run)) {
+    if (!Service_StartTaskInPsram("Display", Display_Run)) {
         Set_Backlight(Screen_Duty(Screen_Level(SCREEN_ACTIVE, SETTING_BRIGHTNESS.Get()), Backlight_MAX));
         return false;
     }

@@ -438,5 +438,5 @@ bool Cover_Start() {
     }
     // Below the other services, so that a big picture holds none of them up. The stack is as big as the library's,
     // which also reads files, as a picture is read from the card from deep inside its decoder
-    return Service_StartTask("Covers", Cover_Run, 8192, 1);
+    return Service_StartTaskInPsram("Covers", Cover_Run, 8192, 1);
 }

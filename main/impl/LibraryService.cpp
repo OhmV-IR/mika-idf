@@ -364,7 +364,7 @@ static void Rescan_Run() {
 
 // 8192 bytes for the files. Below the other services, so that a long scan holds none of them up
 static bool Start_Scan(void (*run)()) {
-    if (Service_StartTask("Library", run, 8192, 1)) {
+    if (Service_StartTaskInPsram("Library", run, 8192, 1)) {
         return true;
     }
     std::lock_guard<std::mutex> lock(s_mutex);
