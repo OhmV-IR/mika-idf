@@ -69,7 +69,7 @@ test-firmware() {
 cppcheck() {
     local run
     read -ra run <<<"${CPPCHECK:-cppcheck-1.5.3}"
-    command -v "${run[0]}" >/dev/null || fail "${run[0]} is not installed"
+    type -P "${run[0]}" >/dev/null || fail "${run[0]} is not installed"
     command "${run[@]}" --platform=unix32 --enable=warning,performance,portability --check-level=exhaustive \
         --inline-suppr --suppress=missingInclude --quiet --error-exitcode=1 -j "$(nproc)" \
         -i components/cbor -i components/ESP32-audioI2S -i main/ui/fonts -i main/ui/images \
@@ -79,7 +79,8 @@ cppcheck() {
 # (IDF, with esp-clang) The checks are listed in .clang-tidy
 clang-tidy() {
     # Another clang-tidy, such as the one of Linux, does not know the ESP32
-    [[ "$(command -v clang-tidy || true)" == *esp-clang* ]] || fail "esp-clang is not installed"
+    # type -P, because this function has the name of the program
+    [[ "$(type -P clang-tidy || true)" == *esp-clang* ]] || fail "esp-clang is not installed"
     point_lock_here
     # clang-tidy only needs the compiler options of each file, so nothing is built
     idf -B build-clang -D IDF_TOOLCHAIN=clang reconfigure
