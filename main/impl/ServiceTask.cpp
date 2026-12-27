@@ -28,7 +28,12 @@ bool Service_StartTask(const char* name, void (*run)(), uint32_t stack_bytes, un
 
 static void Task_Main_In_Psram(void* run) {
     reinterpret_cast<void (*)()>(run)();
-    vTaskDeleteWithCaps(NULL);  // vTaskDelete would not free the stack
+    // vTaskDelete would not free the stack. This starts a task with a small internal stack (1536 bytes) that does, and
+    // restarts the device if there is no memory for it. The work is done, so waiting for memory holds nothing up
+    while (heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) < 4096) {
+        vTaskDelay(pdMS_TO_TICKS(100));
+    }
+    vTaskDeleteWithCaps(NULL);
 }
 
 bool Service_StartTaskInPsram(const char* name, void (*run)(), uint32_t stack_bytes, unsigned priority) {
