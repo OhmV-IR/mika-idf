@@ -42,27 +42,33 @@ def finds(board):
     find_all(board)
 
 
-def places_differ(board, again):
-    first = open_numbers(board)
-    second = again(board)
+def places_differ(board, first, second):
     moved = sum(a != b for a, b in zip(first, second))
     board.expect(moved >= 8, f"Only {moved} of the 10 numbers moved")
     board.note(f"{moved} of the 10 numbers moved")
 
 
-def after_a_restart(board):
-    board.restart()
-    return open_numbers(board)
-
-
-def the_same_once_more(board):
-    """The activity stays open, so nothing chose new places"""
+def places_now(board):
+    """Without opening the activity again, so nothing chose new places"""
     places = [board.where(number) for number in NUMBERS]
     return [(place["x"] + place["width"] // 2, place["y"] + place["height"] // 2) for place in places]
 
 
-@check("The numbers are elsewhere every time, also after a restart",
-       must_fail=lambda board: places_differ(board, the_same_once_more))
+@check("The numbers are elsewhere every time",
+       must_fail=lambda board: places_differ(board, open_numbers(board), places_now(board)))
 def moves(board):
-    places_differ(board, open_numbers)
-    places_differ(board, after_a_restart)
+    places_differ(board, open_numbers(board), open_numbers(board))
+
+
+def first_after_a_start(board, seconds):
+    """The places depend on the ms since the start, so give each start another number of seconds, as a user would"""
+    board.restart()
+    board.watch(seconds)
+    return open_numbers(board)
+
+
+# Chance that begins the same after every start would put them in the same places the first time
+@check("The first time after a restart, the numbers are elsewhere than the first time after the one before",
+       must_fail=lambda board: places_differ(board, first_after_a_start(board, 2), places_now(board)))
+def moves_after_a_restart(board):
+    places_differ(board, first_after_a_start(board, 2), first_after_a_start(board, 5))
