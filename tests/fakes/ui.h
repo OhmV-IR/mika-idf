@@ -121,6 +121,22 @@ struct ui_todo_t {
 };
 extern const ui_screen_t ui_ToDoScreen;
 void ui_ToDoScreen_set(const ui_todo_t* items, int count);
+#define UI_MAILS_MAX 10
+struct ui_mail_t {
+    uint32_t id;
+    const char* text;
+    bool unread;
+    bool colours;
+};
+extern const ui_screen_t ui_MessagesScreen;
+void ui_MessagesScreen_set(const ui_mail_t* mails, int count);
+void ui_MessagesScreen_set_awake(bool awake);
+void ui_MessagesSettingsScreen_set(bool messages, bool ask_mood, int bedtime, bool hour_24);
+void ui_ColorPickerScreen_refresh();
+#define UI_THEME_ORIGINAL (-1)
+void ui_theme_set(int hue);
+void ui_NowPlayingScreen_set_unread(int count);
+void ui_AppMenu_set_unread(int count);
 void ui_DisplaySettingsScreen_set_brightness(int percent);
 void ui_DisplaySettingsScreen_set_times(int dim_after, int off_after);
 void ui_StorageScreen_set(const ui_storage_t* storage);
@@ -133,6 +149,29 @@ extern const ui_screen_t ui_Screensaver;
 void ui_open(const ui_screen_t* screen);
 void ui_close_screensaver();
 void ui_AppMenu_button();
+extern const ui_screen_t ui_MoodIntroScreen;
+extern const ui_screen_t ui_MoodAskedScreen;
+extern const ui_screen_t ui_MoodPickerScreen;
+extern const ui_screen_t ui_MoodChartScreen;
+void ui_MoodIntroScreen_set_history(bool history);
+enum ui_mood_t { UI_MOOD_NONE, UI_MOOD_SAD, UI_MOOD_NEUTRAL, UI_MOOD_HAPPY };
+void ui_MoodPickerScreen_set_today(bool date_known, ui_mood_t mood);
+struct ui_mood_week_t {
+    ui_mood_t moods[7];
+    int days;
+    bool present;
+    bool earlier;
+    struct {
+        int month, day;
+    } first, last;
+};
+bool ui_event_mood_week(int weeks_ago, ui_mood_week_t* week);
+void ui_event_clear_moods();
+void ui_MoodChartScreen_refresh();
+void ui_AppMenu_set_mood_chosen(bool chosen);
+bool ui_Relax_is_running();
+bool ui_Relax_is_open();
+void ui_Relax_set_dark(bool dark);
 
 extern const ui_screen_t ui_NowPlayingScreen;
 #define UI_NOW_PLAYING_COVER 64

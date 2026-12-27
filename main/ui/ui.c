@@ -46,6 +46,20 @@ static const ui_screen_t * const SCREENS[] = {
     &ui_RingingScreen,
     &ui_UploadScreen,
     &ui_RadioStationsScreen,
+    &ui_MoodIntroScreen,
+    &ui_MoodAskedScreen,
+    &ui_MoodPickerScreen,
+    &ui_MoodChartScreen,
+    &ui_MessagesScreen,
+    &ui_ColorPickerScreen,
+    &ui_RelaxStartScreen,
+    &ui_RelaxBreatheScreen,
+    &ui_RelaxSpiralScreen,
+    &ui_RelaxFiveThingsScreen,
+    &ui_RelaxColorsScreen,
+    &ui_RelaxNumbersScreen,
+    &ui_RelaxSquiggleScreen,
+    &ui_RelaxEndScreen,
 };
 #define SCREEN_COUNT (sizeof(SCREENS) / sizeof(SCREENS[0]))
 
@@ -90,6 +104,10 @@ bool ui_show_screen(const char * name)
     }
     return false;
 }
+
+#ifdef UI_SIM
+const ui_screen_t * ui_test_screen(size_t i) { return screen_at(i); }
+#endif
 
 #if defined(UI_SIM) || CONFIG_UI_SCREENSHOT
 #define WAIT_FOR_SLIDE_MS 400  /* Longer than a slide */

@@ -265,8 +265,8 @@ static void Step() {
     }
     Follow_Song(timer, player, radio_on);
     Fade_Music(timer, left, player, radio_on);
+    Publish(list, alarm, timer);  // Before the screen wakes, so that what reacts to that knows that something rings
     Ring(alarm.alarm || alarm.timer, starts);
-    Publish(list, alarm, timer);
     Save(alarms);  // Last, because it takes a moment
 }
 
@@ -286,8 +286,7 @@ static void Alarm_Run() {
 }
 
 bool Alarm_Start() {
-    // 8192 bytes, to save
-    return Service_StartTask("Alarms", Alarm_Run, 8192);
+    return Service_StartTaskInPsram("Alarms", Alarm_Run, 8192);
 }
 
 // ---- For other tasks ----

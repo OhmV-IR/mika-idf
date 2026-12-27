@@ -6,6 +6,7 @@
 
 #include "ClockService.h"
 #include "Events.h"
+#include "LocalDay.h"
 #include "Messages.h"
 #include "Services.h"
 #include "Storage.h"
@@ -38,12 +39,9 @@ static bool Check_Date() {
         return false;
     }
     const struct tm local = Clock_ToLocal(utc);
-    const std::chrono::year_month_day date(std::chrono::year(local.tm_year + 1900),
-                                           std::chrono::month((unsigned)local.tm_mon + 1),
-                                           std::chrono::day((unsigned)local.tm_mday));
     const seconds since_midnight(local.tm_hour * 3600 + local.tm_min * 60 + local.tm_sec);
     bool cleared = false;
-    const bool changed = s_list.SetToday(TodoList::Day(date), since_midnight, Up(), &cleared);
+    const bool changed = s_list.SetToday(LocalDay_Of(local), since_midnight, Up(), &cleared);
     s_unsaved = s_unsaved || changed;
     if (cleared) {
         printf("To-do: a new day, so the ticks are cleared\n");
@@ -165,6 +163,5 @@ static void Todo_Run() {
 }
 
 bool Todo_Start() {
-    // Saving needs more stack than usual, see Storage.h
-    return Service_StartTask("To-do", Todo_Run, 8192);
+    return Service_StartTaskInPsram("To-do", Todo_Run, 8192);
 }

@@ -839,6 +839,9 @@ void Radio_Play(size_t station) {
 }
 
 bool Display_Wake() {
+    // What reacts to the wake must know already that something rings, so that it does not interrupt
+    Event event;
+    CHECK(Events_Latest(EVENT_ALARM, &event) && (event.alarm.alarm || event.alarm.timer));
     Fake([] { return ++s_wakes; });
     return false;
 }
@@ -851,6 +854,10 @@ bool Service_StartTask(const char*, void (*run)(), uint32_t stack_bytes, unsigne
     CHECK(stack_bytes >= 8192);  // It saves
     std::thread(run).detach();
     return true;
+}
+
+bool Service_StartTaskInPsram(const char* name, void (*run)(), uint32_t stack_bytes, unsigned priority) {
+    return Service_StartTask(name, run, stack_bytes, priority);
 }
 
 // ---- The service. In this order: it cannot be started again, as the device can ----

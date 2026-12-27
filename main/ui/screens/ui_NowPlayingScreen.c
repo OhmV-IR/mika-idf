@@ -1,8 +1,8 @@
 /**
  * The home screen: the song that the music player is on, with its controls and a progress bar to drag. Without a card or
  * without songs, it says so instead. While the radio is what was played last, it shows the station: its widgets take the
- * place of all those of the music, and the other way round. Small battery and Wi-Fi icons are at the top left, and a mark
- * while there is a timer at the top right.
+ * place of all those of the music, and the other way round. Small battery and Wi-Fi icons are at the top left. At the top
+ * right are a mark for unread messages of the device, and below it one while there is a timer.
  */
 #include <string.h>
 
@@ -31,11 +31,14 @@
 
 #define BATTERY_LOW    20  /* Percent */
 
-/* The timer's mark, beside the bottom of the cover or of the radio's picture, which has the song right below it. Leaves
- * room for UnreadMark (Figma 58773:867), which goes above it and to its right */
+/* The marks beside the cover or the radio's picture: that of the unread messages, where Figma has it on the music, and
+ * below it that of the timer. Both take touches up to 10 px around them, which must not reach into the other one. The
+ * radio has the name of the station right above them, and the song right below */
 #define MARK_X         222
-#define MARK_Y         92
-#define MARK_RADIO_Y   89
+#define UNREAD_Y       58
+#define UNREAD_RADIO_Y 48
+#define TIMER_Y        96
+#define TIMER_RADIO_Y  89
 
 #define DOTS           3    /* While the radio connects */
 #define DOT_SIZE       10
@@ -47,6 +50,7 @@ static lv_obj_t * s_screen;
 static lv_obj_t * s_battery;
 static lv_obj_t * s_wifi;
 static lv_obj_t * s_timer_mark;
+static lv_obj_t * s_unread_mark;
 
 /* Valid only while it shows the music */
 static lv_obj_t * s_title_box;
@@ -87,6 +91,7 @@ static uint32_t s_song_number;  /* Goes up when the title or the artist changes 
 static uint32_t s_drag_song;    /* s_song_number when the drag started */
 static bool s_dragging;
 static int s_percent;
+static int s_unread;
 static ui_wifi_t s_wifi_shown;
 
 static void set_hidden(lv_obj_t * obj, bool hidden)
@@ -427,6 +432,62 @@ static void place_title(bool chosen)
     lv_obj_set_style_text_align(s_title, chosen ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_CENTER, 0);
 }
 
+/* ---- Unread messages ---- */
+
+static void on_unread(lv_event_t * e)
+{
+    LV_UNUSED(e);
+    ui_open(&ui_MessagesScreen);
+}
+
+static void show_unread(void)
+{
+    if(s_unread > 0) {
+        char text[12];
+        lv_snprintf(text, sizeof(text), "%d", s_unread);
+        set_text(lv_obj_get_child(s_unread_mark, 0), text);
+        if(lv_obj_has_flag(s_unread_mark, LV_OBJ_FLAG_HIDDEN)) UI_NAME(s_unread_mark, "UnreadMark");
+    }
+    set_hidden(s_unread_mark, s_unread <= 0);
+}
+
+/* Figma 58773:867. Hidden while nothing is unread */
+static void add_unread(void)
+{
+    s_unread_mark = lv_obj_create(s_screen);
+    lv_obj_remove_style_all(s_unread_mark);
+    lv_obj_clear_flag(s_unread_mark, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_pos(s_unread_mark, MARK_X, s_is_radio ? UNREAD_RADIO_Y : UNREAD_Y);
+    lv_obj_set_size(s_unread_mark, 50, 28);
+    lv_obj_set_ext_click_area(s_unread_mark, 10);
+    lv_obj_set_style_radius(s_unread_mark, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(s_unread_mark, ui_colors.accent_soft, 0);
+    lv_obj_set_style_bg_color(s_unread_mark, ui_colors.accent_mid, LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(s_unread_mark, LV_OPA_COVER, 0);
+    lv_obj_add_flag(s_unread_mark, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_event_cb(s_unread_mark, on_unread, LV_EVENT_CLICKED, NULL);
+
+    lv_obj_t * number = lv_label_create(s_unread_mark);
+    lv_obj_add_style(number, &ui_style_text_small, 0);
+    lv_obj_add_style(number, &ui_style_text_black, 0);
+    lv_obj_set_style_text_align(number, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_pos(number, 27, 7);
+    lv_obj_set_width(number, 14);
+    lv_label_set_text(number, "");
+
+    lv_obj_t * icon = add_image(s_unread_mark, &ui_img_unread, 9, 6);
+    lv_obj_set_style_img_recolor(icon, ui_colors.icon, 0);
+    lv_obj_set_style_img_recolor_opa(icon, LV_OPA_COVER, 0);
+    show_unread();
+}
+
+void ui_NowPlayingScreen_set_unread(int count)
+{
+    if(!ui_is_open(&ui_NowPlayingScreen)) return;
+    s_unread = count;
+    show_unread();
+}
+
 /* Shows what belongs to s_music and s_chosen, and hides the rest */
 static void show_parts(void)
 {
@@ -439,8 +500,10 @@ static void show_parts(void)
     }
     for(size_t i = 0; i < sizeof(s_decoration) / sizeof(s_decoration[0]); i++) set_hidden(s_decoration[i], !ready);
     for(size_t i = 0; i < sizeof(s_problem) / sizeof(s_problem[0]); i++) set_hidden(s_problem[i], ready);
-    if(ready) lv_obj_set_pos(s_timer_mark, MARK_X, MARK_Y);
-    else lv_obj_set_pos(s_timer_mark, 122, 28);  /* Above the title of the problem */
+    /* Beside the cover, or side by side above the title of the problem */
+    lv_obj_set_y(s_unread_mark, ready ? UNREAD_Y : 44);
+    if(ready) lv_obj_set_pos(s_timer_mark, MARK_X, TIMER_Y);
+    else lv_obj_set_pos(s_timer_mark, 122, 28);
 }
 
 static void show_problem(ui_music_t music)
@@ -499,7 +562,9 @@ static void add_status(void)
 
     /* Figma has the mark, 58753:680, but not on this screen's frames */
     s_timer_mark = ui_TimerMark_create(s_screen);
-    lv_obj_set_pos(s_timer_mark, MARK_X, s_is_radio ? MARK_RADIO_Y : MARK_Y);
+    lv_obj_set_pos(s_timer_mark, MARK_X, s_is_radio ? TIMER_RADIO_Y : TIMER_Y);
+
+    add_unread();
 }
 
 static void clear(void)
@@ -801,6 +866,7 @@ static void create(lv_obj_t * screen)
     UI_NAME(screen, "Background");  /* Figma 31:766 */
     s_screen = screen;
     s_percent = -1;
+    s_unread = 0;
     s_wifi_shown = UI_QUICK_WIFI_DISCONNECTED;
     show_music();
 }

@@ -2,7 +2,8 @@
  * @file ui_theme.h
  * The colours, fonts and text styles every screen shares. Values come from Figma.
  *
- * Add a colour:     a field in ui_colors_t, and its value in ui_theme_init() in ui_theme.c.
+ * Add a colour:     a field in ui_colors_t, its original value in ORIGINAL in ui_theme.c, and in ui_theme_colors() what it
+ *                   becomes in other colours, unless it stays the same.
  * Add a text style: a line here, and one in ui_theme_apply() in ui_theme.c.
  * Add a font size:  see fonts/make_fonts.py, then declare the font here.
  *
@@ -17,16 +18,19 @@ extern "C" {
 #endif
 
 /* ---- Colours ----
- * Use these instead of lv_color_hex() in screens, so that a theme can change them. */
+ * Use these instead of lv_color_hex() in screens. That is all it takes for a screen to follow the colour that the user
+ * chose on ColorPickerScreen: it is created after the choice, and reads them then. Only what must look the same in every
+ * colour, such as a picture, has colours of its own. */
 typedef struct {
     lv_color_t background;
     lv_color_t text;         /* Black */
-    lv_color_t text_blue;    /* Titles and secondary text */
+    lv_color_t text_blue;    /* Titles and secondary text. Blue in the original colours. Dark enough to read on background */
     lv_color_t icon;         /* Dark icons and outlines */
     lv_color_t track;        /* The empty part of sliders, progress bars and rings */
     lv_color_t error;        /* The cross on something that failed */
     lv_color_t key;          /* Keyboard keys */
     lv_color_t keyboard;     /* Behind the keys */
+    lv_color_t tick_box;     /* The box that finishes AlarmRepeatScreen */
     lv_color_t mood_sad;
     lv_color_t mood_neutral;
     lv_color_t mood_happy;
@@ -82,8 +86,20 @@ LV_FONT_DECLARE(ui_font_mogra_38);            /* 38.25 */
 LV_FONT_DECLARE(ui_font_mogra_39);            /* 39.375 */
 LV_FONT_DECLARE(ui_font_festive_79);          /* 78.75, "hello" */
 
-/* Sets the colours and makes the styles. ui_init() calls it before any screen opens. */
+/* Sets the original colours and makes the styles. ui_init() calls it before any screen opens. */
 void ui_theme_init(void);
+
+/* ---- The user's colour ----
+ * All of it is one hue: the background, and what is blue in the original colours. Black text, the faces, the red of
+ * errors and pictures stay as they are. */
+#define UI_THEME_ORIGINAL (-1)  /* The colours of Figma, in place of a hue */
+
+/* Gives the whole device the colours of this hue, from 0 to 359, or UI_THEME_ORIGINAL. Does nothing if it has them.
+ * Screens get them when they open, so an open one shows a mix until then. */
+void ui_theme_set(int hue);
+
+/* What ui_theme_set would make of ui_colors, for a preview. */
+void ui_theme_colors(int hue, ui_colors_t * colors);
 
 /* Makes the styles again after ui_colors changed, and redraws what is on screen. */
 void ui_theme_apply(void);

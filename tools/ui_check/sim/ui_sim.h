@@ -87,6 +87,12 @@ typedef struct {
     int station_plays, station_removes; /* How often */
     int station;          /* The last one of either */
     bool station_gone;    /* Set by tests.c: no station can be played, because it was removed since */
+    int mood_skips;       /* How often */
+    int mood_choices;     /* How often */
+    ui_mood_t mood;       /* The last one */
+    int messages_read;    /* How often */
+    int mood_clears;      /* How often */
+    int messages, ask_mood, bedtime; /* What they were last set to. tests.c sets these to -1 first */
 } ui_sim_asked_t;
 extern ui_sim_asked_t ui_sim_asked;
 
@@ -95,6 +101,23 @@ extern ui_timer_t ui_sim_timer;     /* Counts with LVGL's clock while it runs, a
 extern bool ui_sim_timer_refused;   /* None can be started */
 extern ui_sound_t ui_sim_sound;     /* What plays */
 void ui_sim_timer_set(ui_timer_state_t state, uint32_t seconds, uint32_t left_ms);
+
+/* Shows on MessagesSettingsScreen what scenarios.c keeps as its settings */
+void ui_sim_show_messages_settings(bool hour_24);
+
+/* The weeks of moods that scenarios.c pretends there are: this one, the one before it, and so on. Without any, the date is
+ * unknown and no day has a mood */
+#define UI_SIM_WEEKS 3
+extern ui_mood_week_t ui_sim_weeks[UI_SIM_WEEKS];
+extern int ui_sim_week_count;
+
+/* The to-do list that unlocks the colours of ColorPickerScreen, as scenarios.c pretends it is, and what was chosen there */
+typedef struct {
+    bool locked;
+    int days;          /* In a row */
+    int themes, hue;   /* How often a colour was kept, and the last one */
+} ui_sim_colours_t;
+extern ui_sim_colours_t ui_sim_colours;
 
 /* The clock that scenarios.c pretends there is */
 extern ui_date_time_t ui_sim_clock;

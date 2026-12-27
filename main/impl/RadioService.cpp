@@ -200,7 +200,7 @@ static bool Store(const std::string& contents) {
     std::unique_lock<std::mutex> lock(s_done_mutex);
     s_save_contents = contents;
     s_save_done = false;
-    if (!Service_StartTask("Radio save", Save_Run, 8192)) {
+    if (!Service_StartTaskInPsram("Radio save", Save_Run, 8192)) {
         return false;
     }
     s_done_wake.wait(lock, [] { return s_save_done; });
@@ -468,5 +468,5 @@ static void Load() {
 }
 
 bool Radio_Start() {
-    return Service_StartTask("Radio", Radio_Run) && Service_StartTask("Radio list", Load, 8192);
+    return Service_StartTaskInPsram("Radio", Radio_Run) && Service_StartTaskInPsram("Radio list", Load, 8192);
 }

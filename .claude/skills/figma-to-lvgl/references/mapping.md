@@ -40,7 +40,7 @@ Use flex where Figma uses auto layout, and `lv_obj_align` for free placement. An
 
 | Figma | LVGL |
 |---|---|
-| Solid fill | `bg_color` with `lv_color_hex(0xRRGGBB)`, plus `bg_opa` = `pct * 255 / 100` |
+| Solid fill | `bg_color` from `ui_colors`, so that it follows the colour the user chose, or `lv_color_hex(0xRRGGBB)` for what looks the same in every colour, plus `bg_opa` = `pct * 255 / 100` |
 | Linear gradient, 2 stops, horizontal or vertical | `bg_color`, `bg_grad_color`, `bg_grad_dir`, `bg_main_stop`, `bg_grad_stop` (0 to 255) |
 | Gradient that is angled, radial, angular, over 2 stops, or varies in alpha | bake |
 | Image fill | `lv_img`, or `bg_img_src` when it has children |

@@ -1,0 +1,174 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "MoodFill1",
+      "type": "ellipse",
+      "box": [
+        211.5,
+        70.88,
+        30.38,
+        30.38
+      ]
+    },
+    {
+      "name": "MoodFill7",
+      "type": "ellipse",
+      "box": [
+        200.25,
+        272.25,
+        30.38,
+        30.38
+      ]
+    },
+    {
+      "name": "MoodFill3",
+      "type": "ellipse",
+      "box": [
+        230.62,
+        142.88,
+        30.38,
+        30.38
+      ]
+    },
+    {
+      "name": "MoodFill6",
+      "type": "ellipse",
+      "box": [
+        228.38,
+        241.88,
+        30.38,
+        30.38
+      ]
+    },
+    {
+      "name": "MoodFill5",
+      "type": "ellipse",
+      "box": [
+        200.25,
+        213.75,
+        30.38,
+        30.38
+      ]
+    },
+    {
+      "name": "MoodFill2",
+      "type": "ellipse",
+      "box": [
+        212.62,
+        108.0,
+        30.38,
+        30.38
+      ]
+    },
+    {
+      "name": "MoodFill4",
+      "type": "ellipse",
+      "box": [
+        216.0,
+        177.75,
+        30.38,
+        30.38
+      ]
+    },
+    {
+      "name": "MoodFace2",
+      "type": "instance",
+      "box": [
+        212.62,
+        105.75,
+        32.62,
+        32.62
+      ]
+    },
+    {
+      "name": "MoodFace4",
+      "type": "instance",
+      "box": [
+        213.75,
+        176.62,
+        32.62,
+        32.62
+      ]
+    },
+    {
+      "name": "MoodFace1",
+      "type": "instance",
+      "box": [
+        210.38,
+        68.62,
+        32.62,
+        32.62
+      ]
+    },
+    {
+      "name": "MoodFace7",
+      "type": "instance",
+      "box": [
+        200.25,
+        271.12,
+        32.62,
+        32.62
+      ]
+    },
+    {
+      "name": "MoodFace3",
+      "type": "instance",
+      "box": [
+        230.62,
+        142.88,
+        32.62,
+        32.62
+      ]
+    },
+    {
+      "name": "MoodFace6",
+      "type": "instance",
+      "box": [
+        226.12,
+        241.88,
+        32.62,
+        32.62
+      ]
+    },
+    {
+      "name": "MoodFace5",
+      "type": "instance",
+      "box": [
+        198.0,
+        212.62,
+        32.62,
+        32.62
+      ]
+    },
+    {
+      "name": "DayNames",
+      "type": "text",
+      "box": [
+        52.88,
+        70.88,
+        174.38,
+        186.75
+      ]
+    },
+    {
+      "name": "ScreenTitle",
+      "type": "text",
+      "box": [
+        99.0,
+        15.75,
+        172.12,
+        60.75
+      ]
+    }
+  ]
+}

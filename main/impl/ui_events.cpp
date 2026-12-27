@@ -7,6 +7,8 @@
 #include "Events.h"
 #include "Messages.h"
 #include "LibraryService.h"
+#include "MailboxService.h"
+#include "MoodService.h"
 #include "PlayerService.h"
 #include "RadioService.h"
 #include "Settings.h"
@@ -189,4 +191,46 @@ void ui_event_timer_resume(void) {
 
 void ui_event_timer_cancel(void) {
     Timer_Cancel();
+}
+
+void ui_event_messages_read(void) {
+    Mailbox_MarkRead();
+}
+
+void ui_event_set_messages(bool on) {
+    SETTING_MESSAGES.Set(on);
+}
+
+void ui_event_set_ask_mood(bool on) {
+    SETTING_ASK_MOOD.Set(on);
+}
+
+void ui_event_set_bedtime(int minute) {
+    SETTING_BEDTIME.Set(minute);
+}
+
+void ui_event_mood_skip(void) {
+    Mood_Skip();
+}
+
+bool ui_event_mood_choose(ui_mood_t mood) {
+    switch (mood) {
+        case UI_MOOD_SAD:
+            return Mood_Choose(MOOD_SAD);
+        case UI_MOOD_NEUTRAL:
+            return Mood_Choose(MOOD_NEUTRAL);
+        case UI_MOOD_HAPPY:
+            return Mood_Choose(MOOD_HAPPY);
+        default:
+            return false;
+    }
+}
+
+bool ui_event_colours_unlocked(int* days) {
+    *days = Mailbox_TodoStreak();
+    return Mailbox_ColoursUnlocked();
+}
+
+void ui_event_set_theme(int hue) {
+    SETTING_THEME.Set(hue);
 }

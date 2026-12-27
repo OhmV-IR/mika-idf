@@ -4,6 +4,7 @@
 #include "Events.h"
 #include "LibraryService.h"
 #include "Messages.h"
+#include "MoodService.h"
 #include "PlayerService.h"
 #include "RadioService.h"
 #include "SD_Card.h"
@@ -780,6 +781,61 @@ static void Screens_start_the_sleep_timer() {
     CHECK(ui_event_sound_on() == UI_SOUND_RADIO);
 }
 
+// The same for the messages of the device, which mailbox_tests.cpp tests
+static int s_messages_read;
+void Mailbox_MarkRead() { s_messages_read++; }
+
+static void Screens_change_the_messages() {
+    ui_event_messages_read();
+    CHECK(s_messages_read == 1);
+    CHECK(SETTING_MESSAGES.Get() && SETTING_ASK_MOOD.Get() && SETTING_BEDTIME.Get() == 20 * 60 + 30);
+    ui_event_set_messages(false);
+    CHECK(!SETTING_MESSAGES.Get() && SETTING_ASK_MOOD.Get());
+    ui_event_set_ask_mood(false);
+    ui_event_set_bedtime(21 * 60);
+    CHECK(!SETTING_ASK_MOOD.Get() && SETTING_BEDTIME.Get() == 21 * 60);
+}
+
+// The same for the mood question, which mood_tests.cpp tests
+static int s_mood_skips;
+static std::string s_moods;
+static bool s_mood_taken = true;
+void Mood_Skip() { s_mood_skips++; }
+bool Mood_Choose(Mood mood) {
+    s_moods += mood == MOOD_SAD ? "sad;" : mood == MOOD_NEUTRAL ? "neutral;" : "happy;";
+    return s_mood_taken;
+}
+
+static void Not_today_and_the_faces_reach_the_mood_service() {
+    ui_event_mood_skip();
+    CHECK(s_mood_skips == 1);
+    CHECK(ui_event_mood_choose(UI_MOOD_SAD) && ui_event_mood_choose(UI_MOOD_NEUTRAL) && ui_event_mood_choose(UI_MOOD_HAPPY));
+    s_mood_taken = false;
+    CHECK(!ui_event_mood_choose(UI_MOOD_HAPPY) && !ui_event_mood_choose(UI_MOOD_NONE));
+    CHECK(s_moods == "sad;neutral;happy;happy;");
+}
+
+// And for the colours, which the mailbox unlocks
+static int s_streak;
+static bool s_colours_unlocked;
+int Mailbox_TodoStreak() { return s_streak; }
+bool Mailbox_ColoursUnlocked() { return s_colours_unlocked; }
+
+static void Screens_change_the_colours() {
+    int days = -1;
+    s_streak = 3;
+    CHECK(!ui_event_colours_unlocked(&days) && days == 3);
+    s_colours_unlocked = true;
+    s_streak = 0;
+    CHECK(ui_event_colours_unlocked(&days) && days == 0);
+
+    CHECK(SETTING_THEME.Get() == -1);
+    ui_event_set_theme(338);
+    CHECK(SETTING_THEME.Get() == 338);
+    ui_event_set_theme(-1);
+    CHECK(SETTING_THEME.Get() == -1);
+}
+
 // Last of all, because it is for good
 static void A_shutdown_leaves_the_card_alone() {
     Event event;
@@ -859,6 +915,9 @@ int main(int argc, char** argv) {
     RUN(Screens_show_and_steer_the_timer);
     RUN(Screens_start_the_sleep_timer);
     RUN(The_upload_screen_turns_uploads_on_and_off);
+    RUN(Not_today_and_the_faces_reach_the_mood_service);
+    RUN(Screens_change_the_messages);
+    RUN(Screens_change_the_colours);
     RUN(A_playlist_is_played_from_its_start);
     RUN(A_screen_that_is_off_looks_for_no_networks);
     RUN(Only_a_yes_erases_anything);

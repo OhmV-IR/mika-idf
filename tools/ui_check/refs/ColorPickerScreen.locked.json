@@ -1,0 +1,154 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Title",
+      "type": "text",
+      "box": [
+        60.0,
+        15.0,
+        240.0,
+        34.0
+      ]
+    },
+    {
+      "name": "ColorPreview",
+      "type": "ellipse",
+      "box": [
+        138.0,
+        54.0,
+        84.0,
+        84.0
+      ]
+    },
+    {
+      "name": "LockCircle",
+      "type": "ellipse",
+      "box": [
+        160.0,
+        76.0,
+        40.0,
+        40.0
+      ]
+    },
+    {
+      "name": "LockIcon",
+      "type": "instance",
+      "box": [
+        169.0,
+        85.0,
+        22.0,
+        22.0
+      ]
+    },
+    {
+      "name": "Message",
+      "type": "text",
+      "box": [
+        30.0,
+        146.0,
+        300.0,
+        81.0
+      ]
+    },
+    {
+      "name": "Day1Dot",
+      "type": "ellipse",
+      "box": [
+        107.0,
+        236.0,
+        14.0,
+        14.0
+      ]
+    },
+    {
+      "name": "Day2Dot",
+      "type": "ellipse",
+      "box": [
+        129.0,
+        236.0,
+        14.0,
+        14.0
+      ]
+    },
+    {
+      "name": "Day3Dot",
+      "type": "ellipse",
+      "box": [
+        151.0,
+        236.0,
+        14.0,
+        14.0
+      ]
+    },
+    {
+      "name": "Day4Dot",
+      "type": "ellipse",
+      "box": [
+        173.0,
+        236.0,
+        14.0,
+        14.0
+      ]
+    },
+    {
+      "name": "Day5Dot",
+      "type": "ellipse",
+      "box": [
+        195.0,
+        236.0,
+        14.0,
+        14.0
+      ]
+    },
+    {
+      "name": "Day6Dot",
+      "type": "ellipse",
+      "box": [
+        217.0,
+        236.0,
+        14.0,
+        14.0
+      ]
+    },
+    {
+      "name": "Day7Dot",
+      "type": "ellipse",
+      "box": [
+        239.0,
+        236.0,
+        14.0,
+        14.0
+      ]
+    },
+    {
+      "name": "ToDoButton",
+      "type": "frame",
+      "box": [
+        105.0,
+        264.0,
+        150.0,
+        48.0
+      ]
+    },
+    {
+      "name": "ToDoLabel",
+      "type": "text",
+      "box": [
+        105.0,
+        276.0,
+        150.0,
+        24.0
+      ]
+    }
+  ]
+}

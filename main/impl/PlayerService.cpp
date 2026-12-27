@@ -722,8 +722,8 @@ bool Player_Start() {
         s_position_ms = s_restore.position * 1000;
     }
     Publish();
-    // 8192 bytes, to save and to mount a card
-    return Service_StartTask("Player", Player_Run, 8192);
+    // 8192 bytes, to mount a card
+    return Service_StartTaskInPsram("Player", Player_Run, 8192);
 }
 
 // ---- For other tasks ----

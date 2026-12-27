@@ -264,7 +264,7 @@ static void Upload_Run() {
 
 bool Upload_Start() {
     UploadFiles_CleanUp();
-    const bool task = Service_StartTask("Upload", Upload_Run);
+    const bool task = Service_StartTaskInPsram("Upload", Upload_Run);
     std::lock_guard<std::mutex> lock(s_mutex);
     s_task = task;
     s_wanted = 0;

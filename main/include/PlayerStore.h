@@ -16,7 +16,7 @@ struct PlayerSaved {
     uint32_t position = 0;  // Seconds
 };
 
-// Call these from a task whose stack is in internal memory, as Service_StartTask's is, and not from the UI task.
+// Not from the UI task, because saving waits for flash.
 PlayerSaved PlayerStore_Load();
 bool PlayerStore_SaveSong(const std::string& list, const std::string& song);
 bool PlayerStore_SavePosition(uint32_t seconds);

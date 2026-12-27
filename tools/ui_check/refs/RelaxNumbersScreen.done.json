@@ -1,0 +1,124 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "FoundMark10",
+      "type": "ellipse",
+      "box": [
+        161.0,
+        148.0,
+        48.0,
+        48.0
+      ]
+    },
+    {
+      "name": "FoundMark9",
+      "type": "ellipse",
+      "box": [
+        181.0,
+        208.0,
+        48.0,
+        48.0
+      ]
+    },
+    {
+      "name": "FoundMark8",
+      "type": "ellipse",
+      "box": [
+        106.0,
+        31.0,
+        48.0,
+        48.0
+      ]
+    },
+    {
+      "name": "FoundMark7",
+      "type": "ellipse",
+      "box": [
+        141.0,
+        84.0,
+        48.0,
+        48.0
+      ]
+    },
+    {
+      "name": "FoundMark6",
+      "type": "ellipse",
+      "box": [
+        51.0,
+        76.0,
+        48.0,
+        48.0
+      ]
+    },
+    {
+      "name": "FoundMark5",
+      "type": "ellipse",
+      "box": [
+        201.0,
+        46.0,
+        48.0,
+        48.0
+      ]
+    },
+    {
+      "name": "FoundMark4",
+      "type": "ellipse",
+      "box": [
+        254.0,
+        216.0,
+        48.0,
+        48.0
+      ]
+    },
+    {
+      "name": "FoundMark3",
+      "type": "ellipse",
+      "box": [
+        264.0,
+        126.0,
+        48.0,
+        48.0
+      ]
+    },
+    {
+      "name": "FoundMark2",
+      "type": "ellipse",
+      "box": [
+        36.0,
+        141.0,
+        48.0,
+        48.0
+      ]
+    },
+    {
+      "name": "FoundMark1",
+      "type": "ellipse",
+      "box": [
+        86.0,
+        211.0,
+        48.0,
+        48.0
+      ]
+    },
+    {
+      "name": "Instruction",
+      "type": "text",
+      "box": [
+        40.0,
+        138.0,
+        280.0,
+        117.0
+      ]
+    }
+  ]
+}

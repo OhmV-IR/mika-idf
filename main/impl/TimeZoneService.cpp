@@ -293,5 +293,5 @@ static void TimeZone_Run() {
 bool TimeZone_Start() {
     printf("Time zone: rules from tzdata %s\n", TIME_ZONE_DATABASE);
     Apply();  // Before the first time is shown
-    return Service_StartTask("Time zone", TimeZone_Run);
+    return Service_StartTaskInPsram("Time zone", TimeZone_Run);
 }
