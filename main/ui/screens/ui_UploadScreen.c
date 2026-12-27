@@ -72,14 +72,20 @@ static lv_obj_t * add_image(const lv_img_dsc_t * image, lv_coord_t x, lv_coord_t
     return img;
 }
 
+static lv_obj_t * add_box(lv_obj_t * parent, lv_coord_t x, lv_coord_t y, lv_coord_t width, lv_coord_t height)
+{
+    lv_obj_t * box = lv_obj_create(parent);
+    lv_obj_remove_style_all(box);
+    lv_obj_clear_flag(box, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_pos(box, x, y);
+    lv_obj_set_size(box, width, height);
+    return box;
+}
+
 /* The white card has a border as Figma draws it, which a camera needs. modules is the size of the code on it */
 static void add_qr(lv_coord_t y, lv_coord_t size, lv_coord_t modules)
 {
-    lv_obj_t * card = lv_obj_create(s_screen);
-    lv_obj_remove_style_all(card);
-    lv_obj_clear_flag(card, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_pos(card, (lv_coord_t)((LV_HOR_RES - size) / 2), y);
-    lv_obj_set_size(card, size, size);
+    lv_obj_t * card = add_box(s_screen, (lv_coord_t)((LV_HOR_RES - size) / 2), y, size, size);
     lv_obj_set_style_radius(card, 12, 0);
     lv_obj_set_style_bg_color(card, lv_color_white(), 0);  /* Not from the theme: a code must be black on white */
     lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
@@ -128,13 +134,26 @@ static void add_hotspot(void)
     UI_NAME(s_pin, "Pin");
 }
 
+/* Figma 58752:653 and 58752:654, which is turned by 7 degrees. Figma gives the place of its turned corner, 13 pixels below
+ * the top of what it covers. The picture has the turn in it, so it starts that much higher */
+static void add_uploading_mascot(void)
+{
+    lv_obj_t * mascot = add_box(s_screen, 122, 80, 117, 97);
+    UI_NAME(mascot, "Mascot");
+    lv_obj_t * turned = add_box(mascot, 0, 13, 117, 97);
+    lv_obj_add_flag(turned, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+    UI_NAME(turned, "MascotImage");
+    lv_obj_t * picture = lv_img_create(turned);
+    lv_img_set_src(picture, &ui_img_mascot5);
+    lv_obj_set_pos(picture, 0, -13);
+}
+
 static void add_progress(void)
 {
-    /* Figma 58752:652, 58752:653, 58752:655 */
+    /* Figma 58752:652 */
     add_title("Uploading...", 40);
-    lv_obj_t * mascot = add_image(&ui_img_mascot5, 122, 80);
-    UI_NAME(mascot, "Mascot");
-    LV_UNUSED(mascot);
+    add_uploading_mascot();
+    /* Figma 58752:655 */
     s_file = add_text(&ui_style_text_label, &ui_font_mogra_19, 180, 280, 1, "");
     lv_obj_add_style(s_file, &ui_style_text_black, 0);
     UI_NAME(s_file, "FileName");

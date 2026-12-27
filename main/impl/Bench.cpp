@@ -3,6 +3,7 @@
 #include "sdkconfig.h"
 
 #if CONFIG_BENCH
+#include <algorithm>
 #include <cinttypes>
 #include <cstdint>
 #include <cstdio>
@@ -117,6 +118,30 @@ static BenchAnswer Show_Screen(const BenchWords& words) {
     bool shown = false;
     UsbCommands_OnUi([&] { shown = ui_show_screen(words[1].c_str()); });
     return {shown, shown ? "" : "there is no such screen"};
+}
+
+// What a label shows, on one line
+static BenchAnswer Text(const BenchWords& words) {
+    BenchAnswer answer = {false, "no open screen has a label with this name"};
+    UsbCommands_OnUi([&] {
+        lv_obj_t* const obj = ui_bench_find(words[1].c_str());
+        if (obj != nullptr && lv_obj_check_type(obj, &lv_label_class)) {
+            answer = {true, lv_label_get_text(obj)};
+        }
+    });
+    std::replace(answer.text.begin(), answer.text.end(), '\n', ' ');
+    return answer;
+}
+
+// The PIN and password are new each time and gone once uploads are off, so they may be in a log
+static BenchAnswer Upload_Page(const BenchWords&) {
+    static const char* const STATE[] = {"off", "starting", "on", "failed"};
+    const UploadInfo info = Upload_Info();
+    return {true, Bench_Format("state=%s hotspot=%d address=%s pin=%s network=%s password=%s receiving=%d received=%" PRIu32
+                               " size=%" PRIu32 " files=%" PRIu32 " idle=%" PRIu32,
+                               STATE[info.status.state], info.hotspot ? 1 : 0, info.address.c_str(), info.pin.c_str(),
+                               info.network.c_str(), info.password.c_str(), info.status.receiving ? 1 : 0,
+                               info.status.received, info.status.size, info.status.files, Upload_IdleSeconds())};
 }
 
 // ---- Touching ----
@@ -253,15 +278,6 @@ static BenchAnswer Zone(const BenchWords& words) {
     return {true, Bench_Format("automatic=%d zone=%s", choice.automatic ? 1 : 0, choice.zone.c_str())};
 }
 
-// The PIN and password are new each time and gone once uploads are off, so they may be in a log
-static BenchAnswer Upload(const BenchWords&) {
-    static const char* const STATE[] = {"off", "starting", "on", "failed"};
-    const UploadInfo info = Upload_Info();
-    return {true, Bench_Format("state=%s hotspot=%d address=%s pin=%s network=%s password=%s files=%" PRIu32 " idle=%" PRIu32,
-                               STATE[info.status.state], info.hotspot ? 1 : 0, info.address.c_str(), info.pin.c_str(),
-                               info.network.c_str(), info.password.c_str(), info.status.files, Upload_IdleSeconds())};
-}
-
 // ---- Events ----
 
 static bool s_events_on = false;
@@ -364,10 +380,18 @@ static BenchAnswer Spin(const BenchWords& words) {
     return {started == pdPASS, ""};
 }
 
-// Takes some of LVGL's memory twice a second
-static BenchAnswer Leak(const BenchWords&) {
-    UsbCommands_OnUi([] {
-        lv_timer_create([](lv_timer_t*) { lv_mem_alloc(16); }, 500, nullptr);
+// Takes some of LVGL's memory twice a second, or with "internal", of the internal memory that everything shares
+static BenchAnswer Leak(const BenchWords& words) {
+    const bool internal = words.size() == 2;
+    if (internal && words[1] != "internal") {
+        return {false, "leak, or leak internal"};
+    }
+    UsbCommands_OnUi([&] {
+        if (internal) {
+            lv_timer_create([](lv_timer_t*) { heap_caps_malloc(64, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT); }, 500, nullptr);
+        } else {
+            lv_timer_create([](lv_timer_t*) { lv_mem_alloc(16); }, 500, nullptr);
+        }
     });
     return {true, ""};
 }
@@ -384,6 +408,8 @@ static struct {
     {"open", 0, 0, Open},              // Which screen, overlay and message are open
     {"screen", 1, 1, Show_Screen},     // screen <name>: opens it, without sliding
     {"where", 1, 1, Where},            // where <layer>
+    {"text", 1, 1, Text},              // text <layer>: what a label shows
+    {"upload_page", 0, 0, Upload_Page},  // If the upload page is on, how to reach it, and the file that arrives
     {"tap", 1, 2, Tap},                // tap <layer>, or tap <x> <y>
     {"hold", 2, 3, Hold},              // hold <ms> <layer>, or hold <ms> <x> <y>
     {"drag", 5, 5, Drag_Command},      // drag <from x> <from y> <to x> <to y> <ms>
@@ -402,10 +428,9 @@ static struct {
     {"secret", 0, 1, Bench_Secret},    // secret <text>: stores it as a setting and as user data. secret: is it there?
     {"clock", 0, 2, Bench_Clock},      // The time. clock set <seconds since 1970>: as by hand. clock forget: the clock chip
                                        // loses the time, as without power, but the device still has it until it restarts
-    {"upload", 0, 0, Upload},          // If the upload page is on, and how to reach it
     {"zone", 0, 1, Zone},              // The time zone. zone <name>: as chosen by hand. zone auto
     {"crash", 0, 0, Crash},
-    {"leak", 0, 0, Leak},
+    {"leak", 0, 1, Leak},              // leak, or leak internal
     {"spin", 1, 1, Spin},              // spin <ms>: the watchdog complains after 5 seconds
 };
 
