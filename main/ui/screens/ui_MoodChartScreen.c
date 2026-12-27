@@ -1,8 +1,6 @@
 #include "../ui.h"
 #include "../ui_date.h"
 
-#include <string.h>
-
 #define DAYS      7
 #define FIRST_Y   71
 #define LINE      34  /* Of the names, as tall as their font */
@@ -128,12 +126,11 @@ static void center(lv_obj_t * label, lv_coord_t width)
 /* The names from this day up to the one before `end`, one on a line */
 static void set_names(lv_obj_t * label, int day, int end)
 {
-    char text[64] = "";
+    lv_label_set_text(label, "");
     for(; day < end; day++) {
-        strcat(text, WEEK[day].name);
-        if(day + 1 < end) strcat(text, "\n");
+        lv_label_ins_text(label, LV_LABEL_POS_LAST, WEEK[day].name);
+        if(day + 1 < end) lv_label_ins_text(label, LV_LABEL_POS_LAST, "\n");
     }
-    lv_label_set_text(label, text);
     center(label, 174);
 }
 
@@ -232,12 +229,21 @@ static void get_week(ui_mood_week_t * week)
     }
 }
 
+static bool is_shown(const ui_mood_week_t * week)
+{
+    for(int i = 0; i < DAYS; i++) {
+        if(week->moods[i] != s_week.moods[i]) return false;
+    }
+    return week->days == s_week.days && week->present == s_week.present && week->earlier == s_week.earlier &&
+           week->first.month == s_week.first.month && week->first.day == s_week.first.day;
+}
+
 void ui_MoodChartScreen_refresh(void)
 {
     if(!ui_is_open(&ui_MoodChartScreen)) return;
     ui_mood_week_t week;
     get_week(&week);
-    if(memcmp(&week, &s_week, sizeof(week)) == 0) return;  /* Usually, because this is called every minute */
+    if(is_shown(&week)) return;  /* Usually, because this is called every minute */
     s_week = week;
     draw();
 }
