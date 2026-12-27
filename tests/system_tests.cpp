@@ -679,6 +679,27 @@ static void Screens_change_the_messages() {
     CHECK(!SETTING_ASK_MOOD.Get() && SETTING_BEDTIME.Get() == 21 * 60);
 }
 
+// And for the colours, which the mailbox unlocks
+static int s_streak;
+static bool s_colours_unlocked;
+int Mailbox_TodoStreak() { return s_streak; }
+bool Mailbox_ColoursUnlocked() { return s_colours_unlocked; }
+
+static void Screens_change_the_colours() {
+    int days = -1;
+    s_streak = 3;
+    CHECK(!ui_event_colours_unlocked(&days) && days == 3);
+    s_colours_unlocked = true;
+    s_streak = 0;
+    CHECK(ui_event_colours_unlocked(&days) && days == 0);
+
+    CHECK(SETTING_THEME.Get() == -1);
+    ui_event_set_theme(338);
+    CHECK(SETTING_THEME.Get() == 338);
+    ui_event_set_theme(-1);
+    CHECK(SETTING_THEME.Get() == -1);
+}
+
 // Last of all, because it is for good
 static void A_shutdown_leaves_the_card_alone() {
     Event event;
@@ -755,6 +776,7 @@ int main(int argc, char** argv) {
     RUN(Screens_change_settings);
     RUN(Screens_change_the_to_do_list);
     RUN(Screens_change_the_messages);
+    RUN(Screens_change_the_colours);
     RUN(A_playlist_is_played_from_its_start);
     RUN(A_screen_that_is_off_looks_for_no_networks);
     RUN(Only_a_yes_erases_anything);

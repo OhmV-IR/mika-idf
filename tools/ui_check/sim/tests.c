@@ -2,6 +2,7 @@
  * Tests for the screen manager, theme and fonts, with a pretend finger. Run by check.py --test.
  * Every screen in SCREENS in main/ui/ui.c is opened and closed 200 times, so new screens are tested too.
  */
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -3474,6 +3475,285 @@ static void The_24_hour_display_has_no_AM_or_PM(void)
     ui_open_now(&ui_WelcomeScreen);
 }
 
+/* ---- ColorPickerScreen and the colours it changes ---- */
+static bool same_color(lv_color_t color, uint32_t hex) { return color.full == lv_color_hex(hex).full; }
+
+/* The three examples in Figma, each as its layers have it */
+static void One_hue_makes_the_colours_of_the_examples(void)
+{
+    static const struct { int hue; uint32_t background, dark; } EXAMPLES[] = {
+        { 338, 0xFFD5E5, 0x9F3C60 },  /* AppMenuScreen:theme-rose */
+        { 155, 0xD5FFEE, 0x2D7658 },  /* NowPlayingScreen:theme-mint */
+        { 38,  0xFFF0D5, 0x816431 },  /* MoodPickerScreen:theme-amber */
+    };
+    ui_colors_t colors, original;
+    ui_theme_colors(UI_THEME_ORIGINAL, &original);
+    CHECK(memcmp(&original, &ui_colors, sizeof(original)) == 0);
+    for(size_t i = 0; i < sizeof(EXAMPLES) / sizeof(EXAMPLES[0]); i++) {
+        ui_theme_colors(EXAMPLES[i].hue, &colors);
+        CHECK(same_color(colors.background, EXAMPLES[i].background) && same_color(colors.text_blue, EXAMPLES[i].dark));
+
+        /* What stays */
+        CHECK(colors.text.full == original.text.full && colors.icon.full == original.icon.full);
+        CHECK(colors.error.full == original.error.full && colors.track.full == original.track.full);
+        CHECK(colors.mood_sad.full == original.mood_sad.full && colors.mood_neutral.full == original.mood_neutral.full &&
+              colors.mood_happy.full == original.mood_happy.full);
+    }
+    ui_theme_colors(338, &colors);
+    CHECK(same_color(colors.accent, 0xCB8CA4) && same_color(colors.accent_soft, 0xFAC1D6));  /* As they look there */
+}
+
+static double linear(int channel, int most)
+{
+    const double c = (double)channel / most;
+    return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4);
+}
+
+/* Of the colours as the display shows them. https://www.w3.org/TR/WCAG22/#dfn-contrast-ratio */
+static double contrast(lv_color_t a, lv_color_t b)
+{
+    const double one = 0.2126 * linear(a.ch.red, 31) + 0.7152 * linear(a.ch.green, 63) + 0.0722 * linear(a.ch.blue, 31),
+                 other = 0.2126 * linear(b.ch.red, 31) + 0.7152 * linear(b.ch.green, 63) + 0.0722 * linear(b.ch.blue, 31);
+    return (LV_MAX(one, other) + 0.05) / (LV_MIN(one, other) + 0.05);
+}
+
+static void Text_can_be_read_in_every_colour(void)
+{
+    ui_colors_t original;
+    ui_theme_colors(UI_THEME_ORIGINAL, &original);
+    double worst = 21;
+    for(int hue = 0; hue < 360; hue++) {
+        ui_colors_t c;
+        ui_theme_colors(hue, &c);
+        /* Titles, and the pale text on dark buttons */
+        const double title = contrast(c.text_blue, c.background);
+        worst = LV_MIN(worst, title);
+        CHECK(title >= 4.5);
+        /* Titles and icons on rows, buttons and keys, where the original colours have a little less than 4.5 */
+        CHECK(contrast(c.text_blue, c.accent_soft) >= LV_MIN(4.5, contrast(original.text_blue, original.accent_soft)) - 0.05);
+        CHECK(contrast(c.text_blue, c.accent_mid) >= contrast(original.text_blue, original.accent_mid) - 0.05);
+        CHECK(contrast(c.text_blue, c.key) >= contrast(original.text_blue, original.key) - 0.05);
+        /* Black text */
+        const lv_color_t behind[] = { c.background, c.accent, c.accent_soft, c.accent_mid, c.key, c.keyboard };
+        for(size_t i = 0; i < sizeof(behind) / sizeof(behind[0]); i++) CHECK(contrast(c.text, behind[i]) >= 4.5);
+    }
+    printf("  the least contrast of a title is %.2f\n", worst);
+}
+
+static void open_colours(void)
+{
+    ui_theme_set(UI_THEME_ORIGINAL);
+    ui_open_now(&ui_WelcomeScreen);
+    ui_screen_forget_history();
+    ui_open(&ui_ClockScreen);
+    wait(500);
+    ui_open(&ui_ColorPickerScreen);
+    memset(&ui_sim_colours, 0, sizeof(ui_sim_colours));
+    ui_ColorPickerScreen_refresh();
+    wait(500);
+}
+
+static bool is_original(void)
+{
+    ui_colors_t original;
+    ui_theme_colors(UI_THEME_ORIGINAL, &original);
+    return ui_sim_colours.themes == 0 && memcmp(&original, &ui_colors, sizeof(original)) == 0;
+}
+
+#define PANEL_COLOR() s_shown[230][60]  /* Next to its text */
+
+static void Dragging_previews_a_colour_and_changes_nothing(void)
+{
+    open_colours();
+    const lv_color_t before = PANEL_COLOR();
+    CHECK(READS("Drag to pick\na colour") && READS("Close") && !READS("Keep it"));
+    press(44, 118);
+    CHECK(READS("Like this?") && READS("Keep it") && READS("Cancel") && READS("Back to original"));
+    const lv_color_t rose = PANEL_COLOR();
+    ui_colors_t colors;
+    ui_theme_colors(333, &colors);
+    CHECK(rose.full != before.full && rose.full == colors.background.full);
+
+    /* The ring and the colours follow the finger, also as far as a swipe in every direction */
+    static const lv_point_t STOPS[] = { {300, 118}, {180, 60}, {180, 180}, {60, 100} };
+    lv_color_t last = rose;
+    for(size_t i = 0; i < sizeof(STOPS) / sizeof(STOPS[0]); i++) {
+        slide_slowly(STOPS[i].x, STOPS[i].y);
+        wait(50);
+        CHECK(ui_is_open(&ui_ColorPickerScreen) && !ui_has_overlay());
+        CHECK(PANEL_COLOR().full != last.full);
+        last = PANEL_COLOR();
+        CHECK(s_shown[STOPS[i].y][STOPS[i].x - 23].full == lv_color_white().full);  /* The edge of the ring */
+        CHECK(is_original());
+    }
+    lift();
+    CHECK(PANEL_COLOR().full == last.full && READS("Keep it"));  /* It stays while the user thinks */
+
+    /* The finger can go anywhere. The ring stops short of the question */
+    press(180, 100);
+    static const lv_point_t EDGES[] = { {0, 0}, {359, 0}, {359, 359}, {180, 359}, {0, 359}, {180, 0}, {0, 180} };
+    for(size_t i = 0; i < sizeof(EDGES) / sizeof(EDGES[0]); i++) {
+        drag_to(EDGES[i].x, EDGES[i].y);
+        wait(50);
+        CHECK(s_shown[230][60].full == s_shown[340][180].full);
+        CHECK(READS("Like this?") && is_original());
+    }
+    lift();
+    CHECK(ui_is_open(&ui_ColorPickerScreen) && READS("Keep it") && is_original());
+}
+
+/* Cancel shows the old colours again, and so does every other way out */
+static void Only_keep_it_changes_the_colours(void)
+{
+    open_colours();
+    const lv_color_t before = PANEL_COLOR();
+    for(int i = 0; i < 2; i++) {
+        tap_at(300, 118);
+        CHECK(PANEL_COLOR().full != before.full);
+        tap_at(119, 280);  /* Cancel */
+        CHECK(PANEL_COLOR().full == before.full && READS("Close") && !READS("Keep it") && is_original());
+        CHECK(ui_is_open(&ui_ColorPickerScreen));
+    }
+    tap_at(180, 310);  /* Close */
+    CHECK(ui_is_open(&ui_ClockScreen) && is_original());
+
+    open_colours();
+    tap_at(300, 118);
+    swipe(80, 236, 280, 236);  /* On the panel */
+    CHECK(ui_is_open(&ui_ClockScreen) && is_original());
+
+    open_colours();
+    tap_at(300, 118);
+    ui_AppMenu_button();
+    wait(600);
+    CHECK(ui_is_open(&ui_AppMenuScreen) && is_original());
+    CHECK(count_pixels(ui_colors.background) > 10000);
+
+    /* Between the buttons there is nothing to press, and not the gradient either */
+    open_colours();
+    tap_at(100, 230);
+    CHECK(READS("Close") && ui_is_open(&ui_ColorPickerScreen));
+}
+
+static void Keep_it_colours_what_opens_and_is_remembered(void)
+{
+    open_colours();
+    tap_at(300, 118);
+    const lv_color_t chosen = PANEL_COLOR();
+    tap_at(241, 280);
+    CHECK(ui_is_open(&ui_ClockScreen) && ui_sim_colours.themes == 1);
+    CHECK(ui_colors.background.full == chosen.full && count_pixels(chosen) > 10000);
+    ui_colors_t colors;
+    ui_theme_colors(ui_sim_colours.hue, &colors);
+    CHECK(memcmp(&colors, &ui_colors, sizeof(colors)) == 0);
+
+    /* The picker itself has them now, and Cancel goes back to them */
+    ui_open(&ui_ColorPickerScreen);
+    wait(500);
+    CHECK(PANEL_COLOR().full == chosen.full);
+    tap_at(100, 118);
+    CHECK(PANEL_COLOR().full != chosen.full);
+    tap_at(119, 280);
+    CHECK(PANEL_COLOR().full == chosen.full && ui_sim_colours.themes == 1);
+
+    /* Back to original */
+    tap_at(100, 118);
+    tap_at(180, 325);
+    CHECK(ui_is_open(&ui_ClockScreen) && ui_sim_colours.themes == 2 && ui_sim_colours.hue == UI_THEME_ORIGINAL);
+    CHECK(same_color(ui_colors.background, 0xD6D5FF) && count_pixels(ui_colors.background) > 10000);
+
+    /* With nothing to go back to, as after the command that opens a screen by name */
+    ui_open_now(&ui_ColorPickerScreen);
+    ui_screen_forget_history();
+    wait(100);
+    tap_at(300, 118);
+    tap_at(241, 280);
+    CHECK(ui_is_open(&ui_ColorPickerScreen) && READS("Close") && PANEL_COLOR().full == chosen.full);
+    ui_theme_set(UI_THEME_ORIGINAL);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* How many of the seven dots are dark */
+static int days_shown(void)
+{
+    int days = 0;
+    for(int i = 0; i < 7; i++) days += s_shown[243][114 + 22 * i].full == ui_colors.text_blue.full;
+    return days;
+}
+
+static void Seven_days_unlock_the_colours(void)
+{
+    open_colours();
+    ui_sim_colours.locked = true;
+    for(int days = 0; days <= 6; days++) {
+        ui_sim_colours.days = days;
+        ui_ColorPickerScreen_refresh();
+        wait(100);
+        CHECK(days_shown() == days && READS("To-do list") && !READS("Close"));
+    }
+    swipe(60, 118, 60, 60);  /* There is no gradient to drag on */
+    CHECK(!READS("Keep it") && is_original());
+    tap_at(180, 288);
+    CHECK(ui_is_open(&ui_ToDoScreen));
+    ui_ColorPickerScreen_refresh();  /* Closed */
+    ui_back();
+    wait(500);
+    CHECK(ui_is_open(&ui_ColorPickerScreen) && days_shown() == 6);
+
+    /* It opens by itself, also under a finger */
+    press(180, 288);
+    ui_sim_colours.locked = false;
+    ui_ColorPickerScreen_refresh();
+    wait(100);
+    lift();
+    wait(500);
+    CHECK(ui_is_open(&ui_ColorPickerScreen) && READS("Drag to pick\na colour"));
+
+    /* What is being chosen stays when something else changes */
+    press(300, 118);
+    ui_sim_colours.days = 0;
+    ui_ColorPickerScreen_refresh();
+    lift();
+    CHECK(READS("Keep it"));
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* A new screen that has a colour of its own where it should use ui_colors fails here */
+static void Every_screen_follows_the_colour(void)
+{
+    ui_colors_t o;
+    ui_theme_colors(UI_THEME_ORIGINAL, &o);
+    const struct { const char * name; lv_color_t color; } OLD[] = {
+        {"background", o.background}, {"text_blue", o.text_blue}, {"key", o.key}, {"keyboard", o.keyboard},
+        {"tick_box", o.tick_box}, {"accent", o.accent}, {"accent_soft", o.accent_soft}, {"accent_mid", o.accent_mid},
+        {"tint", o.tint},
+    };
+    static const int HUES[] = { 338, 155, 38 };
+    const ui_screen_t * screen;
+    for(size_t i = 0; (screen = ui_test_screen(i)) != NULL; i++) {
+        for(size_t j = 0; j < sizeof(HUES) / sizeof(HUES[0]); j++) {
+            ui_theme_set(UI_THEME_ORIGINAL);
+            ui_open_now(&ui_WelcomeScreen);
+            wait(100);
+            ui_theme_set(HUES[j]);
+            CHECK(ui_show_screen(screen->name));
+            wait(500);
+            for(size_t k = 0; k < sizeof(OLD) / sizeof(OLD[0]); k++) {
+                int count = 0;
+                for(int pixel = 0; pixel < W * H; pixel++) count += s_shown[pixel / W][pixel % W].full == OLD[k].color.full;
+                /* A few pixels of a picture may have it by chance */
+                if(count > 20) printf("  %s has %d pixels of the original %s\n", screen->name, count, OLD[k].name);
+                CHECK(count <= 20);
+            }
+            if(ui_is_open(&ui_MessageDialog)) ui_close_message();
+            ui_close_screensaver();
+        }
+    }
+    ui_theme_set(UI_THEME_ORIGINAL);
+    ui_open_now(&ui_WelcomeScreen);
+    wait(500);
+}
+
 static bool open_and_close(int times, const ui_screen_t * extra)
 {
     int32_t blocks, bytes;
@@ -3551,6 +3831,7 @@ static void Every_menu_entry_opens_its_screen_and_swipes_back(void)
         {270, 84, &ui_ToDoScreen},
         {90, 174, &ui_SettingsScreen},
         {180, 174, &ui_MessagesScreen},
+        {270, 174, &ui_ColorPickerScreen},
     };
     ui_AppMenu_button();
     wait(600);
@@ -3558,7 +3839,9 @@ static void Every_menu_entry_opens_its_screen_and_swipes_back(void)
         TAP(ENTRY[i].x, ENTRY[i].y);
         wait(600);
         CHECK(ui_is_open(ENTRY[i].screen));
-        swipe(80, 60, 280, 60);  /* Above what keeps drags on CoverFlowScreen */
+        /* Above what keeps drags on CoverFlowScreen, and below the gradient that keeps them on ColorPickerScreen */
+        const int y = ENTRY[i].screen == &ui_ColorPickerScreen ? 240 : 60;
+        swipe(80, y, 280, y);
         wait(600);
         CHECK(ui_is_open(&ui_AppMenuScreen));
     }
@@ -3733,7 +4016,7 @@ static void The_button_of_a_message_opens_the_colours(void)
     CHECK(ui_is_open(&ui_MessagesScreen));
     TAP(180, 222);
     CHECK(ui_is_open(&ui_ColorPickerScreen));
-    SWIPE_RIGHT();
+    TAP(180, 310);  /* Close */
     CHECK(ui_is_open(&ui_MessagesScreen));
     SWIPE_RIGHT();
     CHECK(ui_is_open(&ui_WelcomeScreen));
@@ -5499,6 +5782,13 @@ int main(void)
     RUN(The_button_of_a_message_opens_the_colours);
     RUN(Many_messages_scroll_and_fit_in_memory);
     RUN(The_messages_page_changes_its_settings);
+    RUN(One_hue_makes_the_colours_of_the_examples);
+    RUN(Text_can_be_read_in_every_colour);
+    RUN(Dragging_previews_a_colour_and_changes_nothing);
+    RUN(Only_keep_it_changes_the_colours);
+    RUN(Keep_it_colours_what_opens_and_is_remembered);
+    RUN(Seven_days_unlock_the_colours);
+    RUN(Every_screen_follows_the_colour);
     RUN(Opening_and_closing_200_times_loses_no_memory);
     RUN(Only_one_screen_and_overlay_ever_existed);
     RUN(Only_leaks_count_as_leaks);  /* Last, because it leaks */

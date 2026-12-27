@@ -55,6 +55,8 @@ extern "C" {
 #include "screens/ui_WifiStatusScreen.h"
 
 /* Images, drawn straight from flash */
+LV_IMG_DECLARE(ui_img_color_gradient);
+LV_IMG_DECLARE(ui_img_color_preview);
 LV_IMG_DECLARE(ui_img_mascot1);
 LV_IMG_DECLARE(ui_img_mascot2);
 LV_IMG_DECLARE(ui_img_mascot3);
@@ -80,6 +82,7 @@ LV_IMG_DECLARE(ui_img_brightness);
 LV_IMG_DECLARE(ui_img_cancel);
 LV_IMG_DECLARE(ui_img_chevron);
 LV_IMG_DECLARE(ui_img_clock);
+LV_IMG_DECLARE(ui_img_color_lock);
 LV_IMG_DECLARE(ui_img_cross);
 LV_IMG_DECLARE(ui_img_delete);
 LV_IMG_DECLARE(ui_img_display);
@@ -136,6 +139,11 @@ void ui_startup_done(void);
 /* Opens a screen by name, for example "ClockScreen", without sliding. Returns false if there is
  * no such screen. Used for device screenshots. */
 bool ui_show_screen(const char * name);
+
+#ifdef UI_SIM
+/* For tests: every screen, counted from 0. NULL after the last one */
+const ui_screen_t * ui_test_screen(size_t i);
+#endif
 
 #if defined(UI_SIM) || CONFIG_UI_SCREENSHOT
 /* For tests: slides every screen open and closed again this many times, and returns true if none of them leaks.

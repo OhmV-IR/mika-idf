@@ -132,3 +132,12 @@ void ui_event_set_bedtime(int minute) {
 void ui_event_clear_moods(void) {
     // TODO: ticket 1257 keeps the moods. Ask with Message_Ask, as in MessageDialog:clear-moods in Figma, and erase them
 }
+
+bool ui_event_colours_unlocked(int* days) {
+    *days = Mailbox_TodoStreak();
+    return Mailbox_ColoursUnlocked();
+}
+
+void ui_event_set_theme(int hue) {
+    SETTING_THEME.Set(hue);
+}

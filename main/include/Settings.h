@@ -158,6 +158,10 @@ inline BoolSetting SETTING_ASK_MOOD("ask_mood", true);  // Whether the device as
 inline BoolSetting SETTING_MESSAGES("messages", true);
 inline IntSetting SETTING_BEDTIME("bedtime", 20 * 60 + 30, 0, 24 * 60 - 1);  // Minutes since midnight, local time
 
+// The colour of all screens: a hue in degrees, or -1 for the original colours. ColorPickerScreen changes it, once the
+// to-do list has unlocked that, see Mailbox_ColoursUnlocked
+inline IntSetting SETTING_THEME("theme", -1, -1, 359);
+
 // ---------------------------------------
 
 // Loads the settings. Start it before the services that use them. If it fails, settings still work until the restart.

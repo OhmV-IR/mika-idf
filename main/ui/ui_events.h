@@ -109,6 +109,12 @@ void ui_event_set_ask_mood(bool on);
 void ui_event_set_bedtime(int minute);
 void ui_event_clear_moods(void);
 
+/* ColorPickerScreen. In ui_events.cpp.
+ * unlocked says if the user may choose a colour. days is how many days in a row the whole to-do list was finished. Seven
+ * unlock the colours for good. set_theme remembers the colour, a hue from 0 to 359 or UI_THEME_ORIGINAL. */
+bool ui_event_colours_unlocked(int * days);
+void ui_event_set_theme(int hue);
+
 /* The controls of NowPlayingScreen, which steer the music. In NowPlaying.cpp. */
 typedef enum { UI_REPEAT_OFF, UI_REPEAT_ALL, UI_REPEAT_ONE } ui_repeat_t;
 

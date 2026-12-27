@@ -66,6 +66,14 @@ extern ui_sim_asked_t ui_sim_asked;
 /* Shows on MessagesSettingsScreen what scenarios.c keeps as its settings */
 void ui_sim_show_messages_settings(bool hour_24);
 
+/* The to-do list that unlocks the colours of ColorPickerScreen, as scenarios.c pretends it is, and what was chosen there */
+typedef struct {
+    bool locked;
+    int days;          /* In a row */
+    int themes, hue;   /* How often a colour was kept, and the last one */
+} ui_sim_colours_t;
+extern ui_sim_colours_t ui_sim_colours;
+
 /* The clock that scenarios.c pretends there is */
 extern ui_date_time_t ui_sim_clock;
 extern bool ui_sim_clock_unknown;

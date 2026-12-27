@@ -10,4 +10,5 @@ BenchAnswer Bench_Wifi(const BenchWords& words);
 BenchAnswer Bench_File(const BenchWords& words);
 BenchAnswer Bench_Card(const BenchWords& words);
 BenchAnswer Bench_Secret(const BenchWords& words);
+BenchAnswer Bench_Unlock(const BenchWords& words);
 BenchAnswer Bench_Clock(const BenchWords& words);

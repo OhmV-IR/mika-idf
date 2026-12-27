@@ -145,6 +145,11 @@ Things to know:
   swiping up. If its background is see-through, such as for a dialog, it appears at once instead of sliding.
 - **Colours, text styles and fonts** are in `main/ui/ui_theme.h`, which says how to add one. A new font size also goes
   in `main/ui/fonts/make_fonts.py`.
+- **The colour that the user chose** needs no work: a screen that takes its colours from `ui_colors` and the shared styles
+  has it, because screens are created each time they open. So never write a colour of the design with `lv_color_hex`. If
+  Figma has one that `ui_colors` lacks, add it there. Icons are `a8` images with `img_recolor`. `check.py --test` opens
+  every screen in three other colours and fails if one still has an original colour. To see a screen in another colour,
+  call `ui_theme_set` with a hue in its scenario in `tools/ui_check/scenarios.c`, as `AppMenuScreen:theme-rose` does.
 - **Curved titles** that follow the round edge, on `CoverFlowScreen`, `ToDoScreen`, `MoodIntroScreen`, `MoodPickerScreen`,
   `MessagesScreen` and `RelaxStartScreen`: `ui_CurvedTitle_create` in `main/ui/components/ui_CurvedTitle.h`, with the
   position and size of the text-path layer in Figma. `main/ui/screens/ui_CurvedTitleTestScreens.c` has the call for each
@@ -551,9 +556,10 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 - One hue, chosen on `ColorPickerScreen`, changes the background, titles, buttons and icons of every screen. Black text,
   the mood faces, covers, mascots and the red of errors stay the same.
 - The background is that hue at 92% lightness. The dark colour of titles and buttons gets darker until its contrast with the
-  background is at least 4.5 to 1, so text can be read in every colour.
-- Dragging previews it on the panel below the gradient. "Keep it" applies it to all screens and remembers it, "Cancel" keeps
-  the old one, and "Back to original" returns to the colours of Figma.
+  background is at least 4.5 to 1, so text can be read in every colour. `ui_theme_colors` in `main/ui/ui_theme.c` has the
+  rest, which reproduces the three examples in Figma.
+- Dragging anywhere on the gradient previews it on the panel below. "Keep it" applies it to all screens and remembers it,
+  "Cancel" keeps the old one, and "Back to original" returns to the colours of Figma.
 - Unlocked for good once the whole to-do list was finished 7 days in a row, on any weekdays. Until then
   `ColorPickerScreen:locked` shows how many days in a row there are now. `Mailbox_ColoursUnlocked` and
   `Mailbox_TodoStreak` in `main/include/MailboxService.h` tell both.

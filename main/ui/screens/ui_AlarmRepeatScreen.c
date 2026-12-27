@@ -126,7 +126,7 @@ static void create(lv_obj_t * screen)
     lv_obj_t * square = add_box(done, 11, 15, 20, 20);
     lv_obj_clear_flag(square, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_style_radius(square, 2, 0);
-    lv_obj_set_style_bg_color(square, lv_color_hex(0x6750A4), 0);
+    lv_obj_set_style_bg_color(square, ui_colors.tick_box, 0);
     lv_obj_set_style_bg_opa(square, LV_OPA_COVER, 0);
 
     lv_obj_t * tick = lv_img_create(done);
