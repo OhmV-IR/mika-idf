@@ -36,7 +36,8 @@ def use_venv():
     """Re-run inside the tool's own venv, creating it the first time."""
     if Path(sys.prefix).resolve() == VENV.resolve():
         return
-    python, stamp = VENV / "Scripts/python.exe", VENV / "requirements.txt"
+    python = VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    stamp = VENV / "requirements.txt"
     wanted = (HERE / "requirements.txt").read_text()
     if not stamp.exists() or stamp.read_text() != wanted:
         print("Setting up tools/bench/.venv ...", flush=True)
