@@ -126,6 +126,8 @@ extern const ui_screen_t ui_MoodAskedScreen;
 extern const ui_screen_t ui_MoodPickerScreen;
 extern const ui_screen_t ui_MoodChartScreen;
 void ui_MoodIntroScreen_set_history(bool history);
+bool ui_Relax_is_running();
+void ui_Relax_set_dark(bool dark);
 
 extern const ui_screen_t ui_NowPlayingScreen;
 #define UI_NOW_PLAYING_COVER 64

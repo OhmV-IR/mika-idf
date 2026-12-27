@@ -254,6 +254,12 @@ void ui_close_screensaver() { s_screensaver = false; }
 static int s_menu_presses;
 void ui_AppMenu_button() { s_menu_presses++; }
 
+// The relax session
+static bool s_relaxing;
+bool ui_Relax_is_running() { return s_relaxing; }
+static bool s_relax_dark;
+void ui_Relax_set_dark(bool dark) { s_relax_dark = dark; }
+
 // The playlists screen, and the library it shows
 const ui_screen_t ui_PlaylistsScreen = {"PlaylistsScreen"};
 static bool s_playlists_open;
@@ -372,7 +378,7 @@ static void A_message_wakes_the_screen() {
     }
 }
 
-static void The_dialog_knows_the_light_although_the_inbox_is_full() {
+static void The_dialog_and_relax_know_the_light_although_the_inbox_is_full() {
     Display_Wake();
     Ui_Loop();
     CHECK(s_light_in_lvgl == UI_LIGHT_ON);
@@ -382,10 +388,10 @@ static void The_dialog_knows_the_light_although_the_inbox_is_full() {
         Events_Publish(clock);
     }
     Ui_Loop();
-    CHECK(s_light_in_lvgl == UI_LIGHT_OFF);
+    CHECK(s_light_in_lvgl == UI_LIGHT_OFF && s_relax_dark);
     Display_Wake();
     Ui_Loop();
-    CHECK(s_light_in_lvgl == UI_LIGHT_ON);
+    CHECK(s_light_in_lvgl == UI_LIGHT_ON && !s_relax_dark);
 }
 
 static void A_finger_that_is_kept_from_LVGL_is_not_lifted() {
@@ -681,6 +687,24 @@ static void The_screensaver_does_not_appear_while_typing() {
     Run_For(100ms);
 }
 
+static void The_screensaver_does_not_appear_during_a_relax_session() {
+    SETTING_DIM_AFTER.Set(5);
+    SETTING_OFF_AFTER.Set(600);
+    Display_Wake();
+    s_relaxing = true;
+    Run_For(17s);  // Longer than one hold and the time to dim together, so it is renewed
+    CHECK(!s_screensaver && Screen() == SCREEN_ACTIVE);
+
+    // The idle time starts again when the session ends
+    s_relaxing = false;
+    Run_For(4s);
+    CHECK(!s_screensaver);
+    Run_For(1500ms);
+    CHECK(s_screensaver);
+    Display_Wake();
+    Run_For(100ms);
+}
+
 static void The_home_screen_follows_the_music_the_battery_and_the_connection() {
     for (const EventType type : {EVENT_PLAYER, EVENT_LIBRARY, EVENT_COVER}) {
         const int shows = s_music_shows;
@@ -964,16 +988,22 @@ static void The_mood_question_does_not_interrupt() {
     CHECK(s_low_battery && Screen() == SCREEN_ACTIVE && s_mood_calls == 4 && s_mood_busy == 4);
     Dismiss_Warning();
 
+    // The button can turn the screen off and on during a relax session
+    s_relaxing = true;
+    Sleep_And_Wake();
+    CHECK(s_mood_calls == 5 && s_mood_busy == 5);
+    s_relaxing = false;
+
     // While the user looks at moods, it does not even count as asked
     for (const ui_screen_t* screen : {&ui_MoodPickerScreen, &ui_MoodChartScreen}) {
         s_mood_open = screen;
         Sleep_And_Wake();
-        CHECK(s_mood_calls == 4 && s_mood_asked == 0);
+        CHECK(s_mood_calls == 5 && s_mood_asked == 0);
     }
     // The question that the user opened stays, and counts
     s_mood_open = &ui_MoodIntroScreen;
     Sleep_And_Wake();
-    CHECK(s_mood_calls == 5 && s_mood_busy == 4 && s_mood_asked == 0);
+    CHECK(s_mood_calls == 6 && s_mood_busy == 5 && s_mood_asked == 0);
     s_mood_open = nullptr;
     Sleep_And_Wake();
     CHECK(s_mood_asked == 1);
@@ -995,7 +1025,7 @@ int main() {
 #define RUN(test) (printf("%s\n", #test), test())
     RUN(Startup_problems_show_after_the_welcome_screen);
     RUN(A_message_wakes_the_screen);
-    RUN(The_dialog_knows_the_light_although_the_inbox_is_full);
+    RUN(The_dialog_and_relax_know_the_light_although_the_inbox_is_full);
     RUN(A_finger_that_is_kept_from_LVGL_is_not_lifted);
     RUN(Quick_settings_shows_the_settings_and_the_connection);
     RUN(The_status_screen_follows_what_the_user_chose);
@@ -1013,6 +1043,7 @@ int main() {
     RUN(A_low_battery_warning_wakes_the_screen_and_shows_once);
     RUN(The_screensaver_appears_when_idle_and_goes_on_a_touch);
     RUN(The_screensaver_does_not_appear_while_typing);
+    RUN(The_screensaver_does_not_appear_during_a_relax_session);
     RUN(Only_a_single_press_is_for_the_menu);
     RUN(The_mood_question_opens_when_the_screen_wakes);
     RUN(The_mood_question_does_not_interrupt);
