@@ -533,7 +533,8 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 
 - A session is a fixed order: breathe, spiral, five things, colours, numbers, squiggle. It takes about 5 minutes.
 - Each activity first shows its instruction, for 4 seconds or until a tap. Then that fades, and `RelaxControls` appear:
-  the cross leaves the session, and the arrow skips to the next activity.
+  the cross leaves the session, and the arrow skips to the next activity. Five things keeps its text, so there the controls
+  appear at once and the first tap already counts.
 - Breathe is 5 breaths of 4 seconds in and 6 seconds out. Colours lasts 30 seconds or until a tap, and the squiggle one
   pass of about 40 seconds. The other three go at the user's own pace.
 - It has no sound of its own, and music that plays goes on. Alarms and timers still ring.

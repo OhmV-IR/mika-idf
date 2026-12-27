@@ -34,6 +34,8 @@
  *       if(s_time >= 30 * 1000) ui_Relax_finish(false);
  *   }
  *
+ * A widget that follows a finger must not have LV_OBJ_FLAG_GESTURE_BUBBLE. With it, a line to the right would go back.
+ *
  * An lv_timer or lv_anim goes on while something covers the activity, so the user would miss a part of it, and it could
  * end unseen. Use those only for something short, such as a reaction.
  *
@@ -54,7 +56,8 @@ extern "C" {
 #endif
 
 typedef struct {
-    /* What fades away after 4 seconds or a tap. An object on the screen, with everything on it. NULL if all of it stays. */
+    /* What fades away after 4 seconds or a tap. An object on the screen, with everything on it. NULL if all of it stays:
+     * the active phase then begins as soon as the screen is there, so that the first tap already counts. */
     lv_obj_t * instruction;
 
     /* Optional: the active phase begins. From now on touches reach the activity's own widgets, and not before.
