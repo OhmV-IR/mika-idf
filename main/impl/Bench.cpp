@@ -213,6 +213,43 @@ static BenchAnswer Touch(const BenchWords& words) {
     return {true, Bench_Format("reads=%" PRIu32 " failed=%" PRIu32 " real=%" PRIu32, counts.reads, counts.failed, counts.real)};
 }
 
+// ---- Frames ----
+
+// Of the display, since "frames start". Only used on the UI task
+static struct {
+    uint32_t started, last;  // ms
+    uint32_t frames, longest, busy;
+} s_frames;
+
+static void Count_Frame(lv_disp_drv_t*, uint32_t busy, uint32_t) {
+    const uint32_t now = Now_Ms();
+    s_frames.longest = LV_MAX(s_frames.longest, now - s_frames.last);
+    s_frames.last = now;
+    s_frames.frames++;
+    s_frames.busy += busy;
+}
+
+static BenchAnswer Frames(const BenchWords& words) {
+    if (words.size() == 2 && words[1] != "start") {
+        return {false, "frames start, or frames"};
+    }
+    uint32_t ms = 0;
+    auto counted = s_frames;
+    UsbCommands_OnUi([&] {
+        const uint32_t now = Now_Ms();
+        if (words.size() == 2) {
+            s_frames = {};
+            s_frames.started = s_frames.last = now;
+            lv_disp_get_default()->driver->monitor_cb = Count_Frame;
+        }
+        counted = s_frames;
+        ms = now - s_frames.started;
+        counted.longest = LV_MAX(counted.longest, now - s_frames.last);
+    });
+    return {true, Bench_Format("ms=%" PRIu32 " frames=%" PRIu32 " longest=%" PRIu32 " busy=%" PRIu32, ms, counted.frames,
+                               counted.longest, counted.busy)};
+}
+
 // ---- Settings ----
 
 static const KnownSetting* Find_Setting(const std::string& name) {
@@ -377,6 +414,8 @@ static struct {
     {"hold", 2, 3, Hold},              // hold <ms> <layer>, or hold <ms> <x> <y>
     {"drag", 5, 5, Drag_Command},      // drag <from x> <from y> <to x> <to y> <ms>
     {"touch", 0, 2, Touch},            // How the reads of the touch panel went. touch fail <reads>: the next ones fail
+    {"frames", 0, 1, Frames},          // frames start, and then frames: how many the display showed since, the longest time
+                                       // from one to the next, and how long LVGL was busy with them, all in ms
     {"get", 1, 1, Get},                // get <setting>
     {"set", 2, 2, Set},                // set <setting> <value>
     {"events", 1, 1, Events},          // events on, or events off
