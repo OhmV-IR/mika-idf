@@ -680,7 +680,7 @@ static void The_library_screen_hears_of_the_library_and_the_player() {
 
 static void Publish_Wifi(WifiState state, WifiFailure failure, bool asked) {
     Event event = {EVENT_WIFI, {}};
-    event.wifi = {state, failure, asked, "Home"};
+    event.wifi = {state, failure, asked, false, "Home"};
     Events_Publish(event);
     Ui_Loop();
 }

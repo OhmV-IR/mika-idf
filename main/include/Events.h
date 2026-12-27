@@ -158,9 +158,9 @@ enum WifiFailure : uint8_t { WIFI_WRONG_PASSWORD, WIFI_NOT_FOUND, WIFI_NO_INTERN
 struct WifiStatus {
     WifiState state;
     WifiFailure failure;  // Only if the state is WIFI_FAILED
-    bool asked;           // The user is joining this network. False if the device reconnects by itself
+    bool asked : 1;       // The user is joining this network. False if the device reconnects by itself
+    bool hotspot : 1;     // The device's own network is on, so it is not on another. See Wifi_OfferHotspot
     char name[33];        // Empty if disconnected
-    bool hotspot;         // The device's own network is on, so it is not on another. See Wifi_OfferHotspot
     bool operator==(const WifiStatus&) const = default;
 };
 
@@ -215,6 +215,9 @@ struct Event {
         TimerEvent timer;
     };
 };
+// Every inbox holds many events, in internal memory, and the newest of each type is kept there too. So with 4 bytes more in
+// this one, there would be about 1 KB less for everything else
+static_assert(sizeof(WifiStatus) <= sizeof(struct tm), "The time must stay the biggest payload");
 
 // Sends the event to every inbox that asked for its type. Never waits for a receiver.
 // Safe from any task, but not from an interrupt or the constructor of a global variable.
