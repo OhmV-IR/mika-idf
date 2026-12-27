@@ -303,6 +303,8 @@ void ui_close_ringing(void)
 /* ---- Opening and going back ---- */
 static void open(const ui_screen_t * type, bool animate)
 {
+    const ui_screen_t * const other = type->instead ? type->instead() : NULL;
+    if(other) type = other;
     if(type->ringing) {
         open_ringing(type);
         return;

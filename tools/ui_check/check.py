@@ -88,7 +88,7 @@ def build(target):
     configured = BUILD / "configured.stamp"  # CMakeCache.txt also exists after a failed configure
     if not configured.exists():
         print("First build: configuring (downloads LVGL if needed) ...", flush=True)
-        generator = ["-G", "Visual Studio 17 2022", "-A", "Win32"] if os.name == "nt" else ["-DCMAKE_C_FLAGS=-m32"]
+        generator = ["-G", "Visual Studio 17 2022", "-A", "Win32"] if os.name == "nt" else ["-DCMAKE_C_FLAGS=-m32", "-DCMAKE_BUILD_TYPE=Release"]
         run_tool(["cmake", "-S", HERE / "sim", "-B", BUILD, *generator], "CMake configure", 600)
         configured.touch()
     run_tool(["cmake", BUILD], "CMake configure", 600)  # finds new source files, which the build notices too late

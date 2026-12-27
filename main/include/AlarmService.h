@@ -23,6 +23,7 @@
  * All functions are quick and safe from any task, but not from an interrupt or the constructor of a global variable.
  */
 #pragma once
+#include <chrono>
 #include <cstdint>
 #include <vector>
 
@@ -45,8 +46,9 @@ AlarmResult Alarm_Delete(uint32_t id);
 bool Timer_Start(uint32_t seconds);
 void Timer_Pause();
 void Timer_Resume();
-void Timer_Cancel();
-TimerEvent Timer_Status();
+void Timer_Cancel();  // Also ends the offer to start one that rang again, which is TIMER_FINISHED
+// `left`, if given, gets what is left more precisely than whole seconds
+TimerEvent Timer_Status(std::chrono::milliseconds* left = nullptr);
 
 void Ringing_Stop();    // All that rings
 void Ringing_Snooze();  // Ringing alarms come back later. A ringing timer just stops

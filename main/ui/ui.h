@@ -17,6 +17,7 @@ extern "C" {
 #include "components/ui_CheckRow.h"
 #include "components/ui_CurvedTitle.h"
 #include "components/ui_NumberPicker.h"
+#include "components/ui_TimerMark.h"
 #include "components/ui_WifiSignal.h"
 #include "components/ui_SettingsList.h"
 #include "components/ui_WifiRow.h"
@@ -46,6 +47,7 @@ extern "C" {
 #include "screens/ui_SoundSettingsScreen.h"
 #include "screens/ui_StorageScreen.h"
 #include "screens/ui_TimerCustomScreens.h"
+#include "screens/ui_TimerRunningScreen.h"
 #include "screens/ui_TimerSetScreen.h"
 #include "screens/ui_TimezoneScreen.h"
 #include "screens/ui_ToDoScreen.h"
@@ -63,6 +65,7 @@ LV_IMG_DECLARE(ui_img_mascot5);
 LV_IMG_DECLARE(ui_img_mascot_small);
 LV_IMG_DECLARE(ui_img_mascot_settings);
 LV_IMG_DECLARE(ui_img_mascot_alarm);
+LV_IMG_DECLARE(ui_img_mascot_timer);
 LV_IMG_DECLARE(ui_img_speech_bubble);
 LV_IMG_DECLARE(ui_img_todo_bubble);
 LV_IMG_DECLARE(ui_img_todo_mascot);

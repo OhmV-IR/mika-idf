@@ -53,19 +53,6 @@ static void add_mascot(lv_obj_t * screen, const lv_img_dsc_t * image, lv_coord_t
     UI_NAME(mascot, "Mascot");
 }
 
-/* Such as "10 min", "1 h 30 min" or "45 s" */
-static void format_duration(char * text, size_t size, uint32_t seconds)
-{
-    static const char * const UNITS[] = {"h", "min", "s"};
-    const int parts[] = {(int)(seconds / 3600), (int)(seconds / 60 % 60), (int)(seconds % 60)};
-    size_t length = 0;
-    text[0] = '\0';
-    for(int i = 0; i < 3; i++) {
-        if(parts[i] == 0 || length >= size) continue;
-        length += (size_t)lv_snprintf(text + length, size - length, "%s%d %s", length ? " " : "", parts[i], UNITS[i]);
-    }
-}
-
 /* Also for an alarm and the timer together: the two buttons do the right thing for both */
 static void add_alarm(lv_obj_t * screen)
 {
@@ -116,7 +103,7 @@ static void add_timer(lv_obj_t * screen)
     UI_NAME(message, "Message");
 
     char text[24];
-    format_duration(text, sizeof(text), s_ringing.timer_seconds);
+    ui_format_duration(text, sizeof(text), s_ringing.timer_seconds);
     lv_obj_t * duration = add_text(screen, &ui_style_text_body, 60, 116, 240, 27);
     lv_label_set_text(duration, text);
     UI_NAME(duration, "Duration");

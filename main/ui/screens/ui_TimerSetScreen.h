@@ -1,7 +1,8 @@
 /**
  * @file ui_TimerSetScreen.h
  * Starts a timer: one tap for 1, 5, 10 or 25 minutes, or Custom for a time from 5 seconds to 24 hours, which the screens
- * of ui_TimerCustomScreens.h ask for and which is kept for next time. The new timer replaces the one there was.
+ * of ui_TimerCustomScreens.h ask for and which is kept for next time. While a timer runs or is paused, opening this opens
+ * TimerRunningScreen.
  */
 #pragma once
 

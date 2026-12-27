@@ -342,7 +342,7 @@ static std::string Describe(const Event& event) {
             return Bench_Format("storage card=%d internal=%d", event.storage.card, event.storage.internal_ready);
 #endif
         case EVENT_TIMER: {
-            static const char* const TIMER[] = {"idle", "running", "paused", "ringing"};
+            static const char* const TIMER[] = {"idle", "running", "paused", "ringing", "finished"};
             return Bench_Format("timer %s %" PRIu32 " %" PRIu32, TIMER[event.timer.state], event.timer.seconds, event.timer.left);
         }
         default:

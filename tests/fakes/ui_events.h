@@ -43,6 +43,16 @@ void ui_event_todo_full(void);
 bool ui_event_timer_start(uint32_t seconds);
 void ui_event_set_timer_custom(int seconds);
 bool ui_event_timer_active(void);
+typedef enum { UI_TIMER_NONE, UI_TIMER_RUNNING, UI_TIMER_PAUSED, UI_TIMER_FINISHED } ui_timer_state_t;
+typedef struct {
+    ui_timer_state_t state;
+    uint32_t seconds;
+    uint32_t left_ms;
+} ui_timer_t;
+void ui_event_timer_now(ui_timer_t* timer);
+void ui_event_timer_pause(void);
+void ui_event_timer_resume(void);
+void ui_event_timer_cancel(void);
 
 #define UI_ALBUM_COVER_SLOTS 8
 int ui_event_albums(void);

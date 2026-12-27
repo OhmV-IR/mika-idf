@@ -676,7 +676,16 @@ bool Timer_Start(uint32_t seconds) {
     s_timers.push_back(seconds);
     return true;
 }
-TimerEvent Timer_Status() { return {s_timer_state, 0, 0}; }
+TimerEvent Timer_Status(std::chrono::milliseconds* left) {
+    if (left) {
+        *left = std::chrono::milliseconds(1234);
+    }
+    return {s_timer_state, 600, 2};
+}
+static std::string s_timer_asked;
+void Timer_Pause() { s_timer_asked += "pause "; }
+void Timer_Resume() { s_timer_asked += "resume "; }
+void Timer_Cancel() { s_timer_asked += "cancel "; }
 
 static void Screens_start_the_timer_and_keep_the_custom_time() {
     CHECK(ui_event_timer_start(300) && !ui_event_timer_start(0));
@@ -694,6 +703,26 @@ static void Screens_start_the_timer_and_keep_the_custom_time() {
         s_timer_state = state;
         CHECK(ui_event_timer_active() == active);
     }
+}
+
+static void Screens_show_and_steer_the_timer() {
+    for (const auto& [state, shown] :
+         {std::pair{TIMER_RUNNING, UI_TIMER_RUNNING}, std::pair{TIMER_PAUSED, UI_TIMER_PAUSED},
+          std::pair{TIMER_RINGING, UI_TIMER_FINISHED}, std::pair{TIMER_FINISHED, UI_TIMER_FINISHED}}) {
+        s_timer_state = state;
+        ui_timer_t timer = {};
+        ui_event_timer_now(&timer);
+        CHECK(timer.state == shown && timer.seconds == 600 && timer.left_ms == 1234);
+    }
+    s_timer_state = TIMER_IDLE;
+    ui_timer_t timer = {UI_TIMER_RUNNING, 1, 1};
+    ui_event_timer_now(&timer);
+    CHECK(timer.state == UI_TIMER_NONE && timer.seconds == 0 && timer.left_ms == 0);
+
+    ui_event_timer_pause();
+    ui_event_timer_resume();
+    ui_event_timer_cancel();
+    CHECK(s_timer_asked == "pause resume cancel ");
 }
 
 // Last of all, because it is for good
@@ -772,6 +801,7 @@ int main(int argc, char** argv) {
     RUN(Screens_change_settings);
     RUN(Screens_change_the_to_do_list);
     RUN(Screens_start_the_timer_and_keep_the_custom_time);
+    RUN(Screens_show_and_steer_the_timer);
     RUN(A_playlist_is_played_from_its_start);
     RUN(A_screen_that_is_off_looks_for_no_networks);
     RUN(Only_a_yes_erases_anything);
