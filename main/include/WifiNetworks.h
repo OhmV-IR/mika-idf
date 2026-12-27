@@ -11,6 +11,7 @@
 struct WifiNetwork {
     std::string name;
     std::string password;  // Empty for an open network
+    bool operator==(const WifiNetwork&) const = default;
 };
 
 struct WifiFound {

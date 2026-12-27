@@ -63,6 +63,7 @@ typedef struct {
     int timer_custom;         /* The custom time that was last kept */
     int sleep_starts;         /* How often a sleep timer was started */
     uint32_t sleep_seconds;   /* The last one, or 0 for the end of the song */
+    int upload_ons, upload_offs; /* How often */
 } ui_sim_asked_t;
 extern ui_sim_asked_t ui_sim_asked;
 

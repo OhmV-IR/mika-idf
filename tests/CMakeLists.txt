@@ -57,7 +57,8 @@ add_executable(upload_tests upload_tests.cpp "${MAIN}/impl/UploadFiles.cpp" "${M
     "${MAIN}/impl/Events.cpp" fakes/radio_list.cpp)
 target_include_directories(upload_tests PRIVATE "${MAIN}/include" fakes/library)
 target_link_libraries(upload_tests PRIVATE Threads::Threads)
-target_compile_definitions(upload_tests PRIVATE LIBRARY_SAMPLES="${CMAKE_CURRENT_LIST_DIR}/library_samples")
+target_compile_definitions(upload_tests PRIVATE LIBRARY_SAMPLES="${CMAKE_CURRENT_LIST_DIR}/library_samples"
+    UPLOAD_IDLE_SECONDS=5)
 target_compile_options(upload_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4$<SEMICOLON>/utf-8,-Wall>
     $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
 add_test(NAME upload_tests COMMAND upload_tests)

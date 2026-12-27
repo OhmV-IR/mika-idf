@@ -150,6 +150,10 @@ void ui_event_timer_pause(void);
 void ui_event_timer_resume(void);
 void ui_event_timer_cancel(void);  /* Also forgets one that finished */
 
+/* UploadScreen opens and closes: turn the upload page on and off. The device's own Wi-Fi goes with it. */
+void ui_event_upload_on(void);
+void ui_event_upload_off(void);
+
 /* The controls of NowPlayingScreen, which steer the music. In NowPlaying.cpp. */
 typedef enum { UI_REPEAT_OFF, UI_REPEAT_ALL, UI_REPEAT_ONE } ui_repeat_t;
 

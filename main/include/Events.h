@@ -158,6 +158,7 @@ struct WifiStatus {
     WifiFailure failure;  // Only if the state is WIFI_FAILED
     bool asked;           // The user is joining this network. False if the device reconnects by itself
     char name[33];        // Empty if disconnected
+    bool hotspot;         // The device's own network is on, so it is not on another. See Wifi_OfferHotspot
     bool operator==(const WifiStatus&) const = default;
 };
 

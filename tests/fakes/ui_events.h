@@ -59,6 +59,8 @@ void ui_event_timer_now(ui_timer_t* timer);
 void ui_event_timer_pause(void);
 void ui_event_timer_resume(void);
 void ui_event_timer_cancel(void);
+void ui_event_upload_on(void);
+void ui_event_upload_off(void);
 
 #define UI_ALBUM_COVER_SLOTS 8
 int ui_event_albums(void);

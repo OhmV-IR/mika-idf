@@ -369,9 +369,29 @@ void UploadServer_Stop() {
     s_stopping = false;
     s_serving = false;
 }
-std::string UploadServer_Address() {
+std::string UploadServer_Address(bool hotspot) {
     std::lock_guard<std::mutex> lock(s_address_mutex);
-    return s_address;
+    return hotspot ? "http://192.168.4.1" : s_address;
+}
+
+// The Wi-Fi service: the hotspot as it was last asked for
+static std::mutex s_hotspot_mutex;
+static std::string s_hotspot;  // Name and password. Empty if there is none
+static int s_offers = 0;
+void Wifi_OfferHotspot(const std::string& name, const std::string& password) {
+    CHECK(s_serving);  // Nothing to reach on it otherwise
+    std::lock_guard<std::mutex> lock(s_hotspot_mutex);
+    s_hotspot = name + " " + password;
+    s_offers++;
+}
+void Wifi_CloseHotspot() {
+    CHECK(!s_serving);  // Its last answers still need the network
+    std::lock_guard<std::mutex> lock(s_hotspot_mutex);
+    s_hotspot.clear();
+}
+static std::string Hotspot() {
+    std::lock_guard<std::mutex> lock(s_hotspot_mutex);
+    return s_hotspot;
 }
 uint32_t UploadServer_Random() { return s_random += 7654321; }
 
@@ -1116,7 +1136,7 @@ static void Tells_progress_and_the_library() {
         int Read(uint8_t* buffer, size_t length) override {
             if (at > data.size() / 2 && !looked) {
                 looked = true;
-                CHECK(s_awake_time >= 30);  // Or the screensaver could appear while the file arrives
+                CHECK(s_awake_time == UPLOAD_IDLE_SECONDS);  // Or the screensaver could appear while the file arrives
                 const UploadInfo info = Upload_Info();
                 CHECK(info.status.receiving && info.file == "one.mp3" && Upload_IdleSeconds() == 0);
                 CHECK(info.status.received > 0 && info.status.received < info.status.size);
@@ -1145,6 +1165,102 @@ static void Tells_progress_and_the_library() {
     CHECK(Post("delete", "/Jazz/two.mp3\n", pin.c_str()).status == 200);
     Upload_TurnOff();
     CHECK(Wait_For([] { return s_rescans == 2; }, 1500));
+}
+
+static void Turn_On() {
+    Upload_TurnOff();
+    CHECK(Wait_For([] { return !s_serving; }));
+    Upload_TurnOn();
+    CHECK(Wait_For([] { return Upload_Info().status.state == UPLOAD_ON; }));
+}
+
+static void Hotspot_Is(bool on) {
+    Event wifi = {EVENT_WIFI, {}};
+    wifi.wifi.hotspot = on;
+    Events_Publish(wifi);
+}
+
+static void The_hotspot_ends_with_uploads() {
+    Usual_Card();
+    Turn_On();
+    CHECK(Wait_For([] { return !Hotspot().empty(); }));
+    const std::string first = Hotspot();
+    CHECK(!Upload_Info().hotspot && Upload_Info().password.empty());  // It is offered, and not needed yet
+    Hotspot_Is(true);
+    CHECK(Wait_For([] { return Upload_Info().hotspot; }));
+    UploadInfo info = Upload_Info();
+    CHECK(info.address == "http://192.168.4.1" && info.network + " " + info.password == first);
+    CHECK(info.password.size() == 9);
+    // The screen's QR code puts them in without a backslash
+    CHECK(first.find_first_of("\\;,:\"") == std::string::npos);
+    Hotspot_Is(false);  // The user joined a network after all
+    CHECK(Wait_For([] { return !Upload_Info().hotspot; }));
+    CHECK(Upload_Info().address == "http://10.0.0.5" && Upload_Info().password.empty());
+    Hotspot_Is(true);
+
+    Upload_TurnOff();
+    info = Upload_Info();
+    CHECK(!info.hotspot && info.network.empty() && info.password.empty());
+    CHECK(Wait_For([] { return Hotspot().empty(); }));
+    Hotspot_Is(false);
+
+    // Another password each time, and none is left behind however fast somebody is
+    Turn_On();
+    CHECK(Wait_For([&] { return !Hotspot().empty() && Hotspot() != first; }));
+    for (int i = 0; i < 100; i++) {
+        Upload_TurnOff();
+        std::this_thread::sleep_for(std::chrono::microseconds(i * 13 % 700));
+        Upload_TurnOn();
+        std::this_thread::sleep_for(std::chrono::microseconds(i * 7 % 700));
+    }
+    Upload_TurnOff();
+    std::this_thread::sleep_for(300ms);
+    CHECK(!s_serving && Hotspot().empty());
+
+    // Nothing to reach, so no hotspot
+    s_server_works = false;
+    const int offers = s_offers;
+    Upload_TurnOn();
+    CHECK(Wait_For([] { return Upload_Info().status.state == UPLOAD_SERVER_FAILED; }));
+    std::this_thread::sleep_for(100ms);
+    CHECK(s_offers == offers && Hotspot().empty() && s_awake_time == 0);
+    s_server_works = true;
+}
+
+static void Turns_off_after_a_while_without_use() {
+    Usual_Card();
+    s_awake_time = 0;
+    Turn_On();
+    const std::string pin = Upload_Info().pin;
+    CHECK(s_awake_time == UPLOAD_IDLE_SECONDS);  // Somebody is reading the address and PIN
+    std::this_thread::sleep_for(3s);
+    CHECK(Post("list", "/\n", pin.c_str()).status == 200);
+    std::this_thread::sleep_for(3s);
+    CHECK(Post("list", "/\n", "no").status == 401);  // A wrong PIN is not use
+    CHECK(Upload_Info().status.state == UPLOAD_ON && !Hotspot().empty());
+
+    // Not while a file arrives, however slowly
+    struct Slow : Wire {
+        bool waited = false;
+        int Read(uint8_t* buffer, size_t length) override {
+            if (at > data.size() / 2 && !waited) {
+                waited = true;
+                std::this_thread::sleep_for(6s);
+                CHECK(Upload_Info().status.state == UPLOAD_ON);
+            }
+            return Wire::Read(buffer, length);
+        }
+    } wire;
+    wire.data = File("/Jazz", "slow.mp3", Sample("cbr.mp3")).data;
+    CHECK(Send("upload", wire, pin.c_str()).status == 200 && wire.waited);
+    std::this_thread::sleep_for(4s);
+    CHECK(Upload_Info().status.state == UPLOAD_ON);
+    Events();
+    CHECK(Wait_For([] { return Upload_Info().status.state == UPLOAD_OFF; }));
+    CHECK(Wait_For([] { return !s_serving && Hotspot().empty(); }));
+    CHECK(s_awake_time == 0);
+    const std::vector<UploadStatus> events = Events();
+    CHECK(events.size() == 1 && events[0].state == UPLOAD_OFF);  // So the screen closes
 }
 
 // Last, because it is for good
@@ -1189,7 +1305,7 @@ static void A_shutdown_ends_an_upload_and_keeps_none_of_it() {
     CHECK(!Upload_HasLeftCard());  // The part file is still open
     wire.may_end = true;
     CHECK(Wait_For([] { return Upload_HasLeftCard(); }));
-    CHECK(!s_serving && !s_request_running);
+    CHECK(!s_serving && !s_request_running && Hotspot().empty());
     request.join();
     CHECK(Temporaries().empty() && Music() == before);
 
@@ -1233,6 +1349,8 @@ int main(int argc, char**) {
         {"Manages_radio_stations", Manages_radio_stations},
         {"Turns_on_and_off", Turns_on_and_off},  // Before the next one, which needs the service started
         {"Tells_progress_and_the_library", Tells_progress_and_the_library},
+        {"The_hotspot_ends_with_uploads", The_hotspot_ends_with_uploads},
+        {"Turns_off_after_a_while_without_use", Turns_off_after_a_while_without_use},
         {"A_shutdown_ends_an_upload_and_keeps_none_of_it", A_shutdown_ends_an_upload_and_keeps_none_of_it},
     };
     for (const auto& [name, test] : tests) {

@@ -261,6 +261,8 @@ void WifiDriver_Disconnect() {
     s_radio.next = NOWHERE;
     Report(WifiWork::UNLINKED, 8);
 }
+bool WifiDriver_StartHotspot(const WifiNetwork&) { return true; }
+bool WifiDriver_StopHotspot() { return true; }
 void WifiDriver_CheckInternet(uint32_t check) {
     std::lock_guard<std::mutex> lock(s_radio.mutex);
     s_radio.check = check;
@@ -660,6 +662,17 @@ void Todo_SetTicked(uint32_t id, bool ticked) {
     s_todo_asked += "tick " + std::to_string(id) + (ticked ? " yes;" : " no;");
 }
 
+// The upload service is tested by upload_tests.cpp
+static std::string s_upload_asked;
+void Upload_TurnOn() { s_upload_asked += "on;"; }
+void Upload_TurnOff() { s_upload_asked += "off;"; }
+
+static void The_upload_screen_turns_uploads_on_and_off() {
+    ui_event_upload_on();
+    ui_event_upload_off();
+    CHECK(s_upload_asked == "on;off;");
+}
+
 static void Screens_change_the_to_do_list() {
     ui_event_todo_add("Walk Benji");
     ui_event_todo_edit(3, "");
@@ -845,6 +858,7 @@ int main(int argc, char** argv) {
     RUN(Screens_start_the_timer_and_keep_the_custom_time);
     RUN(Screens_show_and_steer_the_timer);
     RUN(Screens_start_the_sleep_timer);
+    RUN(The_upload_screen_turns_uploads_on_and_off);
     RUN(A_playlist_is_played_from_its_start);
     RUN(A_screen_that_is_off_looks_for_no_networks);
     RUN(Only_a_yes_erases_anything);

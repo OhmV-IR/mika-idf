@@ -3759,7 +3759,7 @@ static void A_timer_goes_on_behind_other_screens_and_its_mark_leads_back(void)
     wait(10500);
     CHECK(ui_is_open(&ui_AppMenuScreen));
     lift();
-    TAP(90, 174);
+    TAP(180, 174);
     wait(600);
     CHECK(ui_is_open(&ui_TimerRunningScreen) && ui_sim_timer.left_ms < 372000);
     SWIPE_RIGHT();
@@ -4017,9 +4017,10 @@ static void Every_menu_entry_opens_its_screen_and_swipes_back(void)
     static const struct { int x, y; const ui_screen_t * screen; } ENTRY[] = {
         {90, 84, &ui_PlaylistsScreen},
         {180, 84, &ui_CoverFlowScreen},
-        {270, 84, &ui_ToDoScreen},
-        {90, 174, &ui_TimerSetScreen},
-        {180, 174, &ui_SettingsScreen},
+        {270, 84, &ui_UploadScreen},
+        {90, 174, &ui_ToDoScreen},
+        {180, 174, &ui_TimerSetScreen},
+        {270, 174, &ui_SettingsScreen},
     };
     ui_AppMenu_button();
     wait(600);
@@ -4065,7 +4066,7 @@ static void The_menu_has_a_second_page_when_one_is_not_enough(void)
     ui_AppMenu_set_entries(NULL, 0);
     ui_AppMenu_button();
     wait(600);
-    SWIPE_LEFT();  /* Four features fit on one page */
+    SWIPE_LEFT();  /* The features that exist fit on one page */
     wait(600);
     CHECK(ui_is_open(&ui_AppMenuScreen));
     ui_AppMenu_button();
@@ -4600,6 +4601,7 @@ static void The_screensaver_fits_over_every_screen(void)
     static const char * const NAMES[] = {
         "SettingsScreen", "DisplaySettingsScreen", "AboutScreen", "StorageScreen", "LicencesScreen", "LicenceScreen",
         "AlarmHourScreen", "AlarmMinuteScreen", "AlarmRepeatScreen", "WifiStatusScreen", "LowBatteryScreen",
+        "UploadScreen",
     };
     for(size_t i = 0; i < sizeof(NAMES) / sizeof(NAMES[0]); i++) {
         CHECK(ui_show_screen(NAMES[i]));
@@ -4713,6 +4715,197 @@ static void Wifi_changes_look_like_opening(void)
         }
     }
     ui_open_now(&ui_WelcomeScreen);
+}
+
+/* ---- UploadScreen ---- */
+static void set_upload(ui_upload_state_t state, int percent, int files)
+{
+    ui_UploadScreen_set(&(ui_upload_t){
+        .state = state, .address = "http://192.168.1.20", .pin = "482913", .network = "Mika-upload",
+        .password = "starlight", .file = state == UI_UPLOAD_RECEIVING ? "Song.mp3" : "", .percent = percent, .files = files,
+    });
+}
+
+static void open_upload(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_sim_asked.upload_ons = ui_sim_asked.upload_offs = 0;
+    ui_open_now(&ui_UploadScreen);
+    wait(100);
+}
+
+static void Uploads_are_on_while_the_screen_is_open(void)
+{
+    open_upload();
+    CHECK(ui_sim_asked.upload_ons == 1 && ui_sim_asked.upload_offs == 0);
+    SWIPE_DOWN();  /* Quick settings cover it, and it stays open below them */
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_sim_asked.upload_offs == 0);
+    ui_back();
+    wait(600);
+    ui_open(&ui_Screensaver);
+    wait(600);
+    ui_close_screensaver();
+    wait(600);
+    CHECK(ui_is_open(&ui_UploadScreen) && ui_sim_asked.upload_ons == 1 && ui_sim_asked.upload_offs == 0);
+
+    /* Every way out: a swipe, the button, another screen on top */
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_WelcomeScreen) && ui_sim_asked.upload_offs == 1);
+    open_upload();
+    ui_AppMenu_button();
+    wait(600);
+    CHECK(ui_is_open(&ui_AppMenuScreen) && ui_sim_asked.upload_offs == 1);
+    open_upload();
+    ui_open(&ui_ClockScreen);
+    wait(600);
+    CHECK(ui_sim_asked.upload_ons == 1 && ui_sim_asked.upload_offs == 1);
+    ui_back();  /* It opens again, so they are on again */
+    wait(600);
+    CHECK(ui_is_open(&ui_UploadScreen) && ui_sim_asked.upload_ons == 2 && ui_sim_asked.upload_offs == 1);
+    ui_open_now(&ui_WelcomeScreen);
+    ui_screen_forget_history();  /* The button put the home screen in it */
+}
+
+static void Upload_screen_goes_back_when_uploads_end(void)
+{
+    open_upload();
+    set_upload(UI_UPLOAD_HOTSPOT, 0, 0);
+    ui_UploadScreen_stopped();
+    wait(600);
+    CHECK(ui_is_open(&ui_WelcomeScreen) && ui_sim_asked.upload_offs == 1);
+
+    open_upload();  /* Not while an overlay is on top, which going back would close instead */
+    ui_open(&ui_QuickSettingsScreen);
+    wait(600);
+    ui_UploadScreen_stopped();
+    wait(600);
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&ui_UploadScreen));
+    ui_back();
+    wait(1000);
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+    ui_UploadScreen_stopped();  /* Too late, and not remembered for the next time */
+    open_upload();
+    wait(1000);
+    CHECK(ui_is_open(&ui_UploadScreen));
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* Whatever it showed before, a state looks as if the screen had opened with it */
+static void Upload_changes_look_like_opening(void)
+{
+    static lv_color_t fresh[H][W];
+    static const ui_upload_state_t STATES[] = {UI_UPLOAD_READY, UI_UPLOAD_HOTSPOT, UI_UPLOAD_RECEIVING, UI_UPLOAD_NO_CARD};
+    for(int from = 0; from < 4; from++) {
+        for(int to = 0; to < 4; to++) {
+            open_upload();
+            set_upload(STATES[to], 40, 1);
+            wait(300);
+            memcpy(fresh, s_shown, sizeof(fresh));
+            open_upload();
+            set_upload(STATES[from], 90, 3);
+            wait(300);
+            set_upload(STATES[to], 40, 1);
+            wait(4000);
+            CHECK(memcmp(fresh, s_shown, sizeof(fresh)) == 0);
+        }
+    }
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void Upload_progress_stays_between_two_files(void)
+{
+    static lv_color_t ready[H][W], between[H][W];
+    open_upload();
+    set_upload(UI_UPLOAD_READY, 0, 0);
+    wait(300);
+    memcpy(ready, s_shown, sizeof(ready));
+    set_upload(UI_UPLOAD_RECEIVING, 99, 0);
+    wait(5000);  /* However long it takes */
+    set_upload(UI_UPLOAD_READY, 100, 1);
+    wait(300);
+    memcpy(between, s_shown, sizeof(between));
+    CHECK(memcmp(ready, between, sizeof(ready)) != 0);
+    wait(1500);
+    CHECK(memcmp(s_shown, between, sizeof(between)) == 0);
+    set_upload(UI_UPLOAD_RECEIVING, 10, 1);  /* The next one */
+    wait(3000);
+    set_upload(UI_UPLOAD_READY, 100, 2);
+    wait(1500);
+    CHECK(memcmp(ready, s_shown, sizeof(ready)) != 0);
+    wait(2000);
+    CHECK(memcmp(ready, s_shown, sizeof(ready)) == 0);
+
+    set_upload(UI_UPLOAD_RECEIVING, 10, 2);  /* A card that is taken out shows at once */
+    set_upload(UI_UPLOAD_NO_CARD, 10, 2);
+    wait(300);
+    memcpy(between, s_shown, sizeof(between));
+    wait(4000);
+    CHECK(memcmp(s_shown, between, sizeof(between)) == 0);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* A timer that runs out, and rings, while a file arrives */
+static void Ringing_leaves_uploads_on(void)
+{
+    static lv_color_t later[H][W];
+    open_upload();
+    set_upload(UI_UPLOAD_RECEIVING, 60, 0);
+    wait(100);
+    memcpy(later, s_shown, sizeof(later));
+
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_screen_forget_history();
+    ui_sim_timer_set(UI_TIMER_RUNNING, 600, 2000);
+    ui_sim_asked.upload_ons = ui_sim_asked.upload_offs = 0;
+    ui_open(&ui_UploadScreen);
+    wait(600);
+    set_upload(UI_UPLOAD_RECEIVING, 20, 0);
+    wait(2000);
+    ui_timer_t timer;
+    ui_event_timer_now(&timer);
+    CHECK(timer.state == UI_TIMER_FINISHED);
+    ui_RingingScreen_show(&A_TIMER);
+    wait(700);
+    SWIPE_RIGHT();
+    set_upload(UI_UPLOAD_RECEIVING, 60, 0);  /* It goes on below */
+    wait(700);
+    CHECK(ui_is_open(&ui_RingingScreen) && ui_is_open(&ui_UploadScreen));
+    ui_RingingScreen_show(&NOTHING);
+    wait(100);
+    CHECK(ui_sim_asked.upload_ons == 1 && ui_sim_asked.upload_offs == 0);
+    CHECK(memcmp(later, s_shown, sizeof(later)) == 0);
+
+    /* Uploads end while it rings: the screen goes back below it, to now playing with the mark of the timer */
+    ui_RingingScreen_show(&A_TIMER);
+    lv_obj_t * ringing = lv_obj_get_child(lv_layer_top(), -1);
+    ui_UploadScreen_stopped();
+    wait(1000);
+    CHECK(ui_is_open(&ui_NowPlayingScreen) && ui_sim_asked.upload_offs == 1);
+    CHECK(ui_is_open(&ui_RingingScreen) && lv_obj_get_child(lv_layer_top(), -1) == ringing);
+    ui_RingingScreen_show(&NOTHING);
+    wait(200);
+    CHECK(mark_says("0:00"));
+    ui_event_timer_cancel();
+
+    /* Below quick settings, only once those close. The heap also holds the QR code with all that can cover it */
+    open_upload();
+    set_upload(UI_UPLOAD_HOTSPOT, 0, 0);
+    ui_open_now(&ui_QuickSettingsScreen);
+    open_message(&QUESTION);
+    ui_open(&ui_Screensaver);
+    ui_RingingScreen_show(&AN_ALARM);
+    ui_UploadScreen_stopped();
+    wait(1000);
+    ui_RingingScreen_show(&NOTHING);
+    ui_close_screensaver();
+    ui_close_message();
+    wait(1000);
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&ui_UploadScreen) && ui_sim_asked.upload_offs == 0);
+    ui_back();
+    wait(1000);
+    CHECK(ui_is_open(&ui_WelcomeScreen) && !ui_has_overlay() && ui_sim_asked.upload_offs == 1);
+    ui_screen_forget_history();  /* Now playing is in it */
 }
 
 /* ---- ToDoScreen ---- */
@@ -5765,6 +5958,11 @@ int main(void)
     RUN(Wifi_cancel_and_retry);
     RUN(Wifi_goes_back_by_itself);
     RUN(Wifi_changes_look_like_opening);
+    RUN(Uploads_are_on_while_the_screen_is_open);
+    RUN(Upload_screen_goes_back_when_uploads_end);
+    RUN(Upload_changes_look_like_opening);
+    RUN(Upload_progress_stays_between_two_files);
+    RUN(Ringing_leaves_uploads_on);
     RUN(Wifi_list_scans_and_shows_what_it_found);
     RUN(Wifi_list_joins_what_is_tapped);
     RUN(Wifi_bin_forgets_a_saved_network);

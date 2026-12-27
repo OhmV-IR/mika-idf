@@ -249,6 +249,8 @@ bool ui_event_timer_active(void)
     ui_event_timer_now(&now);
     return now.state == UI_TIMER_RUNNING || now.state == UI_TIMER_PAUSED;
 }
+void ui_event_upload_on(void) { ui_sim_asked.upload_ons++; }
+void ui_event_upload_off(void) { ui_sim_asked.upload_offs++; }
 void ui_event_play_pause(void) { ui_sim_asked.plays++; }
 void ui_event_previous(void) { ui_sim_asked.previous++; }
 void ui_event_next(void) { ui_sim_asked.nexts++; }
@@ -1203,6 +1205,30 @@ static lv_obj_t * ringing_over_most(void)
     return screen;
 }
 
+/* The texts of the Figma frames */
+static lv_obj_t * upload(ui_upload_state_t state, const char * address, const char * file)
+{
+    ui_init();
+    ui_open_now(&ui_UploadScreen);
+    ui_UploadScreen_set(&(ui_upload_t){
+        .state = state, .address = address, .pin = "482913", .network = "Mika-upload", .password = "starlight",
+        .file = file, .percent = 62, .files = 2,
+    });
+    return lv_scr_act();
+}
+
+static lv_obj_t * upload_ready(void) { return upload(UI_UPLOAD_READY, "http://192.168.1.20", ""); }
+static lv_obj_t * upload_hotspot(void) { return upload(UI_UPLOAD_HOTSPOT, "http://192.168.4.1", ""); }
+static lv_obj_t * upload_uploading(void) { return upload(UI_UPLOAD_RECEIVING, "", "Paper Lanterns.mp3"); }
+static lv_obj_t * upload_no_card(void) { return upload(UI_UPLOAD_NO_CARD, "", ""); }
+static lv_obj_t * upload_unreadable(void) { return upload(UI_UPLOAD_UNREADABLE_CARD, "", ""); }
+static lv_obj_t * upload_starting(void) { return upload(UI_UPLOAD_STARTING, "", ""); }
+static lv_obj_t * upload_longest(void) { return upload(UI_UPLOAD_READY, "http://192.168.100.200", ""); }
+static lv_obj_t * upload_long_name(void)
+{
+    return upload(UI_UPLOAD_RECEIVING, "", "01 - A song with quite a long name (live at the old theatre).flac");
+}
+
 const ui_scenario_t ui_scenarios[] = {
     { "TimerSetScreen", "default", timer_set },
     { "TimerSetScreen", "music", timer_set_music },      /* Not in Figma, as the next two */
@@ -1224,6 +1250,14 @@ const ui_scenario_t ui_scenarios[] = {
     { "RingingScreen", "timer", ringing_timer },
     { "RingingScreen", "both", ringing_both },            /* Not in Figma */
     { "RingingScreen", "over_most", ringing_over_most },  /* Not in Figma: for the heap */
+    { "UploadScreen", "ready", upload_ready },
+    { "UploadScreen", "hotspot", upload_hotspot },
+    { "UploadScreen", "uploading", upload_uploading },
+    { "UploadScreen", "no-card", upload_no_card },
+    { "UploadScreen", "unreadable_card", upload_unreadable },  /* These have no frame of their own */
+    { "UploadScreen", "starting", upload_starting },
+    { "UploadScreen", "longest_address", upload_longest },
+    { "UploadScreen", "long_name", upload_long_name },
     { "AppMenuScreen", "page-1", menu_page_1 },
     { "AppMenuScreen", "page-2", menu_page_2 },
     { "AppMenuScreen", "present", menu_present },  /* Not in Figma: only what exists */

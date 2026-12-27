@@ -437,8 +437,13 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 - A request without the right PIN is given up after 10 seconds, so a slow client cannot keep the server from others for
   long, and turning uploads off does not wait for any client.
 - The library hears of changes 2 seconds after the last one, see `Library_Rescan`.
-- The device can create its own hotspot when there is no Wi-Fi.
-- Before the upload screen exists, `wifi upload on` in `idf.py monitor` turns it on, see Wi-Fi.
+- `UploadScreen`, in the app menu, turns it on when it opens and off when it closes. After 10 minutes without use it turns
+  itself off, and the screen goes back. The display stays on meanwhile, for reading the address and PIN. `wifi upload on`
+  in `idf.py monitor` also turns it on, see Wi-Fi.
+- Without Wi-Fi, the device makes its own network, `Mika-upload` (WPA2, a new password each time, at most two devices). It
+  first looks for the saved networks. The network belongs to the upload service, so whatever ends uploads ends it too, and
+  then the device searches again at once. While it is on, the device joins nothing by itself. It has no internet, so a
+  phone may warn about that. The QR code then joins the network, and the address is typed.
 - To try the page on a PC, with a folder for the card: see `tests/upload_host.cpp`.
 - **Limits:** plain HTTP, so anyone who can listen on the network can read the PIN and the files. FAT cannot move a file in
   one step: a power cut in the moment of renaming can leave a song or folder under both its old and new name, and deleting
@@ -491,7 +496,7 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 - It is `ui_Screensaver`, which covers what was open without closing it, so waking shows that as it was, also a list's
   scroll position. A message stays above it. `UiTask.cpp` opens it when the display dims and closes it when it wakes.
 - It does not appear while the screen is kept awake with `Display_KeepAwake`. An open keyboard does that, for up to 15
-  minutes, and so does a file that arrives by upload. A ringing alarm or timer does it too, with `AWAKE_RINGING`, and
+  minutes, and so does the upload page while it is on. A ringing alarm or timer does it too, with `AWAKE_RINGING`, and
   calls `Display_Wake`. One that is already there when a hold starts stays until something wakes the screen.
 
 ## Epic 3: Secondary features
