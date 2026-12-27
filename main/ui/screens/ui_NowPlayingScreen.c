@@ -1,6 +1,7 @@
 /**
  * The home screen: the song that the music player is on, with its controls and a progress bar to drag. Without a card or
- * without songs, it says so instead. Small battery and Wi-Fi icons are at the top left.
+ * without songs, it says so instead. Small battery and Wi-Fi icons are at the top left, and a mark for unread messages of
+ * the device at the top right.
  */
 #include <string.h>
 
@@ -48,6 +49,7 @@ static lv_obj_t * s_decoration[4];  /* Waveform, mascot, speech bubble and what 
 static lv_obj_t * s_problem[3];     /* Title, mascot and message, in place of all of the above */
 static lv_obj_t * s_battery;
 static lv_obj_t * s_wifi;
+static lv_obj_t * s_unread;
 
 /* What the screen shows */
 static ui_music_t s_music;
@@ -401,6 +403,61 @@ static void place_title(bool chosen)
     lv_obj_set_style_text_align(s_title, chosen ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_CENTER, 0);
 }
 
+/* ---- Unread messages ---- */
+
+/* Beside the cover, as in Figma, or above the title that says why there is no music */
+static void place_unread(bool ready)
+{
+    lv_obj_set_y(s_unread, ready ? 58 : 44);
+}
+
+static void on_unread(lv_event_t * e)
+{
+    LV_UNUSED(e);
+    ui_open(&ui_MessagesScreen);
+}
+
+/* Figma 58773:867. Hidden until something is unread */
+static void add_unread(lv_obj_t * screen)
+{
+    s_unread = lv_obj_create(screen);
+    lv_obj_remove_style_all(s_unread);
+    lv_obj_clear_flag(s_unread, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_x(s_unread, 222);
+    lv_obj_set_size(s_unread, 50, 28);
+    lv_obj_set_ext_click_area(s_unread, 10);
+    lv_obj_set_style_radius(s_unread, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(s_unread, ui_colors.accent_soft, 0);
+    lv_obj_set_style_bg_color(s_unread, ui_colors.accent_mid, LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(s_unread, LV_OPA_COVER, 0);
+    lv_obj_add_flag(s_unread, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_event_cb(s_unread, on_unread, LV_EVENT_CLICKED, NULL);
+
+    lv_obj_t * number = lv_label_create(s_unread);
+    lv_obj_add_style(number, &ui_style_text_small, 0);
+    lv_obj_add_style(number, &ui_style_text_black, 0);
+    lv_obj_set_style_text_align(number, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_pos(number, 27, 7);
+    lv_obj_set_width(number, 14);
+    lv_label_set_text(number, "");
+
+    lv_obj_t * icon = add_image(s_unread, &ui_img_unread, 9, 6);
+    lv_obj_set_style_img_recolor(icon, ui_colors.icon, 0);
+    lv_obj_set_style_img_recolor_opa(icon, LV_OPA_COVER, 0);
+}
+
+void ui_NowPlayingScreen_set_unread(int count)
+{
+    if(!ui_is_open(&ui_NowPlayingScreen)) return;
+    if(count > 0) {
+        char text[12];
+        lv_snprintf(text, sizeof(text), "%d", count);
+        set_text(lv_obj_get_child(s_unread, 0), text);
+        if(lv_obj_has_flag(s_unread, LV_OBJ_FLAG_HIDDEN)) UI_NAME(s_unread, "UnreadMark");
+    }
+    set_hidden(s_unread, count <= 0);
+}
+
 /* Shows what belongs to s_music and s_chosen, and hides the rest */
 static void show_parts(void)
 {
@@ -413,6 +470,7 @@ static void show_parts(void)
     }
     for(size_t i = 0; i < sizeof(s_decoration) / sizeof(s_decoration[0]); i++) set_hidden(s_decoration[i], !ready);
     for(size_t i = 0; i < sizeof(s_problem) / sizeof(s_problem[0]); i++) set_hidden(s_problem[i], ready);
+    place_unread(ready);
 }
 
 static void show_problem(ui_music_t music)
@@ -523,6 +581,8 @@ static void create(lv_obj_t * screen)
     /* Not in Figma */
     s_wifi = add_drawing(screen, 86, 59, 19, 14, draw_wifi);
     s_battery = add_drawing(screen, 110, 61, 20, 10, draw_battery);
+
+    add_unread(screen);
 
     s_music = UI_MUSIC_READY;
     s_chosen = false;

@@ -269,6 +269,18 @@ add_test(NAME mood_restart_tests COMMAND mood_tests restart)
 add_test(NAME mood_unreadable_tests COMMAND mood_tests unreadable)
 set_tests_properties(mood_tests mood_keep_tests mood_restart_tests mood_unreadable_tests PROPERTIES TIMEOUT 120)
 
+# The messages that the device leaves, with a pretend clock, to-do list and storage
+add_executable(mailbox_tests mailbox_tests.cpp "${MAIN}/impl/Mailbox.cpp" "${MAIN}/impl/MailboxService.cpp"
+    "${MAIN}/impl/TodoStreak.cpp" "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(mailbox_tests PRIVATE "${MAIN}/include")
+target_link_libraries(mailbox_tests PRIVATE Threads::Threads)
+target_compile_options(mailbox_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME mailbox_tests COMMAND mailbox_tests)
+add_test(NAME mailbox_restart_tests COMMAND mailbox_tests restart)
+add_test(NAME mailbox_unreadable_tests COMMAND mailbox_tests unreadable)
+set_tests_properties(mailbox_tests mailbox_restart_tests mailbox_unreadable_tests PROPERTIES TIMEOUT 120)
+
 set(COMPONENTS "${CMAKE_CURRENT_LIST_DIR}/../components")
 add_executable(touch_tests touch_tests.cpp "${COMPONENTS}/Touch_CST816/Touch_CST816.cpp")
 target_include_directories(touch_tests PRIVATE fakes "${COMPONENTS}/Touch_CST816" "${COMPONENTS}/I2C_Driver")

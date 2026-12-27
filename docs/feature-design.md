@@ -62,6 +62,7 @@ Services do the work and publish events; screens show state and send commands. O
 | Clock | Time, time zone, alarms, timer |
 | Mood | When to ask for a mood, and the mood of each day |
 | Settings | Saved preferences, written a few seconds after the last change |
+| Mailbox | The messages that the device leaves, and the days in a row that the to-do list was finished |
 | System | How full the storage is, and the factory reset |
 
 **Adding a service.** Clock (`main/impl/ClockService.cpp`) is the shortest example.
@@ -178,7 +179,7 @@ Things to know:
    `main/ui/components/ui_SettingsList.h`, which has the title, the rows, the slider and the scrolling of the design. For
    a list of hundreds of rows, use `ui_SettingsList_add_details`, whose rows take little of LVGL's heap.
 2. Include its header in `main/ui/ui.h`, and add one line to `PAGES`: its label, the row's name in Figma, its icon and the
-   screen. The order is Wi-Fi, Display, Sound, Clock, Storage, About, and the icons of all six are there. Do not add it to
+   screen. The order is Wi-Fi, Display, Sound, Clock, Messages, Storage, About. Do not add it to
    `SCREENS` too. Screens that open from the page, such as a list of networks, do go there.
 3. If it shows settings, fill them in from `Show_Settings` in `main/impl/UiTask.cpp`.
 
@@ -523,7 +524,8 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 
 - Built in only: nobody can send one. All wording is in one file, which is easy to edit.
 - They make no sound and do not wake the screen. A small mark on `NowPlayingScreen` and on the entry in the app menu
-  shows how many are unread. Opening `MessagesScreen` marks them read.
+  shows how many are unread. Opening `MessagesScreen` marks them read. One that comes while it is open
+  counts as read only once the display is awake and nothing covers the screen.
 - The newest 10 are kept, also after a restart, newest first. Each comes at most once for each occasion.
 
 | When | Text |
@@ -535,7 +537,12 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 | Thursday at 16:00 | "Hello, you are almost at Friday. Keep up the good work. :0" |
 
 - "Messages" on `MessagesSettingsScreen` turns all of them off. The colours are still unlocked then.
-- An occasion that passed while the device was off, or while the time was unknown, is left out.
+- An occasion that passed while the device was off, or while the time was unknown, is left out. A list that was finished
+  shortly before the time became known still gets its message, because its day goes on.
+- "Pick a colour" and the wording are in `main/ui/ui_message_texts.h`. `main/include/Mailbox.h` has the exact rules,
+  also for a clock that is set forward or back, and `main/include/MailboxService.h` what other code uses. They are kept
+  in `mailbox.txt` in the storage partition. Not to be confused with `main/include/Messages.h`, which shows a dialog.
+- Turning messages off leaves those that are there, and their marks. Messages stay new on the screen until it closes.
 
 ### Relax
 
@@ -558,7 +565,8 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 - Dragging previews it on the panel below the gradient. "Keep it" applies it to all screens and remembers it, "Cancel" keeps
   the old one, and "Back to original" returns to the colours of Figma.
 - Unlocked for good once the whole to-do list was finished 7 days in a row, on any weekdays. Until then
-  `ColorPickerScreen:locked` shows how many days in a row there are now.
+  `ColorPickerScreen:locked` shows how many days in a row there are now. `Mailbox_ColoursUnlocked` and
+  `Mailbox_TodoStreak` in `main/include/MailboxService.h` tell both.
 
 ### Frames that are not used
 

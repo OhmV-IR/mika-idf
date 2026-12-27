@@ -4,6 +4,7 @@
 #include "Events.h"
 #include "Messages.h"
 #include "LibraryService.h"
+#include "MailboxService.h"
 #include "MoodService.h"
 #include "PlayerService.h"
 #include "Settings.h"
@@ -128,4 +129,24 @@ bool ui_event_mood_choose(ui_mood_t mood) {
         default:
             return false;
     }
+}
+
+void ui_event_messages_read(void) {
+    Mailbox_MarkRead();
+}
+
+void ui_event_set_messages(bool on) {
+    SETTING_MESSAGES.Set(on);
+}
+
+void ui_event_set_ask_mood(bool on) {
+    SETTING_ASK_MOOD.Set(on);
+}
+
+void ui_event_set_bedtime(int minute) {
+    SETTING_BEDTIME.Set(minute);
+}
+
+void ui_event_clear_moods(void) {
+    // TODO: ticket 1257 keeps the moods. Ask with Message_Ask, as in MessageDialog:clear-moods in Figma, and erase them
 }

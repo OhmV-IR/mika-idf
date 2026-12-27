@@ -71,6 +71,9 @@ void ui_close_screensaver(void);
 /* True while an overlay is on top of the screen. ui_back() then closes that, and not the screen. */
 bool ui_has_overlay(void);
 
+/* True while anything is on top of the screen: an overlay, a message or the screensaver. */
+bool ui_is_covered(void);
+
 /* True while the screen's widgets exist. Functions that change a screen from outside must check this first. */
 bool ui_is_open(const ui_screen_t * screen);
 

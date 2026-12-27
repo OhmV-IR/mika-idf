@@ -44,6 +44,12 @@ void ui_event_mood_skip(void);
 typedef enum { UI_MOOD_NONE, UI_MOOD_SAD, UI_MOOD_NEUTRAL, UI_MOOD_HAPPY } ui_mood_t;
 bool ui_event_mood_choose(ui_mood_t mood);
 
+void ui_event_messages_read(void);
+void ui_event_set_messages(bool on);
+void ui_event_set_ask_mood(bool on);
+void ui_event_set_bedtime(int minute);
+void ui_event_clear_moods(void);
+
 #define UI_ALBUM_COVER_SLOTS 8
 int ui_event_albums(void);
 uint32_t ui_event_album_id(int album);

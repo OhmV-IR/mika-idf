@@ -109,6 +109,14 @@ typedef enum { UI_MOOD_NONE, UI_MOOD_SAD, UI_MOOD_NEUTRAL, UI_MOOD_HAPPY } ui_mo
 /* The user chose the mood of today. False if it was not taken, because the date is unknown. In ui_events.cpp. */
 bool ui_event_mood_choose(ui_mood_t mood);
 
+/* MessagesScreen and MessagesSettingsScreen. The first is for when the user sees messages that were unread. The bedtime is
+ * in minutes since midnight. clear_moods asks the user, and erases every mood after a yes. */
+void ui_event_messages_read(void);
+void ui_event_set_messages(bool on);
+void ui_event_set_ask_mood(bool on);
+void ui_event_set_bedtime(int minute);
+void ui_event_clear_moods(void);
+
 /* The controls of NowPlayingScreen, which steer the music. In NowPlaying.cpp. */
 typedef enum { UI_REPEAT_OFF, UI_REPEAT_ALL, UI_REPEAT_ONE } ui_repeat_t;
 
