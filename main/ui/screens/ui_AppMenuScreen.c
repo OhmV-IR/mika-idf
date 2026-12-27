@@ -23,6 +23,7 @@ _Static_assert(sizeof(ENTRIES) / sizeof(ENTRIES[0]) <= PER_PAGE * PAGES, "Anothe
 
 static const ui_menu_entry_t * s_entries = ENTRIES;
 static int s_count = ENTRY_COUNT;
+static bool s_mood_chosen;  /* Today has a mood */
 
 static lv_obj_t * s_unread;  /* Valid only while a page is open. NULL if the page does not have the messages */
 
@@ -55,6 +56,17 @@ static lv_obj_t * add_plain(lv_obj_t * parent, lv_coord_t x, lv_coord_t y, lv_co
     return obj;
 }
 
+void ui_AppMenu_set_mood_chosen(bool chosen)
+{
+    s_mood_chosen = chosen;
+}
+
+static void open_entry(const ui_menu_entry_t * entry)
+{
+    const bool answered = entry->screen == &ui_MoodIntroScreen && s_mood_chosen;
+    ui_open(answered ? &ui_MoodChartScreen : entry->screen);
+}
+
 static void on_entry(lv_event_t * e)
 {
     lv_obj_t * circle = lv_obj_get_child(lv_event_get_current_target(e), 0);
@@ -67,7 +79,7 @@ static void on_entry(lv_event_t * e)
             lv_obj_clear_state(circle, LV_STATE_PRESSED);
             break;
         case LV_EVENT_CLICKED:
-            ui_open(((const ui_menu_entry_t *)lv_event_get_user_data(e))->screen);  /* This screen is gone now */
+            open_entry(lv_event_get_user_data(e));  /* This screen is gone now */
             break;
         default:
             break;

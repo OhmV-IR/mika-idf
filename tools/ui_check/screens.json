@@ -76,6 +76,11 @@
         "ignore": [],
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58730:575"
+      },
+      "clear-moods": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58774:964"
       }
     },
     "SettingsScreen": {
@@ -369,6 +374,23 @@
         "nodeId": "58773:957"
       }
     },
+    "MoodChartScreen": {
+      "default": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "129:264"
+      },
+      "partly": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58774:882"
+      },
+      "earlier": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58774:919"
+      }
+    },
     "RelaxStartScreen": {
       "default": {
         "ignore": [],
@@ -463,6 +485,23 @@
         "ignore": [],
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58775:1042"
+      }
+    },
+    "RelaxSpiralScreen": {
+      "default": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "129:251"
+      },
+      "tracing": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58775:1006"
+      },
+      "done": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58775:1019"
       }
     },
     "ColorPickerScreen": {

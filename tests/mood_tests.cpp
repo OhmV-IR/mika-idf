@@ -11,6 +11,7 @@
 #include "SettingsStore.h"
 #include "Storage.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -280,6 +281,70 @@ static void A_year_of_moods_is_kept() {
     CHECK(log.Format().size() < 10000);
 }
 
+// 2026-12-31 is a Thursday
+static void The_chart_has_weeks_from_monday() {
+    const sys_days monday = Date(2026, 12, 28);
+    MoodLog log;
+
+    // Before the first mood there is only the present week
+    std::optional<MoodWeek> week = log.Week(TODAY, 0);
+    CHECK(week && week->monday == monday && week->days == 4 && week->present && !week->earlier);
+    CHECK(std::none_of(week->moods.begin(), week->moods.end(), [](const auto& mood) { return mood.has_value(); }));
+    CHECK(!log.Week(TODAY, 1) && !log.Week(TODAY, -1));
+
+    log.Choose(monday, MOOD_SAD);
+    log.Choose(TODAY, MOOD_HAPPY);
+    log.Choose(TOMORROW, MOOD_NEUTRAL);  // While the clock was ahead
+    week = log.Week(TODAY, 0);
+    CHECK(week && week->moods[0] == MOOD_SAD && !week->moods[1] && !week->moods[2] && week->moods[3] == MOOD_HAPPY);
+    CHECK(!week->moods[4] && !week->earlier && !log.Week(TODAY, 1));
+
+    // Three weeks back, to a Sunday, with nothing in between
+    log.Choose(monday - days(15), MOOD_NEUTRAL);
+    CHECK(log.Week(TODAY, 0)->earlier);
+    for (int ago = 1; ago <= 3; ago++) {
+        week = log.Week(TODAY, ago);
+        CHECK(week && week->monday == monday - weeks(ago) && week->days == 7 && !week->present);
+        CHECK(week->earlier == (ago < 3) && week->moods[6].has_value() == (ago == 3));
+    }
+    CHECK(week->moods[6] == MOOD_NEUTRAL && !log.Week(TODAY, 4));
+
+    // Every day of a week belongs to it, also across the new year, and the next Monday starts another
+    for (int day = 0; day < 7; day++) {
+        week = log.Week(monday + days(day), 0);
+        CHECK(week && week->monday == monday && week->days == day + 1);
+    }
+    week = log.Week(monday + days(7), 0);
+    CHECK(week && week->monday == Date(2027, 1, 4) && week->days == 1 && week->earlier);
+}
+
+static void Without_the_date_the_chart_starts_at_the_last_mood() {
+    MoodLog log;
+    CHECK(!log.Week(std::nullopt, 0));
+    log.Choose(TODAY, MOOD_HAPPY);
+    log.Choose(TODAY - days(7), MOOD_SAD);
+    std::optional<MoodWeek> week = log.Week(std::nullopt, 0);
+    CHECK(week && week->days == 4 && week->moods[3] == MOOD_HAPPY && !week->present && week->earlier);
+    week = log.Week(std::nullopt, 1);
+    CHECK(week && week->days == 7 && week->moods[3] == MOOD_SAD && !week->present && !week->earlier);
+    CHECK(!log.Week(std::nullopt, 2));
+}
+
+static void The_chart_goes_back_as_far_as_moods_are_kept() {
+    MoodLog log;
+    for (int day = 0; day < 400; day++) {
+        log.Choose(TODAY + days(day), MOOD_HAPPY);
+    }
+    const sys_days today = TODAY + days(399);
+    int shown = 0;
+    int ago = 0;
+    for (std::optional<MoodWeek> week; (week = log.Week(today, ago)); ago++) {
+        CHECK(week->earlier == log.Week(today, ago + 1).has_value());
+        shown += (int)std::count_if(week->moods.begin(), week->moods.end(), [](const auto& mood) { return mood.has_value(); });
+    }
+    CHECK(shown == (int)MOST_MOODS && ago >= 52);
+}
+
 static void Moods_are_saved_and_loaded() {
     MoodLog log;
     log.Choose(TODAY, MOOD_SAD);
@@ -458,8 +523,10 @@ static void The_service_keeps_the_moods() {
     Wait();
     CHECK(Saved() == "mood 1\nday 2026-12-31 happy\nday 2027-01-01 neutral\n" && Messages() == 1);
 
+    CHECK(Mood_Week(0) && Mood_Week(0)->present);
     Mood_Clear();
     CHECK(!Mood_Today() && !Mood_HasHistory() && Mood_Days().empty());
+    CHECK(Mood_Week(0) && !Mood_Week(0)->earlier && !Mood_Week(1));
     Wait();
     CHECK(Saved() == "mood 1\n");
     const int saves = Saves();
@@ -495,6 +562,14 @@ static void A_file_that_cannot_be_read_is_left_alone() {
     CHECK(Mood_Choose(MOOD_HAPPY) && Mood_Today() == MOOD_HAPPY);  // Until a restart
     Wait();
     CHECK(Saves() == 0 && Messages() == 1);
+
+    // Until the user wants to be rid of all of it
+    Mood_Clear();
+    Wait();
+    CHECK(Saved() == "mood 1\nasked 2026-12-31\n" && Messages() == 1);
+    CHECK(Mood_Choose(MOOD_SAD));
+    Wait();
+    CHECK(Saved() == "mood 1\nasked 2026-12-31\nday 2026-12-31 sad\n");
 }
 
 int main(int argc, char** argv) {
@@ -517,6 +592,9 @@ int main(int argc, char** argv) {
         A_day_has_one_mood_and_only_the_last_counts();
         It_does_not_ask_on_a_day_that_has_a_mood();
         A_year_of_moods_is_kept();
+        The_chart_has_weeks_from_monday();
+        Without_the_date_the_chart_starts_at_the_last_mood();
+        The_chart_goes_back_as_far_as_moods_are_kept();
         Moods_are_saved_and_loaded();
         The_service_asks_and_remembers();
     }

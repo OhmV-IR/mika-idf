@@ -1,0 +1,34 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Spiral",
+      "type": "vector",
+      "box": [
+        0.0,
+        2.25,
+        360.0,
+        348.75
+      ]
+    },
+    {
+      "name": "Instruction",
+      "type": "text",
+      "box": [
+        39.38,
+        127.12,
+        281.25,
+        180.0
+      ]
+    }
+  ]
+}

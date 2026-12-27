@@ -19,6 +19,7 @@ extern "C" {
 #include "components/ui_CurvedTitle.h"
 #include "components/ui_NumberPicker.h"
 #include "components/ui_RelaxControls.h"
+#include "components/ui_Spiral.h"
 #include "components/ui_WifiSignal.h"
 #include "components/ui_SettingsList.h"
 #include "components/ui_WifiRow.h"
@@ -119,10 +120,14 @@ LV_IMG_DECLARE(ui_img_menu_timer);
 LV_IMG_DECLARE(ui_img_menu_todo);
 LV_IMG_DECLARE(ui_img_menu_upload);
 LV_IMG_DECLARE(ui_img_messages);
+LV_IMG_DECLARE(ui_img_mood_missed);
+LV_IMG_DECLARE(ui_img_mood_sad_33);
 LV_IMG_DECLARE(ui_img_mood_sad_54);
 LV_IMG_DECLARE(ui_img_mood_sad_78);
+LV_IMG_DECLARE(ui_img_mood_neutral_33);
 LV_IMG_DECLARE(ui_img_mood_neutral_54);
 LV_IMG_DECLARE(ui_img_mood_neutral_78);
+LV_IMG_DECLARE(ui_img_mood_happy_33);
 LV_IMG_DECLARE(ui_img_mood_happy_54);
 LV_IMG_DECLARE(ui_img_mood_happy_78);
 LV_IMG_DECLARE(ui_img_pause);

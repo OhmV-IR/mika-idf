@@ -113,9 +113,17 @@ bool Mood_HasHistory() {
     return !s_log.Days().empty();
 }
 
+std::optional<MoodWeek> Mood_Week(int weeks_ago) {
+    const std::optional<MoodLog::Now> now = Now();
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return s_log.Week(now ? std::optional<MoodLog::Day>(now->day) : std::nullopt, weeks_ago);
+}
+
 void Mood_Clear() {
     Apply([](MoodLog& log) {
-        const bool any = log.Clear();
+        // A file that could not be read is one that the user wants to be rid of too
+        const bool any = log.Clear() || !s_can_save;
+        s_can_save = true;
         s_unsaved_mood = s_unsaved_mood || any;
         return any;
     });

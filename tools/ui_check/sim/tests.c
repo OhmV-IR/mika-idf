@@ -68,10 +68,12 @@ typedef struct {
 static touch_t s_touch, s_touch_before;
 static uint32_t s_most_screens, s_most_overlays;
 static lv_color_t s_shown[H][W];  /* What is on the display */
+static int s_sent;                /* How many pixels went there */
 
 static void flush(lv_disp_drv_t * drv, const lv_area_t * area, lv_color_t * pixels)
 {
     const int width = lv_area_get_width(area);
+    s_sent += width * lv_area_get_height(area);
     for(int y = area->y1; y <= area->y2; y++, pixels += width) {
         memcpy(&s_shown[y][area->x1], pixels, width * sizeof(lv_color_t));
     }
@@ -4377,6 +4379,143 @@ static void Without_the_date_no_mood_can_be_chosen(void)
     ui_MoodPickerScreen_set_today(true, UI_MOOD_SAD);  /* Does nothing while it is closed */
 }
 
+/* ---- MoodChartScreen ---- */
+#define PLUS_THURSDAY() TAP(230, 193)
+
+/* A Thursday without a mood, a week with dates, and one that is the first */
+static void open_mood_chart(void)
+{
+    ui_sim_weeks[0] = (ui_mood_week_t){ .moods = { UI_MOOD_HAPPY }, .days = 4, .present = true, .earlier = true };
+    ui_sim_weeks[1] = (ui_mood_week_t){ .days = 7, .earlier = true, .first = { 12, 21 }, .last = { 12, 27 } };
+    ui_sim_weeks[2] = (ui_mood_week_t){ .moods = { UI_MOOD_SAD }, .days = 7, .first = { 11, 30 }, .last = { 12, 6 } };
+    ui_sim_week_count = 3;
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_open(&ui_MoodChartScreen);
+    wait(600);
+}
+
+static void The_mood_chart_goes_back_week_by_week(void)
+{
+    open_mood_chart();
+    CHECK(READS("Earlier") && !READS("Dec 21 to 27"));
+    SWIPE_LEFT();
+    CHECK(READS("Dec 21 to 27") && READS("Earlier"));
+    TAP(180, 329);
+    CHECK(READS("Nov 30 to Dec 6") && !READS("Earlier"));  /* The first one */
+    wait(100);
+    SWIPE_LEFT();
+    TAP(180, 329);
+    CHECK(READS("Nov 30 to Dec 6") && ui_is_open(&ui_MoodChartScreen));
+    SWIPE_RIGHT();
+    CHECK(READS("Dec 21 to 27"));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_MoodChartScreen) && !READS("Dec 21 to 27") && READS("Earlier"));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+
+    /* It opens on this week again, and quick settings still open over it */
+    open_mood_chart();
+    CHECK(!READS("Nov 30 to Dec 6"));
+    SWIPE_DOWN();
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&ui_MoodChartScreen));
+    SWIPE_UP();
+    wait(600);
+}
+
+static void Only_today_in_the_chart_opens_the_picker(void)
+{
+    open_mood_chart();
+    TAP(140, 88);   /* Monday, which has a mood */
+    TAP(247, 159);  /* Wednesday, which was missed */
+    TAP(140, 240);  /* Friday, which is still to come */
+    wait(600);
+    CHECK(ui_is_open(&ui_MoodChartScreen));
+    PLUS_THURSDAY();
+    wait(600);
+    CHECK(ui_is_open(&ui_MoodPickerScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_MoodChartScreen));
+    TAP(100, 190);  /* So does its name */
+    wait(600);
+    CHECK(ui_is_open(&ui_MoodPickerScreen));
+    SWIPE_RIGHT();
+
+    /* In an earlier week there is no today */
+    SWIPE_LEFT();
+    for(int y = 85; y < 310; y += 34) TAP(140, y);
+    wait(600);
+    CHECK(ui_is_open(&ui_MoodChartScreen));
+
+    /* On Sunday it is just above "Earlier", and each takes its own taps */
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_sim_weeks[0].days = 7;
+    ui_open(&ui_MoodChartScreen);
+    wait(600);
+    TAP(180, 312);
+    CHECK(READS("Dec 21 to 27"));
+    SWIPE_RIGHT();
+    wait(100);
+    TAP(180, 304);
+    wait(600);
+    CHECK(ui_is_open(&ui_MoodPickerScreen));
+    ui_open_now(&ui_NowPlayingScreen);
+}
+
+static void The_mood_chart_follows_changes(void)
+{
+    open_mood_chart();
+    const uint32_t children = lv_obj_get_child_cnt(lv_scr_act());
+    lv_obj_t * title = lv_obj_get_child(lv_scr_act(), 0);
+    ui_MoodChartScreen_refresh();  /* Every minute */
+    CHECK(lv_obj_get_child(lv_scr_act(), 0) == title && lv_obj_get_child_cnt(lv_scr_act()) == children);
+
+    /* Midnight: a finger that taps where today was finds nothing, and the new day is below it */
+    ui_sim_weeks[0].days = 5;
+    ui_MoodChartScreen_refresh();
+    wait(100);
+    PLUS_THURSDAY();
+    wait(600);
+    CHECK(ui_is_open(&ui_MoodChartScreen));
+    TAP(214, 229);
+    wait(600);
+    CHECK(ui_is_open(&ui_MoodPickerScreen));
+    SWIPE_RIGHT();
+
+    /* The week that is shown can go, and all of them */
+    SWIPE_LEFT();
+    SWIPE_LEFT();
+    CHECK(READS("Nov 30 to Dec 6"));
+    ui_sim_week_count = 1;
+    ui_sim_weeks[0].earlier = false;
+    ui_MoodChartScreen_refresh();
+    CHECK(!READS("Nov 30 to Dec 6") && !READS("Earlier"));
+    ui_sim_week_count = 0;
+    ui_MoodChartScreen_refresh();
+    SWIPE_LEFT();
+    CHECK(ui_is_open(&ui_MoodChartScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+    ui_MoodChartScreen_refresh();  /* Does nothing while it is closed */
+}
+
+static void The_menu_opens_the_chart_once_today_has_a_mood(void)
+{
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_AppMenu_set_mood_chosen(true);
+    ui_AppMenu_button();
+    wait(600);
+    TAP(180, 174);
+    wait(600);
+    CHECK(ui_is_open(&ui_MoodChartScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_AppMenuScreen));
+    ui_AppMenu_set_mood_chosen(false);  /* Midnight, or the moods were cleared */
+    TAP(180, 174);
+    wait(600);
+    CHECK(ui_is_open(&ui_MoodIntroScreen));
+    ui_open_now(&ui_NowPlayingScreen);
+}
+
 static void Opening_and_closing_200_times_loses_no_memory(void)
 {
     CHECK(open_and_close(200, NULL));
@@ -6876,6 +7015,271 @@ static void Leaving_five_things_loses_no_memory(void)
     CHECK(after.used_cnt == before.used_cnt);
 }
 
+/* ---- The spiral of the relax session ---- */
+static void open_spiral(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&LIST);
+    ui_open_now(&ui_RelaxSpiralScreen);
+    tap_at(180, 180);  /* Ends the instruction */
+    wait(FADE_WAIT);
+}
+
+/* How far along the spiral the dot is, which is where the filled part ends. The dot is on top of everything */
+static float spiral_filled(void)
+{
+    const lv_obj_t * dot = lv_obj_get_child(lv_scr_act(), -1);
+    const float dot_x = (float)dot->coords.x1 + 15, dot_y = (float)dot->coords.y1 + 15;
+    float filled = 0, nearest = 1000;
+    for(float angle = 0; angle < UI_SPIRAL_END; angle = ui_Spiral_ahead(angle, 0.5f)) {
+        float x, y;
+        ui_Spiral_point(angle, &x, &y);
+        const float distance = hypotf(x - dot_x, y - dot_y);
+        if(distance >= nearest) continue;
+        nearest = distance;
+        filled = angle;
+    }
+    CHECK(nearest < 1.5f);
+    return filled;
+}
+
+static float px_between(float from, float to)
+{
+    float distance = 0;
+    for(; from < to; from = ui_Spiral_ahead(from, 1)) distance++;
+    return distance;
+}
+
+/* Puts the finger next to the spiral there, so many px further out, or further in if below 0 */
+static void point_at_spiral(float angle, float beside)
+{
+    float x, y, middle_x, middle_y;
+    ui_Spiral_point(angle, &x, &y);
+    ui_Spiral_point(0, &middle_x, &middle_y);
+    const float out = hypotf(x - middle_x, y - middle_y);
+    if(out > 0) {
+        x += (x - middle_x) / out * beside;
+        y += (y - middle_y) / out * beside;
+    }
+    s_finger.point.x = (lv_coord_t)LV_CLAMP(8, x, W - 9);  /* Nearer to the edge, the glass sees no finger */
+    s_finger.point.y = (lv_coord_t)LV_CLAMP(8, y, H - 9);
+}
+
+/* How far behind the finger the end may be when that is lifted: it is read every 30 ms, and not any more when it lifts */
+#define LIFT_LOSS(speed) ((speed) * 0.03f + 4)
+
+/* A finger traces from here to there. beside: how far it slips off the line, first to one side and then to the other */
+static void trace_spiral(float from, float to, float speed, float beside)
+{
+    float gone = 0;
+    s_finger.state = LV_INDEV_STATE_PRESSED;
+    for(float angle = from; angle < to; gone += speed * TICK_MS / 1000) {
+        angle = LV_MIN(ui_Spiral_ahead(angle, speed * TICK_MS / 1000), to);
+        point_at_spiral(angle, beside * sinf(gone / 60));
+        wait(TICK_MS);
+    }
+}
+
+static void Tracing_the_spiral_to_the_end_gives_a_reaction_and_moves_on(void)
+{
+    static const float SPEEDS[] = {100, 400, 1200};  /* px per second */
+    for(int i = 0; i < 6; i++) {
+        open_spiral();
+        const uint32_t started = lv_tick_get();
+        trace_spiral(0, UI_SPIRAL_END, SPEEDS[i % 3], i < 3 ? 0 : 35);
+        wait(300);
+        CHECK(lv_tick_elaps(started) < 25 * 1000);
+        CHECK(ui_is_open(&ui_RelaxSpiralScreen) && ui_Relax_is_running());
+        /* The dot and the controls are gone, and the text is there. The session's cover is on top of all */
+        const lv_color_t filled = lv_color_mix(ui_colors.tint, ui_colors.accent_soft, 56);
+        wait(400);
+        CHECK(count_pixels(ui_colors.text_blue) > 1000 && count_pixels(ui_colors.text_blue) < 3000);
+        CHECK(count_pixels(filled) > 15000);
+        if(i % 2) lift();
+        wait(2500);
+        CHECK(ui_is_open(&ui_RelaxFiveThingsScreen));  /* Also when the finger stays down */
+        s_finger.state = LV_INDEV_STATE_RELEASED;
+        wait(600);
+    }
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void Lifting_the_finger_keeps_what_is_traced(void)
+{
+    open_spiral();
+    CHECK(spiral_filled() < 0.2f);
+    trace_spiral(0, 7, 300, 0);
+    lift();
+    const float before = spiral_filled();
+    CHECK(px_between(before, 7) < LIFT_LOSS(300) && before < 7.1f);
+    wait(60 * 1000);
+    CHECK(ui_is_open(&ui_RelaxSpiralScreen) && spiral_filled() == before);
+
+    /* A finger that comes down elsewhere fills nothing and undoes nothing, and swipes do nothing */
+    tap_at(60, 60);
+    tap_at(180, 200);
+    SWIPE_RIGHT();
+    swipe(100, 40, 100, 200);
+    point_at_spiral(12, 0);
+    press(s_finger.point.x, s_finger.point.y);
+    lift();
+    CHECK(ui_is_open(&ui_RelaxSpiralScreen) && !ui_has_overlay() && spiral_filled() == before);
+
+    /* It goes on from a little before the end, and in several goes */
+    trace_spiral(6.5f, 9, 300, 0);
+    lift();
+    CHECK(px_between(spiral_filled(), 9) < LIFT_LOSS(300));
+    trace_spiral(9, UI_SPIRAL_END, 300, 0);
+    lift();
+    wait(3000);
+    CHECK(ui_is_open(&ui_RelaxFiveThingsScreen));
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void The_spiral_forgives_a_small_slip_and_waits_after_a_large_one(void)
+{
+    open_spiral();
+    trace_spiral(0, 9, 300, 35);
+    wait(200);
+    CHECK(px_between(spiral_filled(), 9) < 25);
+
+    /* Too far off. It waits where it was, and goes on when the finger is back there */
+    const float before = spiral_filled();
+    for(float angle = 9; angle < 14; angle = ui_Spiral_ahead(angle, 5)) {
+        point_at_spiral(angle, -60);
+        wait(TICK_MS);
+    }
+    CHECK(px_between(before, spiral_filled()) < 60 && spiral_filled() < 10);
+    trace_spiral(9, 14, 300, 0);
+    wait(200);
+    CHECK(px_between(spiral_filled(), 14) < 4);
+    lift();
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void The_spiral_has_no_short_cuts(void)
+{
+    /* Straight across the turns, to the end */
+    open_spiral();
+    press(164, 194);
+    slide_slowly(350, 190);
+    lift();
+    CHECK(px_between(0, spiral_filled()) < 250);
+
+    /* A finger that rests, or taps in one place, does not go on by itself */
+    for(int place = 0; place < 16; place++) {
+        open_spiral();
+        for(int i = 0; i < 30; i++) tap_at(104 + place % 4 * 40, 134 + place / 4 * 40);
+        press(104 + place % 4 * 40, 134 + place / 4 * 40);
+        wait(3000);
+        lift();
+        CHECK(px_between(0, spiral_filled()) < 150);
+    }
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* The line comes within 10 px of the button that leaves the session */
+static void A_finger_on_the_dot_does_not_press_the_controls(void)
+{
+    for(float angle = 6.8f; angle < 8.6f; angle += 0.1f) {
+        open_spiral();
+        trace_spiral(0, angle, 600, 0);
+        lift();
+        float x, y;
+        ui_Spiral_point(spiral_filled(), &x, &y);
+        tap_at((int)x, (int)y + 14);
+        wait(600);
+        CHECK(ui_is_open(&ui_RelaxSpiralScreen));
+        trace_spiral(angle, 10, 600, 0);
+        lift();
+        CHECK(px_between(spiral_filled(), 10) < LIFT_LOSS(600));
+    }
+    /* The buttons still work, also with the dot beside them */
+    for(int skip = 0; skip < 2; skip++) {
+        open_spiral();
+        trace_spiral(0, 8, 600, 0);
+        lift();
+        if(skip) TAP_SKIP();
+        else TAP_LEAVE();
+        wait(FADE_WAIT);
+        CHECK(ui_is_open(skip ? &ui_RelaxFiveThingsScreen : &LIST));
+    }
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void The_spiral_follows_the_finger_smoothly(void)
+{
+    open_spiral();
+    int most = 0;
+    float furthest_behind = 0, longest_step = 0, before = 0;
+    s_finger.state = LV_INDEV_STATE_PRESSED;
+    for(float angle = 0; angle < 16;) {
+        angle = ui_Spiral_ahead(angle, 300.0f * TICK_MS / 1000);
+        point_at_spiral(angle, 0);
+        s_sent = 0;
+        wait(TICK_MS);
+        const float filled = spiral_filled();
+        furthest_behind = LV_MAX(furthest_behind, px_between(filled, angle));
+        longest_step = LV_MAX(longest_step, px_between(before, filled));
+        before = filled;
+        most = LV_MAX(most, s_sent);
+    }
+    printf("  behind %.0f px, longest step %.0f px, most redrawn %d px\n", furthest_behind, longest_step, most);
+    CHECK(furthest_behind < 30);  /* 0.1 s */
+    CHECK(longest_step < 10);
+    CHECK(most < 6000);  /* Of 129,600 */
+    lift();
+
+    /* Nothing is drawn while the finger rests */
+    s_finger.state = LV_INDEV_STATE_PRESSED;
+    wait(500);
+    s_sent = 0;
+    wait(1000);
+    CHECK(s_sent == 0);
+    lift();
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void The_spiral_stands_still_while_it_is_covered(void)
+{
+    open_spiral();
+    trace_spiral(0, 8, 300, 0);
+    ui_MessageDialog_open(&QUESTION);
+    const float before = spiral_filled();
+    trace_spiral(8, 12, 300, 0);
+    lift();
+    CHECK(spiral_filled() == before);
+    ui_MessageDialog_close();
+    wait(500);
+    trace_spiral(8, 12, 300, 0);
+    lift();
+    CHECK(px_between(spiral_filled(), 12) < LIFT_LOSS(300));
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void The_spiral_works_without_memory_for_its_picture(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    CHECK(ui_Spiral_drawings == 0);
+    ui_Spiral_no_memory = true;
+    open_spiral();
+    CHECK(ui_Spiral_drawings == 0);
+    trace_spiral(0, UI_SPIRAL_END, 600, 0);
+    lift();
+    wait(3000);
+    CHECK(ui_is_open(&ui_RelaxFiveThingsScreen));
+    ui_Spiral_no_memory = false;
+
+    /* Closing it in the middle of the reaction */
+    open_spiral();
+    CHECK(ui_Spiral_drawings == 1);
+    trace_spiral(0, UI_SPIRAL_END, 600, 0);
+    lift();
+    ui_open_now(&ui_WelcomeScreen);
+    CHECK(ui_Spiral_drawings == 0);
+    wait(1000);
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -7044,6 +7448,10 @@ int main(void)
     RUN(The_mood_of_today_is_changed_from_the_chart);
     RUN(The_reaction_can_be_cut_short_and_covered);
     RUN(Without_the_date_no_mood_can_be_chosen);
+    RUN(The_mood_chart_goes_back_week_by_week);
+    RUN(Only_today_in_the_chart_opens_the_picker);
+    RUN(The_mood_chart_follows_changes);
+    RUN(The_menu_opens_the_chart_once_today_has_a_mood);
     RUN(Unread_messages_show_at_home_and_in_the_menu);
     RUN(New_messages_keep_their_mark_until_the_screen_closes);
     RUN(A_message_is_read_once_it_can_be_seen);
@@ -7077,6 +7485,14 @@ int main(void)
     RUN(Each_thing_fills_a_fifth_of_the_ring_and_the_fifth_moves_on);
     RUN(Finding_five_things_has_no_time_limit_and_ignores_swipes);
     RUN(Leaving_five_things_loses_no_memory);
+    RUN(Tracing_the_spiral_to_the_end_gives_a_reaction_and_moves_on);
+    RUN(Lifting_the_finger_keeps_what_is_traced);
+    RUN(The_spiral_forgives_a_small_slip_and_waits_after_a_large_one);
+    RUN(The_spiral_has_no_short_cuts);
+    RUN(A_finger_on_the_dot_does_not_press_the_controls);
+    RUN(The_spiral_follows_the_finger_smoothly);
+    RUN(The_spiral_stands_still_while_it_is_covered);
+    RUN(The_spiral_works_without_memory_for_its_picture);
     RUN(One_hue_makes_the_colours_of_the_examples);
     RUN(Text_can_be_read_in_every_colour);
     RUN(Dragging_previews_a_colour_and_changes_nothing);

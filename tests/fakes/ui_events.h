@@ -48,7 +48,6 @@ void ui_event_messages_read(void);
 void ui_event_set_messages(bool on);
 void ui_event_set_ask_mood(bool on);
 void ui_event_set_bedtime(int minute);
-void ui_event_clear_moods(void);
 
 bool ui_event_colours_unlocked(int* days);
 void ui_event_set_theme(int hue);

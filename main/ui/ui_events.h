@@ -102,7 +102,7 @@ void ui_event_todo_tick(uint32_t id, bool ticked);
 void ui_event_todo_full(void);
 
 /* MessagesScreen and MessagesSettingsScreen. The first is for when the user sees messages that were unread. The bedtime is
- * in minutes since midnight. clear_moods asks the user, and erases every mood after a yes. */
+ * in minutes since midnight. clear_moods asks the user, and erases every mood after a yes. It is in UiTask.cpp. */
 void ui_event_messages_read(void);
 void ui_event_set_messages(bool on);
 void ui_event_set_ask_mood(bool on);
@@ -115,6 +115,21 @@ typedef enum { UI_MOOD_NONE, UI_MOOD_SAD, UI_MOOD_NEUTRAL, UI_MOOD_HAPPY } ui_mo
 
 /* The user chose the mood of today. False if it was not taken, because the date is unknown. In ui_events.cpp. */
 bool ui_event_mood_choose(ui_mood_t mood);
+
+/* A week of moods, from Monday to Sunday */
+typedef struct {
+    ui_mood_t moods[7];
+    int days;           /* How many of the days have begun, from 0 to 7. Those after them are in the future */
+    bool present;       /* The last day that has begun is today */
+    bool earlier;       /* There is a week before this one to look at */
+    struct {
+        int month, day; /* From 1 */
+    } first, last;      /* The dates of Monday and Sunday */
+} ui_mood_week_t;
+
+/* The moods of this week, or of so many weeks ago. False if there is nothing to look at then, such as after the moods were
+ * cleared. In UiTask.cpp. */
+bool ui_event_mood_week(int weeks_ago, ui_mood_week_t * week);
 
 /* ColorPickerScreen. In ui_events.cpp.
  * unlocked says if the user may choose a colour. days is how many days in a row the whole to-do list was finished. Seven

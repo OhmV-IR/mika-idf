@@ -526,7 +526,9 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
   chart" when there is any history.
 - The chart shows a week from Monday to Sunday. A swipe left, or "Earlier", goes a week back, and a swipe right comes
   forward again and then leaves. Missed days have a dashed ring, today without a mood has a plus, and future days are
-  pale. A tap on today opens `MoodPickerScreen`.
+  pale. A tap on today opens `MoodPickerScreen`. "Earlier" is there as long as an earlier day has a mood.
+- While the date is unknown, the chart starts at the week of the last mood, with its dates, and has no today.
+- "Clear moods" is also the way out when `mood.txt` cannot be read, which otherwise is left as it is and saves nothing.
 
 ### Messages from the device
 
@@ -560,6 +562,8 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
   appear at once and the first tap already counts.
 - Breathe is 5 breaths of 4 seconds in and 6 seconds out. Colours lasts 30 seconds or until a tap, and the squiggle one
   pass of about 40 seconds. The other three go at the user's own pace.
+- The spiral is traced from the middle outwards. A dot shows where to go on, also after the finger was lifted. A finger up to
+  40 px (5 mm) beside the line still counts, so small slips do no harm. Further off, the line waits.
 - It has no sound of its own, and music that plays goes on. Alarms and timers still ring.
 - The screen does not dim during a session. After 5 minutes without a touch on an activity that waits for one, the session
   ends by itself, so that a forgotten one cannot drain the battery.
