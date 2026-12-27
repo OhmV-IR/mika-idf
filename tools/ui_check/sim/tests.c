@@ -6074,6 +6074,176 @@ static void Relax_sessions_lose_no_memory(void)
     CHECK(after.used_cnt == before.used_cnt);
 }
 
+/* ---- RelaxNumbersScreen ---- */
+#define NUMBERS 10
+
+/* The circle that marks a number, from 1. All are there from the start, and hidden */
+static lv_obj_t * number_mark(int number)
+{
+    lv_obj_t * screen = lv_scr_act();
+    for(uint32_t i = 0; i < lv_obj_get_child_cnt(screen); i++) {
+        lv_obj_t * obj = lv_obj_get_child(screen, (int32_t)i);
+        if(lv_obj_get_width(obj) == 48 && lv_obj_get_height(obj) == 48 && --number == 0) return obj;
+    }
+    return NULL;
+}
+
+static lv_point_t number_place(int number)
+{
+    const lv_obj_t * mark = number_mark(number);
+    CHECK(mark);
+    if(!mark) return (lv_point_t){ 0, 0 };
+    return (lv_point_t){ (lv_coord_t)(mark->coords.x1 + 24), (lv_coord_t)(mark->coords.y1 + 24) };
+}
+
+static int numbers_marked(void)
+{
+    int marked = 0;
+    for(int i = 1; i <= NUMBERS; i++) marked += !lv_obj_has_flag(number_mark(i), LV_OBJ_FLAG_HIDDEN);
+    return marked;
+}
+
+static void open_numbers(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&LIST);
+    ui_open_now(&ui_RelaxNumbersScreen);
+    lv_obj_update_layout(lv_scr_act());
+}
+
+/* In the active phase, with the controls */
+static void open_finding(void)
+{
+    open_numbers();
+    tap_at(180, 180);
+    wait(FADE_WAIT);
+}
+
+static int distance_squared(lv_point_t a, lv_point_t b)
+{
+    return (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y);
+}
+
+static void Numbers_are_somewhere_else_every_time_and_never_overlap(void)
+{
+    static const lv_point_t MIDDLE = { 180, 180 };
+    lv_point_t before[NUMBERS + 1] = {0};
+    int quarters[NUMBERS + 1][4] = {0};
+    for(int round = 0; round < 1000; round++) {
+        open_numbers();
+        int moved = 0;
+        lv_point_t places[NUMBERS + 1];
+        for(int i = 1; i <= NUMBERS; i++) {
+            const lv_point_t at = places[i] = number_place(i);
+            /* All that can be tapped, 62 px across, is in the round area and beside the buttons at the bottom */
+            CHECK(distance_squared(at, MIDDLE) <= (180 - 31) * (180 - 31));
+            CHECK(at.x + 31 <= 130 || at.x - 31 >= 230 || at.y + 31 <= 290);
+            for(int other = 1; other < i; other++) CHECK(distance_squared(at, places[other]) >= 62 * 62);
+            moved += distance_squared(at, before[i]) > 0;
+            quarters[i][(at.x > 180) + 2 * (at.y > 180)]++;
+        }
+        CHECK(moved >= NUMBERS - 2);
+        memcpy(before, places, sizeof(before));
+    }
+    /* Every number gets to all parts of the screen */
+    for(int i = 1; i <= NUMBERS; i++) {
+        for(int quarter = 0; quarter < 4; quarter++) CHECK(quarters[i][quarter] > 100);
+    }
+}
+
+static void Numbers_are_marked_in_order_and_a_wrong_tap_does_nothing(void)
+{
+    for(int round = 0; round < 12; round++) {
+        open_numbers();
+        const lv_point_t first = number_place(1);
+        tap_at(first.x, first.y);  /* Only ends the instruction */
+        wait(FADE_WAIT);
+        CHECK(numbers_marked() == 0);
+        for(int i = 1; i <= NUMBERS; i++) {
+            const lv_point_t at = number_place(i);
+            /* One that comes later, and one that was found */
+            const lv_point_t wrong = number_place(i < NUMBERS ? i + 1 : 1);
+            tap_at(wrong.x, wrong.y);
+            CHECK(numbers_marked() == i - 1);
+            if(round == 0) {
+                /* Just beside it, and a swipe that ends on it. To the left, because one to the right leaves */
+                tap_at(at.x < 180 ? at.x + 32 : at.x - 32, at.y);
+                CHECK(numbers_marked() == i - 1);
+                if(at.x < 260) swipe(at.x + 90, at.y, at.x, at.y);
+                CHECK(numbers_marked() == i - 1);
+            }
+
+            /* Near the edge of its area, each time on another side */
+            static const lv_point_t SIDES[4] = { {30, 0}, {-21, 21}, {0, -30}, {21, 21} };
+            const lv_point_t * side = &SIDES[(i + round) % 4];
+            tap_at(at.x + side->x, at.y + side->y);
+            CHECK(ui_is_open(&ui_RelaxNumbersScreen) && numbers_marked() == i);
+            CHECK(!lv_obj_has_flag(number_mark(i), LV_OBJ_FLAG_HIDDEN));
+        }
+    }
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void Finding_all_numbers_gives_a_reaction_and_moves_on(void)
+{
+    open_finding();
+    CHECK(READS("1") && READS("10") && !READS("You found\nthem all! :D"));
+    for(int i = 1; i <= NUMBERS; i++) {
+        const lv_point_t at = number_place(i);
+        press(at.x, at.y);
+        lift();
+    }
+    CHECK(ui_is_open(&ui_RelaxNumbersScreen) && READS("You found\nthem all! :D") && numbers_marked() == NUMBERS);
+    CHECK(lv_obj_get_style_bg_opa(number_mark(1), 0) > 46);  /* On its way to pale */
+    wait(600);
+    CHECK(!READS("1") && !READS("10"));
+    for(int i = 1; i <= NUMBERS; i++) CHECK(lv_obj_get_style_bg_opa(number_mark(i), 0) == 46);
+    tap_at(152, 312);  /* The controls are gone */
+    CHECK(ui_is_open(&ui_RelaxNumbersScreen));
+    wait(2500);
+    CHECK(ui_is_open(&ui_RelaxSquiggleScreen) && ui_Relax_is_running());
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* Ten in the middle of the instruction, and 4 between its lines and the edge */
+static void The_instruction_of_the_numbers_can_be_read(void)
+{
+    static const lv_point_t PLACES[NUMBERS] = {
+        { 110, 250 }, { 40, 165 }, { 300, 150 }, { 278, 240 }, { 225, 70 },
+        { 75, 100 }, { 165, 100 }, { 130, 40 }, { 205, 240 }, { 185, 172 },
+    };
+    ui_RelaxNumbersScreen_set_places(PLACES);
+    open_numbers();
+    CHECK(READS("Find the\nnumbers 1-10") && !READS("10"));
+    for(char digit = '1'; digit <= '9'; digit++) CHECK(READS(((char[]){ digit, '\0' })));
+    tap_at(180, 180);
+    wait(FADE_WAIT);
+    CHECK(!READS("Find the\nnumbers 1-10") && READS("10"));
+    ui_RelaxNumbersScreen_set_places(NULL);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void Leaving_the_numbers_at_any_moment_loses_no_memory(void)
+{
+    lv_mem_monitor_t before = {0}, after;
+    for(int round = 0; round <= 20; round++) {
+        open_finding();
+        for(int i = 1; i <= NUMBERS; i++) {
+            const lv_point_t at = number_place(i);
+            press(at.x, at.y);
+            if(i < NUMBERS) lift();
+        }
+        /* While the numbers fade, and with the finger still on the last one */
+        s_finger.state = LV_INDEV_STATE_RELEASED;
+        wait((uint32_t)round * 30);
+        ui_open_now(&ui_WelcomeScreen);
+        wait(600);
+        if(round == 0) lv_mem_monitor(&before);
+    }
+    lv_mem_monitor(&after);
+    CHECK(after.used_cnt == before.used_cnt);
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -6260,6 +6430,11 @@ int main(void)
     RUN(A_resting_finger_presses_nothing_on_a_screen_that_replaces_another);
     RUN(The_colours_last_30_seconds_or_until_a_tap);
     RUN(Relax_sessions_lose_no_memory);
+    RUN(Numbers_are_somewhere_else_every_time_and_never_overlap);
+    RUN(Numbers_are_marked_in_order_and_a_wrong_tap_does_nothing);
+    RUN(Finding_all_numbers_gives_a_reaction_and_moves_on);
+    RUN(The_instruction_of_the_numbers_can_be_read);
+    RUN(Leaving_the_numbers_at_any_moment_loses_no_memory);
     RUN(Opening_and_closing_200_times_loses_no_memory);
     RUN(Only_one_screen_and_overlay_ever_existed);
     RUN(Only_leaks_count_as_leaks);  /* Last, because it leaks */
