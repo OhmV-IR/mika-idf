@@ -5192,6 +5192,108 @@ static void Tapping_a_song_plays_the_list_from_it(void)
     CHECK(ui_is_open(&ui_NowPlayingScreen));
 }
 
+/* The list goes on by itself afterwards */
+static void fling_songs(void)
+{
+    swipe_without_waiting(180, 280, 180, 80);
+    const int before = lv_obj_get_scroll_y(song_list());
+    wait(30);
+    CHECK(lv_obj_get_scroll_y(song_list()) > before);
+}
+
+/* The list is still there, without "Play next", and no song was asked for */
+static bool nothing_was_chosen(void)
+{
+    const bool nothing = ui_sim_songs.plays == 0 && ui_sim_songs.nexts == 0 && ui_is_open(&ui_LibraryScreen) &&
+                         top_song() > 0;
+    CHECK(nothing);
+    return nothing;
+}
+
+static void Stopping_the_moving_songs_chooses_none(void)
+{
+    static const int COUNTS[] = {30, SONGS};  /* Without and with a window that follows the list */
+    for(int i = 0; i < 2; i++) {
+        /* A tap, on every height, so also between two rows */
+        for(int y = 150; y < 150 + 64; y += 8) {
+            To_the_top();
+            open_library(COUNTS[i], false, NULL);
+            fling_songs();
+            tap(180, y);
+            if(!nothing_was_chosen()) return;
+            const int stopped = lv_obj_get_scroll_y(song_list());
+            wait(500);
+            CHECK(lv_obj_get_scroll_y(song_list()) == stopped);
+
+            /* The next tap is one again */
+            int row = 200;
+            while(song_at(row) == 0) row++;
+            const int song = song_at(row);
+            tap(180, row);
+            wait(500);
+            CHECK(ui_sim_songs.plays == 1 && ui_sim_songs.id == (uint32_t)song && ui_is_open(&ui_NowPlayingScreen));
+        }
+
+        /* Holding */
+        To_the_top();
+        open_library(COUNTS[i], false, NULL);
+        fling_songs();
+        press(180, 200);
+        wait(1000);
+        if(!nothing_was_chosen()) return;
+        lift();
+        if(!nothing_was_chosen()) return;
+
+        /* The finger that stopped the list can drag it on */
+        To_the_top();
+        open_library(COUNTS[i], false, NULL);
+        fling_songs();
+        const int before = lv_obj_get_scroll_y(song_list());
+        swipe(180, 280, 180, 80);
+        if(!nothing_was_chosen()) return;
+        CHECK(lv_obj_get_scroll_y(song_list()) > before + 100);
+    }
+}
+
+static void Touching_songs_that_spring_back_chooses_none(void)
+{
+    for(int hold = 0; hold < 2; hold++) {
+        for(int y = 180; y < 180 + 64; y += 16) {
+            To_the_top();
+            open_library(SONGS, false, NULL);
+            press(180, 100);
+            drag_to(180, 200);
+            drag_to(180, 300);
+            wait(200);
+            s_finger.state = LV_INDEV_STATE_RELEASED;
+            wait(60);
+            CHECK(lv_obj_get_scroll_y(song_list()) < 0);
+            press(180, y);  /* Below the top of the list, which is about 100 px too low */
+            if(hold) wait(1000);
+            if(!nothing_was_chosen()) return;
+            lift();
+            if(!nothing_was_chosen()) return;
+            wait(500);
+            CHECK(lv_obj_get_scroll_y(song_list()) == 0);
+        }
+    }
+}
+
+static void A_tap_right_after_the_songs_came_to_rest_plays(void)
+{
+    To_the_top();
+    open_library(SONGS, false, NULL);
+    fling_songs();
+    int waited = 0, y = 200;
+    while(lv_obj_is_scrolling(song_list()) && waited++ < 500) wait(TICK_MS);
+    CHECK(waited < 500);
+    while(song_at(y) == 0) y++;
+    const int song = song_at(y);
+    tap(180, y);
+    wait(500);
+    CHECK(ui_sim_songs.plays == 1 && ui_sim_songs.id == (uint32_t)song && ui_is_open(&ui_NowPlayingScreen));
+}
+
 static void A_long_press_offers_to_play_next(void)
 {
     To_the_top();
@@ -5513,6 +5615,9 @@ int main(void)
     RUN(Thousands_of_songs_need_only_a_few_rows);
     RUN(Dragging_scrolls_the_songs);
     RUN(Tapping_a_song_plays_the_list_from_it);
+    RUN(Stopping_the_moving_songs_chooses_none);
+    RUN(Touching_songs_that_spring_back_chooses_none);
+    RUN(A_tap_right_after_the_songs_came_to_rest_plays);
     RUN(A_long_press_offers_to_play_next);
     RUN(Jumping_to_a_letter);
     RUN(The_list_comes_back_to_the_same_songs);

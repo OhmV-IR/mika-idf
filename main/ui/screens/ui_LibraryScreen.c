@@ -56,7 +56,8 @@ static bool s_in_folder, s_scanning, s_moving;
 static view_t s_view;
 static shows_t s_shows;
 static int s_count, s_base;                              /* s_base: the first song of the window */
-static uint32_t s_pressed;                               /* The song under the finger when it went down */
+static uint32_t s_pressed;                               /* The song under the finger when it went down, or 0 */
+static const lv_obj_t * s_stopped_on;                    /* What the finger that stopped the moving list came down on */
 static uint32_t s_chosen;                                /* The song of "Play next" */
 
 static void close_panel(void);
@@ -196,7 +197,10 @@ static void on_row(lv_event_t * e)
 {
     const row_t * row = lv_event_get_user_data(e);
     if(lv_event_get_code(e) == LV_EVENT_PRESSED) {
-        s_pressed = row->id;
+        /* A finger that stops the list, or comes down while it springs back from its end, chooses no song */
+        const bool moving = s_stopped_on == row->row || lv_anim_get(s_list, NULL) != NULL;
+        s_stopped_on = NULL;
+        s_pressed = moving ? 0 : row->id;
         return;
     }
     /* The list can change under a finger: it acts on what was there when the finger went down, or does nothing */
@@ -354,6 +358,9 @@ static void on_scroll(lv_event_t * e)
 static void on_scroll_end(lv_event_t * e)
 {
     LV_UNUSED(e);
+    /* When a finger stops the list, LVGL sends this just before it tells the row that it is pressed */
+    const lv_indev_t * touch = lv_indev_get_act();
+    s_stopped_on = touch && touch->proc.state == LV_INDEV_STATE_PRESSED ? lv_indev_get_obj_act() : NULL;
     if(s_moving || s_count <= WINDOW) return;
     const int32_t y = scrolled();
     if(base_for(y / PITCH) != s_base) scroll_to(y);
@@ -363,6 +370,7 @@ static void on_scroll_end(lv_event_t * e)
 static void clear(void)
 {
     s_list = s_title = s_end = NULL;
+    s_stopped_on = NULL;
     s_made = 0;
     s_shows = SHOWS_NOTHING;
     lv_obj_clean(s_root);
@@ -660,6 +668,7 @@ static void build(lv_obj_t * screen, bool in_folder)
     s_root = screen;
     s_in_folder = in_folder;
     s_list = s_title = s_end = NULL;
+    s_stopped_on = NULL;
     s_made = s_count = s_base = 0;
     s_view = VIEW_LIST;
     s_shows = SHOWS_NOTHING;
