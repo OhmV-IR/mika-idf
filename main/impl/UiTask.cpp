@@ -4,12 +4,15 @@
 #include <cstdio>
 #include <vector>
 
+#include "ClockService.h"
 #include "DisplayService.h"
 #include "Display_ST77916.h"
 #include "Events.h"
 #include "LVGL_Driver.h"
 #include "LibraryService.h"
+#include "MailboxService.h"
 #include "Messages.h"
+#include "MoodService.h"
 #include "NowPlaying.h"
 #include "Settings.h"
 #include "TodoService.h"
@@ -21,8 +24,8 @@
 
 // List every event the screens show
 static EventInbox s_inbox("UI", {EVENT_ANSWER, EVENT_BATTERY, EVENT_BUTTON, EVENT_CLOCK, EVENT_CLOCK_CHANGE,
-                                 EVENT_COVER, EVENT_LIBRARY, EVENT_MESSAGE, EVENT_PLAYER, EVENT_SETTING,
-                                 EVENT_STORAGE, EVENT_TODO, EVENT_WIFI, EVENT_WIFI_LIST});
+                                 EVENT_COVER, EVENT_LIBRARY, EVENT_MAILBOX, EVENT_MESSAGE, EVENT_MOOD, EVENT_PLAYER,
+                                 EVENT_SETTING, EVENT_STORAGE, EVENT_TODO, EVENT_WIFI, EVENT_WIFI_LIST});
 
 // The open question about forgetting a network. 0 if there is none
 static uint32_t s_forget_question = 0;
@@ -129,6 +132,7 @@ static void Show_Settings() {
     ui_TimezoneScreen_refresh();                  // Also for the choice and the zone that was found
     ui_SoundSettingsScreen_set_tone(SETTING_BASS.Get(), SETTING_MID.Get(), SETTING_TREBLE.Get());
     ui_SoundSettingsScreen_set_volume_limit(SETTING_VOLUME_LIMIT.Get());
+    ui_MessagesSettingsScreen_set(SETTING_MESSAGES.Get(), SETTING_ASK_MOOD.Get(), SETTING_BEDTIME.Get(), hour_24);
 }
 
 // Only while the screen is open, because listing them sorts
@@ -163,6 +167,44 @@ static void Show_Todos() {
     ui_ToDoScreen_set(shown, count);
 }
 
+static ui_mood_t Mood_Shown(std::optional<Mood> mood) {
+    if (!mood) {
+        return UI_MOOD_NONE;
+    }
+    switch (*mood) {
+        case MOOD_SAD:
+            return UI_MOOD_SAD;
+        case MOOD_NEUTRAL:
+            return UI_MOOD_NEUTRAL;
+        default:
+            return UI_MOOD_HAPPY;
+    }
+}
+
+static void Show_Mood() {
+    time_t utc = 0;
+    ui_MoodPickerScreen_set_today(Clock_Now(&utc), Mood_Shown(Mood_Today()));
+    ui_MoodIntroScreen_set_history(Mood_HasHistory());
+}
+
+static_assert(UI_MAILS_MAX == MOST_MAILS, "The screen must take every message");
+
+static void Show_Mailbox() {
+    const int unread = Mailbox_Unread();
+    ui_NowPlayingScreen_set_unread(unread);
+    ui_AppMenu_set_unread(unread);
+    if (!ui_is_open(&ui_MessagesScreen)) {  // The texts are copied to be read
+        return;
+    }
+    const std::vector<MailboxItem> items = Mailbox_Get();
+    ui_mail_t shown[UI_MAILS_MAX];
+    int count = 0;
+    for (const MailboxItem& item : items) {
+        shown[count++] = {item.id, item.text.c_str(), item.unread, item.colours};
+    }
+    ui_MessagesScreen_set(shown, count);
+}
+
 // Passes a value to the screens that show it. Also called with the newest event of each type when a
 // screen opens, so only call functions here that set what a screen shows. They ignore closed screens.
 static void Show(const Event& event) {
@@ -174,6 +216,7 @@ static void Show(const Event& event) {
             // These show times without seconds, so once a minute is enough
             ui_TimezoneScreen_refresh();
             ui_ClockSettingsScreen_refresh();
+            Show_Mood();  // The date can be known now, or it can be another day
             break;
         case EVENT_BATTERY:
             ui_AboutScreen_set_battery(event.battery.percent);
@@ -189,6 +232,9 @@ static void Show(const Event& event) {
             ui_CoverFlowScreen_update_song();
             NowPlaying_Show();
             break;
+        case EVENT_MOOD:
+            Show_Mood();
+            break;
         case EVENT_SETTING:
             Show_Settings();
             break;
@@ -197,6 +243,9 @@ static void Show(const Event& event) {
             break;
         case EVENT_TODO:
             Show_Todos();
+            break;
+        case EVENT_MAILBOX:
+            Show_Mailbox();
             break;
         case EVENT_WIFI:
             Show_Wifi(event.wifi);
@@ -219,6 +268,7 @@ void ui_event_opened(void) {
     ui_AboutScreen_set_version(esp_app_get_description()->version);
     Show_Settings();
     NowPlaying_Show();  // Also before the player and the library have said anything
+    Show_Mood();  // Also if neither the mood service nor the clock has said anything
     Event event;
     if (!Events_Latest(EVENT_WIFI, &event)) {
         ui_QuickSettingsScreen_set_wifi(UI_QUICK_WIFI_DISCONNECTED);  // The Wi-Fi service did not start, or not yet
@@ -306,8 +356,8 @@ static void Show_Low_Battery() {
     }
 }
 
-// Tells the message how bright the screen is, and the relax session whether it is off. Not done when EVENT_SCREEN
-// arrives, because a full inbox may have dropped it
+// Tells the message and MessagesScreen how bright the screen is, and the relax session whether it is off. Not done when
+// EVENT_SCREEN arrives, because a full inbox may have dropped it
 static void Update_Light() {
     Event event;
     if (!Events_Latest(EVENT_SCREEN, &event)) {
@@ -325,6 +375,21 @@ static void Update_Light() {
             break;
     }
     ui_Relax_set_dark(event.screen == SCREEN_OFF);
+    ui_MessagesScreen_set_awake(event.screen == SCREEN_ACTIVE);
+}
+
+// Asks for a mood when the screen woke, if it is time to. Not while the user looks at moods already. If that is the
+// question itself, such as one that was left open yesterday, it stays as it is and counts as asked
+static void Ask_Mood() {
+    if (ui_is_open(&ui_MoodPickerScreen) || ui_is_open(&ui_MoodChartScreen)) {
+        return;
+    }
+    const bool busy =
+        ui_is_open(&ui_KeyboardScreen) || ui_is_open(&ui_MessageDialog) || ui_is_open(&ui_LowBatteryScreen) ||
+        ui_Relax_is_running();
+    if (Mood_Ask(busy) && !ui_is_open(&ui_MoodIntroScreen)) {
+        ui_open(&ui_MoodAskedScreen);
+    }
 }
 
 // The screensaver covers what is open when the display dims, and goes when it wakes. Only a change does either, so that a
@@ -339,6 +404,7 @@ static void Update_Screensaver() {
     seen = event.screen;
     if (seen == SCREEN_ACTIVE) {
         ui_close_screensaver();
+        Ask_Mood();
     } else if (seen == SCREEN_DIMMED) {
         ui_open(&ui_Screensaver);
     }

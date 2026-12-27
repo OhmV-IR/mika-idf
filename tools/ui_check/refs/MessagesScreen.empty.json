@@ -1,0 +1,64 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Mascot",
+      "type": "rounded-rectangle",
+      "box": [
+        248.62,
+        264.38,
+        55.12,
+        61.88
+      ]
+    },
+    {
+      "name": "ScreenTitle",
+      "type": "text-path",
+      "box": [
+        97.88,
+        19.12,
+        164.25,
+        100.12
+      ]
+    },
+    {
+      "name": "EmptyText",
+      "type": "text",
+      "box": [
+        87.75,
+        142.88,
+        187.88,
+        79.88
+      ]
+    },
+    {
+      "name": "SpeechText",
+      "type": "text",
+      "box": [
+        174.38,
+        218.25,
+        65.25,
+        61.88
+      ]
+    },
+    {
+      "name": "SpeechBubble",
+      "type": "rounded-rectangle",
+      "box": [
+        145.12,
+        209.25,
+        123.75,
+        84.38
+      ]
+    }
+  ]
+}

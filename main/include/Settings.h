@@ -152,6 +152,11 @@ inline TextSetting SETTING_ZONE_FOUND("zone_found", "", 64);
 
 // The time of day as 19:41 instead of 7:41 PM. It changes only how times are shown and picked
 inline BoolSetting SETTING_HOUR_24("hour_24", false);
+inline BoolSetting SETTING_ASK_MOOD("ask_mood", true);  // Whether the device asks for a mood by itself
+
+// The messages that the device leaves, see MailboxService.h, and when it says that it is bedtime
+inline BoolSetting SETTING_MESSAGES("messages", true);
+inline IntSetting SETTING_BEDTIME("bedtime", 20 * 60 + 30, 0, 24 * 60 - 1);  // Minutes since midnight, local time
 
 // ---------------------------------------
 

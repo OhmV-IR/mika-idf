@@ -13,6 +13,8 @@ static const ui_menu_entry_t ENTRIES[] = {
     {"Cover flow", "CoverFlowEntry", &ui_img_menu_cover_flow, &ui_CoverFlowScreen},
     {"To-do", "ToDoEntry", &ui_img_menu_todo, &ui_ToDoScreen},
     {"Settings", "SettingsEntry", &ui_img_menu_settings, &ui_SettingsScreen},
+    {"Mood", "MoodEntry", &ui_img_menu_mood, &ui_MoodIntroScreen},
+    {"Messages", "MessagesEntry", &ui_img_menu_messages, &ui_MessagesScreen},
     {"Relax", "RelaxEntry", &ui_img_menu_relax, &ui_RelaxStartScreen},
 };
 #define ENTRY_COUNT ((int)(sizeof(ENTRIES) / sizeof(ENTRIES[0])))
@@ -20,6 +22,8 @@ _Static_assert(sizeof(ENTRIES) / sizeof(ENTRIES[0]) <= PER_PAGE * PAGES, "Anothe
 
 static const ui_menu_entry_t * s_entries = ENTRIES;
 static int s_count = ENTRY_COUNT;
+
+static lv_obj_t * s_unread;  /* Valid only while a page is open. NULL if the page does not have the messages */
 
 #ifdef UI_SIM
 void ui_AppMenu_set_entries(const ui_menu_entry_t * entries, int count)
@@ -100,6 +104,44 @@ static void add_entry(lv_obj_t * screen, const ui_menu_entry_t * entry, int plac
     lv_obj_set_width(name, SIZE);
 }
 
+/* Figma 58774:1053, on the corner of the messages' circle, with a ring in the background's colour around it. Hidden until
+ * something is unread */
+static void add_unread(lv_obj_t * screen, int place)
+{
+    s_unread = add_plain(screen, (lv_coord_t)(101 + PITCH * (place % 3)), (lv_coord_t)(36 + PITCH * (place / 3)), 28, 28);
+    lv_obj_t * circle = add_plain(s_unread, 2, 2, 24, 24);
+    lv_obj_t * const round[] = {s_unread, circle};
+    for(int i = 0; i < 2; i++) {
+        lv_obj_set_style_radius(round[i], LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_color(round[i], i == 0 ? ui_colors.background : ui_colors.text_blue, 0);
+        lv_obj_set_style_bg_opa(round[i], LV_OPA_COVER, 0);
+    }
+    lv_obj_add_flag(s_unread, LV_OBJ_FLAG_HIDDEN);
+
+    /* Figma 58774:1054 */
+    lv_obj_t * number = ui_add_text(circle, &ui_style_text_label, "", 0, 3, 24, 18);
+    lv_obj_set_style_text_font(number, &ui_font_mogra_15, 0);
+    lv_obj_set_style_text_color(number, ui_colors.background, 0);
+    lv_obj_set_style_text_align(number, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_width(number, 24);
+}
+
+void ui_AppMenu_set_unread(int count)
+{
+    if(!(ui_is_open(&ui_AppMenuScreen) || ui_is_open(&ui_AppMenuPage2)) || !s_unread) return;
+    if(count <= 0) {
+        lv_obj_add_flag(s_unread, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+    lv_obj_t * circle = lv_obj_get_child(s_unread, 0);
+    lv_obj_t * number = lv_obj_get_child(circle, 0);
+    lv_label_set_text_fmt(lv_obj_get_child(number, 0), "%d", count);
+    if(!lv_obj_has_flag(s_unread, LV_OBJ_FLAG_HIDDEN)) return;
+    lv_obj_clear_flag(s_unread, LV_OBJ_FLAG_HIDDEN);
+    UI_NAME(circle, "UnreadCount");
+    UI_NAME(number, "UnreadNumber");
+}
+
 /* Figma 58757:776, PageDots. page counts from 0 */
 static void add_dots(lv_obj_t * screen, int page)
 {
@@ -116,8 +158,10 @@ static void add_dots(lv_obj_t * screen, int page)
 static void create(lv_obj_t * screen, int page)
 {
     UI_NAME(screen, "Background");
+    s_unread = NULL;
     for(int i = page * PER_PAGE; i < LV_MIN(s_count, (page + 1) * PER_PAGE); i++) {
         add_entry(screen, &s_entries[i], i - page * PER_PAGE);
+        if(s_entries[i].screen == &ui_MessagesScreen) add_unread(screen, i - page * PER_PAGE);
     }
     if(s_count > PER_PAGE) add_dots(screen, page);
 }
