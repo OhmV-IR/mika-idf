@@ -415,8 +415,9 @@ static void show_parts(void)
     }
     for(size_t i = 0; i < sizeof(s_decoration) / sizeof(s_decoration[0]); i++) set_hidden(s_decoration[i], !ready);
     for(size_t i = 0; i < sizeof(s_problem) / sizeof(s_problem[0]); i++) set_hidden(s_problem[i], ready);
-    /* Beside the cover, or above the title of a problem */
-    lv_obj_set_pos(s_timer_mark, ready ? 222 : 139, ready ? 73 : 28);
+    /* Beside the cover, or above the title of a problem. Leaves room for UnreadMark (Figma 58773:867), which goes above it
+     * and to its right */
+    lv_obj_set_pos(s_timer_mark, ready ? 222 : 122, ready ? 92 : 28);
 }
 
 static void show_problem(ui_music_t music)
@@ -528,7 +529,7 @@ static void create(lv_obj_t * screen)
     s_wifi = add_drawing(screen, 86, 59, 19, 14, draw_wifi);
     s_battery = add_drawing(screen, 110, 61, 20, 10, draw_battery);
 
-    /* Figma has the mark, 58753:680, but not on this frame, so ui-check must not look for its name */
+    /* Figma has the mark, 58753:680, but not on this frame */
     s_timer_mark = ui_TimerMark_create(screen);
 
     s_music = UI_MUSIC_READY;

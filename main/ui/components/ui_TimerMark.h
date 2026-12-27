@@ -4,7 +4,7 @@
  * It asks for the timer by itself, and hides while there is none.
  *
  *   lv_obj_t * mark = ui_TimerMark_create(screen);
- *   lv_obj_set_pos(mark, 222, 73);
+ *   lv_obj_set_pos(mark, 222, 92);
  */
 #pragma once
 

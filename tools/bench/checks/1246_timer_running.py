@@ -2,9 +2,6 @@ from device import CouldNotRun
 from runner import check
 
 MINUTES = 25
-# The middle of the mark on NowPlayingScreen, which has no name there, because the Figma frame lacks it. Without music on
-# the card it is at the top
-MARK = (263, 87)
 
 
 def stay_awake(board):
@@ -63,9 +60,7 @@ def need_songs(board):
         raise CouldNotRun(f"No music played. The SD card needs songs for {MINUTES} minutes")
 
 
-def leave_and_return(board, mark=MARK):
-    need_songs(board)
-    board.press("double")  # Stops them again
+def leave_and_return(board, mark="TimerMark"):
     start(board, 8)
     board.drag(80, 180, 280, 180)
     board.watch(1)
@@ -77,7 +72,7 @@ def leave_and_return(board, mark=MARK):
     board.tap("StopButton")
     board.wait_event("timer finished 8 0", 2)
     board.watch(1)
-    board.tap(*mark)
+    board.tap(mark)
     board.watch(0.8)
     screen = board.open()["screen"]
     board.expect(screen == "TimerRunningScreen", f"The mark opened {screen}")
@@ -88,7 +83,7 @@ def leave_and_return(board, mark=MARK):
 
 
 @check("It rings behind another screen, and the mark leads back to run it again",
-       must_fail=lambda board: leave_and_return(board, (175, 87)))
+       must_fail=lambda board: leave_and_return(board, "AlbumArt"))
 def mark(board):
     leave_and_return(board)
 

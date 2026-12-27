@@ -3630,7 +3630,7 @@ static void A_custom_timer_is_from_5_seconds_to_24_hours(void)
 
 #define TAP_TIMER_CANCEL() tap_at(118, 240)
 #define TAP_TIMER_MAIN()   tap_at(242, 240)
-#define TAP_TIMER_MARK()   tap_at(263, 87)
+#define TAP_TIMER_MARK()   tap_at(263, 106)
 
 /* The text of the label in the nth thing on TimerRunningScreen: 2 for the time, 3 for what is below it, and 4 and 5 for
  * the buttons, whose label is one deeper */

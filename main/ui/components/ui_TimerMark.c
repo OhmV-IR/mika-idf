@@ -38,7 +38,10 @@ static void update(lv_obj_t * mark)
         if(!lv_obj_has_flag(mark, LV_OBJ_FLAG_HIDDEN)) lv_obj_add_flag(mark, LV_OBJ_FLAG_HIDDEN);
         return;
     }
-    if(lv_obj_has_flag(mark, LV_OBJ_FLAG_HIDDEN)) lv_obj_clear_flag(mark, LV_OBJ_FLAG_HIDDEN);
+    if(lv_obj_has_flag(mark, LV_OBJ_FLAG_HIDDEN)) {
+        lv_obj_clear_flag(mark, LV_OBJ_FLAG_HIDDEN);
+        UI_NAME(mark, "TimerMark");  /* Only now, because the frames of the screens do not have it */
+    }
 
     lv_obj_t * ring = lv_obj_get_child(mark, RING);
     const uint16_t angle = (uint16_t)ui_timer_angle(&timer);
@@ -78,6 +81,7 @@ lv_obj_t * ui_TimerMark_create(lv_obj_t * parent)
     lv_obj_t * mark = lv_obj_create(parent);
     lv_obj_remove_style_all(mark);
     lv_obj_clear_flag(mark, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(mark, LV_OBJ_FLAG_HIDDEN);
     lv_obj_set_size(mark, WIDTH, HEIGHT);
     lv_obj_set_ext_click_area(mark, REACH);
     lv_obj_set_style_radius(mark, LV_RADIUS_CIRCLE, 0);

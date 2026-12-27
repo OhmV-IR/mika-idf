@@ -78,7 +78,8 @@ they get their own screens.
 - Shared components, below the screens on the page: `CheckRow` (58698:324) for lists with ticks, `Keyboard` (58698:452) and
   `VerticalSlider` (58698:526).
 - While there is a timer, `NowPlayingScreen` shows `TimerMark` (58753:680): a small ring and the time left. A tap opens
-  `TimerRunningScreen`. In LVGL: `ui_TimerMark.h`. Figma does not say where it goes: it is right of the cover.
+  `TimerRunningScreen`. In LVGL: `ui_TimerMark.h`. Figma does not say where it goes: it is right of the cover, below
+  the place of `UnreadMark` (58773:867).
 - Settings pages are lists of `SettingsRow` (58716:282), which has the styles `open`, `switch`, `slider` and `value`. Its
   description in Figma gives the sizes and says how rows move at the round edge. In LVGL: `ui_SettingsList.h`.
 - The radio, playing and stop icons are the components `Icon/radio` (58756:646), `Icon/playing` (58756:649) and `Icon/stop`
