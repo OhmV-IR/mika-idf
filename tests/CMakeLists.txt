@@ -225,6 +225,12 @@ target_include_directories(cover_flow_tests PRIVATE "${MAIN}/include" fakes fake
 target_compile_options(cover_flow_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4$<SEMICOLON>/utf-8,-Wall>)
 add_test(NAME cover_flow_tests COMMAND cover_flow_tests)
 
+# The songs of LibraryScreen, with a pretend library and player
+add_executable(song_list_tests song_list_tests.cpp "${MAIN}/impl/SongList.cpp")
+target_include_directories(song_list_tests PRIVATE "${MAIN}/include" fakes fakes/library)
+target_compile_options(song_list_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4$<SEMICOLON>/utf-8,-Wall>)
+add_test(NAME song_list_tests COMMAND song_list_tests)
+
 # Alarms and the timer: when they ring, with pretend time and time zone, and the service, with a pretend speaker, player,
 # radio, screen and storage
 add_executable(alarm_tests alarm_tests.cpp "${MAIN}/impl/AlarmService.cpp" "${MAIN}/impl/AlarmLogic.cpp"

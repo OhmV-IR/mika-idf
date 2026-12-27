@@ -725,6 +725,16 @@ static void Test_Stop_After_Song() {
     Player_StopAfterSong(true);
     End_Song();  // The last one
     CHECK(Is(PLAYER_STOPPED, 1) && !Player_StopsAfterSong());
+
+    // As LibraryScreen starts songs. It holds for another one that is chosen meanwhile, and "Play next" waits after it
+    Player_Play(LIBRARY_ALL_SONGS, 4);
+    CHECK(Is(PLAYER_PLAYING, 4));
+    Player_StopAfterSong(true);
+    Player_Play(LIBRARY_ALL_SONGS, 2);
+    Player_PlayNext(7);
+    CHECK(Is(PLAYER_PLAYING, 2) && Player_StopsAfterSong());
+    End_Song_And_Stop();
+    CHECK(Is(PLAYER_PAUSED, 7) && At(0) && !Player_StopsAfterSong());
 }
 
 static void Test_Pause_All() {

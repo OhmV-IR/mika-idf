@@ -1,0 +1,614 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Title",
+      "type": "text",
+      "box": [
+        60.0,
+        22.0,
+        240.0,
+        27.0
+      ]
+    },
+    {
+      "name": "LetterGrid",
+      "type": "frame",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "LetterOther",
+      "type": "frame",
+      "box": [
+        86.0,
+        58.0,
+        44.0,
+        44.0
+      ]
+    },
+    {
+      "name": "LetterLabel",
+      "type": "text",
+      "box": [
+        86.0,
+        68.0,
+        44.0,
+        24.0
+      ]
+    },
+    {
+      "name": "LetterA",
+      "type": "frame",
+      "box": [
+        134.0,
+        58.0,
+        44.0,
+        44.0
+      ]
+    },
+    {
+      "name": "LetterLabel #2",
+      "type": "text",
+      "box": [
+        134.0,
+        68.0,
+        44.0,
+        24.0
+      ]
+    },
+    {
+      "name": "LetterB",
+      "type": "frame",
+      "box": [
+        182.0,
+        58.0,
+        44.0,
+        44.0
+      ]
+    },
+    {
+      "name": "LetterLabel #3",
+      "type": "text",
+      "box": [
+        182.0,
+        68.0,
+        44.0,
+        24.0
+      ]
+    },
+    {
+      "name": "LetterC",
+      "type": "frame",
+      "box": [
+        230.0,
+        58.0,
+        44.0,
+        44.0
+      ]
+    },
+    {
+      "name": "LetterLabel #4",
+      "type": "text",
+      "box": [
+        230.0,
+        68.0,
+        44.0,
+        24.0
+      ]
+    },
+    {
+      "name": "LetterD",
+      "type": "frame",
+      "box": [
+        38.0,
+        106.0,
+        44.0,
+        44.0
+      ]
+    },
+    {
+      "name": "LetterLabel #5",
+      "type": "text",
+      "box": [
+        38.0,
+        116.0,
+        44.0,
+        24.0
+      ]
+    },
+    {
+      "name": "LetterE",
+      "type": "frame",
+      "box": [
+        86.0,
+        106.0,
+        44.0,
+        44.0
+      ]
+    },
+    {
+      "name": "LetterLabel #6",
+      "type": "text",
+      "box": [
+        86.0,
+        116.0,
+        44.0,
+        24.0
+      ]
+    },
+    {
+      "name": "LetterF",
+      "type": "frame",
+      "box": [
+        134.0,
+        106.0,
+        44.0,
+        44.0
+      ]
+    },
+    {
+      "name": "LetterLabel #7",
+      "type": "text",
+      "box": [
+        134.0,
+        116.0,
+        44.0,
+        24.0
+      ]
+    },
+    {
+      "name": "LetterG",
+      "type": "frame",
+      "box": [
+        182.0,
+        106.0,
+        44.0,
+        44.0
+      ]
+    },
+    {
+      "name": "LetterLabel #8",
+      "type": "text",
+      "box": [
+        182.0,
+        116.0,
+        44.0,
+        24.0
+      ]
+    },
+    {
+      "name": "LetterH",
+      "type": "frame",
+      "box": [
+        230.0,
+        106.0,
+        44.0,
+        44.0
+      ]
+    },
+    {
+      "name": "LetterLabel #9",
+      "type": "text",
+      "box": [
+        230.0,
+        116.0,
+        44.0,
+        24.0
+      ]
+    },
+    {
+      "name": "LetterI",
+      "type": "frame",
+      "box": [
+        278.0,
+        106.0,
+        44.0,
+        44.0
+      ]
+    },
+    {
+      "name": "LetterLabel #10",
+      "type": "text",
+      "box": [
+        278.0,
+        116.0,
+        44.0,
+        24.0
+      ]
+    },
+    {
+      "name": "LetterJ",
+      "type": "frame",
+      "box": [
+        38.0,
+        154.0,
+        44.0,
+        44.0
+      ]
+    },
+    {
+      "name": "LetterLabel #11",
+      "type": "text",
+      "box": [
+        38.0,
+        164.0,
+        44.0,
+        24.0
+      ]
+    },
+    {
+      "name": "LetterK",
+      "type": "frame",
+      "box": [
+        86.0,
+        154.0,
+        44.0,
+        44.0
+      ]
+    },
+    {
+      "name": "LetterLabel #12",
+      "type": "text",
+      "box": [
+        86.0,
+        164.0,
+        44.0,
+        24.0
+      ]
+    },
+    {
+      "name": "LetterL",
+      "type": "frame",
+      "box": [
+        134.0,
+        154.0,
+        44.0,
+        44.0
+      ]
+    },
+    {
+      "name": "LetterLabel #13",
+      "type": "text",
+      "box": [
+        134.0,
+        164.0,
+        44.0,
+        24.0
+      ]
+    },
+    {
+      "name": "LetterM",
+      "type": "frame",
+      "box": [
+        182.0,
+        154.0,
+        44.0,
+        44.0
+      ]
+    },
+    {
+      "name": "LetterLabel #14",
+      "type": "text",
+      "box": [
+        182.0,
+        164.0,
+        44.0,
+        24.0
+      ]
+    },
+    {
+      "name": "LetterN",
+      "type": "frame",
+      "box": [
+        230.0,
+        154.0,
+        44.0,
+        44.0
+      ]
+    },
+    {
+      "name": "LetterLabel #15",
+      "type": "text",
+      "box": [
+        230.0,
+        164.0,
+        44.0,
+        24.0
+      ]
+    },
+    {
+      "name": "LetterO",
+      "type": "frame",
+      "box": [
+        278.0,
+        154.0,
+        44.0,
+        44.0
+      ]
+    },
+    {
+      "name": "LetterLabel #16",
+      "type": "text",
+      "box": [
+        278.0,
+        164.0,
+        44.0,
+        24.0
+      ]
+    },
+    {
+      "name": "LetterP",
+      "type": "frame",
+      "box": [
+        38.0,
+        202.0,
+        44.0,
+        44.0
+      ]
+    },
+    {
+      "name": "LetterLabel #17",
+      "type": "text",
+      "box": [
+        38.0,
+        212.0,
+        44.0,
+        24.0
+      ]
+    },
+    {
+      "name": "LetterQ",
+      "type": "frame",
+      "box": [
+        86.0,
+        202.0,
+        44.0,
+        44.0
+      ]
+    },
+    {
+      "name": "LetterLabel #18",
+      "type": "text",
+      "box": [
+        86.0,
+        212.0,
+        44.0,
+        24.0
+      ]
+    },
+    {
+      "name": "LetterR",
+      "type": "frame",
+      "box": [
+        134.0,
+        202.0,
+        44.0,
+        44.0
+      ]
+    },
+    {
+      "name": "LetterLabel #19",
+      "type": "text",
+      "box": [
+        134.0,
+        212.0,
+        44.0,
+        24.0
+      ]
+    },
+    {
+      "name": "LetterS",
+      "type": "frame",
+      "box": [
+        182.0,
+        202.0,
+        44.0,
+        44.0
+      ]
+    },
+    {
+      "name": "LetterLabel #20",
+      "type": "text",
+      "box": [
+        182.0,
+        212.0,
+        44.0,
+        24.0
+      ]
+    },
+    {
+      "name": "LetterT",
+      "type": "frame",
+      "box": [
+        230.0,
+        202.0,
+        44.0,
+        44.0
+      ]
+    },
+    {
+      "name": "LetterLabel #21",
+      "type": "text",
+      "box": [
+        230.0,
+        212.0,
+        44.0,
+        24.0
+      ]
+    },
+    {
+      "name": "LetterU",
+      "type": "frame",
+      "box": [
+        278.0,
+        202.0,
+        44.0,
+        44.0
+      ]
+    },
+    {
+      "name": "LetterLabel #22",
+      "type": "text",
+      "box": [
+        278.0,
+        212.0,
+        44.0,
+        24.0
+      ]
+    },
+    {
+      "name": "LetterV",
+      "type": "frame",
+      "box": [
+        38.0,
+        250.0,
+        44.0,
+        44.0
+      ]
+    },
+    {
+      "name": "LetterLabel #23",
+      "type": "text",
+      "box": [
+        38.0,
+        260.0,
+        44.0,
+        24.0
+      ]
+    },
+    {
+      "name": "LetterW",
+      "type": "frame",
+      "box": [
+        86.0,
+        250.0,
+        44.0,
+        44.0
+      ]
+    },
+    {
+      "name": "LetterLabel #24",
+      "type": "text",
+      "box": [
+        86.0,
+        260.0,
+        44.0,
+        24.0
+      ]
+    },
+    {
+      "name": "LetterX",
+      "type": "frame",
+      "box": [
+        134.0,
+        250.0,
+        44.0,
+        44.0
+      ]
+    },
+    {
+      "name": "LetterLabel #25",
+      "type": "text",
+      "box": [
+        134.0,
+        260.0,
+        44.0,
+        24.0
+      ]
+    },
+    {
+      "name": "LetterY",
+      "type": "frame",
+      "box": [
+        182.0,
+        250.0,
+        44.0,
+        44.0
+      ]
+    },
+    {
+      "name": "LetterLabel #26",
+      "type": "text",
+      "box": [
+        182.0,
+        260.0,
+        44.0,
+        24.0
+      ]
+    },
+    {
+      "name": "LetterZ",
+      "type": "frame",
+      "box": [
+        230.0,
+        250.0,
+        44.0,
+        44.0
+      ]
+    },
+    {
+      "name": "LetterLabel #27",
+      "type": "text",
+      "box": [
+        230.0,
+        260.0,
+        44.0,
+        24.0
+      ]
+    },
+    {
+      "name": "LetterAfterZ",
+      "type": "frame",
+      "box": [
+        278.0,
+        250.0,
+        44.0,
+        44.0
+      ]
+    },
+    {
+      "name": "LetterLabel #28",
+      "type": "text",
+      "box": [
+        278.0,
+        260.0,
+        44.0,
+        24.0
+      ]
+    },
+    {
+      "name": "CancelButton",
+      "type": "frame",
+      "box": [
+        130.0,
+        306.0,
+        100.0,
+        40.0
+      ]
+    },
+    {
+      "name": "CancelLabel",
+      "type": "text",
+      "box": [
+        130.0,
+        314.0,
+        100.0,
+        24.0
+      ]
+    }
+  ]
+}

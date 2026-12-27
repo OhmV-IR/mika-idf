@@ -355,6 +355,48 @@
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58764:842"
       }
+    },
+    "LibraryScreen": {
+      "list": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58759:744"
+      },
+      "scrolled": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58764:786"
+      },
+      "folder": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58764:814"
+      },
+      "scanning-list": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58759:773"
+      },
+      "scanning": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58759:800"
+      },
+      "empty": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58759:805"
+      },
+      "letters": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58759:812"
+      },
+      "actions": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58759:872"
+      }
     }
   }
 }

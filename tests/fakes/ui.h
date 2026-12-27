@@ -196,5 +196,9 @@ void ui_RingingScreen_show(const ui_ringing_t* ringing);
 void ui_event_ringing_stop();
 void ui_event_ringing_snooze();
 
+extern const ui_screen_t ui_LibraryScreen;
+void ui_LibraryScreen_update(bool scanning);
+void ui_LibraryScreen_set_playing(uint32_t song);
+
 extern const ui_screen_t ui_LowBatteryScreen;
 bool ui_LowBatteryScreen_open(int percent, bool shutting_down, void (*closed)());
