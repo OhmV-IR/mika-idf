@@ -550,7 +550,8 @@ def test_a_build_leaves_no_changes():
         lock.write_bytes(before)
         with contextlib.suppress(KeyError), firmware.unchanged(lock):
             firmware.point_lock_here(lock, Path(r"D:\here"))
-            assert lock.read_bytes() == before.replace(rb"C:\Users\x\mika", rb"D:\here")
+            here = os.sep.encode().join([rb"D:\here", b"components", b"cbor"])
+        assert lock.read_bytes() == before.replace(rb"C:\Users\x\mika\components\cbor", here)
             raise KeyError
         assert lock.read_bytes() == before
 
