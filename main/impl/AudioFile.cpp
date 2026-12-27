@@ -78,6 +78,10 @@ static std::atomic<uint32_t> s_file_paused = 0;  // The attempt that is held, or
 static std::optional<CardUse> s_card_use;          // While a file is open. Used by the file task only
 static std::atomic<bool> s_skipping = false;  // The decoder's sound is thrown away until it has jumped to the start
 
+// The slow fade of files and streams: when it began, and how long it takes, in milliseconds. 0 while there is none
+static std::atomic<uint32_t> s_fade_from = 0;
+static std::atomic<uint32_t> s_fade_over = 0;
+
 // The jump to where a file is to begin. Used by the file task only
 static constexpr std::chrono::seconds JUMP_WITHIN(10);  // Long tags take a while to read before it can
 static std::string s_jump_path;
@@ -85,6 +89,12 @@ static uint32_t s_jump_ms = 0;
 static uint32_t s_jump_seconds = 0;
 static std::chrono::steady_clock::time_point s_jump_until;
 static bool s_jumping = false;  // The library was told, and does it in the next loop()
+
+// Counts up all the time, and begins anew after 49 days
+static uint32_t Now_Ms() {
+    return static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                     std::chrono::steady_clock::now().time_since_epoch()).count());
+}
 
 // ---- Called by the library's task ----
 
@@ -403,6 +413,20 @@ class DecodedSource final : public AudioSource {
             return finished;
         }
 
+        float Fade() override {
+            const uint32_t over = s_fade_over;
+            if (over == 0) {
+                return 1;
+            }
+            const uint32_t passed = Now_Ms() - s_fade_from;
+            if (passed >= over) {
+                return 0;
+            }
+            // The square makes it sound even, as in Audio_Gain
+            const float left = 1 - static_cast<float>(passed) / static_cast<float>(over);
+            return left * left;
+        }
+
     private:
         bool Paused() const { return !stream && s_file_paused != 0 && s_file_paused == s_file_attempt; }
 
@@ -426,6 +450,16 @@ class DecodedSource final : public AudioSource {
 
 static DecodedSource s_source(false, ENOUGH_BYTES);
 static DecodedSource s_stream_source(true, STREAM_ENOUGH_BYTES);
+
+void AudioFile_FadeOut(std::chrono::milliseconds over) {
+    s_fade_over = 0;  // While s_fade_from changes
+    s_fade_from = Now_Ms();
+    s_fade_over = static_cast<uint32_t>(std::max<int64_t>(over.count(), 1));
+}
+
+void AudioFile_EndFade() {
+    s_fade_over = 0;
+}
 
 AudioSource& AudioFile_Stream() {
     return s_stream_source;

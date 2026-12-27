@@ -19,6 +19,8 @@ class WifiLogic {
         void Join(const WifiNetwork& network, Time now);
         void Cancel(Time now);
         void Scan() { scan_wanted = true; }
+        // Makes this network whenever no saved one can be joined. Without a name: not any more
+        void Hotspot(const WifiNetwork& network, Time now);
 
         // What the driver reports. See WifiDriver.h
         void Scanned(const std::vector<WifiFound>* new_found, Time now);  // Null if the scan failed
@@ -50,6 +52,7 @@ class WifiLogic {
             CHECKING,    // Is there internet?
             ONLINE,
             OFFLINE,     // Joined, but without internet
+            HOTSPOT,     // The device's own network is on
         };
 
         bool Joining() const { return status.asked && status.state == WIFI_CONNECTING; }
@@ -65,6 +68,8 @@ class WifiLogic {
         void Check(Time now);
         void Conclude(bool online, Time now);
         void Start_Scan(Time now);
+        void Start_Hotspot(Time now);
+        void End_Hotspot(Time now);
 
         Phase phase = Phase::RESTING;
         Time deadline = {};  // When the phase ends if nothing happens
@@ -81,6 +86,10 @@ class WifiLogic {
         size_t checks_offline = 0;
         uint32_t check = 0;
         Time joined_at = {};
+
+        WifiNetwork hotspot;                   // To make when nothing can be joined. No name if that is not wanted
+        Time hotspot_retry = Time::max();      // When to try again to turn it off
+        bool hotspot_next = false;             // The search for something to join was in vain
 
         bool scan_wanted = false;
         bool scanning = false;

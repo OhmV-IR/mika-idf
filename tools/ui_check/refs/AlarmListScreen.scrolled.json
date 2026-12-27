@@ -1,0 +1,114 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "List",
+      "type": "frame",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Title",
+      "type": "text",
+      "box": [
+        60.0,
+        -130.0,
+        240.0,
+        34.0
+      ]
+    },
+    {
+      "name": "NextAlarm",
+      "type": "text",
+      "box": [
+        60.0,
+        -97.0,
+        240.0,
+        18.0
+      ]
+    },
+    {
+      "name": "AlarmRow",
+      "type": "instance",
+      "box": [
+        108.0,
+        -72.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "AlarmRow #2",
+      "type": "instance",
+      "box": [
+        108.0,
+        -8.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "AlarmRow #3",
+      "type": "instance",
+      "box": [
+        44.0,
+        56.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "AlarmRow #4",
+      "type": "instance",
+      "box": [
+        44.0,
+        120.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "AlarmRow #5",
+      "type": "instance",
+      "box": [
+        44.0,
+        184.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "AddButton",
+      "type": "frame",
+      "box": [
+        105.0,
+        256.0,
+        150.0,
+        48.0
+      ]
+    },
+    {
+      "name": "AddLabel",
+      "type": "text",
+      "box": [
+        105.0,
+        268.0,
+        150.0,
+        24.0
+      ]
+    }
+  ]
+}

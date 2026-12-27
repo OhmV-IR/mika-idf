@@ -7,6 +7,7 @@
  * Opening a screen deletes the one before it. An overlay is shown on top of a screen, which stays.
  * A message is shown on top of both, needs about 1 KB, and leaves them as they are.
  * The screensaver also leaves them as they are, and is below a message.
+ * RingingScreen leaves all of these as they are, and is above them.
  *
  * Call these from the UI task only.
  */
@@ -18,7 +19,7 @@
 extern "C" {
 #endif
 
-typedef struct {
+typedef struct ui_screen {
     const char * name;                /* The Figma frame, such as "ClockScreen" */
 
     /* Adds the content to an empty 360 x 360 object with the background colour. */
@@ -33,11 +34,16 @@ typedef struct {
      * lv_obj_clear_flag(widget, LV_OBJ_FLAG_GESTURE_BUBBLE); */
     bool (*swipe)(lv_dir_t direction);
 
+    /* Optional: another screen to open in its place now, or NULL for this one. ui_open_over does not ask. */
+    const struct ui_screen * (*instead)(void);
+
     bool overlay;                     /* Shown on top of the current screen, and closed by swiping up */
     bool message;                     /* On top of the screen and the overlay, one at a time. Only for ui_MessageDialog
                                        * and ui_LowBatteryScreen */
     bool screensaver;                 /* Covers the screen and the overlay, which stay as they are, and stays below a
                                        * message. Appears at once. Only for ui_Screensaver */
+    bool ringing;                     /* Covers everything, also what opens later, and leaves it all as it is. Appears at
+                                       * once, and no swipe closes it. Only for ui_RingingScreen */
 } ui_screen_t;
 
 /* Opens a screen or overlay, sliding it in. A screen that is already in the history goes back to it. */
@@ -63,6 +69,10 @@ void ui_close_message(void);
 /* Removes the screensaver, if it is there. What it covered is as it was left. ui_back() does not do this: a screen below
  * it that goes back by itself must go back, not uncover itself. */
 void ui_close_screensaver(void);
+
+/* Removes RingingScreen, if it is there. What it covered is as it was left, or as it has changed since. Only
+ * ui_RingingScreen_show and tools that show another screen call this. */
+void ui_close_ringing(void);
 
 /* True while an overlay is on top of the screen. ui_back() then closes that, and not the screen. */
 bool ui_has_overlay(void);

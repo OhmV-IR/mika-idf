@@ -3,6 +3,7 @@
 #include "sdkconfig.h"
 
 #if CONFIG_BENCH
+#include <algorithm>
 #include <cinttypes>
 #include <cstdint>
 #include <cstdio>
@@ -17,12 +18,14 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#include "AlarmService.h"
 #include "BenchDevices.h"
 #include "BenchLogic.h"
 #include "Events.h"
 #include "Settings.h"
 #include "TimeZoneService.h"
 #include "Touch_CST816.h"
+#include "UploadService.h"
 #include "UsbCommands.h"
 #include "ui.h"
 #include "ui_bench.h"
@@ -49,6 +52,7 @@ static const KnownSetting SETTINGS[] = {
     Known<SETTING_DIM_AFTER>("dim_after"),
     Known<SETTING_OFF_AFTER>("off_after"),
     Known<SETTING_HOUR_24>("hour_24"),
+    Known<SETTING_TIMER_CUSTOM>("timer_custom"),
 };
 
 static FakeTouch s_touch;
@@ -104,18 +108,42 @@ static BenchAnswer Stacks(const BenchWords&) {
 }
 
 static BenchAnswer Open(const BenchWords&) {
-    const char* names[3] = {};
+    const char* names[4] = {};
     UsbCommands_OnUi([&] { ui_bench_open(names); });
     for (const char*& name : names) {
         name = name == nullptr ? "-" : name;
     }
-    return {true, Bench_Format("screen=%s overlay=%s message=%s", names[0], names[1], names[2])};
+    return {true, Bench_Format("screen=%s overlay=%s message=%s ringing=%s", names[0], names[1], names[2], names[3])};
 }
 
 static BenchAnswer Show_Screen(const BenchWords& words) {
     bool shown = false;
     UsbCommands_OnUi([&] { shown = ui_show_screen(words[1].c_str()); });
     return {shown, shown ? "" : "there is no such screen"};
+}
+
+// What a label shows, on one line
+static BenchAnswer Text(const BenchWords& words) {
+    BenchAnswer answer = {false, "no open screen has a label with this name"};
+    UsbCommands_OnUi([&] {
+        lv_obj_t* const obj = ui_bench_find(words[1].c_str());
+        if (obj != nullptr && lv_obj_check_type(obj, &lv_label_class)) {
+            answer = {true, lv_label_get_text(obj)};
+        }
+    });
+    std::replace(answer.text.begin(), answer.text.end(), '\n', ' ');
+    return answer;
+}
+
+// The PIN and password are new each time and gone once uploads are off, so they may be in a log
+static BenchAnswer Upload_Page(const BenchWords&) {
+    static const char* const STATE[] = {"off", "starting", "on", "failed"};
+    const UploadInfo info = Upload_Info();
+    return {true, Bench_Format("state=%s hotspot=%d address=%s pin=%s network=%s password=%s receiving=%d received=%" PRIu32
+                               " size=%" PRIu32 " files=%" PRIu32 " idle=%" PRIu32,
+                               STATE[info.status.state], info.hotspot ? 1 : 0, info.address.c_str(), info.pin.c_str(),
+                               info.network.c_str(), info.password.c_str(), info.status.receiving ? 1 : 0,
+                               info.status.received, info.status.size, info.status.files, Upload_IdleSeconds())};
 }
 
 // ---- Touching ----
@@ -252,6 +280,58 @@ static BenchAnswer Zone(const BenchWords& words) {
     return {true, Bench_Format("automatic=%d zone=%s", choice.automatic ? 1 : 0, choice.zone.c_str())};
 }
 
+// ---- What rings, and uploads ----
+
+// timer <seconds> starts it, and timer 0 cancels it
+static BenchAnswer Timer(const BenchWords& words) {
+    int32_t seconds = 0;
+    if (!Bench_Number(words[1], &seconds) || seconds < 0) {
+        return {false, "how many seconds?"};
+    }
+    if (seconds == 0) {
+        Timer_Cancel();
+        return {true, ""};
+    }
+    return {Timer_Start((uint32_t)seconds), ""};
+}
+
+// sleep <seconds>, or sleep song. timer 0 cancels it too
+static BenchAnswer Sleep(const BenchWords& words) {
+    if (words[1] == "song") {
+        return {SleepTimer_StartForSong(), "no song plays"};
+    }
+    int32_t seconds = 0;
+    if (!Bench_Number(words[1], &seconds) || seconds < 0) {
+        return {false, "sleep <seconds>, or sleep song"};
+    }
+    return {SleepTimer_Start((uint32_t)seconds), ""};
+}
+
+// alarm <hour> <minute> adds one that rings once. It stays, so a check that uses it starts fresh
+static BenchAnswer Alarm_Command(const BenchWords& words) {
+    int32_t hour = 0, minute = 0;
+    if (!Bench_Number(words[1], &hour) || !Bench_Number(words[2], &minute)) {
+        return {false, "alarm <hour> <minute>"};
+    }
+    const AlarmResult result = Alarm_Add(hour, minute, 0);
+    return {result == ALARM_OK, Bench_Format("result=%d", (int)result)};
+}
+
+// upload on, upload off, or upload: how it is. The PIN is only good until uploads are turned off
+static BenchAnswer Upload(const BenchWords& words) {
+    if (words.size() == 2 && words[1] == "on") {
+        Upload_TurnOn();
+    } else if (words.size() == 2 && words[1] == "off") {
+        Upload_TurnOff();
+    } else if (words.size() != 1) {
+        return {false, "upload, upload on, or upload off"};
+    }
+    const UploadInfo info = Upload_Info();
+    return {true, Bench_Format("state=%d receiving=%d received=%" PRIu32 " files=%" PRIu32 " pin=%s address=%s",
+                               (int)info.status.state, info.status.receiving ? 1 : 0, info.status.received, info.status.files,
+                               info.pin.empty() ? "-" : info.pin.c_str(), info.address.empty() ? "-" : info.address.c_str())};
+}
+
 // ---- Events ----
 
 static bool s_events_on = false;
@@ -284,8 +364,9 @@ static std::string Describe(const Event& event) {
         case EVENT_ANSWER:
             return Bench_Format("answer %d", event.answer.confirmed ? 1 : 0);
         case EVENT_WIFI:
-            return Bench_Format("wifi %s%s%s", WIFI[event.wifi.state], event.wifi.state == WIFI_FAILED ? " " : "",
-                          event.wifi.state == WIFI_FAILED ? FAILURE[event.wifi.failure] : "");
+            return Bench_Format("wifi %s%s%s%s", WIFI[event.wifi.state], event.wifi.state == WIFI_FAILED ? " " : "",
+                          event.wifi.state == WIFI_FAILED ? FAILURE[event.wifi.failure] : "",
+                          event.wifi.hotspot ? " hotspot" : "");
         case EVENT_WIFI_LIST:
             return Bench_Format("wifi_list %d", event.wifi_list.scanning ? 1 : 0);
 #if __has_include("InputService.h")
@@ -298,6 +379,10 @@ static std::string Describe(const Event& event) {
         case EVENT_STORAGE:
             return Bench_Format("storage card=%d internal=%d", event.storage.card, event.storage.internal_ready);
 #endif
+        case EVENT_TIMER: {
+            static const char* const TIMER[] = {"idle", "running", "paused", "ringing", "finished"};
+            return Bench_Format("timer %s %" PRIu32 " %" PRIu32, TIMER[event.timer.state], event.timer.seconds, event.timer.left);
+        }
         default:
             return "";
     }
@@ -305,7 +390,7 @@ static std::string Describe(const Event& event) {
 
 void Bench_SendEvents() {
     static EventInbox inbox("Bench", {EVENT_BATTERY, EVENT_CLOCK, EVENT_SETTING, EVENT_SCREEN, EVENT_MESSAGE, EVENT_ANSWER,
-                                      EVENT_WIFI, EVENT_WIFI_LIST, EVENT_CLOCK_CHANGE,
+                                      EVENT_WIFI, EVENT_WIFI_LIST, EVENT_CLOCK_CHANGE, EVENT_TIMER,
 #if __has_include("InputService.h")
                                       EVENT_BUTTON,
 #endif
@@ -353,10 +438,18 @@ static BenchAnswer Spin(const BenchWords& words) {
     return {started == pdPASS, ""};
 }
 
-// Takes some of LVGL's memory twice a second
-static BenchAnswer Leak(const BenchWords&) {
-    UsbCommands_OnUi([] {
-        lv_timer_create([](lv_timer_t*) { lv_mem_alloc(16); }, 500, nullptr);
+// Takes some of LVGL's memory twice a second, or with "internal", of the internal memory that everything shares
+static BenchAnswer Leak(const BenchWords& words) {
+    const bool internal = words.size() == 2;
+    if (internal && words[1] != "internal") {
+        return {false, "leak, or leak internal"};
+    }
+    UsbCommands_OnUi([&] {
+        if (internal) {
+            lv_timer_create([](lv_timer_t*) { heap_caps_malloc(64, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT); }, 500, nullptr);
+        } else {
+            lv_timer_create([](lv_timer_t*) { lv_mem_alloc(16); }, 500, nullptr);
+        }
     });
     return {true, ""};
 }
@@ -373,6 +466,8 @@ static struct {
     {"open", 0, 0, Open},              // Which screen, overlay and message are open
     {"screen", 1, 1, Show_Screen},     // screen <name>: opens it, without sliding
     {"where", 1, 1, Where},            // where <layer>
+    {"text", 1, 1, Text},              // text <layer>: what a label shows
+    {"upload_page", 0, 0, Upload_Page},  // If the upload page is on, how to reach it, and the file that arrives
     {"tap", 1, 2, Tap},                // tap <layer>, or tap <x> <y>
     {"hold", 2, 3, Hold},              // hold <ms> <layer>, or hold <ms> <x> <y>
     {"drag", 5, 5, Drag_Command},      // drag <from x> <from y> <to x> <to y> <ms>
@@ -392,8 +487,12 @@ static struct {
     {"clock", 0, 2, Bench_Clock},      // The time. clock set <seconds since 1970>: as by hand. clock forget: the clock chip
                                        // loses the time, as without power, but the device still has it until it restarts
     {"zone", 0, 1, Zone},              // The time zone. zone <name>: as chosen by hand. zone auto
+    {"timer", 1, 1, Timer},            // timer <seconds>: starts the timer. timer 0: cancels it
+    {"sleep", 1, 1, Sleep},            // sleep <seconds>: starts a timer that stops the music. sleep song: after the song
+    {"alarm", 2, 2, Alarm_Command},    // alarm <hour> <minute>: rings once
+    {"upload", 0, 1, Upload},          // upload on, upload off, or upload: how it is, with the PIN and the address
     {"crash", 0, 0, Crash},
-    {"leak", 0, 0, Leak},
+    {"leak", 0, 1, Leak},              // leak, or leak internal
     {"spin", 1, 1, Spin},              // spin <ms>: the watchdog complains after 5 seconds
 };
 

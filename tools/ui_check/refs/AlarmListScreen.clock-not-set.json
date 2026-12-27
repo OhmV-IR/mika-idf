@@ -1,0 +1,74 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Title",
+      "type": "text",
+      "box": [
+        60.0,
+        15.0,
+        240.0,
+        34.0
+      ]
+    },
+    {
+      "name": "ClockTime",
+      "type": "text",
+      "box": [
+        60.0,
+        62.0,
+        240.0,
+        48.0
+      ]
+    },
+    {
+      "name": "Message",
+      "type": "text",
+      "box": [
+        40.0,
+        126.0,
+        280.0,
+        81.0
+      ]
+    },
+    {
+      "name": "MainButton",
+      "type": "frame",
+      "box": [
+        90.0,
+        232.0,
+        180.0,
+        48.0
+      ]
+    },
+    {
+      "name": "MainLabel",
+      "type": "text",
+      "box": [
+        90.0,
+        244.0,
+        180.0,
+        24.0
+      ]
+    },
+    {
+      "name": "Mascot",
+      "type": "rounded-rectangle",
+      "box": [
+        160.0,
+        296.0,
+        40.0,
+        45.0
+      ]
+    }
+  ]
+}

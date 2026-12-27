@@ -153,6 +153,9 @@ inline TextSetting SETTING_ZONE_FOUND("zone_found", "", 64);
 // The time of day as 19:41 instead of 7:41 PM. It changes only how times are shown and picked
 inline BoolSetting SETTING_HOUR_24("hour_24", false);
 
+// The last custom time of the timer, in seconds, which TimerSetScreen offers again
+inline IntSetting SETTING_TIMER_CUSTOM("timer_custom", 15 * 60, 5, 24 * 60 * 60);
+
 // ---------------------------------------
 
 // Loads the settings. Start it before the services that use them. If it fails, settings still work until the restart.

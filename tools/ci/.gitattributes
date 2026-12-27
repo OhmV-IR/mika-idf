@@ -1,0 +1,2 @@
+# Run by CI on Linux
+*.sh text eol=lf

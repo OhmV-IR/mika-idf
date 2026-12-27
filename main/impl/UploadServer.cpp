@@ -209,19 +209,16 @@ void UploadServer_Stop() {
     esp_wifi_set_ps(s_power_save);
 }
 
-std::string UploadServer_Address() {
-    // As a station on somebody's network, or as the access point
-    for (const char* key : {"WIFI_STA_DEF", "WIFI_AP_DEF"}) {
-        esp_netif_t* netif = esp_netif_get_handle_from_ifkey(key);
-        esp_netif_ip_info_t address = {};
-        if (netif != NULL && esp_netif_is_netif_up(netif) && esp_netif_get_ip_info(netif, &address) == ESP_OK &&
-            address.ip.addr != 0) {
-            char text[24];
-            snprintf(text, sizeof(text), "http://" IPSTR, IP2STR(&address.ip));
-            return text;
-        }
+std::string UploadServer_Address(bool hotspot) {
+    esp_netif_t* netif = esp_netif_get_handle_from_ifkey(hotspot ? "WIFI_AP_DEF" : "WIFI_STA_DEF");
+    esp_netif_ip_info_t address = {};
+    if (netif == NULL || !esp_netif_is_netif_up(netif) || esp_netif_get_ip_info(netif, &address) != ESP_OK ||
+        address.ip.addr == 0) {
+        return "";
     }
-    return "";
+    char text[24];
+    snprintf(text, sizeof(text), "http://" IPSTR, IP2STR(&address.ip));
+    return text;
 }
 
 uint32_t UploadServer_Random() {

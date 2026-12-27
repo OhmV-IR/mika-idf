@@ -16,6 +16,8 @@ static constexpr seconds LINK_LIMIT(20);
 static constexpr seconds ADDRESS_LIMIT(15);
 static constexpr seconds CHECK_LIMIT(60);
 
+static constexpr seconds HOTSPOT_OFF_RETRY(5);
+
 // Between searches for a saved network, and between checks for internet
 static constexpr seconds DELAYS[] = {seconds(1),  seconds(5),  seconds(10),  seconds(20),
                                      seconds(40), seconds(80), seconds(160), seconds(300)};
@@ -67,6 +69,11 @@ std::string WifiLogic::Connected() const {
 void WifiLogic::Join(const WifiNetwork& network, Time now) {
     const bool same =
         !Connected().empty() && target.name == network.name && target.password == network.password;
+    hotspot_next = false;
+    if (phase == Phase::HOTSPOT) {
+        End_Hotspot(now);
+        phase = Phase::RESTING;
+    }
     Set_Status(WIFI_CONNECTING, true, network.name);
     candidates.clear();
     attempts = 0;
@@ -161,7 +168,48 @@ void WifiLogic::Next_Candidate(Time now) {
     if (status.state != WIFI_FAILED) {  // What the user asked for failed. That stays known until something else happens
         Set_Status(WIFI_DISCONNECTED, false, "");
     }
-    Stop(Search_Delay(), now);
+    hotspot_next = !hotspot.name.empty();
+    Stop(hotspot_next ? Duration(0) : Search_Delay(), now);
+}
+
+void WifiLogic::Hotspot(const WifiNetwork& network, Time now) {
+    if (network == hotspot) {
+        return;
+    }
+    hotspot = network;
+    hotspot_next = false;
+    if (phase == Phase::HOTSPOT) {
+        End_Hotspot(now);
+        Set_Status(WIFI_DISCONNECTED, false, "");
+        hotspot_next = !hotspot.name.empty();  // The same with another password
+        searches = 0;
+        Rest(seconds(0), now);
+    } else if (phase == Phase::RESTING && !hotspot.name.empty()) {
+        deadline = now;  // The next search can be minutes away
+    }
+}
+
+void WifiLogic::Start_Hotspot(Time now) {
+    hotspot_next = false;
+    if (scanning) {  // It would be in the way
+        WifiDriver_StopScan();
+        scanning = false;
+    }
+    if (!WifiDriver_StartHotspot(hotspot)) {
+        End_Hotspot(now);
+        Rest(Search_Delay(), now);  // And then all of it again
+        return;
+    }
+    hotspot_retry = Time::max();
+    phase = Phase::HOTSPOT;
+    deadline = Time::max();
+    Set_Status(WIFI_DISCONNECTED, false, "");
+    status.hotspot = true;
+}
+
+// If this fails, networks can still be joined, so that does not wait for it
+void WifiLogic::End_Hotspot(Time now) {
+    hotspot_retry = WifiDriver_StopHotspot() ? Time::max() : now + HOTSPOT_OFF_RETRY;
 }
 
 void WifiLogic::Attempt_Failed(WifiFailure failure, Time now) {
@@ -261,6 +309,7 @@ void WifiLogic::Unlinked(uint8_t reason, Time now) {
     switch (phase) {
         case Phase::RESTING:
         case Phase::SEARCHING:
+        case Phase::HOTSPOT:
             break;
         case Phase::LEAVING:
             if (!target.name.empty()) {
@@ -304,6 +353,9 @@ void WifiLogic::Forget(const std::string& name, Time now) {
 }
 
 void WifiLogic::ForgetAll(Time now) {
+    if (phase == Phase::HOTSPOT) {  // Nothing is being joined
+        return;
+    }
     Set_Status(WIFI_DISCONNECTED, false, "");
     candidates.clear();
     Stop(seconds(0), now);
@@ -326,11 +378,16 @@ void WifiLogic::Update(Time now) {
         WifiDriver_StopScan();
         Scanned(nullptr, now);
     }
+    if (now >= hotspot_retry) {
+        End_Hotspot(now);
+    }
     if (now >= deadline) {
         deadline = Time::max();
         switch (phase) {
             case Phase::RESTING:
-                if (!SavedNetworks_Get().empty()) {  // Otherwise wait until the user joins a network
+                if (!hotspot.name.empty() && (hotspot_next || SavedNetworks_Get().empty())) {
+                    Start_Hotspot(now);
+                } else if (!SavedNetworks_Get().empty()) {  // Otherwise wait until the user joins a network
                     phase = Phase::SEARCHING;
                     scan_wanted = true;
                 }
@@ -352,6 +409,7 @@ void WifiLogic::Update(Time now) {
                 break;
             case Phase::SEARCHING:
             case Phase::ONLINE:
+            case Phase::HOTSPOT:
                 break;
         }
     }
@@ -363,5 +421,6 @@ void WifiLogic::Update(Time now) {
 }
 
 WifiLogic::Time WifiLogic::NextUpdate() const {
-    return scanning ? std::min(deadline, scan_deadline) : deadline;
+    const Time next = std::min(deadline, hotspot_retry);
+    return scanning ? std::min(next, scan_deadline) : next;
 }

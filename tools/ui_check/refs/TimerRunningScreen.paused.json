@@ -1,0 +1,104 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "RingTrack",
+      "type": "ellipse",
+      "box": [
+        10.0,
+        10.0,
+        340.0,
+        340.0
+      ]
+    },
+    {
+      "name": "RingTimeLeft",
+      "type": "ellipse",
+      "box": [
+        10.0,
+        10.0,
+        340.0,
+        340.0
+      ]
+    },
+    {
+      "name": "TimeLeft",
+      "type": "text",
+      "box": [
+        60.0,
+        120.0,
+        240.0,
+        47.0
+      ]
+    },
+    {
+      "name": "Caption",
+      "type": "text",
+      "box": [
+        60.0,
+        172.0,
+        240.0,
+        23.0
+      ]
+    },
+    {
+      "name": "CancelButton",
+      "type": "frame",
+      "box": [
+        62.0,
+        216.0,
+        112.0,
+        48.0
+      ]
+    },
+    {
+      "name": "CancelLabel",
+      "type": "text",
+      "box": [
+        62.0,
+        228.0,
+        112.0,
+        24.0
+      ]
+    },
+    {
+      "name": "MainButton",
+      "type": "frame",
+      "box": [
+        186.0,
+        216.0,
+        112.0,
+        48.0
+      ]
+    },
+    {
+      "name": "MainLabel",
+      "type": "text",
+      "box": [
+        186.0,
+        228.0,
+        112.0,
+        24.0
+      ]
+    },
+    {
+      "name": "Mascot",
+      "type": "rounded-rectangle",
+      "box": [
+        148.0,
+        44.0,
+        63.0,
+        70.88
+      ]
+    }
+  ]
+}

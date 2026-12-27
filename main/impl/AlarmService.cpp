@@ -1,5 +1,6 @@
 #include "AlarmService.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <mutex>
@@ -7,6 +8,7 @@
 #include <string>
 
 #include "AlarmSound.h"
+#include "AudioFile.h"
 #include "AudioService.h"
 #include "ClockService.h"
 #include "DisplayService.h"
@@ -39,6 +41,11 @@ static bool s_cannot_save = false;  // It could not be read, so it is not writte
 static bool s_resume_music = false;
 static std::optional<size_t> s_resume_radio;
 
+// While set, the sleep timer has stopped the music, which is still falling silent. At this time it has
+static std::optional<steady_clock::time_point> s_silent_at;
+static constexpr std::chrono::seconds SILENT_WITHIN(2);        // Then the user must have started it again
+static constexpr std::chrono::milliseconds SILENT_AFTER(100);  // From when the player and the radio say that they stopped
+
 static std::optional<time_t> Time_Of_Day() {
     time_t utc = 0;
     return Clock_Now(&utc) ? std::optional<time_t>(utc) : std::nullopt;
@@ -66,25 +73,13 @@ static void Save(const std::string& alarms) {
     }
 }
 
-// Such as 7:05 AM, or 7:05 with the 24 hour display
-static std::string Time_Text(const Alarm& alarm) {
-    char text[16];
-    if (SETTING_HOUR_24.Get()) {
-        snprintf(text, sizeof(text), "%d:%02d", alarm.hour, alarm.minute);
-    } else {
-        snprintf(text, sizeof(text), "%d:%02d %s", alarm.hour % 12 == 0 ? 12 : alarm.hour % 12, alarm.minute,
-                 alarm.hour < 12 ? "AM" : "PM");
-    }
-    return text;
-}
-
 static void Report_Missed(const std::vector<Alarm>& missed) {
     if (missed.empty()) {
         return;
     }
     std::string times;
     for (const Alarm& alarm : missed) {
-        times += (times.empty() ? "" : ", ") + Time_Text(alarm);
+        times += (times.empty() ? "" : ", ") + Alarm_TimeText(alarm.hour, alarm.minute);
     }
     printf("Alarms: missed %s\n", times.c_str());
     if (missed.size() == 1) {
@@ -94,19 +89,93 @@ static void Report_Missed(const std::vector<Alarm>& missed) {
     }
 }
 
+static bool Is_On(const RadioStatus& radio) {
+    return radio.state == RADIO_CONNECTING || radio.state == RADIO_PLAYING;
+}
+
 // Music and radio make way for the ringing, also if they are started while it rings
 static void Pause_Music() {
+    const bool stays_off = s_silent_at.has_value();  // The sleep timer has just stopped it
     if (Player_Status().state == PLAYER_PLAYING) {
         Player_Pause();
-        s_resume_music = true;
+        s_resume_music = !stays_off;
         s_resume_radio.reset();
     }
     const RadioStatus radio = Radio_Status();
-    if (radio.state == RADIO_CONNECTING || radio.state == RADIO_PLAYING) {
+    if (Is_On(radio)) {
         Radio_Stop();
-        s_resume_radio = radio.station;
+        s_resume_radio = stays_off ? std::nullopt : std::optional<size_t>(radio.station);
         s_resume_music = false;
     }
+}
+
+// ---- The sleep timer ----
+
+static constexpr std::chrono::milliseconds FADE_ALLOWANCE(1500);  // How much too late it may be silent
+
+static uint32_t Song_Left(const PlayerEvent& player) {
+    return player.seconds > player.position ? player.seconds - player.position : 0;
+}
+
+// The music has been stopped, or is about to be. It stays off, also after something rings
+static void Fall_Silent() {
+    s_silent_at = steady_clock::now() + SILENT_WITHIN;
+    s_resume_music = false;
+    s_resume_radio.reset();
+}
+
+// Has the player stop after the song while the timer is one that does so, and ends the timer once it has
+static void Follow_Song(const TimerEvent& timer, const PlayerEvent& player, bool radio_on) {
+    static bool following = false;
+    const bool wanted = timer.state == TIMER_RUNNING && timer.end == TIMER_STOPS_AFTER_SONG;
+    if (wanted && !following) {
+        Player_StopAfterSong(true);
+    } else if (!wanted && following) {
+        Player_StopAfterSong(false);
+    }
+    const bool ended = wanted && following && !Player_StopsAfterSong();
+    if (ended) {
+        Fall_Silent();
+    }
+    const bool given_up = wanted && (player.state == PLAYER_STOPPED || radio_on);
+    following = wanted && !ended && !given_up;
+    if (ended || given_up) {
+        Player_StopAfterSong(false);
+        std::lock_guard<std::mutex> lock(s_mutex);
+        s_logic.EndSong();
+    }
+}
+
+// Fades the music out over the last part of a sleep timer. It is as loud as before once it is silent, or once the user
+// has given the timer another end
+static void Fade_Music(const TimerEvent& timer, std::chrono::milliseconds left, const PlayerEvent& player,
+                       bool radio_on) {
+    static bool fading = false;
+    static std::chrono::milliseconds last_left = {};
+    static steady_clock::time_point silent = {};  // When the fade will be
+    const steady_clock::time_point now = steady_clock::now();
+    if (s_silent_at && player.state != PLAYER_PLAYING && !radio_on) {
+        s_silent_at = std::min(*s_silent_at, now + SILENT_AFTER);
+    }
+    if (s_silent_at && now >= *s_silent_at) {
+        s_silent_at.reset();
+    }
+
+    const bool last_part = timer.state == TIMER_RUNNING && left <= SLEEP_FADE_FOR &&
+                           (timer.end == TIMER_STOPS_MUSIC ||
+                            (timer.end == TIMER_STOPS_AFTER_SONG && timer.seconds > 0 && player.state == PLAYER_PLAYING));
+    // Again from the start after a jump in the song. The position is in whole seconds. One that only stands still for a
+    // moment, as the card is slow, is no reason: the music would be loud again
+    const bool jumped = left > last_left + std::chrono::seconds(1) || now + left < silent - FADE_ALLOWANCE;
+    if (last_part && (!fading || jumped)) {
+        AudioFile_FadeOut(left);
+        silent = now + left;
+        fading = true;
+    } else if (fading && !last_part && !s_silent_at) {
+        AudioFile_EndFade();
+        fading = false;
+    }
+    last_left = left;
 }
 
 // Call it often, with what rings now
@@ -166,16 +235,23 @@ static void Publish(const std::vector<Alarm>& list, AlarmEvent alarm, const Time
 
 static void Step() {
     const std::optional<time_t> utc = Time_Of_Day();
+    const PlayerEvent player = Player_Status();
+    const bool radio_on = Is_On(Radio_Status());
     std::vector<Alarm> missed;
     std::vector<Alarm> list;
     std::string alarms;
     AlarmEvent alarm = {};
     TimerEvent timer = {};
     uint32_t starts = 0;
+    bool music_stop = false;
+    std::chrono::milliseconds left = {};
     {
         std::lock_guard<std::mutex> lock(s_mutex);
         const steady_clock::time_point now = steady_clock::now();
+        s_logic.SetSong(player.seconds, Song_Left(player));
         missed = s_logic.Update(utc, now);
+        music_stop = s_logic.TakeMusicStop();
+        left = std::chrono::ceil<std::chrono::milliseconds>(s_logic.TimerLeft(now));
         list = s_logic.List();
         alarms = s_logic.Format();
         alarm = {s_logic.AlarmRinging(), s_logic.TimerRinging(), s_logic.RingingHour(), s_logic.RingingMinute(), 0};
@@ -183,6 +259,12 @@ static void Step() {
         starts = s_logic.Starts();
     }
     Report_Missed(missed);
+    if (music_stop) {
+        Player_PauseAll();
+        Fall_Silent();
+    }
+    Follow_Song(timer, player, radio_on);
+    Fade_Music(timer, left, player, radio_on);
     Ring(alarm.alarm || alarm.timer, starts);
     Publish(list, alarm, timer);
     Save(alarms);  // Last, because it takes a moment
@@ -193,8 +275,10 @@ static void Alarm_Run() {
     while (true) {
         Event event;
         if (s_inbox.Receive(&event, TICK_MS) && event.type == EVENT_LOW_BATTERY && event.low_battery.shutting_down) {
-            // The shutdown stops the sound and closes down, so the ringing ends here for good
+            // The shutdown stops the sound and closes down, so the ringing ends here for good. Say so, or the screen
+            // that shows it would stay over the good night
             Audio_StopIf(s_sound);
+            Publish(Alarm_List(), {}, Timer_Status());
             return;
         }
         Step();
@@ -248,8 +332,46 @@ AlarmResult Alarm_Delete(uint32_t id) {
     return With_Alarms([id](AlarmLogic& logic) { return logic.Remove(id); });
 }
 
+bool Alarm_Next(uint32_t* seconds) {
+    const std::optional<time_t> utc = Time_Of_Day();
+    std::lock_guard<std::mutex> lock(s_mutex);
+    const std::optional<std::chrono::seconds> left = s_logic.UntilNext(utc, steady_clock::now());
+    if (!utc || !left) {
+        return false;
+    }
+    *seconds = static_cast<uint32_t>(left->count());
+    return true;
+}
+
+std::string Alarm_TimeText(int hour, int minute) {
+    char text[32];
+    if (SETTING_HOUR_24.Get()) {
+        snprintf(text, sizeof(text), "%d:%02d", hour, minute);
+    } else {
+        snprintf(text, sizeof(text), "%d:%02d %s", hour % 12 == 0 ? 12 : hour % 12, minute, hour < 12 ? "AM" : "PM");
+    }
+    return text;
+}
+
 bool Timer_Start(uint32_t seconds) {
     return With_Logic([seconds](AlarmLogic& logic) { return logic.StartTimer(seconds, steady_clock::now()); });
+}
+
+bool SleepTimer_Start(uint32_t seconds) {
+    return With_Logic([seconds](AlarmLogic& logic) {
+        return logic.StartTimer(seconds, steady_clock::now(), TIMER_STOPS_MUSIC);
+    });
+}
+
+bool SleepTimer_StartForSong() {
+    const PlayerEvent player = Player_Status();
+    if (player.state != PLAYER_PLAYING) {
+        return false;
+    }
+    return With_Logic([&player](AlarmLogic& logic) {
+        logic.StartSongTimer(player.seconds, Song_Left(player));
+        return true;
+    });
 }
 
 void Timer_Pause() {
@@ -273,9 +395,13 @@ void Timer_Cancel() {
     });
 }
 
-TimerEvent Timer_Status() {
+TimerEvent Timer_Status(std::chrono::milliseconds* left) {
     std::lock_guard<std::mutex> lock(s_mutex);
-    return s_logic.Timer(steady_clock::now());
+    const steady_clock::time_point now = steady_clock::now();
+    if (left) {
+        *left = std::chrono::ceil<std::chrono::milliseconds>(s_logic.TimerLeft(now));
+    }
+    return s_logic.Timer(now);
 }
 
 void Ringing_Stop() {

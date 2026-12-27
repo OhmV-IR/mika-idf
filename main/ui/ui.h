@@ -17,6 +17,7 @@ extern "C" {
 #include "components/ui_CheckRow.h"
 #include "components/ui_CurvedTitle.h"
 #include "components/ui_NumberPicker.h"
+#include "components/ui_TimerMark.h"
 #include "components/ui_WifiSignal.h"
 #include "components/ui_SettingsList.h"
 #include "components/ui_WifiRow.h"
@@ -24,6 +25,7 @@ extern "C" {
 /* Screens. Also add each one to SCREENS in ui.c, or to PAGES in ui_SettingsScreen.c */
 #include "screens/ui_AboutScreen.h"
 #include "screens/ui_AlarmHourScreen.h"
+#include "screens/ui_AlarmListScreen.h"
 #include "screens/ui_AlarmMinuteScreen.h"
 #include "screens/ui_AlarmRepeatScreen.h"
 #include "screens/ui_AmPmScreen.h"
@@ -41,12 +43,17 @@ extern "C" {
 #include "screens/ui_NowPlayingScreen.h"
 #include "screens/ui_PlaylistsScreen.h"
 #include "screens/ui_QuickSettingsScreen.h"
+#include "screens/ui_RingingScreen.h"
 #include "screens/ui_SettingsScreen.h"
 #include "screens/ui_SettingsTestScreen.h"
 #include "screens/ui_SoundSettingsScreen.h"
 #include "screens/ui_StorageScreen.h"
+#include "screens/ui_TimerCustomScreens.h"
+#include "screens/ui_TimerRunningScreen.h"
+#include "screens/ui_TimerSetScreen.h"
 #include "screens/ui_TimezoneScreen.h"
 #include "screens/ui_ToDoScreen.h"
+#include "screens/ui_UploadScreen.h"
 #include "screens/ui_WelcomeScreen.h"
 #include "screens/ui_LowBatteryScreen.h"
 #include "screens/ui_WifiListScreen.h"
@@ -60,6 +67,8 @@ LV_IMG_DECLARE(ui_img_mascot4);
 LV_IMG_DECLARE(ui_img_mascot5);
 LV_IMG_DECLARE(ui_img_mascot_small);
 LV_IMG_DECLARE(ui_img_mascot_settings);
+LV_IMG_DECLARE(ui_img_mascot_alarm);
+LV_IMG_DECLARE(ui_img_mascot_timer);
 LV_IMG_DECLARE(ui_img_speech_bubble);
 LV_IMG_DECLARE(ui_img_todo_bubble);
 LV_IMG_DECLARE(ui_img_todo_mascot);
@@ -104,6 +113,7 @@ LV_IMG_DECLARE(ui_img_lock);
 LV_IMG_DECLARE(ui_img_quick_wifi);
 LV_IMG_DECLARE(ui_img_return);
 LV_IMG_DECLARE(ui_img_save);
+LV_IMG_DECLARE(ui_img_sd_card);
 LV_IMG_DECLARE(ui_img_shift);
 LV_IMG_DECLARE(ui_img_show);
 LV_IMG_DECLARE(ui_img_shuffle);

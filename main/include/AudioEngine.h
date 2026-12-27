@@ -35,6 +35,9 @@ class AudioSource {
         // above the ceiling of AudioEngine::SetGain
         virtual int MinimumVolume() { return 0; }
 
+        // How much of the volume it gets, 0 to 1, for a source that fades out slowly by itself. Asked for each block
+        virtual float Fade() { return 1; }
+
     protected:
         ~AudioSource() = default;
 };
