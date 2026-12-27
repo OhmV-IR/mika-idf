@@ -8,6 +8,7 @@
 #include "Messages.h"
 #include "LibraryService.h"
 #include "PlayerService.h"
+#include "RadioService.h"
 #include "Settings.h"
 #include "TodoService.h"
 #include "UploadService.h"
@@ -137,12 +138,28 @@ bool ui_event_timer_active(void) {
     return state == TIMER_RUNNING || state == TIMER_PAUSED;
 }
 
+ui_sound_t ui_event_sound_on(void) {
+    const RadioState radio = Radio_Status().state;
+    if (radio == RADIO_CONNECTING || radio == RADIO_PLAYING) {
+        return UI_SOUND_RADIO;
+    }
+    return Player_Status().state == PLAYER_PLAYING ? UI_SOUND_MUSIC : UI_SOUND_NONE;
+}
+
+bool ui_event_sleep_timer_start(uint32_t seconds) {
+    return SleepTimer_Start(seconds);
+}
+
+bool ui_event_sleep_timer_start_for_song(void) {
+    return SleepTimer_StartForSong();
+}
+
 void ui_event_timer_now(ui_timer_t* timer) {
     std::chrono::milliseconds left = {};
     const TimerEvent now = Timer_Status(&left);
     switch (now.state) {
         case TIMER_IDLE:
-            *timer = {UI_TIMER_NONE, 0, 0};
+            *timer = {UI_TIMER_NONE, 0, 0, UI_TIMER_RINGS};
             return;
         case TIMER_RUNNING:
             timer->state = UI_TIMER_RUNNING;
@@ -155,6 +172,9 @@ void ui_event_timer_now(ui_timer_t* timer) {
             timer->state = UI_TIMER_FINISHED;
             break;
     }
+    timer->end = now.end == TIMER_STOPS_MUSIC        ? UI_TIMER_STOPS_MUSIC
+                 : now.end == TIMER_STOPS_AFTER_SONG ? UI_TIMER_STOPS_AFTER_SONG
+                                                     : UI_TIMER_RINGS;
     timer->seconds = now.seconds;
     timer->left_ms = static_cast<uint32_t>(left.count());
 }

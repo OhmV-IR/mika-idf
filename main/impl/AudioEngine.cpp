@@ -129,12 +129,13 @@ void AudioEngine::Play(AudioSource* source) {
     switching = true;
 }
 
-// The factor to fade to: that of the volume, unless what plays must be louder than that. Never above the ceiling
+// The factor to fade to: that of the volume, less if what plays is fading out, unless it must be louder than that. Never
+// above the ceiling
 float AudioEngine::Target() const {
     if (playing == nullptr) {
         return gain_target;
     }
-    return std::min(std::max(gain_target, Audio_Gain(playing->MinimumVolume(), false)), ceiling_target);
+    return std::min(std::max(gain_target * playing->Fade(), Audio_Gain(playing->MinimumVolume(), false)), ceiling_target);
 }
 
 void AudioEngine::Switch() {

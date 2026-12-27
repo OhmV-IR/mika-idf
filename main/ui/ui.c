@@ -35,6 +35,7 @@ static const ui_screen_t * const SCREENS[] = {
     &ui_AppMenuScreen,
     &ui_AppMenuPage2,
     &ui_TimerSetScreen,
+    &ui_SleepTimerScreen,
     &ui_TimerHoursScreen,
     &ui_TimerMinutesScreen,
     &ui_TimerSecondsScreen,

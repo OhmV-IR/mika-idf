@@ -237,8 +237,9 @@ add_test(NAME alarm_tests COMMAND alarm_tests)
 add_test(NAME alarm_restart_tests COMMAND alarm_tests restart)
 add_test(NAME alarm_restart_24_hour_tests COMMAND alarm_tests restart_24_hour)
 add_test(NAME alarm_unreadable_tests COMMAND alarm_tests unreadable)
+add_test(NAME alarm_sleep_tests COMMAND alarm_tests sleep)
 set_tests_properties(alarm_tests alarm_restart_tests alarm_restart_24_hour_tests alarm_unreadable_tests
-    PROPERTIES TIMEOUT 120)
+    alarm_sleep_tests PROPERTIES TIMEOUT 120)
 
 # The calculations behind jumping in a file, which Audio.cpp uses
 add_executable(audio_seek_tests audio_seek_tests.cpp)

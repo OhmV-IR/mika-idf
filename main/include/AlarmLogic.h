@@ -24,6 +24,7 @@ constexpr uint32_t TIMER_LONGEST_SECONDS = 24 * 60 * 60;
 constexpr std::chrono::minutes ALARM_SNOOZE_FOR(9);
 constexpr std::chrono::minutes ALARM_RINGS_FOR(10);  // Then it stops by itself
 constexpr std::chrono::minutes TIMER_OFFERED_FOR(10);  // It stays TIMER_FINISHED for at least this long
+constexpr std::chrono::seconds SLEEP_FADE_FOR(20);  // The last part of a sleep timer
 
 struct Alarm {
     uint32_t id;     // Never 0. A new one for each alarm after each restart
@@ -59,8 +60,13 @@ class AlarmLogic {
         std::vector<Alarm> List() const;
 
         // False for 0 seconds or more than TIMER_LONGEST_SECONDS. Replaces the timer there was
-        bool StartTimer(uint32_t seconds, Time now);
-        void PauseTimer(Time now);
+        bool StartTimer(uint32_t seconds, Time now, TimerEnd end = TIMER_RINGS);
+        // The same, with TIMER_STOPS_AFTER_SONG. It runs until EndSong. SetSong says how long the song is and how much of
+        // it is left. Both do nothing with any other timer
+        void StartSongTimer(uint32_t seconds, uint32_t left);
+        void SetSong(uint32_t seconds, uint32_t left);
+        void EndSong();
+        void PauseTimer(Time now);  // Not one that waits for the end of a song
         void ResumeTimer(Time now);
         void CancelTimer();
         TimerEvent Timer(Time now) const;
@@ -73,6 +79,9 @@ class AlarmLogic {
         // Call it often. It starts and ends the ringing, and returns the alarms that were missed: those whose time passed
         // while nothing could ring them. They are not rung.
         std::vector<Alarm> Update(std::optional<time_t> utc, Time now);
+
+        // True once, after a timer with TIMER_STOPS_MUSIC came to its end
+        bool TakeMusicStop();
 
         bool AlarmRinging() const;
         bool TimerRinging() const { return timer_state == TIMER_RINGING; }
@@ -115,9 +124,13 @@ class AlarmLogic {
         uint32_t last_id = 0;
         bool time_was_known = false;
 
+        bool FollowsSong() const { return timer_state == TIMER_RUNNING && timer_end == TIMER_STOPS_AFTER_SONG; }
+
         TimerState timer_state = TIMER_IDLE;
+        TimerEnd timer_end = TIMER_RINGS;
+        bool music_stop = false;
         uint32_t timer_seconds = 0;
-        std::chrono::steady_clock::duration timer_left = {};  // While paused
+        std::chrono::steady_clock::duration timer_left = {};  // While paused, or of the song
         Time timer_until = {};  // When it ends, stops ringing, or is no longer offered again
 
         uint32_t starts = 0;

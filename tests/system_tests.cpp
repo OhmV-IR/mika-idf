@@ -5,6 +5,7 @@
 #include "LibraryService.h"
 #include "Messages.h"
 #include "PlayerService.h"
+#include "RadioService.h"
 #include "SD_Card.h"
 #include "Services.h"
 #include "Settings.h"
@@ -682,6 +683,7 @@ static void Screens_change_the_to_do_list() {
 // The timer itself is tested by alarm_tests.cpp. Here, what the screen asks for reaches it
 static std::vector<uint32_t> s_timers;
 static TimerState s_timer_state = TIMER_IDLE;
+static TimerEnd s_timer_end = TIMER_RINGS;
 bool Timer_Start(uint32_t seconds) {
     if (seconds == 0) {
         return false;
@@ -693,8 +695,15 @@ TimerEvent Timer_Status(std::chrono::milliseconds* left) {
     if (left) {
         *left = std::chrono::milliseconds(1234);
     }
-    return {s_timer_state, 600, 2};
+    return {s_timer_state, 600, 2, s_timer_end};
 }
+static std::vector<uint32_t> s_sleep_timers;
+bool SleepTimer_Start(uint32_t seconds) {
+    s_sleep_timers.push_back(seconds);
+    return seconds != 0;
+}
+static bool s_song_plays = false;
+bool SleepTimer_StartForSong() { return s_song_plays; }
 static std::string s_timer_asked;
 void Timer_Pause() { s_timer_asked += "pause "; }
 void Timer_Resume() { s_timer_asked += "resume "; }
@@ -732,10 +741,43 @@ static void Screens_show_and_steer_the_timer() {
     ui_event_timer_now(&timer);
     CHECK(timer.state == UI_TIMER_NONE && timer.seconds == 0 && timer.left_ms == 0);
 
+    s_timer_state = TIMER_RUNNING;
+    for (const auto& [end, shown] :
+         {std::pair{TIMER_RINGS, UI_TIMER_RINGS}, std::pair{TIMER_STOPS_MUSIC, UI_TIMER_STOPS_MUSIC},
+          std::pair{TIMER_STOPS_AFTER_SONG, UI_TIMER_STOPS_AFTER_SONG}}) {
+        s_timer_end = end;
+        ui_event_timer_now(&timer);
+        CHECK(timer.end == shown);
+    }
+
     ui_event_timer_pause();
     ui_event_timer_resume();
     ui_event_timer_cancel();
     CHECK(s_timer_asked == "pause resume cancel ");
+}
+
+static PlayerState s_player_state = PLAYER_STOPPED;
+static RadioState s_radio_state = RADIO_STOPPED;
+PlayerEvent Player_Status() { return {s_player_state, REPEAT_OFF, false, 1, 0, 0}; }
+RadioStatus Radio_Status() { return {s_radio_state, RadioFailure(), 0, "", "", ""}; }
+
+static void Screens_start_the_sleep_timer() {
+    CHECK(ui_event_sleep_timer_start(1800) && !ui_event_sleep_timer_start(0));
+    CHECK((s_sleep_timers == std::vector<uint32_t>{1800, 0} && s_timers == std::vector<uint32_t>{300}));
+    CHECK(!ui_event_sleep_timer_start_for_song());
+    s_song_plays = true;
+    CHECK(ui_event_sleep_timer_start_for_song());
+
+    CHECK(ui_event_sound_on() == UI_SOUND_NONE);
+    s_player_state = PLAYER_PAUSED;
+    s_radio_state = RADIO_FAILED;
+    CHECK(ui_event_sound_on() == UI_SOUND_NONE);
+    s_player_state = PLAYER_PLAYING;
+    CHECK(ui_event_sound_on() == UI_SOUND_MUSIC);
+    s_radio_state = RADIO_CONNECTING;
+    CHECK(ui_event_sound_on() == UI_SOUND_RADIO);
+    s_radio_state = RADIO_PLAYING;
+    CHECK(ui_event_sound_on() == UI_SOUND_RADIO);
 }
 
 // Last of all, because it is for good
@@ -815,6 +857,7 @@ int main(int argc, char** argv) {
     RUN(Screens_change_the_to_do_list);
     RUN(Screens_start_the_timer_and_keep_the_custom_time);
     RUN(Screens_show_and_steer_the_timer);
+    RUN(Screens_start_the_sleep_timer);
     RUN(The_upload_screen_turns_uploads_on_and_off);
     RUN(A_playlist_is_played_from_its_start);
     RUN(A_screen_that_is_off_looks_for_no_networks);
