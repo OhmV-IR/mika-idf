@@ -156,6 +156,5 @@ static void Mailbox_Run() {
 }
 
 bool Mailbox_Start() {
-    // Saving needs more stack than usual, see Storage.h
-    return Service_StartTask("Mailbox", Mailbox_Run, 8192);
+    return Service_StartTaskInPsram("Mailbox", Mailbox_Run, 8192);
 }

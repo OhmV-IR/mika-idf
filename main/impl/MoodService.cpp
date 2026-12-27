@@ -190,6 +190,5 @@ static void Mood_Run() {
 }
 
 bool Mood_Start() {
-    // Saving needs more stack than usual, see Storage.h
-    return Service_StartTask("Mood", Mood_Run, 8192);
+    return Service_StartTaskInPsram("Mood", Mood_Run, 8192);
 }

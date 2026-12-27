@@ -83,6 +83,10 @@ bool Service_StartTask(const char*, void (*run)(), uint32_t stack_bytes, unsigne
     return true;
 }
 
+bool Service_StartTaskInPsram(const char* name, void (*run)(), uint32_t stack_bytes, unsigned priority) {
+    return Service_StartTask(name, run, stack_bytes, priority);
+}
+
 StorageLoadResult Storage_Load(const char* name, std::string* contents) {
     CHECK(strcmp(name, "mood.txt") == 0);
     while (true) {

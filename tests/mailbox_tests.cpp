@@ -82,6 +82,10 @@ bool Service_StartTask(const char*, void (*run)(), uint32_t stack_bytes, unsigne
     return true;
 }
 
+bool Service_StartTaskInPsram(const char* name, void (*run)(), uint32_t stack_bytes, unsigned priority) {
+    return Service_StartTask(name, run, stack_bytes, priority);
+}
+
 StorageLoadResult Storage_Load(const char* name, std::string* contents) {
     std::lock_guard<std::mutex> lock(s_mutex);
     CHECK(strcmp(name, "mailbox.txt") == 0);
