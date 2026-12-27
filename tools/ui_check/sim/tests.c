@@ -5533,6 +5533,14 @@ static void The_colours_last_30_seconds_or_until_a_tap(void)
     tap_at(180, 180);
     wait(FADE_WAIT);
     CHECK(ui_is_open(&ui_RelaxColorsScreen) && !prompt_can_be_read());
+    /* Sliding off the cross or the arrow cancels it, and is no tap on the picture either */
+    for(int x = 152; x <= 208; x += 56) {
+        press(x, 312);
+        slide_slowly(x, 280);
+        lift();
+        wait(FADE_WAIT);
+        CHECK(ui_is_open(&ui_RelaxColorsScreen));
+    }
     tap_at(60, 180);
     wait(FADE_WAIT);
     CHECK(ui_is_open(&RELAX[0]) && ui_Relax_is_running());
