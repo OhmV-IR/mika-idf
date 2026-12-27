@@ -30,3 +30,4 @@ tools/bench/out/
 !.claude/skills/orchestrate/
 !.claude/skills/implement-ticket/
 !.claude/skills/board-check/
+.claude/skills/figma-to-lvgl/scripts/__pycache__/
