@@ -5997,6 +5997,66 @@ static void A_resting_finger_presses_nothing_on_a_screen_that_replaces_another(v
     end_session();
 }
 
+/* ---- The colours of a relax session ---- */
+static void start_colours(void)
+{
+    static const ui_screen_t * const LIST_WITH_COLOURS[] = { &ui_RelaxColorsScreen, &RELAX[0] };
+    ui_Relax_set_activities(LIST_WITH_COLOURS, 2);
+    s_relax.waits = true;
+    ui_open_now(&LIST);
+    ui_Relax_start();
+    wait(FADE_WAIT);
+    CHECK(ui_is_open(&ui_RelaxColorsScreen) && ui_Relax_is_running());
+}
+
+static bool prompt_can_be_read(void) { return s_shown[126][180].full == ui_colors.background.full; }
+
+static void The_colours_last_30_seconds_or_until_a_tap(void)
+{
+    /* Without a tap: the prompt for 4 seconds, and then the picture for 30. Twice, as after "Again" */
+    for(int round = 0; round < 2; round++) {
+        start_colours();
+        CHECK(prompt_can_be_read());
+        wait(5000 - FADE_WAIT);
+        CHECK(!prompt_can_be_read());
+        wait(28 * 1000);
+        CHECK(ui_is_open(&ui_RelaxColorsScreen));
+        wait(3000);
+        CHECK(ui_is_open(&RELAX[0]) && ui_Relax_is_running());
+    }
+
+    /* The first tap ends the prompt, and the next one the picture */
+    start_colours();
+    tap_at(180, 180);
+    wait(FADE_WAIT);
+    CHECK(ui_is_open(&ui_RelaxColorsScreen) && !prompt_can_be_read());
+    /* Sliding off the cross or the arrow cancels it, and is no tap on the picture either */
+    for(int x = 152; x <= 208; x += 56) {
+        press(x, 312);
+        slide_slowly(x, 280);
+        lift();
+        wait(FADE_WAIT);
+        CHECK(ui_is_open(&ui_RelaxColorsScreen));
+    }
+    tap_at(60, 180);
+    wait(FADE_WAIT);
+    CHECK(ui_is_open(&RELAX[0]) && ui_Relax_is_running());
+
+    /* Quick settings stop the 30 seconds, and closing them is not a tap */
+    start_colours();
+    tap_at(180, 180);
+    wait(FADE_WAIT);
+    SWIPE_DOWN();
+    CHECK(ui_is_open(&ui_QuickSettingsScreen));
+    wait(60 * 1000);
+    ui_back();
+    wait(20 * 1000);
+    CHECK(ui_is_open(&ui_RelaxColorsScreen));
+    wait(10 * 1000);
+    CHECK(ui_is_open(&RELAX[0]));
+    end_session();
+}
+
 static void Relax_sessions_lose_no_memory(void)
 {
     lv_mem_monitor_t before = {0}, after;
@@ -6198,6 +6258,7 @@ int main(void)
     RUN(A_forgotten_relax_session_ends);
     RUN(Replacing_a_screen_fades_and_is_forgotten_by_back);
     RUN(A_resting_finger_presses_nothing_on_a_screen_that_replaces_another);
+    RUN(The_colours_last_30_seconds_or_until_a_tap);
     RUN(Relax_sessions_lose_no_memory);
     RUN(Opening_and_closing_200_times_loses_no_memory);
     RUN(Only_one_screen_and_overlay_ever_existed);

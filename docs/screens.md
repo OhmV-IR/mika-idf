@@ -52,7 +52,7 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | `MoodChartScreen` | 3 | 129:264, 58774:882, 58774:919 | The week's moods, one face per day. States: `default` (a full week, with nothing earlier), `partly` (missed, today and future days) and `earlier` (with its dates) |
 | `RelaxStartScreen` | 3 | 129:260 | "Ready to relax", tap to start |
 | `RelaxSpiralScreen` | 3 | 129:251, 58775:1006, 58775:1019 | Trace the spiral with your finger, from the middle outwards. States: `default` (the instruction), `tracing`, `done` |
-| `RelaxColorsScreen` | 3 | 58775:1051, 58775:1055 | Name all the colours in a vivid image. States: `prompt` (replaces 129:252, whose text is hard to read on the picture), `looking` |
+| `RelaxColorsScreen` | 3 | 58775:1051, 58775:1055 | Name all the colours in a vivid image. States: `prompt` (replaces 129:252, whose text is hard to read on the picture), `looking`. The picture is baked, 360 x 360 in RGB565: 259,200 bytes (253 KB) of flash. Its grain hides the steps between the colours of RGB565 |
 | `RelaxBreatheScreen` | 3 | 129:253, 58775:976, 58775:991 | Breathe in and out with moving waves. States: `default` (at rest, the instruction), `in`, `out` |
 | `RelaxFiveThingsScreen` | 3 | 129:254, 58775:1025, 58775:1042 | Name 5 things you can see, with a tap for each. States: `default` (the instruction), `counting`, `done` |
 | `RelaxNumbersScreen` | 3 | 129:255, 58775:1065, 58775:1088 | Find the numbers 1 to 10. States: `default` (the instruction), `finding`, `done` |
