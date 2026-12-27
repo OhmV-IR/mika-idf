@@ -60,7 +60,9 @@ Services do the work and publish events; screens show state and send commands. O
 | Input | Button and gestures |
 | Display | Brightness, idle timer, screensaver |
 | Clock | Time, time zone, alarms, timer |
+| Mood | When to ask for a mood, and the mood of each day |
 | Settings | Saved preferences, written a few seconds after the last change |
+| Mailbox | The messages that the device leaves, and the days in a row that the to-do list was finished |
 | System | How full the storage is, and the factory reset |
 
 **Adding a service.** Clock (`main/impl/ClockService.cpp`) is the shortest example.
@@ -164,6 +166,7 @@ Things to know:
   screens. They go on with a tap on the box or a swipe to the left outside the numbers.
   `ui_Alarm_open` in `main/ui/screens/ui_AlarmRepeatScreen.h` asks for a whole alarm: the time, then AM / PM and days.
 - **Ticking lines:** `ui_CheckRow_create` in `main/ui/components/ui_CheckRow.h` is one line of a checklist.
+- `ui_forget` takes a screen out of the way back, such as a question that is answered. `MoodPickerScreen` is an example.
 - After `ui_open` or `ui_back`, the screen that called it may no longer exist, so return without touching its widgets.
 - A touch that is going on when an overlay or a message opens or closes is ignored until the finger is lifted.
 - A read of the touch panel can fail. The finger then stays as it was for up to 100 ms of failing reads, and counts as
@@ -177,7 +180,7 @@ Things to know:
    `main/ui/components/ui_SettingsList.h`, which has the title, the rows, the slider and the scrolling of the design. For
    a list of hundreds of rows, use `ui_SettingsList_add_details`, whose rows take little of LVGL's heap.
 2. Include its header in `main/ui/ui.h`, and add one line to `PAGES`: its label, the row's name in Figma, its icon and the
-   screen. The order is Wi-Fi, Display, Sound, Clock, Storage, About, and the icons of all six are there. Do not add it to
+   screen. The order is Wi-Fi, Display, Sound, Clock, Messages, Storage, About. Do not add it to
    `SCREENS` too. Screens that open from the page, such as a list of networks, do go there.
 3. If it shows settings, fill them in from `Show_Settings` in `main/impl/UiTask.cpp`.
 
@@ -500,11 +503,20 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 
 - Asks once a day: the first time the screen wakes after 18:00 local time, `MoodIntroScreen` opens. It never interrupts
   typing, uploading or ringing, and never asks while the time is unknown. When it could not ask, it tries at the next wake.
-- "Not today", or a swipe right, skips the day. It does not ask again until the next day. "Ask my mood" on
-  `MessagesSettingsScreen` turns the question off, and the app menu still opens it.
+- "Not today", or a swipe right, skips the day it asked, also after midnight. The next evening it asks again. "Ask my mood"
+  on `MessagesSettingsScreen` turns the question off, and the app menu still opens it.
+- The switching on of the device is no wake, but a dimmed screen that lights up is. While uploads are on, they count as
+  uploading. A message, the low battery screen or a relax session is not interrupted either, nor are the mood screens
+  themselves.
+- `main/include/MoodService.h` decides this. It keeps the day that was asked or skipped, and the moods, in `mood.txt`. When
+  the question opens, that day counts as asked, also if the user leaves it some other way. A day with a mood is not asked.
 - One mood for each local day: sad, neutral or happy. Only today's can be changed, also after "Not today". A tap on a
-  face saves it, the mascot reacts, and then the chart opens.
-- A year of days is kept, only on the device, in the storage partition. "Clear moods" erases all after a confirmation.
+  face saves it, the mascot reacts for 2.5 seconds, and then the chart opens. A swipe to the side goes on at once. The
+  chart then goes back to where the question was opened.
+- The day is that of the tap: after midnight it is the new day, whose evening then does not ask. While the date is unknown,
+  `MoodPickerScreen` has no faces, says why and offers the clock settings.
+- A year of days is kept, which is the last 366 that have a mood, only on the device, in the storage partition. "Clear
+  moods" erases all after a confirmation.
 - "Mood" in the app menu opens `MoodIntroScreen` until today has a mood, and then `MoodChartScreen`. The intro has "See
   chart" when there is any history.
 - The chart shows a week from Monday to Sunday. A swipe left, or "Earlier", goes a week back, and a swipe right comes
@@ -515,7 +527,8 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 
 - Built in only: nobody can send one. All wording is in one file, which is easy to edit.
 - They make no sound and do not wake the screen. A small mark on `NowPlayingScreen` and on the entry in the app menu
-  shows how many are unread. Opening `MessagesScreen` marks them read.
+  shows how many are unread. Opening `MessagesScreen` marks them read. One that comes while it is open
+  counts as read only once the display is awake and nothing covers the screen.
 - The newest 10 are kept, also after a restart, newest first. Each comes at most once for each occasion.
 
 | When | Text |
@@ -527,7 +540,12 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 | Thursday at 16:00 | "Hello, you are almost at Friday. Keep up the good work. :0" |
 
 - "Messages" on `MessagesSettingsScreen` turns all of them off. The colours are still unlocked then.
-- An occasion that passed while the device was off, or while the time was unknown, is left out.
+- An occasion that passed while the device was off, or while the time was unknown, is left out. A list that was finished
+  shortly before the time became known still gets its message, because its day goes on.
+- "Pick a colour" and the wording are in `main/ui/ui_message_texts.h`. `main/include/Mailbox.h` has the exact rules,
+  also for a clock that is set forward or back, and `main/include/MailboxService.h` what other code uses. They are kept
+  in `mailbox.txt` in the storage partition. Not to be confused with `main/include/Messages.h`, which shows a dialog.
+- Turning messages off leaves those that are there, and their marks. Messages stay new on the screen until it closes.
 
 ### Relax
 
@@ -565,7 +583,8 @@ The phases and times are in `main/ui/ui_relax_logic.c`, which `tests/relax_tests
 - Dragging previews it on the panel below the gradient. "Keep it" applies it to all screens and remembers it, "Cancel" keeps
   the old one, and "Back to original" returns to the colours of Figma.
 - Unlocked for good once the whole to-do list was finished 7 days in a row, on any weekdays. Until then
-  `ColorPickerScreen:locked` shows how many days in a row there are now.
+  `ColorPickerScreen:locked` shows how many days in a row there are now. `Mailbox_ColoursUnlocked` and
+  `Mailbox_TodoStreak` in `main/include/MailboxService.h` tell both.
 
 ### Frames that are not used
 
