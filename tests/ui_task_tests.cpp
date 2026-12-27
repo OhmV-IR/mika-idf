@@ -198,6 +198,16 @@ void ui_close_screensaver() { s_screensaver = false; }
 static int s_menu_presses;
 void ui_AppMenu_button() { s_menu_presses++; }
 
+// The ringing screen, and the alarm service behind it
+static ui_ringing_t s_ringing;
+static int s_ringing_shows, s_stops, s_snoozes;
+void ui_RingingScreen_show(const ui_ringing_t* ringing) {
+    s_ringing = *ringing;
+    s_ringing_shows++;
+}
+void Ringing_Stop() { s_stops++; }
+void Ringing_Snooze() { s_snoozes++; }
+
 // The playlists screen, and the library it shows
 const ui_screen_t ui_PlaylistsScreen = {"PlaylistsScreen"};
 static bool s_playlists_open;
@@ -825,6 +835,69 @@ static void Only_a_single_press_is_for_the_menu() {
     CHECK(s_menu_presses == before + 1);
 }
 
+static void Publish_Alarm(bool alarm, bool timer, uint32_t list = 0) {
+    Event event = {EVENT_ALARM, {}};
+    event.alarm = {alarm, timer, 6, 30, list};
+    Events_Publish(event);
+}
+
+static void The_ringing_screen_follows_what_rings() {
+    SETTING_HOUR_24.Set(false);
+    Ui_Loop();
+    const int before = s_ringing_shows;
+    Publish_Alarm(false, false, 1);  // Only the list of alarms changed
+    Ui_Loop();
+    CHECK(s_ringing_shows == before);
+
+    Publish_Alarm(true, false, 1);
+    Ui_Loop();
+    CHECK(s_ringing_shows == before + 1 && s_ringing.alarm && !s_ringing.timer);
+    CHECK(s_ringing.hour == 6 && s_ringing.minute == 30 && !s_ringing.hour_24);
+    Publish_Alarm(true, false, 2);  // The same again, to the eye
+    Ui_Loop();
+    Ui_Loop();
+    CHECK(s_ringing_shows == before + 1);
+
+    SETTING_HOUR_24.Set(true);
+    Ui_Loop();
+    CHECK(s_ringing_shows == before + 2 && s_ringing.hour_24);
+
+    // The timer joins, and says for how long it was set, also with a full inbox
+    Event timer = {EVENT_TIMER, {}};
+    timer.timer = {TIMER_RINGING, 600, 0};
+    Events_Publish(timer);
+    Publish_Alarm(true, true, 2);
+    Event clock = {EVENT_CLOCK, {}};
+    for (size_t i = 0; i < 2 * EventInbox::CAPACITY; i++) {
+        Events_Publish(clock);
+    }
+    Ui_Loop();
+    CHECK(s_ringing_shows == before + 3 && s_ringing.alarm && s_ringing.timer && s_ringing.timer_seconds == 600);
+
+    ui_event_ringing_stop();
+    ui_event_ringing_snooze();
+    CHECK(s_stops == 1 && s_snoozes == 1);
+
+    Publish_Alarm(false, false, 2);
+    Ui_Loop();
+    CHECK(s_ringing_shows == before + 4 && !s_ringing.alarm && !s_ringing.timer);
+    SETTING_HOUR_24.Set(false);
+    Ui_Loop();
+    CHECK(s_ringing_shows == before + 4);  // Nothing is shown, so nothing changes
+}
+
+static void Any_press_while_something_rings_snoozes_and_is_not_for_the_menu() {
+    const int menu = s_menu_presses;
+    const int snoozes = s_snoozes;
+    for (const PressKind kind : {PRESS_SINGLE, PRESS_DOUBLE, PRESS_LONG}) {
+        Event event = {EVENT_BUTTON, {}};
+        event.button = {BUTTON_BOOT, kind, true};
+        Events_Publish(event);
+    }
+    Ui_Loop();
+    CHECK(s_snoozes == snoozes + 3 && s_menu_presses == menu);
+}
+
 int main() {
     g_started = true;  // See refusing_mutex.h
     CHECK(Ui_Start());
@@ -851,6 +924,8 @@ int main() {
     RUN(The_screensaver_appears_when_idle_and_goes_on_a_touch);
     RUN(The_screensaver_does_not_appear_while_typing);
     RUN(Only_a_single_press_is_for_the_menu);
+    RUN(The_ringing_screen_follows_what_rings);
+    RUN(Any_press_while_something_rings_snoozes_and_is_not_for_the_menu);
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures);
     fflush(stdout);
     std::_Exit(s_failures ? 1 : 0);  // The display's task is still running

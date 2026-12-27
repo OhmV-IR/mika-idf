@@ -13,7 +13,7 @@
  *
  * While something rings, the service plays its sound (AlarmSound.h), wakes the screen and keeps it on, and pauses the
  * music or the radio, which it starts again afterwards. It stops by itself after 10 minutes. Snoozed alarms ring again
- * after 9 minutes. Showing it, and reacting to touch and button, is up to the screens: the device button is meant to call
+ * after 9 minutes. RingingScreen shows it (see Update_Ringing in UiTask.cpp), and any press of the device button calls
  * Ringing_Snooze, which snoozes an alarm and stops the timer.
  *
  * Alarms are kept over restarts and need the time of day, see ClockService.h. One whose time passed while the device was

@@ -126,6 +126,7 @@ enum PressKind : uint8_t { PRESS_SINGLE, PRESS_DOUBLE, PRESS_LONG, PRESS_KIND_CO
 struct ButtonPress {
     Button button;
     PressKind kind;
+    bool ringing;  // An alarm or the timer was ringing when it was pressed. Then it only ends that, see AlarmService.h
 };
 
 struct StorageState {

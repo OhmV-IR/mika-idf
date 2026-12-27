@@ -60,6 +60,8 @@ void ui_event_reset_tone(void) { ui_sim_asked.tone_resets++; }
 void ui_event_measure_storage(void) { ui_sim_asked.measured++; }
 void ui_event_play_playlist(uint32_t playlist) { ui_sim_asked.playlist_plays++; ui_sim_asked.playlist = playlist; }
 void ui_event_factory_reset(void) { ui_sim_asked.resets++; }
+void ui_event_ringing_stop(void) { ui_sim_asked.ringing_stops++; }
+void ui_event_ringing_snooze(void) { ui_sim_asked.ringing_snoozes++; }
 /* The clock, at the time of the Figma frames of ClockSettingsScreen */
 ui_date_time_t ui_sim_clock = { 2026, 12, 26, 14, 41 };
 bool ui_sim_clock_unknown;
@@ -1078,6 +1080,25 @@ static lv_obj_t * timer_minutes_default(void) { return timer_custom(15 * 60, 1);
 static lv_obj_t * timer_seconds_default(void) { return timer_custom(15 * 60, 2); }
 static lv_obj_t * timer_seconds_shortest(void) { return timer_custom(5, 2); }
 
+static lv_obj_t * ringing(bool alarm, bool timer)
+{
+    lv_obj_t * screen = open(&EMPTY);
+    ui_RingingScreen_show(&(ui_ringing_t){ .alarm = alarm, .timer = timer, .hour = 6, .minute = 30, .timer_seconds = 600 });
+    return screen;
+}
+
+static lv_obj_t * ringing_alarm(void) { return ringing(true, false); }
+static lv_obj_t * ringing_timer(void) { return ringing(false, true); }
+static lv_obj_t * ringing_both(void) { return ringing(true, true); }
+
+/* Over the most there can be */
+static lv_obj_t * ringing_over_most(void)
+{
+    lv_obj_t * screen = wifi_list_most();
+    ui_RingingScreen_show(&(ui_ringing_t){ .alarm = true, .timer = true, .hour = 23, .minute = 59, .hour_24 = true });
+    return screen;
+}
+
 const ui_scenario_t ui_scenarios[] = {
     { "TimerSetScreen", "default", timer_set },
     { "TimerHoursScreen", "default", timer_hours_default },
@@ -1085,6 +1106,10 @@ const ui_scenario_t ui_scenarios[] = {
     { "TimerMinutesScreen", "default", timer_minutes_default },
     { "TimerSecondsScreen", "default", timer_seconds_default },
     { "TimerSecondsScreen", "shortest", timer_seconds_shortest },
+    { "RingingScreen", "alarm", ringing_alarm },
+    { "RingingScreen", "timer", ringing_timer },
+    { "RingingScreen", "both", ringing_both },            /* Not in Figma */
+    { "RingingScreen", "over_most", ringing_over_most },  /* Not in Figma: for the heap */
     { "AppMenuScreen", "page-1", menu_page_1 },
     { "AppMenuScreen", "page-2", menu_page_2 },
     { "AppMenuScreen", "present", menu_present },  /* Not in Figma: only what exists */
