@@ -483,16 +483,77 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 | Feature | Notes |
 |---|---|
 | USB or battery indicator | Prototype first, see below |
-| Mood check-in and weekly chart | When it asks and how long history is kept are undecided |
-| Messages | Built-in encouragement and reminders; triggers undecided |
-| Relax activities | Order, length and sound undecided |
-| Colour picker and themes | May be unlocked by finishing to-dos, as the message screen suggests |
+| Mood check-in and weekly chart | See "Mood" below |
+| Messages | Built-in encouragement and reminders, see "Messages from the device" below |
+| Relax activities | See "Relax" below |
+| Colour picker and themes | Unlocked by finishing the to-do list, see "Colours" below |
 | Weather | Needs an online service and a location |
 | Calendar | Needs access to an online calendar. A private calendar link is far simpler than an account sign-in |
 | Spotify, AirPlay | See below |
 | Phone app over Bluetooth LE | A separate app project. Remote control only; files stay on Wi-Fi, because Bluetooth LE takes 1 to 2 minutes per song |
 | Wi-Fi setup by QR code | Uses Espressif's ready-made phone apps |
 | Wireless firmware updates | **Low priority.** The flash layout already has two update slots |
+
+### Mood
+
+- Asks once a day: the first time the screen wakes after 18:00 local time, `MoodIntroScreen` opens. It never interrupts
+  typing, uploading or ringing, and never asks while the time is unknown. When it could not ask, it tries at the next wake.
+- "Not today", or a swipe right, skips the day. It does not ask again until the next day. "Ask my mood" on
+  `MessagesSettingsScreen` turns the question off, and the app menu still opens it.
+- One mood for each local day: sad, neutral or happy. Only today's can be changed, also after "Not today". A tap on a
+  face saves it, the mascot reacts, and then the chart opens.
+- A year of days is kept, only on the device, in the storage partition. "Clear moods" erases all after a confirmation.
+- "Mood" in the app menu opens `MoodIntroScreen` until today has a mood, and then `MoodChartScreen`. The intro has "See
+  chart" when there is any history.
+- The chart shows a week from Monday to Sunday. A swipe left, or "Earlier", goes a week back, and a swipe right comes
+  forward again and then leaves. Missed days have a dashed ring, today without a mood has a plus, and future days are
+  pale. A tap on today opens `MoodPickerScreen`.
+
+### Messages from the device
+
+- Built in only: nobody can send one. All wording is in one file, which is easy to edit.
+- They make no sound and do not wake the screen. A small mark on `NowPlayingScreen` and on the entry in the app menu
+  shows how many are unread. Opening `MessagesScreen` marks them read.
+- The newest 10 are kept, also after a restart, newest first. Each comes at most once for each occasion.
+
+| When | Text |
+|---|---|
+| The whole to-do list is finished, once a day | "You did your whole to-do list today. Great job! :D" |
+| It was finished 7 days in a row, for the first time | "You did your whole to-do list 7 days in a row! Now you can change my colours. Great job. :D", with a button to the colours. It takes the place of the one above |
+| Again after every further 7 days in a row | "You did your whole to-do list 7 days in a row, again! Great job. :D" |
+| Bedtime, 20:30 unless changed on `MessagesSettingsScreen` | "It is 8:30. You should get ready, so you can have a productive day tomorrow. :)", with the time that was set |
+| Thursday at 16:00 | "Hello, you are almost at Friday. Keep up the good work. :0" |
+
+- "Messages" on `MessagesSettingsScreen` turns all of them off. The colours are still unlocked then.
+- An occasion that passed while the device was off, or while the time was unknown, is left out.
+
+### Relax
+
+- A session is a fixed order: breathe, spiral, five things, colours, numbers, squiggle. It takes about 5 minutes.
+- Each activity first shows its instruction, for 4 seconds or until a tap. Then that fades, and `RelaxControls` appear:
+  the cross leaves the session, and the arrow skips to the next activity.
+- Breathe is 5 breaths of 4 seconds in and 6 seconds out. Colours lasts 30 seconds or until a tap, and the squiggle one
+  pass of about 40 seconds. The other three go at the user's own pace.
+- It has no sound of its own, and music that plays goes on. Alarms and timers still ring.
+- The screen does not dim during a session. After 5 minutes without a touch on an activity that waits for one, the session
+  ends by itself, so that a forgotten one cannot drain the battery.
+- After the last activity, `RelaxEndScreen` offers to go again. Leaving early goes straight back to where it was opened.
+
+### Colours
+
+- One hue, chosen on `ColorPickerScreen`, changes the background, titles, buttons and icons of every screen. Black text,
+  the mood faces, covers, mascots and the red of errors stay the same.
+- The background is that hue at 92% lightness. The dark colour of titles and buttons gets darker until its contrast with the
+  background is at least 4.5 to 1, so text can be read in every colour.
+- Dragging previews it on the panel below the gradient. "Keep it" applies it to all screens and remembers it, "Cancel" keeps
+  the old one, and "Back to original" returns to the colours of Figma.
+- Unlocked for good once the whole to-do list was finished 7 days in a row, on any weekdays. Until then
+  `ColorPickerScreen:locked` shows how many days in a row there are now.
+
+### Frames that are not used
+
+`Screen 16` and `Screen 26 - Mmmm` in Figma are not built. The first is blank, and the app menu already offers the choice
+between timer and alarm of the second.
 
 ### USB or battery indicator without soldering
 
@@ -612,7 +673,7 @@ is on, that pairing works from the main board, and whether real headphones repor
 |---|---|---|
 | 1 | Figma Education plan | Done. The design file is in the Education team with a Full seat, and reading and writing both work |
 | 2 | Font files | Done, see [screens.md](screens.md) |
-| 3 | Epic 3 details for mood, messages, relax and themes | Decide when Epic 3 starts; give each a short design ticket |
+| 3 | Epic 3 details for mood, messages, relax and themes | Done, see Epic 3 |
 
 ## Testing
 

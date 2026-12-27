@@ -3,7 +3,7 @@
 Status: work packages created in OpenProject (project `mika-idf`). Figma is the source of truth for layout; this list
 only names and describes. Epics are explained in [feature-design.md](feature-design.md).
 
-- **Drawn in Figma** (43): one LVGL ticket each.
+- **Drawn in Figma** (45): one LVGL ticket each.
 - **Not drawn yet** (1): one Figma ticket and one LVGL ticket each.
 
 ## Drawn in Figma
@@ -44,18 +44,20 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | `RingingScreen` | 2 | 58760:814, 58760:823 | An alarm or timer going off. States: `alarm` (large Snooze above Stop) and `timer` (Stop). The device button snoozes an alarm, so that a sleepy press cannot switch it off for good, and stops a finished timer. Swipes do nothing: no back and no quick settings. Only Stop, Snooze or the device button ends it, or else it stops by itself after 10 minutes |
 | `TimerSetScreen` | 2 | 58753:644 | Start a timer of 1, 5, 10 or 25 minutes. `Custom` asks for a time from 5 seconds to 24 hours with the shared number picker, so for hours, minutes and seconds; those steps are not drawn |
 | `TimerRunningScreen` | 2 | 58753:658, 58753:669 | Time left, with a ring around the edge that drains, pause and cancel. States: `running`, `paused` |
-| `ColorPickerScreen` | 3 | 129:261 | Colour gradient for choosing a colour *(purpose assumed)* |
-| `MessagesScreen` | 3 | 129:257, 129:258 | Encouragement and reminders. States: `messages`, `empty` |
-| `MoodIntroScreen` | 3 | 129:263 | "It will only take 1 minute" prompt |
-| `MoodPickerScreen` | 3 | 129:262 | Sad, neutral or happy face |
-| `MoodChartScreen` | 3 | 129:264 | The week's moods, one face per day |
+| `ColorPickerScreen` | 3 | 129:261, 58776:1018, 58776:1025, 58776:1037 | Choose the colour of the whole device by dragging over the gradient. 129:261 is only the gradient; the states are `opened`, `choosing` (the panel shows the new colours) and `locked` (how many days in a row the to-do list was finished). Examples of other colours: `AppMenuScreen:theme-rose` (58776:1054), `NowPlayingScreen:theme-mint` (58776:1079) and `MoodPickerScreen:theme-amber` (58776:1143) |
+| `MessagesScreen` | 3 | 129:257, 129:258, 58774:975 | Encouragement and reminders. States: `messages`, `empty`, `unread` (the new ones are marked, and the one that unlocks the colours has a button to them). It scrolls. The marks for unread messages: `NowPlayingScreen:unread` (58774:984) and `AppMenuScreen:unread` (58774:1044) |
+| `MessagesSettingsScreen` | 3 | 58774:1055 | The Messages page of settings: messages on or off, the mood question on or off, bedtime, and clearing the moods, which asks first: `MessageDialog:clear-moods` (58774:964). With its row, the end of the settings list is `SettingsScreen:end-with-messages` (58774:1085), which replaces `end` |
+| `MoodIntroScreen` | 3 | 129:263, 58773:878, 58773:886 | "It will only take 1 minute" prompt. States: `default` (from the app menu, before there is any history), `asked` (it opened by itself: "Not today") and `from-menu` ("See chart") |
+| `MoodPickerScreen` | 3 | 129:262, 58773:894, 58773:910, 58773:926, 58773:942, 58773:957 | Sad, neutral or happy face. States: `default`, `saved-happy`, `saved-neutral`, `saved-sad`, `change` (today already has a mood) and `no-date` |
+| `MoodChartScreen` | 3 | 129:264, 58774:882, 58774:919 | The week's moods, one face per day. States: `default` (a full week, with nothing earlier), `partly` (missed, today and future days) and `earlier` (with its dates) |
 | `RelaxStartScreen` | 3 | 129:260 | "Ready to relax", tap to start |
-| `RelaxSpiralScreen` | 3 | 129:251 | Trace the spiral with your finger |
-| `RelaxColorsScreen` | 3 | 129:252 | Name all the colours in a vivid image |
-| `RelaxBreatheScreen` | 3 | 129:253 | Breathe in and out with moving waves |
-| `RelaxFiveThingsScreen` | 3 | 129:254 | Name 5 things you can see |
-| `RelaxNumbersScreen` | 3 | 129:255 | Find the numbers 1 to 10 |
-| `RelaxSquiggleScreen` | 3 | 129:256 | Follow the squiggle with your mind |
+| `RelaxSpiralScreen` | 3 | 129:251, 58775:1006, 58775:1019 | Trace the spiral with your finger, from the middle outwards. States: `default` (the instruction), `tracing`, `done` |
+| `RelaxColorsScreen` | 3 | 58775:1051, 58775:1055 | Name all the colours in a vivid image. States: `prompt` (replaces 129:252, whose text is hard to read on the picture), `looking` |
+| `RelaxBreatheScreen` | 3 | 129:253, 58775:976, 58775:991 | Breathe in and out with moving waves. States: `default` (at rest, the instruction), `in`, `out` |
+| `RelaxFiveThingsScreen` | 3 | 129:254, 58775:1025, 58775:1042 | Name 5 things you can see, with a tap for each. States: `default` (the instruction), `counting`, `done` |
+| `RelaxNumbersScreen` | 3 | 129:255, 58775:1065, 58775:1088 | Find the numbers 1 to 10. States: `default` (the instruction), `finding`, `done` |
+| `RelaxSquiggleScreen` | 3 | 129:256, 58775:1111 | Follow the squiggle with your mind. States: `default` (the instruction), `following` |
+| `RelaxEndScreen` | 3 | 58775:1125 | The end of a relax session: again, or done |
 | `ChargingScreen` | 4 | 129:267 | Ring showing charge progress and battery % |
 
 ## Not drawn yet
@@ -78,6 +80,8 @@ they get their own screens.
 - Shared components, below the screens on the page: `CheckRow` (58698:324) for lists with ticks, `Keyboard` (58698:452) and
   `VerticalSlider` (58698:526).
 - While a timer runs, other screens show `TimerMark` (58753:680): a small ring and the time left.
+- `UnreadMark` (58773:867) shows how many messages are unread, and `RelaxControls` (58773:871) leave or skip a relax
+  activity. The controls are at x 130, y 290 on every activity, once its instruction has faded.
 - Settings pages are lists of `SettingsRow` (58716:282), which has the styles `open`, `switch`, `slider` and `value`. Its
   description in Figma gives the sizes and says how rows move at the round edge. In LVGL: `ui_SettingsList.h`.
 - The radio, playing and stop icons are the components `Icon/radio` (58756:646), `Icon/playing` (58756:649) and `Icon/stop`
@@ -88,8 +92,8 @@ they get their own screens.
 - Lists of songs use `SongRow` (58759:743), with the states `idle` and `playing`.
 - Lists of networks use `WifiRow` (58730:457) and `WifiSignal` (58730:405). Their descriptions say how they behave.
 
-Not named, and not prepared for import: `Screen 16` (129:265), which looks blank; `Screen 26 - Mmmm` (129:272), which seems
-to offer a choice of timer or alarm; a loose draft message, an alarm icon, two dots, and the "Hello" font samples.
+Not named, and not prepared for import: `Screen 16` (129:265), which is blank, and `Screen 26 - Mmmm` (129:272), a choice of
+timer or alarm, which are both not needed; a loose draft message, an alarm icon, two dots, and the "Hello" font samples.
 
 ## Fonts
 
