@@ -665,6 +665,21 @@ static void Screens_change_the_to_do_list() {
     CHECK(s_todo_asked == "add Walk Benji;edit 3 ;tick 4 yes;");
 }
 
+// The same for the messages of the device, which mailbox_tests.cpp tests
+static int s_messages_read;
+void Mailbox_MarkRead() { s_messages_read++; }
+
+static void Screens_change_the_messages() {
+    ui_event_messages_read();
+    CHECK(s_messages_read == 1);
+    CHECK(SETTING_MESSAGES.Get() && SETTING_ASK_MOOD.Get() && SETTING_BEDTIME.Get() == 20 * 60 + 30);
+    ui_event_set_messages(false);
+    CHECK(!SETTING_MESSAGES.Get() && SETTING_ASK_MOOD.Get());
+    ui_event_set_ask_mood(false);
+    ui_event_set_bedtime(21 * 60);
+    CHECK(!SETTING_ASK_MOOD.Get() && SETTING_BEDTIME.Get() == 21 * 60);
+}
+
 // The same for the mood question, which mood_tests.cpp tests
 static int s_mood_skips;
 static std::string s_moods;
@@ -760,6 +775,7 @@ int main(int argc, char** argv) {
     RUN(Screens_change_settings);
     RUN(Screens_change_the_to_do_list);
     RUN(Not_today_and_the_faces_reach_the_mood_service);
+    RUN(Screens_change_the_messages);
     RUN(A_playlist_is_played_from_its_start);
     RUN(A_screen_that_is_off_looks_for_no_networks);
     RUN(Only_a_yes_erases_anything);

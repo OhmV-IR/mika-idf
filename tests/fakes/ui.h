@@ -96,6 +96,19 @@ struct ui_todo_t {
 };
 extern const ui_screen_t ui_ToDoScreen;
 void ui_ToDoScreen_set(const ui_todo_t* items, int count);
+#define UI_MAILS_MAX 10
+struct ui_mail_t {
+    uint32_t id;
+    const char* text;
+    bool unread;
+    bool colours;
+};
+extern const ui_screen_t ui_MessagesScreen;
+void ui_MessagesScreen_set(const ui_mail_t* mails, int count);
+void ui_MessagesScreen_set_awake(bool awake);
+void ui_MessagesSettingsScreen_set(bool messages, bool ask_mood, int bedtime, bool hour_24);
+void ui_NowPlayingScreen_set_unread(int count);
+void ui_AppMenu_set_unread(int count);
 void ui_DisplaySettingsScreen_set_brightness(int percent);
 void ui_DisplaySettingsScreen_set_times(int dim_after, int off_after);
 void ui_StorageScreen_set(const ui_storage_t* storage);
@@ -115,6 +128,8 @@ extern const ui_screen_t ui_MoodChartScreen;
 void ui_MoodIntroScreen_set_history(bool history);
 enum ui_mood_t { UI_MOOD_NONE, UI_MOOD_SAD, UI_MOOD_NEUTRAL, UI_MOOD_HAPPY };
 void ui_MoodPickerScreen_set_today(bool date_known, ui_mood_t mood);
+bool ui_Relax_is_running();
+void ui_Relax_set_dark(bool dark);
 
 extern const ui_screen_t ui_NowPlayingScreen;
 #define UI_NOW_PLAYING_COVER 64

@@ -62,6 +62,7 @@ Services do the work and publish events; screens show state and send commands. O
 | Clock | Time, time zone, alarms, timer |
 | Mood | When to ask for a mood, and the mood of each day |
 | Settings | Saved preferences, written a few seconds after the last change |
+| Mailbox | The messages that the device leaves, and the days in a row that the to-do list was finished |
 | System | How full the storage is, and the factory reset |
 
 **Adding a service.** Clock (`main/impl/ClockService.cpp`) is the shortest example.
@@ -128,8 +129,9 @@ manager is described in `main/ui/ui_screen.h`.
    already has the background colour, and adds the content to it.
 2. Include the header in `main/ui/ui.h` and add the screen to `SCREENS` in `main/ui/ui.c`. That lets `ui-check`, device
    screenshots and the open and close test find it.
-3. Open it with `ui_open(&ui_<Name>)`. Swiping right goes back, as does `ui_back()`. A screen that uses swipes itself
-   sets `swipe`. Swiping down opens quick settings from every screen, apart from widgets that keep drags (see below).
+3. Open it with `ui_open(&ui_<Name>)`. Swiping right goes back, as does `ui_back()`. `ui_replace` opens it in place of the
+   present screen instead, with a fade. A screen that uses swipes itself sets `swipe`. Swiping down opens quick settings
+   from every screen, apart from widgets that keep drags (see below).
 4. For live values, write a function such as `ui_<Name>_set_time`, which starts with
    `if(!ui_is_open(&ui_<Name>)) return;`, and call it from `Show` in `main/impl/UiTask.cpp`.
 5. A button calls a function declared in `main/ui/ui_events.h` and implemented in `main/impl`, which publishes a command
@@ -155,7 +157,7 @@ Things to know:
   `lv_obj_clear_flag(widget, LV_OBJ_FLAG_GESTURE_BUBBLE)`, or a drag also counts as a swipe. It then keeps every drag
   that starts on it or on anything inside it, also at the top edge. When it covers the whole screen, as on
   `RelaxSpiralScreen` and `ColorPickerScreen`, no swipe works there: neither back nor quick settings. Give such a screen
-  another way out, such as a button that calls `ui_back()`.
+  another way out, such as a button that calls `ui_back()`. Relax activities get `RelaxControls` for this.
 - **Asking for text:** `ui_KeyboardScreen_open` shows the on-screen keyboard over the current screen, and calls a function
   with the text when the user confirms. `main/ui/screens/ui_KeyboardScreen.h` has an example.
 - **Picking a number:** `ui_NumberPicker_create` in `main/ui/components/ui_NumberPicker.h` is a row of numbers to drag, for
@@ -178,7 +180,7 @@ Things to know:
    `main/ui/components/ui_SettingsList.h`, which has the title, the rows, the slider and the scrolling of the design. For
    a list of hundreds of rows, use `ui_SettingsList_add_details`, whose rows take little of LVGL's heap.
 2. Include its header in `main/ui/ui.h`, and add one line to `PAGES`: its label, the row's name in Figma, its icon and the
-   screen. The order is Wi-Fi, Display, Sound, Clock, Storage, About, and the icons of all six are there. Do not add it to
+   screen. The order is Wi-Fi, Display, Sound, Clock, Messages, Storage, About. Do not add it to
    `SCREENS` too. Screens that open from the page, such as a list of networks, do go there.
 3. If it shows settings, fill them in from `Show_Settings` in `main/impl/UiTask.cpp`.
 
@@ -477,8 +479,9 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 - It is `ui_Screensaver`, which covers what was open without closing it, so waking shows that as it was, also a list's
   scroll position. A message stays above it. `UiTask.cpp` opens it when the display dims and closes it when it wakes.
 - It does not appear while the screen is kept awake with `Display_KeepAwake`. An open keyboard does that, for up to 15
-  minutes, and so does a file that arrives by upload. A ringing alarm or timer must do it too, with `AWAKE_RINGING`, and
-  call `Display_Wake`. One that is already there when a hold starts stays until something wakes the screen.
+  minutes, and so do a file that arrives by upload and a relax session. A ringing alarm or timer must do it too, with
+  `AWAKE_RINGING`, and call `Display_Wake`. One that is already there when a hold starts stays until something wakes the
+  screen.
 
 ## Epic 3: Secondary features
 
@@ -503,7 +506,8 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 - "Not today", or a swipe right, skips the day it asked, also after midnight. The next evening it asks again. "Ask my mood"
   on `MessagesSettingsScreen` turns the question off, and the app menu still opens it.
 - The switching on of the device is no wake, but a dimmed screen that lights up is. While uploads are on, they count as
-  uploading. A message or the low battery screen is not interrupted either, nor are the mood screens themselves.
+  uploading. A message, the low battery screen or a relax session is not interrupted either, nor are the mood screens
+  themselves.
 - `main/include/MoodService.h` decides this. It keeps the day that was asked or skipped, and the moods, in `mood.txt`. When
   the question opens, that day counts as asked, also if the user leaves it some other way. A day with a mood is not asked.
 - One mood for each local day: sad, neutral or happy. Only today's can be changed, also after "Not today". A tap on a
@@ -523,7 +527,8 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 
 - Built in only: nobody can send one. All wording is in one file, which is easy to edit.
 - They make no sound and do not wake the screen. A small mark on `NowPlayingScreen` and on the entry in the app menu
-  shows how many are unread. Opening `MessagesScreen` marks them read.
+  shows how many are unread. Opening `MessagesScreen` marks them read. One that comes while it is open
+  counts as read only once the display is awake and nothing covers the screen.
 - The newest 10 are kept, also after a restart, newest first. Each comes at most once for each occasion.
 
 | When | Text |
@@ -535,19 +540,39 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 | Thursday at 16:00 | "Hello, you are almost at Friday. Keep up the good work. :0" |
 
 - "Messages" on `MessagesSettingsScreen` turns all of them off. The colours are still unlocked then.
-- An occasion that passed while the device was off, or while the time was unknown, is left out.
+- An occasion that passed while the device was off, or while the time was unknown, is left out. A list that was finished
+  shortly before the time became known still gets its message, because its day goes on.
+- "Pick a colour" and the wording are in `main/ui/ui_message_texts.h`. `main/include/Mailbox.h` has the exact rules,
+  also for a clock that is set forward or back, and `main/include/MailboxService.h` what other code uses. They are kept
+  in `mailbox.txt` in the storage partition. Not to be confused with `main/include/Messages.h`, which shows a dialog.
+- Turning messages off leaves those that are there, and their marks. Messages stay new on the screen until it closes.
 
 ### Relax
 
 - A session is a fixed order: breathe, spiral, five things, colours, numbers, squiggle. It takes about 5 minutes.
 - Each activity first shows its instruction, for 4 seconds or until a tap. Then that fades, and `RelaxControls` appear:
-  the cross leaves the session, and the arrow skips to the next activity.
+  the cross leaves the session, and the arrow skips to the next activity. Five things keeps its text, so there the controls
+  appear at once and the first tap already counts.
 - Breathe is 5 breaths of 4 seconds in and 6 seconds out. Colours lasts 30 seconds or until a tap, and the squiggle one
   pass of about 40 seconds. The other three go at the user's own pace.
 - It has no sound of its own, and music that plays goes on. Alarms and timers still ring.
 - The screen does not dim during a session. After 5 minutes without a touch on an activity that waits for one, the session
   ends by itself, so that a forgotten one cannot drain the battery.
 - After the last activity, `RelaxEndScreen` offers to go again. Leaving early goes straight back to where it was opened.
+- While an alarm, a message or quick settings covers an activity, or the screen is turned off, the session stands still. The
+  5 minutes do not.
+
+`main/ui/ui_relax.h` is the session, and shows what an activity looks like in code. **Adding an activity:**
+
+1. Write it as a screen, as in "Adding a screen". At the end of `create`, call `ui_Relax_begin` with what must fade, the
+   function that starts the active phase, and whether it waits for touches. Do not add `RelaxControls`. What moves or ends
+   by itself takes its time from `tick`, which stands still with the session. LVGL's timers and animations do not.
+2. When it is done, show the reaction, if it has one, and call `ui_Relax_finish`. The next activity opens by itself.
+3. Add the screen to `ui.h`, to `SCREENS`, and to `ACTIVITIES` in `main/ui/ui_relax.c`, which is the order. All six are
+   there already. Those that say so at the top of their file are placeholders, whose file only needs to be replaced.
+4. In `tools/ui_check/scenarios.c`, `relax_active` opens an activity in its active phase.
+
+The phases and times are in `main/ui/ui_relax_logic.c`, which `tests/relax_tests.cpp` tests.
 
 ### Colours
 
@@ -558,7 +583,8 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 - Dragging previews it on the panel below the gradient. "Keep it" applies it to all screens and remembers it, "Cancel" keeps
   the old one, and "Back to original" returns to the colours of Figma.
 - Unlocked for good once the whole to-do list was finished 7 days in a row, on any weekdays. Until then
-  `ColorPickerScreen:locked` shows how many days in a row there are now.
+  `ColorPickerScreen:locked` shows how many days in a row there are now. `Mailbox_ColoursUnlocked` and
+  `Mailbox_TodoStreak` in `main/include/MailboxService.h` tell both.
 
 ### Frames that are not used
 

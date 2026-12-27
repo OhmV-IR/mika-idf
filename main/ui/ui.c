@@ -38,6 +38,16 @@ static const ui_screen_t * const SCREENS[] = {
     &ui_MoodAskedScreen,
     &ui_MoodPickerScreen,
     &ui_MoodChartScreen,
+    &ui_MessagesScreen,
+    &ui_ColorPickerScreen,
+    &ui_RelaxStartScreen,
+    &ui_RelaxBreatheScreen,
+    &ui_RelaxSpiralScreen,
+    &ui_RelaxFiveThingsScreen,
+    &ui_RelaxColorsScreen,
+    &ui_RelaxNumbersScreen,
+    &ui_RelaxSquiggleScreen,
+    &ui_RelaxEndScreen,
 };
 #define SCREEN_COUNT (sizeof(SCREENS) / sizeof(SCREENS[0]))
 

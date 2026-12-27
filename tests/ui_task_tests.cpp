@@ -6,6 +6,7 @@
 #include "Events.h"
 #include "LVGL_Driver.h"
 #include "LibraryService.h"
+#include "MailboxService.h"
 #include "Messages.h"
 #include "MoodService.h"
 #include "NowPlaying.h"
@@ -167,6 +168,40 @@ void ui_ToDoScreen_set(const ui_todo_t* items, int count) {
     }
 }
 
+// The messages of the device, and the screens that show them
+static std::vector<MailboxItem> s_mails;
+static std::string s_mails_shown;  // As the screen got them last
+static bool s_mails_open;
+static int s_home_unread, s_menu_unread;
+std::vector<MailboxItem> Mailbox_Get() { return s_mails; }
+int Mailbox_Unread() {
+    int unread = 0;
+    for (const MailboxItem& mail : s_mails) {
+        unread += mail.unread;
+    }
+    return unread;
+}
+const ui_screen_t ui_MessagesScreen = {"MessagesScreen"};
+void ui_MessagesScreen_set(const ui_mail_t* mails, int count) {
+    s_mails_shown.clear();
+    for (int i = 0; i < count; i++) {
+        s_mails_shown += std::to_string(mails[i].id) + (mails[i].unread ? "!" : ".") + (mails[i].colours ? "c" : "") +
+                         mails[i].text + ";";
+    }
+}
+static bool s_mails_awake;
+void ui_MessagesScreen_set_awake(bool awake) { s_mails_awake = awake; }
+void ui_NowPlayingScreen_set_unread(int count) { s_home_unread = count; }
+void ui_AppMenu_set_unread(int count) { s_menu_unread = count; }
+static bool s_messages_on, s_ask_mood, s_messages_24_hour;
+static int s_bedtime;
+void ui_MessagesSettingsScreen_set(bool messages, bool ask_mood, int bedtime, bool hour_24) {
+    s_messages_on = messages;
+    s_ask_mood = ask_mood;
+    s_bedtime = bedtime;
+    s_messages_24_hour = hour_24;
+}
+
 // The dialog
 const ui_screen_t ui_MessageDialog = {"MessageDialog"};
 static bool s_open;
@@ -230,6 +265,12 @@ void ui_close_screensaver() { s_screensaver = false; }
 static int s_menu_presses;
 void ui_AppMenu_button() { s_menu_presses++; }
 
+// The relax session
+static bool s_relaxing;
+bool ui_Relax_is_running() { return s_relaxing; }
+static bool s_relax_dark;
+void ui_Relax_set_dark(bool dark) { s_relax_dark = dark; }
+
 // The playlists screen, and the library it shows
 const ui_screen_t ui_PlaylistsScreen = {"PlaylistsScreen"};
 static bool s_playlists_open;
@@ -257,7 +298,8 @@ bool ui_is_open(const ui_screen_t* screen) {
     return (screen == &ui_MessageDialog && s_open) || (screen == &ui_LowBatteryScreen && s_low_battery) ||
            (screen == &ui_PlaylistsScreen && s_playlists_open) || (screen == &ui_WifiListScreen && s_list_open) ||
            (screen == &ui_ToDoScreen && s_todo_open) || (screen == &ui_Screensaver && s_screensaver) ||
-           (screen == &ui_KeyboardScreen && s_keyboard) || (s_mood_open != nullptr && screen == s_mood_open);
+           (screen == &ui_KeyboardScreen && s_keyboard) || (screen == &ui_MessagesScreen && s_mails_open) ||
+           (s_mood_open != nullptr && screen == s_mood_open);
 }
 bool ui_LowBatteryScreen_open(int percent, bool shutting_down, void (*closed)()) {
     if (s_open && !shutting_down) {
@@ -347,7 +389,7 @@ static void A_message_wakes_the_screen() {
     }
 }
 
-static void The_dialog_knows_the_light_although_the_inbox_is_full() {
+static void The_dialog_and_relax_know_the_light_although_the_inbox_is_full() {
     Display_Wake();
     Ui_Loop();
     CHECK(s_light_in_lvgl == UI_LIGHT_ON);
@@ -357,10 +399,10 @@ static void The_dialog_knows_the_light_although_the_inbox_is_full() {
         Events_Publish(clock);
     }
     Ui_Loop();
-    CHECK(s_light_in_lvgl == UI_LIGHT_OFF);
+    CHECK(s_light_in_lvgl == UI_LIGHT_OFF && s_relax_dark);
     Display_Wake();
     Ui_Loop();
-    CHECK(s_light_in_lvgl == UI_LIGHT_ON);
+    CHECK(s_light_in_lvgl == UI_LIGHT_ON && !s_relax_dark);
 }
 
 static void A_finger_that_is_kept_from_LVGL_is_not_lifted() {
@@ -435,6 +477,32 @@ static void The_to_do_screen_shows_the_list_and_its_changes() {
     ui_event_opened();  // Opening it again shows the list
     CHECK(s_todos_shown == "2-B;");
     s_todo_open = false;
+}
+
+static void Messages_and_how_many_are_unread_are_shown() {
+    s_mails = {{2, "B", true, true}, {1, "A", false, false}};
+    Events_Publish({EVENT_MAILBOX, {}});
+    Ui_Loop();
+    CHECK(s_home_unread == 1 && s_menu_unread == 1 && s_mails_shown.empty());  // The screen is closed
+    s_home_unread = s_menu_unread = 0;
+    s_mails_open = true;
+    ui_event_opened();
+    CHECK(s_home_unread == 1 && s_menu_unread == 1 && s_mails_shown == "2!cB;1.A;");
+    s_mails = {{2, "B", false, true}};
+    Events_Publish({EVENT_MAILBOX, {}});
+    Ui_Loop();
+    CHECK(s_home_unread == 0 && s_menu_unread == 0 && s_mails_shown == "2.cB;");
+    s_mails_open = false;
+
+    // Its page of settings
+    CHECK(s_messages_on && s_ask_mood && s_bedtime == 20 * 60 + 30 && !s_messages_24_hour);
+    SETTING_MESSAGES.Set(false);
+    SETTING_ASK_MOOD.Set(false);
+    SETTING_BEDTIME.Set(5);
+    SETTING_HOUR_24.Set(true);
+    Ui_Loop();
+    CHECK(!s_messages_on && !s_ask_mood && s_bedtime == 5 && s_messages_24_hour);
+    SETTING_HOUR_24.Set(false);
 }
 
 static void Publish_Playing(uint32_t playlist, uint32_t song) {
@@ -550,12 +618,13 @@ static void Quick_settings_shows_the_settings_and_the_connection() {
 static void Turning_off_without_dimming_opens_no_screensaver() {
     Display_Wake();
     Ui_Loop();
-    CHECK(!s_screensaver);
+    CHECK(!s_screensaver && s_mails_awake);
     Display_TurnOff();  // Turned off without dimming, such as by a long press: nothing to cover
     Ui_Loop();
-    CHECK(!s_screensaver);
+    CHECK(!s_screensaver && !s_mails_awake);
     Display_Wake();
     Ui_Loop();
+    CHECK(s_mails_awake);
 }
 
 static void Run_For(std::chrono::milliseconds time) {
@@ -576,7 +645,7 @@ static void The_screensaver_appears_when_idle_and_goes_on_a_touch() {
     Run_For(4s);
     CHECK(!s_screensaver);
     Run_For(1500ms);
-    CHECK(s_screensaver && Screen() == SCREEN_DIMMED);
+    CHECK(s_screensaver && Screen() == SCREEN_DIMMED && !s_mails_awake);
 
     // Closed by something else, such as ui_show_screen: it stays closed until the screen dims again
     ui_close_screensaver();
@@ -621,6 +690,24 @@ static void The_screensaver_does_not_appear_while_typing() {
 
     // The idle time starts again when the keyboard closes
     s_keyboard = false;
+    Run_For(4s);
+    CHECK(!s_screensaver);
+    Run_For(1500ms);
+    CHECK(s_screensaver);
+    Display_Wake();
+    Run_For(100ms);
+}
+
+static void The_screensaver_does_not_appear_during_a_relax_session() {
+    SETTING_DIM_AFTER.Set(5);
+    SETTING_OFF_AFTER.Set(600);
+    Display_Wake();
+    s_relaxing = true;
+    Run_For(17s);  // Longer than one hold and the time to dim together, so it is renewed
+    CHECK(!s_screensaver && Screen() == SCREEN_ACTIVE);
+
+    // The idle time starts again when the session ends
+    s_relaxing = false;
     Run_For(4s);
     CHECK(!s_screensaver);
     Run_For(1500ms);
@@ -912,16 +999,22 @@ static void The_mood_question_does_not_interrupt() {
     CHECK(s_low_battery && Screen() == SCREEN_ACTIVE && s_mood_calls == 4 && s_mood_busy == 4);
     Dismiss_Warning();
 
+    // The button can turn the screen off and on during a relax session
+    s_relaxing = true;
+    Sleep_And_Wake();
+    CHECK(s_mood_calls == 5 && s_mood_busy == 5);
+    s_relaxing = false;
+
     // While the user looks at moods, it does not even count as asked
     for (const ui_screen_t* screen : {&ui_MoodPickerScreen, &ui_MoodChartScreen}) {
         s_mood_open = screen;
         Sleep_And_Wake();
-        CHECK(s_mood_calls == 4 && s_mood_asked == 0);
+        CHECK(s_mood_calls == 5 && s_mood_asked == 0);
     }
     // The question that the user opened stays, and counts
     s_mood_open = &ui_MoodIntroScreen;
     Sleep_And_Wake();
-    CHECK(s_mood_calls == 5 && s_mood_busy == 4 && s_mood_asked == 0);
+    CHECK(s_mood_calls == 6 && s_mood_busy == 5 && s_mood_asked == 0);
     s_mood_open = nullptr;
     Sleep_And_Wake();
     CHECK(s_mood_asked == 1);
@@ -975,7 +1068,7 @@ int main() {
 #define RUN(test) (printf("%s\n", #test), test())
     RUN(Startup_problems_show_after_the_welcome_screen);
     RUN(A_message_wakes_the_screen);
-    RUN(The_dialog_knows_the_light_although_the_inbox_is_full);
+    RUN(The_dialog_and_relax_know_the_light_although_the_inbox_is_full);
     RUN(A_finger_that_is_kept_from_LVGL_is_not_lifted);
     RUN(Quick_settings_shows_the_settings_and_the_connection);
     RUN(The_status_screen_follows_what_the_user_chose);
@@ -983,6 +1076,7 @@ int main() {
     RUN(A_screen_that_opens_shows_the_present_values);
     RUN(Times_follow_the_12_or_24_hour_setting_and_the_minute);
     RUN(The_to_do_screen_shows_the_list_and_its_changes);
+    RUN(Messages_and_how_many_are_unread_are_shown);
     RUN(The_home_screen_follows_the_music_the_battery_and_the_connection);
     RUN(The_cover_flow_hears_of_the_library_covers_and_player);
     RUN(The_list_screen_gets_the_networks);
@@ -992,6 +1086,7 @@ int main() {
     RUN(A_low_battery_warning_wakes_the_screen_and_shows_once);
     RUN(The_screensaver_appears_when_idle_and_goes_on_a_touch);
     RUN(The_screensaver_does_not_appear_while_typing);
+    RUN(The_screensaver_does_not_appear_during_a_relax_session);
     RUN(Only_a_single_press_is_for_the_menu);
     RUN(The_mood_question_opens_when_the_screen_wakes);
     RUN(The_mood_question_does_not_interrupt);

@@ -1,7 +1,7 @@
 # Tests that run on the PC. Not part of the firmware build. From this folder:
 #   cmake --workflow --preset test
 cmake_minimum_required(VERSION 3.25)
-project(mika_tests CXX)
+project(mika_tests C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -239,6 +239,13 @@ add_test(NAME alarm_unreadable_tests COMMAND alarm_tests unreadable)
 set_tests_properties(alarm_tests alarm_restart_tests alarm_restart_24_hour_tests alarm_unreadable_tests
     PROPERTIES TIMEOUT 120)
 
+# The relax session, without its screens
+add_executable(relax_tests relax_tests.cpp "${MAIN}/ui/ui_relax_logic.c")
+target_include_directories(relax_tests PRIVATE "${MAIN}/ui")
+target_compile_options(relax_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>)
+add_test(NAME relax_tests COMMAND relax_tests)
+set_tests_properties(relax_tests PROPERTIES TIMEOUT 60)
+
 # The calculations behind jumping in a file, which Audio.cpp uses
 add_executable(audio_seek_tests audio_seek_tests.cpp)
 target_include_directories(audio_seek_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../components/ESP32-audioI2S/src")
@@ -255,6 +262,18 @@ add_test(NAME todo_tests COMMAND todo_tests)
 add_test(NAME todo_off_tests COMMAND todo_tests off)
 add_test(NAME todo_unreadable_tests COMMAND todo_tests unreadable)
 set_tests_properties(todo_tests todo_off_tests todo_unreadable_tests PROPERTIES TIMEOUT 120)
+
+# The messages that the device leaves, with a pretend clock, to-do list and storage
+add_executable(mailbox_tests mailbox_tests.cpp "${MAIN}/impl/Mailbox.cpp" "${MAIN}/impl/MailboxService.cpp"
+    "${MAIN}/impl/TodoStreak.cpp" "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(mailbox_tests PRIVATE "${MAIN}/include")
+target_link_libraries(mailbox_tests PRIVATE Threads::Threads)
+target_compile_options(mailbox_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME mailbox_tests COMMAND mailbox_tests)
+add_test(NAME mailbox_restart_tests COMMAND mailbox_tests restart)
+add_test(NAME mailbox_unreadable_tests COMMAND mailbox_tests unreadable)
+set_tests_properties(mailbox_tests mailbox_restart_tests mailbox_unreadable_tests PROPERTIES TIMEOUT 120)
 
 # When the device asks for a mood, keeping the answers, and the service with a pretend clock and storage
 add_executable(mood_tests mood_tests.cpp "${MAIN}/impl/MoodLog.cpp" "${MAIN}/impl/MoodService.cpp"

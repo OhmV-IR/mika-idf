@@ -9,6 +9,7 @@
 #include "ui_sim.h"
 #include "ui.h"
 #include "licences/ui_licences.h"
+#include "ui_message_texts.h"
 #include "screens/ui_CurvedTitleTestScreens.h"
 
 #define W 360
@@ -132,6 +133,8 @@ static void wait(uint32_t ms)
     for(uint32_t t = 0; t < ms; t += TICK_MS) {
         lv_tick_inc(TICK_MS);
         ui_MessageDialog_set_light(s_light);
+        ui_Relax_set_dark(s_light == UI_LIGHT_OFF);
+        ui_MessagesScreen_set_awake(s_light == UI_LIGHT_ON);
         lv_timer_handler();
         /* LVGL also counts the stage, which only holds pictures, and its two layers */
         const uint32_t screens = lv_disp_get_default()->screen_cnt - 3;
@@ -3549,6 +3552,8 @@ static void Every_menu_entry_opens_its_screen_and_swipes_back(void)
         {270, 84, &ui_ToDoScreen},
         {90, 174, &ui_SettingsScreen},
         {180, 174, &ui_MoodIntroScreen},
+        {270, 174, &ui_MessagesScreen},
+        {90, 264, &ui_RelaxStartScreen},
     };
     ui_AppMenu_button();
     wait(600);
@@ -3594,11 +3599,264 @@ static void The_menu_has_a_second_page_when_one_is_not_enough(void)
     ui_AppMenu_set_entries(NULL, 0);
     ui_AppMenu_button();
     wait(600);
-    SWIPE_LEFT();  /* Those that exist fit on one page */
+    SWIPE_LEFT();  /* The features fit on one page */
     wait(600);
     CHECK(ui_is_open(&ui_AppMenuScreen));
     ui_AppMenu_button();
     wait(600);
+}
+
+/* ---- MessagesScreen ---- */
+#define MAILS()       lv_obj_get_child(lv_scr_act(), 0)
+#define MAIL_COUNT(n) (lv_obj_get_child_cnt(MAILS()) == (n))
+
+static const ui_mail_t TWO_MAILS[] = {
+    { 2, UI_MESSAGE_COLOURS, true, true }, { 1, UI_MESSAGE_THURSDAY, false, false },
+};
+
+static void open_messages(const ui_mail_t * mails, int count)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open(&ui_MessagesScreen);
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    ui_MessagesScreen_set(mails, count);
+    wait(500);
+}
+
+/* The text in this child of the list, whose first is the title */
+static const char * mail_text(int child)
+{
+    return lv_label_get_text(lv_obj_get_child(lv_obj_get_child(MAILS(), child), 0));
+}
+
+static void Unread_messages_show_at_home_and_in_the_menu(void)
+{
+    open_now_playing(&SONG);
+    TAP(247, 72);  /* Nothing is there yet */
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+    ui_NowPlayingScreen_set_unread(2);
+    wait(100);
+    TAP(247, 72);
+    CHECK(ui_is_open(&ui_MessagesScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+    ui_NowPlayingScreen_set_unread(3);
+    ui_NowPlayingScreen_set_unread(0);
+    wait(100);
+    TAP(247, 72);
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+
+    ui_AppMenu_set_unread(1);  /* The menu is closed */
+    ui_AppMenu_button();
+    wait(600);
+    const lv_color_t plain = s_shown[42][295];
+    ui_AppMenu_set_unread(10);
+    wait(100);
+    CHECK(s_shown[132][295].full == ui_colors.text_blue.full && s_shown[42][295].full == plain.full);
+    TAP(295, 140);  /* The number is part of the entry */
+    CHECK(ui_is_open(&ui_MessagesScreen));
+    ui_AppMenu_set_unread(1);
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_AppMenuScreen));
+    ui_AppMenu_set_unread(1);
+    ui_AppMenu_set_unread(0);
+    wait(100);
+    CHECK(s_shown[132][295].full != ui_colors.text_blue.full);
+    ui_AppMenu_button();
+    wait(600);
+}
+
+static void New_messages_keep_their_mark_until_the_screen_closes(void)
+{
+    open_messages(NULL, 0);
+    CHECK(ui_sim_asked.messages_read == 0 && MAIL_COUNT(5));  /* The title, two texts and two pictures */
+
+    ui_MessagesScreen_set(TWO_MAILS, 2);
+    wait(100);
+    CHECK(ui_sim_asked.messages_read == 1);
+    CHECK(MAIL_COUNT(6));  /* The title, the mark, a text, the button, a text and the space at the end */
+    lv_obj_t * text = lv_obj_get_child(MAILS(), 2);
+
+    /* Now they are read, which changes nothing here */
+    ui_mail_t read[] = { TWO_MAILS[0], TWO_MAILS[1] };
+    read[0].unread = false;
+    ui_MessagesScreen_set(read, 2);
+    CHECK(ui_sim_asked.messages_read == 1 && MAIL_COUNT(6) && lv_obj_get_child(MAILS(), 2) == text);
+
+    /* Another one comes while the screen is open */
+    const ui_mail_t three[] = { { 3, "It is late", true, false }, read[0], read[1] };
+    ui_MessagesScreen_set(three, 3);
+    wait(100);
+    CHECK(ui_sim_asked.messages_read == 2 && MAIL_COUNT(8) && strcmp(mail_text(2), "It is late") == 0);
+
+    /* Opened again, only those that are unread are new */
+    open_messages(read, 2);
+    CHECK(ui_sim_asked.messages_read == 0 && MAIL_COUNT(5));
+    ui_open_now(&ui_WelcomeScreen);
+    ui_MessagesScreen_set(TWO_MAILS, 2);  /* Closed */
+    wait(100);
+    CHECK(ui_sim_asked.messages_read == 0);
+}
+
+static void A_message_is_read_once_it_can_be_seen(void)
+{
+    static const ui_light_t DARK[] = { UI_LIGHT_DIMMED, UI_LIGHT_OFF };
+    for(int i = 0; i < 2; i++) {
+        open_messages(NULL, 0);
+        set_light(DARK[i]);
+        ui_MessagesScreen_set(TWO_MAILS, 2);
+        wait(500);
+        CHECK(ui_sim_asked.messages_read == 0);
+        set_light(UI_LIGHT_ON);
+        wait(500);
+        CHECK(ui_sim_asked.messages_read == 1 && MAIL_COUNT(6));  /* Once, and it still has its mark */
+    }
+
+    static const ui_screen_t * const COVERS[] = { &ui_QuickSettingsScreen, &ui_MessageDialog, &ui_Screensaver };
+    for(int i = 0; i < 3; i++) {
+        open_messages(NULL, 0);
+        if(COVERS[i] == &ui_MessageDialog) open_message(&QUESTION);
+        else ui_open(COVERS[i]);
+        ui_MessagesScreen_set(TWO_MAILS, 2);
+        wait(500);
+        CHECK(ui_is_open(COVERS[i]) && ui_sim_asked.messages_read == 0);
+        if(COVERS[i] == &ui_MessageDialog) ui_close_message();
+        else if(COVERS[i] == &ui_Screensaver) ui_close_screensaver();
+        else ui_back();
+        wait(500);
+        CHECK(ui_sim_asked.messages_read == 1 && MAIL_COUNT(6));
+    }
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void The_button_of_a_message_opens_the_colours(void)
+{
+    open_messages(TWO_MAILS, 2);
+    TAP(180, 120);  /* The text */
+    CHECK(ui_is_open(&ui_MessagesScreen));
+    TAP(180, 222);
+    CHECK(ui_is_open(&ui_ColorPickerScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_MessagesScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+}
+
+static void Many_messages_scroll_and_fit_in_memory(void)
+{
+    /* A list that fits leaves the pull down to quick settings, from everywhere */
+    open_messages(&TWO_MAILS[1], 1);
+    SWIPE_UP();
+    CHECK(lv_obj_get_scroll_y(MAILS()) == 0);
+    SWIPE_DOWN();
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&ui_MessagesScreen));
+    ui_back();
+    wait(500);
+
+    ui_mail_t mails[UI_MAILS_MAX];
+    for(int i = 0; i < UI_MAILS_MAX; i++) {
+        mails[i] = (ui_mail_t){ .id = (uint32_t)(100 - i), .text = UI_MESSAGE_COLOURS, .unread = true, .colours = true };
+    }
+    open_messages(mails, UI_MAILS_MAX);
+    for(int i = 0; i < 14; i++) SWIPE_UP();
+    lv_obj_update_layout(MAILS());
+    CHECK(ui_is_open(&ui_MessagesScreen) && lv_obj_get_scroll_bottom(MAILS()) == 0);
+    TAP(180, 278);  /* The button of the last one ends at y 300 */
+    CHECK(ui_is_open(&ui_ColorPickerScreen));
+    ui_back();
+    wait(500);
+
+    /* What is being read stays in its place when a new one comes */
+    ui_MessagesScreen_set(&mails[1], 5);
+    lv_obj_scroll_by_bounded(MAILS(), 0, -200, LV_ANIM_OFF);
+    lv_area_t before, after;
+    lv_obj_get_coords(lv_obj_get_child(MAILS(), 5), &before);  /* The text of the second */
+    ui_MessagesScreen_set(mails, 6);
+    lv_obj_get_coords(lv_obj_get_child(MAILS(), 8), &after);
+    CHECK(LV_ABS(after.y1 - before.y1) <= 27);  /* The first text is wider, so it can have a line less */
+    open_messages(mails, UI_MAILS_MAX);
+    ui_MessagesScreen_set(mails, 1);  /* Shorter, and so not scrolled any more */
+    lv_obj_scroll_to_y(MAILS(), 0, LV_ANIM_OFF);
+    ui_MessagesScreen_set(mails, UI_MAILS_MAX);
+
+    /* The most there can be: all of them, quick settings, a message and the screensaver */
+    ui_open_now(&ui_QuickSettingsScreen);
+    open_message(&QUESTION);
+    ui_open(&ui_Screensaver);
+    wait(100);
+    lv_mem_monitor_t heap;
+    lv_mem_monitor(&heap);
+    printf("  10 messages with buttons under everything else leave %.1f KB of %.0f free\n", heap.free_size / 1024.0,
+           heap.total_size / 1024.0);
+    CHECK(ui_is_open(&ui_Screensaver) && heap.free_size > 4096);
+    ui_close_screensaver();
+    ui_close_message();
+    ui_back();
+    wait(500);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* ---- MessagesSettingsScreen ---- */
+static void The_messages_page_changes_its_settings(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_sim_show_messages_settings(false);
+    ui_open(&ui_MessagesSettingsScreen);
+    wait(500);
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    ui_sim_asked.messages = ui_sim_asked.ask_mood = ui_sim_asked.bedtime = -1;
+    tap_at(180, ROW_Y(0));
+    CHECK(ui_sim_asked.messages == 0 && ui_sim_asked.ask_mood == -1);
+    tap_at(180, ROW_Y(0));
+    tap_at(180, ROW_Y(1));
+    CHECK(ui_sim_asked.messages == 1 && ui_sim_asked.ask_mood == 0);
+    tap_at(180, ROW_Y(1));
+    CHECK(ui_sim_asked.ask_mood == 1 && ui_sim_asked.mood_clears == 0);
+    tap_at(180, ROW_Y(3));
+    CHECK(ui_sim_asked.mood_clears == 1 && ui_sim_asked.bedtime == -1);
+
+    /* 8:30 PM, then 8:30 AM */
+    tap_at(180, ROW_Y(2));
+    CHECK(ui_is_open(&ui_AlarmHourScreen) && hour_at_the_top() == 8);
+    tap_the_box();
+    CHECK(ui_is_open(&ui_AlarmMinuteScreen) && strcmp(time_at_the_top(), "8:30") == 0);
+    tap_the_box();
+    CHECK(ui_is_open(&ui_AmPmScreen) && ui_sim_asked.bedtime == -1);
+    tap_at(180, ROW_Y(1));  /* AM */
+    CHECK(ui_is_open(&ui_MessagesSettingsScreen) && ui_sim_asked.bedtime == 8 * 60 + 30);
+
+    /* The choice is only made at the end */
+    tap_at(180, ROW_Y(2));
+    tap_the_box();
+    swipe(80, 60, 280, 60);
+    swipe(80, 60, 280, 60);
+    CHECK(ui_is_open(&ui_MessagesSettingsScreen) && ui_sim_asked.bedtime == 8 * 60 + 30);
+
+    /* Midnight and noon, and the 24-hour display */
+    for(int pm = 0; pm < 2; pm++) {
+        ui_event_set_bedtime(5);
+        tap_at(180, ROW_Y(2));
+        CHECK(hour_at_the_top() == 12);
+        tap_the_box();
+        tap_the_box();
+        tap_at(180, ROW_Y(1 + pm));
+        CHECK(ui_sim_asked.bedtime == 5 + pm * 12 * 60);
+    }
+    ui_event_set_bedtime(22 * 60 + 15);
+    ui_sim_show_messages_settings(true);
+    ui_sim_asked.bedtime = -1;
+    tap_at(180, ROW_Y(2));
+    CHECK(hour_at_the_top() == 22);
+    tap_the_box();
+    tap_the_box();
+    CHECK(ui_is_open(&ui_MessagesSettingsScreen) && ui_sim_asked.bedtime == 22 * 60 + 15);
+    ui_back();
+    wait(500);
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+
+    ui_event_set_bedtime(20 * 60 + 30);
+    ui_sim_show_messages_settings(false);
+    ui_AlarmHourScreen_set_24_hour(false);
 }
 
 /* ---- MoodIntroScreen ---- */
@@ -5309,6 +5567,450 @@ static void The_clock_page_leads_to_the_time_zone_and_switches_to_24_hours(void)
     ui_open_now(&ui_WelcomeScreen);
 }
 
+/* ---- The relax session ---- */
+#define RELAX_SCREENS 9
+
+static struct {
+    bool waits, no_instruction;
+    int starts, touches, moves;
+    uint32_t time, lasts;  /* ms in the active phase, and when to finish, or 0 */
+    lv_obj_t * instruction, * area;
+} s_relax;
+
+static void start_relaxing(void) { s_relax.starts++; }
+static void touch_relax(lv_event_t * e) { (void)e; s_relax.touches++; }
+static void move_on_relax(lv_event_t * e) { (void)e; s_relax.moves++; }
+
+static void tick_relax(uint32_t ms)
+{
+    CHECK(s_relax.starts == 1);
+    s_relax.time += ms;
+    if(s_relax.lasts && s_relax.time >= s_relax.lasts) ui_Relax_finish(false);
+}
+
+/* An activity that keeps all drags for itself, on the whole screen, as RelaxSpiralScreen does */
+static void create_relax(lv_obj_t * screen)
+{
+    s_relax.starts = s_relax.touches = s_relax.moves = 0;
+    s_relax.time = 0;
+    s_relax.area = lv_obj_create(screen);
+    lv_obj_remove_style_all(s_relax.area);
+    lv_obj_set_size(s_relax.area, W, H);
+    lv_obj_clear_flag(s_relax.area, LV_OBJ_FLAG_GESTURE_BUBBLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_event_cb(s_relax.area, touch_relax, LV_EVENT_PRESSED, NULL);
+    lv_obj_add_event_cb(s_relax.area, move_on_relax, LV_EVENT_PRESSING, NULL);
+    s_relax.instruction = lv_label_create(screen);
+    lv_label_set_text(s_relax.instruction, "Trace");
+    lv_obj_center(s_relax.instruction);
+    ui_Relax_begin(screen, &(ui_relax_activity_t){
+        .instruction = s_relax.no_instruction ? NULL : s_relax.instruction,
+        .start = start_relaxing, .tick = tick_relax, .waits = s_relax.waits,
+    });
+}
+
+static const ui_screen_t RELAX[RELAX_SCREENS] = {
+    { .name = "Relax1", .create = create_relax }, { .name = "Relax2", .create = create_relax },
+    { .name = "Relax3", .create = create_relax }, { .name = "Relax4", .create = create_relax },
+    { .name = "Relax5", .create = create_relax }, { .name = "Relax6", .create = create_relax },
+    { .name = "Relax7", .create = create_relax }, { .name = "Relax8", .create = create_relax },
+    { .name = "Relax9", .create = create_relax },
+};
+static const ui_screen_t * RELAX_LIST[RELAX_SCREENS];
+
+#define TAP_LEAVE() tap_at(152, 312)
+#define TAP_SKIP()  tap_at(208, 312)
+#define FADE_WAIT   1200  /* From one activity to the next, or from the instruction to the active phase */
+
+/* From LIST, with so many activities. Ends on the first one, or on the end screen */
+static void start_session(int count, bool waits)
+{
+    for(int i = 0; i < RELAX_SCREENS; i++) RELAX_LIST[i] = &RELAX[i];
+    ui_Relax_set_activities(RELAX_LIST, count);
+    s_relax.waits = waits;
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&LIST);
+    ui_open_now(&ui_RelaxStartScreen);
+    CHECK(!ui_Relax_is_running());
+    tap_at(180, 180);
+    wait(FADE_WAIT);
+}
+
+static void end_session(void)
+{
+    ui_Relax_set_activities(NULL, 0);
+    ui_open_now(&ui_WelcomeScreen);
+    CHECK(!ui_Relax_is_running());
+}
+
+static void The_relax_session_opens_from_the_menu_and_goes_through_all_activities(void)
+{
+    static const ui_screen_t * const ORDER[] = {
+        &ui_RelaxBreatheScreen, &ui_RelaxSpiralScreen, &ui_RelaxFiveThingsScreen,
+        &ui_RelaxColorsScreen, &ui_RelaxNumbersScreen, &ui_RelaxSquiggleScreen,
+    };
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_AppMenu_button();
+    wait(600);
+    TAP(90, 264);
+    CHECK(ui_is_open(&ui_RelaxStartScreen) && !ui_Relax_is_running());
+    tap_at(180, 40);  /* Anywhere, also on the title */
+    for(int round = 0; round < 2; round++) {
+        wait(FADE_WAIT);
+        for(int i = 0; i < 6; i++) {
+            CHECK(ui_is_open(ORDER[i]) && ui_Relax_is_running());
+            tap_at(180, 180);  /* Ends the instruction */
+            wait(FADE_WAIT);
+            CHECK(ui_is_open(ORDER[i]));
+            TAP_SKIP();
+            wait(FADE_WAIT);
+        }
+        CHECK(ui_is_open(&ui_RelaxEndScreen) && !ui_Relax_is_running());
+        if(round == 0) tap_at(113, 276);  /* Again */
+    }
+    tap_at(247, 276);  /* Done */
+    wait(500);
+    CHECK(ui_is_open(&ui_AppMenuScreen));  /* Where it was opened, and not its start screen */
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+}
+
+static void A_relax_session_works_with_any_number_of_activities(void)
+{
+    static const int COUNTS[] = {0, 1, 2, RELAX_SCREENS};
+    for(int c = 0; c < 4; c++) {
+        start_session(COUNTS[c], true);
+        for(int round = 0; round < 2; round++) {
+            for(int i = 0; i < COUNTS[c]; i++) {
+                CHECK(ui_is_open(&RELAX[i]) && ui_Relax_is_running());
+                tap_at(180, 180);
+                wait(FADE_WAIT);
+                ui_Relax_finish(false);
+                wait(FADE_WAIT);
+            }
+            CHECK(ui_is_open(&ui_RelaxEndScreen) && !ui_Relax_is_running());
+            if(round == 0) tap_at(113, 276);
+            wait(FADE_WAIT);
+        }
+        tap_at(247, 276);
+        wait(500);
+        CHECK(ui_is_open(&LIST));
+    }
+    end_session();
+}
+
+static void The_relax_instruction_fades_after_4_seconds_or_a_tap(void)
+{
+    for(int tapped = 0; tapped < 2; tapped++) {
+        start_session(2, true);
+        CHECK(s_relax.starts == 0 && s_relax.touches == 0 && !lv_obj_has_flag(s_relax.instruction, LV_OBJ_FLAG_HIDDEN));
+        ui_Relax_finish(false);  /* Too early to count */
+        /* The controls are not there yet, so this only ends the instruction */
+        if(tapped) TAP_SKIP();
+        else wait(2500);
+        CHECK(tapped || (s_relax.starts == 0 && lv_obj_get_style_opa(s_relax.instruction, 0) == LV_OPA_COVER));
+        wait(tapped ? 300 : 1600);
+        CHECK(ui_is_open(&RELAX[0]) && s_relax.starts == 1 && s_relax.touches == 0);
+        CHECK(lv_obj_has_flag(s_relax.instruction, LV_OBJ_FLAG_HIDDEN));
+        tap_at(100, 100);
+        CHECK(s_relax.touches == 1);
+        end_session();
+    }
+
+    /* An activity can keep all it shows. Then nothing has to go first, so the first tap counts */
+    s_relax.no_instruction = true;
+    start_session(2, true);
+    CHECK(s_relax.starts == 1 && s_relax.touches == 0);
+    tap_at(100, 100);
+    CHECK(s_relax.starts == 1 && s_relax.touches == 1);
+    CHECK(!lv_obj_has_flag(s_relax.instruction, LV_OBJ_FLAG_HIDDEN));
+    s_relax.no_instruction = false;
+
+    /* A finger that has been down since the instruction touches nothing below it */
+    start_session(2, true);
+    press(100, 100);
+    wait(5000);
+    slide_slowly(150, 150);
+    CHECK(s_relax.starts == 1 && s_relax.touches == 0);
+    lift();
+    CHECK(s_relax.touches == 0);
+    end_session();
+}
+
+static void The_relax_controls_work_above_an_activity_that_keeps_all_drags(void)
+{
+    start_session(3, true);
+    tap_at(180, 180);
+    wait(FADE_WAIT);
+    SWIPE_RIGHT();  /* The activity has it */
+    SWIPE_DOWN();
+    CHECK(ui_is_open(&RELAX[0]) && !ui_has_overlay() && s_relax.touches == 2);
+    tap_at(180, 312);  /* Between the buttons, too */
+    CHECK(ui_is_open(&RELAX[0]) && s_relax.touches == 3);
+    TAP_SKIP();
+    wait(FADE_WAIT);
+    CHECK(ui_is_open(&RELAX[1]));
+    tap_at(180, 180);
+    wait(FADE_WAIT);
+    /* A line that begins on a button does nothing, neither there nor in the activity, also to the right */
+    static const int ENDS[][2] = {{60, 200}, {152, 270}, {300, 312}};
+    for(int i = 0; i < 6; i++) {
+        press(i < 3 ? 152 : 208, 312);
+        if(i % 2) slide_slowly(ENDS[i % 3][0], ENDS[i % 3][1]);
+        else s_finger.point = (lv_point_t){ (lv_coord_t)ENDS[i % 3][0], (lv_coord_t)ENDS[i % 3][1] };  /* Fast */
+        wait(100);
+        lift();
+        wait(FADE_WAIT);
+        CHECK(ui_is_open(&RELAX[1]) && s_relax.touches == 0 && s_relax.moves == 0);
+    }
+    TAP_LEAVE();
+    wait(500);
+    CHECK(ui_is_open(&LIST) && !ui_Relax_is_running());
+
+    /* During the instruction, a swipe leaves too */
+    start_session(3, true);
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&LIST) && !ui_Relax_is_running());
+
+    /* And the button of the device, at any time */
+    start_session(3, true);
+    ui_AppMenu_button();
+    wait(600);
+    CHECK(ui_is_open(&ui_AppMenuScreen) && !ui_Relax_is_running());
+    end_session();
+}
+
+static void A_relax_reaction_stays_for_a_moment_and_takes_no_touches(void)
+{
+    start_session(2, false);
+    tap_at(180, 180);
+    wait(FADE_WAIT);
+    const uint32_t widgets = lv_obj_get_child_cnt(lv_scr_act());
+    ui_Relax_finish(true);
+    CHECK(lv_obj_get_child_cnt(lv_scr_act()) == widgets - 1);  /* The controls are gone */
+    TAP_SKIP();
+    tap_at(100, 100);
+    ui_Relax_finish(false);  /* Only the first one counts */
+    const uint32_t time = s_relax.time;
+    wait(400);
+    CHECK(ui_is_open(&RELAX[0]) && s_relax.touches == 0 && ui_Relax_is_running());
+    CHECK(s_relax.time == time);  /* The active phase is over */
+    wait(2500);
+    CHECK(ui_is_open(&RELAX[1]));
+
+    /* Nor from the finger that ended the activity and is still down */
+    start_session(2, false);
+    tap_at(180, 180);
+    wait(FADE_WAIT);
+    press(100, 100);
+    CHECK(s_relax.moves > 0);
+    ui_Relax_finish(true);
+    s_relax.moves = 0;
+    slide_slowly(150, 150);
+    CHECK(s_relax.moves == 0);
+    lift();
+    CHECK(ui_is_open(&RELAX[0]) && s_relax.touches == 1);
+    end_session();
+}
+
+static void cover_relax(int with, bool covered)
+{
+    static const ui_screen_t * const OVERLAYS[] = { &ui_QuickSettingsScreen, &ALARM };
+    if(with < 2 && covered) ui_open(OVERLAYS[with]);
+    if(with < 2 && !covered) ui_back();
+    if(with == 2 && covered) ui_MessageDialog_open(&QUESTION);
+    if(with == 2 && !covered) ui_MessageDialog_close();
+    if(with == 3 && covered) ui_open(&ui_Screensaver);
+    if(with == 3 && !covered) ui_close_screensaver();
+    if(with == 3) set_light(covered ? UI_LIGHT_DIMMED : UI_LIGHT_ON);
+    if(with == 4) set_light(covered ? UI_LIGHT_OFF : UI_LIGHT_ON);
+}
+
+static void An_activity_that_runs_by_itself_stands_still_while_it_is_covered(void)
+{
+    s_relax.lasts = 30 * 1000;
+    for(int with = 0; with < 5; with++) {
+        start_session(2, false);
+        CHECK(s_relax.time == 0);  /* Not during the instruction */
+        tap_at(180, 180);
+        wait(FADE_WAIT);
+        wait(10 * 1000);
+        const uint32_t before = s_relax.time;
+        CHECK(before > 10 * 1000 && before < 12 * 1000);
+
+        cover_relax(with, true);
+        wait(60 * 1000);
+        CHECK(s_relax.time == before && ui_is_open(&RELAX[0]) && ui_Relax_is_running());
+
+        /* It goes on where it was, without the time that it missed */
+        cover_relax(with, false);
+        wait(1000);
+        CHECK(s_relax.time > before && s_relax.time <= before + 1000);
+        wait(30 * 1000 - (s_relax.time + 500));
+        CHECK(ui_is_open(&RELAX[0]));
+        wait(1000);
+        CHECK(ui_is_open(&RELAX[1]) && ui_Relax_is_running());
+
+        /* The 5 minutes go on */
+        cover_relax(with, true);
+        wait(5 * 60 * 1000 + 1000);
+        CHECK(!ui_Relax_is_running());
+        cover_relax(with, false);
+        wait(1000);
+        CHECK(ui_is_open(&LIST));
+        end_session();
+    }
+    s_relax.lasts = 0;
+}
+
+static void A_covered_relax_session_waits(void)
+{
+    for(int message = 0; message < 2; message++) {
+        start_session(2, false);
+        if(message) ui_MessageDialog_open(&QUESTION);
+        else ui_open(&ALARM);
+        wait(10 * 1000);
+        CHECK(s_relax.starts == 0);
+        if(message) ui_MessageDialog_close();
+        else ui_back();
+        wait(500);
+        CHECK(ui_is_open(&RELAX[0]) && s_relax.starts == 0);
+        tap_at(180, 180);
+        wait(FADE_WAIT);
+
+        /* An activity that ends below an alarm must not close it */
+        if(message) ui_MessageDialog_open(&QUESTION);
+        else ui_open(&ALARM);
+        wait(600);
+        ui_Relax_finish(false);
+        wait(5000);
+        CHECK(ui_is_open(&RELAX[0]) && ui_is_open(message ? &ui_MessageDialog : &ALARM) && ui_Relax_is_running());
+        if(message) ui_MessageDialog_close();
+        else ui_back();
+        wait(FADE_WAIT + 300);
+        CHECK(ui_is_open(&RELAX[1]));
+    }
+    end_session();
+}
+
+static void A_forgotten_relax_session_ends(void)
+{
+    /* One that waits for touches */
+    start_session(2, true);
+    wait(4 * 60 * 1000);
+    tap_at(100, 100);  /* The 5 minutes start again */
+    wait(4 * 60 * 1000 + 50 * 1000);
+    CHECK(ui_is_open(&RELAX[0]) && ui_Relax_is_running());
+    wait(12 * 1000);
+    CHECK(ui_is_open(&LIST) && !ui_Relax_is_running());
+
+    /* Not one that runs by itself, unless something is open above it */
+    start_session(2, false);
+    wait(20 * 60 * 1000);
+    CHECK(ui_is_open(&RELAX[0]) && ui_Relax_is_running());
+    ui_open(&ui_QuickSettingsScreen);
+    wait(4 * 60 * 1000);
+    CHECK(ui_Relax_is_running());
+    wait(61 * 1000);
+    CHECK(!ui_Relax_is_running() && ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&RELAX[0]));
+    ui_back();
+    wait(1000);
+    CHECK(ui_is_open(&LIST));
+    end_session();
+}
+
+static void create_dark(lv_obj_t * screen) { lv_obj_set_style_bg_color(screen, lv_color_black(), 0); }
+static const ui_screen_t DARK = { .name = "Dark", .create = create_dark };
+
+static void Replacing_a_screen_fades_and_is_forgotten_by_back(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&LIST);
+    ui_open_now(&ui_RelaxEndScreen);
+    wait(100);
+    const lv_color_t before = s_shown[200][10];
+    ui_replace(&DARK);
+    int last = lv_color_brightness(before), steps = 0;
+    for(int t = 0; t < 700; t += TICK_MS) {
+        wait(TICK_MS);
+        const int now = lv_color_brightness(s_shown[200][10]);
+        CHECK(now <= last && last - now < 40);  /* No jump */
+        steps += now != last;
+        last = now;
+    }
+    CHECK(last == 0 && steps > 10 && ui_is_open(&DARK));
+
+    /* A slide after a fade that was cut short shows its pictures as they are */
+    ui_replace(&ui_RelaxEndScreen);
+    wait(200);
+    ui_open(&DARK);
+    wait(TICK_MS * 3);
+    CHECK(lv_color_brightness(s_shown[200][2]) == lv_color_brightness(before));
+    wait(500);
+    ui_replace(&LIST);  /* It is in the history, which then ends before it */
+    wait(700);
+    ui_back();
+    wait(500);
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+}
+
+static void A_resting_finger_presses_nothing_on_a_screen_that_replaces_another(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    wait(100);
+    s_clicks = 0;
+    press(100, 100);
+    ui_replace(&BUTTON);
+    wait(1000);
+    CHECK(ui_is_open(&BUTTON) && !lv_obj_has_state(lv_obj_get_child(lv_scr_act(), 0), LV_STATE_PRESSED));
+    lift();
+    CHECK(s_clicks == 0);
+    tap_at(100, 100);
+    CHECK(s_clicks == 1);
+
+    /* So a finger that is still on an activity does not end the next instruction */
+    start_session(2, true);
+    tap_at(180, 180);
+    wait(FADE_WAIT);
+    press(100, 100);
+    ui_Relax_finish(false);
+    wait(FADE_WAIT);
+    lift();
+    wait(1000);
+    CHECK(ui_is_open(&RELAX[1]) && s_relax.starts == 0);
+    end_session();
+
+    /* And neither does one that comes down while the next one still fades in */
+    start_session(2, true);
+    tap_at(180, 180);
+    wait(FADE_WAIT);
+    ui_Relax_finish(false);
+    wait(400);
+    press(100, 100);
+    CHECK(lv_scr_act() != s_relax.area->parent);
+    wait(FADE_WAIT);
+    lift();
+    wait(1000);
+    CHECK(ui_is_open(&RELAX[1]) && s_relax.starts == 0);
+    end_session();
+}
+
+static void Relax_sessions_lose_no_memory(void)
+{
+    lv_mem_monitor_t before = {0}, after;
+    for(int i = 0; i <= 30; i++) {
+        start_session(2, true);
+        tap_at(180, 180);
+        wait(FADE_WAIT);
+        if(i % 3 == 0) ui_Relax_finish(true);
+        if(i % 3 == 1) TAP_LEAVE();
+        end_session();
+        wait(100);
+        if(i == 0) lv_mem_monitor(&before);
+    }
+    lv_mem_monitor(&after);
+    CHECK(after.used_cnt == before.used_cnt);
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -5477,6 +6179,23 @@ int main(void)
     RUN(The_mood_of_today_is_changed_from_the_chart);
     RUN(The_reaction_can_be_cut_short_and_covered);
     RUN(Without_the_date_no_mood_can_be_chosen);
+    RUN(Unread_messages_show_at_home_and_in_the_menu);
+    RUN(New_messages_keep_their_mark_until_the_screen_closes);
+    RUN(A_message_is_read_once_it_can_be_seen);
+    RUN(The_button_of_a_message_opens_the_colours);
+    RUN(Many_messages_scroll_and_fit_in_memory);
+    RUN(The_messages_page_changes_its_settings);
+    RUN(The_relax_session_opens_from_the_menu_and_goes_through_all_activities);
+    RUN(A_relax_session_works_with_any_number_of_activities);
+    RUN(The_relax_instruction_fades_after_4_seconds_or_a_tap);
+    RUN(The_relax_controls_work_above_an_activity_that_keeps_all_drags);
+    RUN(A_relax_reaction_stays_for_a_moment_and_takes_no_touches);
+    RUN(A_covered_relax_session_waits);
+    RUN(An_activity_that_runs_by_itself_stands_still_while_it_is_covered);
+    RUN(A_forgotten_relax_session_ends);
+    RUN(Replacing_a_screen_fades_and_is_forgotten_by_back);
+    RUN(A_resting_finger_presses_nothing_on_a_screen_that_replaces_another);
+    RUN(Relax_sessions_lose_no_memory);
     RUN(Opening_and_closing_200_times_loses_no_memory);
     RUN(Only_one_screen_and_overlay_ever_existed);
     RUN(Only_leaks_count_as_leaks);  /* Last, because it leaks */

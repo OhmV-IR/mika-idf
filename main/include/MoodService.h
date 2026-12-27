@@ -29,7 +29,7 @@ struct MoodDay {
 bool Mood_Start();
 
 // The screen woke. True if the question must open now, and then today counts as asked. `ui_busy`: the user is typing, or a
-// message or the low battery screen is open. The service itself knows of ringing and uploads, SETTING_ASK_MOOD and the
+// message, the low battery screen or a relax session is open. The service itself knows of ringing and uploads, SETTING_ASK_MOOD and the
 // time. When it is false, nothing is remembered, so the next wake can ask.
 bool Mood_Ask(bool ui_busy);
 
