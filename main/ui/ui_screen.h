@@ -57,6 +57,10 @@ void ui_replace(const ui_screen_t * screen);
  * makes, which can come while a finger rests on the glass. */
 void ui_ignore_touch(void);
 
+/* Going back no longer leads to this screen, if it was open before the present one. For the steps of something that is
+ * finished, such as a question that was answered. */
+void ui_forget(const ui_screen_t * screen);
+
 /* Closes the overlay if there is one, otherwise goes back to the previous screen, if any. */
 void ui_back(void);
 
@@ -70,6 +74,9 @@ void ui_close_screensaver(void);
 
 /* True while an overlay is on top of the screen. ui_back() then closes that, and not the screen. */
 bool ui_has_overlay(void);
+
+/* True while anything is on top of the screen: an overlay, a message or the screensaver. */
+bool ui_is_covered(void);
 
 /* True while the screen's widgets exist. Functions that change a screen from outside must check this first. */
 bool ui_is_open(const ui_screen_t * screen);

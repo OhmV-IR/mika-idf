@@ -675,6 +675,9 @@ void Radio_Play(size_t station) {
 }
 
 bool Display_Wake() {
+    // What reacts to the wake must know already that something rings, so that it does not interrupt
+    Event event;
+    CHECK(Events_Latest(EVENT_ALARM, &event) && (event.alarm.alarm || event.alarm.timer));
     Fake([] { return ++s_wakes; });
     return false;
 }

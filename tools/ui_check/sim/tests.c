@@ -9,6 +9,7 @@
 #include "ui_sim.h"
 #include "ui.h"
 #include "licences/ui_licences.h"
+#include "ui_message_texts.h"
 #include "screens/ui_CurvedTitleTestScreens.h"
 
 #define W 360
@@ -133,6 +134,7 @@ static void wait(uint32_t ms)
         lv_tick_inc(TICK_MS);
         ui_MessageDialog_set_light(s_light);
         ui_Relax_set_dark(s_light == UI_LIGHT_OFF);
+        ui_MessagesScreen_set_awake(s_light == UI_LIGHT_ON);
         lv_timer_handler();
         /* LVGL also counts the stage, which only holds pictures, and its two layers */
         const uint32_t screens = lv_disp_get_default()->screen_cnt - 3;
@@ -3549,7 +3551,9 @@ static void Every_menu_entry_opens_its_screen_and_swipes_back(void)
         {180, 84, &ui_CoverFlowScreen},
         {270, 84, &ui_ToDoScreen},
         {90, 174, &ui_SettingsScreen},
-        {180, 174, &ui_RelaxStartScreen},
+        {180, 174, &ui_MoodIntroScreen},
+        {270, 174, &ui_MessagesScreen},
+        {90, 264, &ui_RelaxStartScreen},
     };
     ui_AppMenu_button();
     wait(600);
@@ -3595,11 +3599,496 @@ static void The_menu_has_a_second_page_when_one_is_not_enough(void)
     ui_AppMenu_set_entries(NULL, 0);
     ui_AppMenu_button();
     wait(600);
-    SWIPE_LEFT();  /* The features that exist fit on one page */
+    SWIPE_LEFT();  /* The features fit on one page */
     wait(600);
     CHECK(ui_is_open(&ui_AppMenuScreen));
     ui_AppMenu_button();
     wait(600);
+}
+
+/* ---- MessagesScreen ---- */
+#define MAILS()       lv_obj_get_child(lv_scr_act(), 0)
+#define MAIL_COUNT(n) (lv_obj_get_child_cnt(MAILS()) == (n))
+
+static const ui_mail_t TWO_MAILS[] = {
+    { 2, UI_MESSAGE_COLOURS, true, true }, { 1, UI_MESSAGE_THURSDAY, false, false },
+};
+
+static void open_messages(const ui_mail_t * mails, int count)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open(&ui_MessagesScreen);
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    ui_MessagesScreen_set(mails, count);
+    wait(500);
+}
+
+/* The text in this child of the list, whose first is the title */
+static const char * mail_text(int child)
+{
+    return lv_label_get_text(lv_obj_get_child(lv_obj_get_child(MAILS(), child), 0));
+}
+
+static void Unread_messages_show_at_home_and_in_the_menu(void)
+{
+    open_now_playing(&SONG);
+    TAP(247, 72);  /* Nothing is there yet */
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+    ui_NowPlayingScreen_set_unread(2);
+    wait(100);
+    TAP(247, 72);
+    CHECK(ui_is_open(&ui_MessagesScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+    ui_NowPlayingScreen_set_unread(3);
+    ui_NowPlayingScreen_set_unread(0);
+    wait(100);
+    TAP(247, 72);
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+
+    ui_AppMenu_set_unread(1);  /* The menu is closed */
+    ui_AppMenu_button();
+    wait(600);
+    const lv_color_t plain = s_shown[42][295];
+    ui_AppMenu_set_unread(10);
+    wait(100);
+    CHECK(s_shown[132][295].full == ui_colors.text_blue.full && s_shown[42][295].full == plain.full);
+    TAP(295, 140);  /* The number is part of the entry */
+    CHECK(ui_is_open(&ui_MessagesScreen));
+    ui_AppMenu_set_unread(1);
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_AppMenuScreen));
+    ui_AppMenu_set_unread(1);
+    ui_AppMenu_set_unread(0);
+    wait(100);
+    CHECK(s_shown[132][295].full != ui_colors.text_blue.full);
+    ui_AppMenu_button();
+    wait(600);
+}
+
+static void New_messages_keep_their_mark_until_the_screen_closes(void)
+{
+    open_messages(NULL, 0);
+    CHECK(ui_sim_asked.messages_read == 0 && MAIL_COUNT(5));  /* The title, two texts and two pictures */
+
+    ui_MessagesScreen_set(TWO_MAILS, 2);
+    wait(100);
+    CHECK(ui_sim_asked.messages_read == 1);
+    CHECK(MAIL_COUNT(6));  /* The title, the mark, a text, the button, a text and the space at the end */
+    lv_obj_t * text = lv_obj_get_child(MAILS(), 2);
+
+    /* Now they are read, which changes nothing here */
+    ui_mail_t read[] = { TWO_MAILS[0], TWO_MAILS[1] };
+    read[0].unread = false;
+    ui_MessagesScreen_set(read, 2);
+    CHECK(ui_sim_asked.messages_read == 1 && MAIL_COUNT(6) && lv_obj_get_child(MAILS(), 2) == text);
+
+    /* Another one comes while the screen is open */
+    const ui_mail_t three[] = { { 3, "It is late", true, false }, read[0], read[1] };
+    ui_MessagesScreen_set(three, 3);
+    wait(100);
+    CHECK(ui_sim_asked.messages_read == 2 && MAIL_COUNT(8) && strcmp(mail_text(2), "It is late") == 0);
+
+    /* Opened again, only those that are unread are new */
+    open_messages(read, 2);
+    CHECK(ui_sim_asked.messages_read == 0 && MAIL_COUNT(5));
+    ui_open_now(&ui_WelcomeScreen);
+    ui_MessagesScreen_set(TWO_MAILS, 2);  /* Closed */
+    wait(100);
+    CHECK(ui_sim_asked.messages_read == 0);
+}
+
+static void A_message_is_read_once_it_can_be_seen(void)
+{
+    static const ui_light_t DARK[] = { UI_LIGHT_DIMMED, UI_LIGHT_OFF };
+    for(int i = 0; i < 2; i++) {
+        open_messages(NULL, 0);
+        set_light(DARK[i]);
+        ui_MessagesScreen_set(TWO_MAILS, 2);
+        wait(500);
+        CHECK(ui_sim_asked.messages_read == 0);
+        set_light(UI_LIGHT_ON);
+        wait(500);
+        CHECK(ui_sim_asked.messages_read == 1 && MAIL_COUNT(6));  /* Once, and it still has its mark */
+    }
+
+    static const ui_screen_t * const COVERS[] = { &ui_QuickSettingsScreen, &ui_MessageDialog, &ui_Screensaver };
+    for(int i = 0; i < 3; i++) {
+        open_messages(NULL, 0);
+        if(COVERS[i] == &ui_MessageDialog) open_message(&QUESTION);
+        else ui_open(COVERS[i]);
+        ui_MessagesScreen_set(TWO_MAILS, 2);
+        wait(500);
+        CHECK(ui_is_open(COVERS[i]) && ui_sim_asked.messages_read == 0);
+        if(COVERS[i] == &ui_MessageDialog) ui_close_message();
+        else if(COVERS[i] == &ui_Screensaver) ui_close_screensaver();
+        else ui_back();
+        wait(500);
+        CHECK(ui_sim_asked.messages_read == 1 && MAIL_COUNT(6));
+    }
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void The_button_of_a_message_opens_the_colours(void)
+{
+    open_messages(TWO_MAILS, 2);
+    TAP(180, 120);  /* The text */
+    CHECK(ui_is_open(&ui_MessagesScreen));
+    TAP(180, 222);
+    CHECK(ui_is_open(&ui_ColorPickerScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_MessagesScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+}
+
+static void Many_messages_scroll_and_fit_in_memory(void)
+{
+    /* A list that fits leaves the pull down to quick settings, from everywhere */
+    open_messages(&TWO_MAILS[1], 1);
+    SWIPE_UP();
+    CHECK(lv_obj_get_scroll_y(MAILS()) == 0);
+    SWIPE_DOWN();
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&ui_MessagesScreen));
+    ui_back();
+    wait(500);
+
+    ui_mail_t mails[UI_MAILS_MAX];
+    for(int i = 0; i < UI_MAILS_MAX; i++) {
+        mails[i] = (ui_mail_t){ .id = (uint32_t)(100 - i), .text = UI_MESSAGE_COLOURS, .unread = true, .colours = true };
+    }
+    open_messages(mails, UI_MAILS_MAX);
+    for(int i = 0; i < 14; i++) SWIPE_UP();
+    lv_obj_update_layout(MAILS());
+    CHECK(ui_is_open(&ui_MessagesScreen) && lv_obj_get_scroll_bottom(MAILS()) == 0);
+    TAP(180, 278);  /* The button of the last one ends at y 300 */
+    CHECK(ui_is_open(&ui_ColorPickerScreen));
+    ui_back();
+    wait(500);
+
+    /* What is being read stays in its place when a new one comes */
+    ui_MessagesScreen_set(&mails[1], 5);
+    lv_obj_scroll_by_bounded(MAILS(), 0, -200, LV_ANIM_OFF);
+    lv_area_t before, after;
+    lv_obj_get_coords(lv_obj_get_child(MAILS(), 5), &before);  /* The text of the second */
+    ui_MessagesScreen_set(mails, 6);
+    lv_obj_get_coords(lv_obj_get_child(MAILS(), 8), &after);
+    CHECK(LV_ABS(after.y1 - before.y1) <= 27);  /* The first text is wider, so it can have a line less */
+    open_messages(mails, UI_MAILS_MAX);
+    ui_MessagesScreen_set(mails, 1);  /* Shorter, and so not scrolled any more */
+    lv_obj_scroll_to_y(MAILS(), 0, LV_ANIM_OFF);
+    ui_MessagesScreen_set(mails, UI_MAILS_MAX);
+
+    /* The most there can be: all of them, quick settings, a message and the screensaver */
+    ui_open_now(&ui_QuickSettingsScreen);
+    open_message(&QUESTION);
+    ui_open(&ui_Screensaver);
+    wait(100);
+    lv_mem_monitor_t heap;
+    lv_mem_monitor(&heap);
+    printf("  10 messages with buttons under everything else leave %.1f KB of %.0f free\n", heap.free_size / 1024.0,
+           heap.total_size / 1024.0);
+    CHECK(ui_is_open(&ui_Screensaver) && heap.free_size > 4096);
+    ui_close_screensaver();
+    ui_close_message();
+    ui_back();
+    wait(500);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* ---- MessagesSettingsScreen ---- */
+static void The_messages_page_changes_its_settings(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_sim_show_messages_settings(false);
+    ui_open(&ui_MessagesSettingsScreen);
+    wait(500);
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    ui_sim_asked.messages = ui_sim_asked.ask_mood = ui_sim_asked.bedtime = -1;
+    tap_at(180, ROW_Y(0));
+    CHECK(ui_sim_asked.messages == 0 && ui_sim_asked.ask_mood == -1);
+    tap_at(180, ROW_Y(0));
+    tap_at(180, ROW_Y(1));
+    CHECK(ui_sim_asked.messages == 1 && ui_sim_asked.ask_mood == 0);
+    tap_at(180, ROW_Y(1));
+    CHECK(ui_sim_asked.ask_mood == 1 && ui_sim_asked.mood_clears == 0);
+    tap_at(180, ROW_Y(3));
+    CHECK(ui_sim_asked.mood_clears == 1 && ui_sim_asked.bedtime == -1);
+
+    /* 8:30 PM, then 8:30 AM */
+    tap_at(180, ROW_Y(2));
+    CHECK(ui_is_open(&ui_AlarmHourScreen) && hour_at_the_top() == 8);
+    tap_the_box();
+    CHECK(ui_is_open(&ui_AlarmMinuteScreen) && strcmp(time_at_the_top(), "8:30") == 0);
+    tap_the_box();
+    CHECK(ui_is_open(&ui_AmPmScreen) && ui_sim_asked.bedtime == -1);
+    tap_at(180, ROW_Y(1));  /* AM */
+    CHECK(ui_is_open(&ui_MessagesSettingsScreen) && ui_sim_asked.bedtime == 8 * 60 + 30);
+
+    /* The choice is only made at the end */
+    tap_at(180, ROW_Y(2));
+    tap_the_box();
+    swipe(80, 60, 280, 60);
+    swipe(80, 60, 280, 60);
+    CHECK(ui_is_open(&ui_MessagesSettingsScreen) && ui_sim_asked.bedtime == 8 * 60 + 30);
+
+    /* Midnight and noon, and the 24-hour display */
+    for(int pm = 0; pm < 2; pm++) {
+        ui_event_set_bedtime(5);
+        tap_at(180, ROW_Y(2));
+        CHECK(hour_at_the_top() == 12);
+        tap_the_box();
+        tap_the_box();
+        tap_at(180, ROW_Y(1 + pm));
+        CHECK(ui_sim_asked.bedtime == 5 + pm * 12 * 60);
+    }
+    ui_event_set_bedtime(22 * 60 + 15);
+    ui_sim_show_messages_settings(true);
+    ui_sim_asked.bedtime = -1;
+    tap_at(180, ROW_Y(2));
+    CHECK(hour_at_the_top() == 22);
+    tap_the_box();
+    tap_the_box();
+    CHECK(ui_is_open(&ui_MessagesSettingsScreen) && ui_sim_asked.bedtime == 22 * 60 + 15);
+    ui_back();
+    wait(500);
+    CHECK(ui_is_open(&ui_WelcomeScreen));
+
+    ui_event_set_bedtime(20 * 60 + 30);
+    ui_sim_show_messages_settings(false);
+    ui_AlarmHourScreen_set_24_hour(false);
+}
+
+/* ---- MoodIntroScreen ---- */
+static void The_mood_question_starts_and_is_put_off(void)
+{
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_sim_asked.mood_skips = 0;
+
+    /* A tap just after it appeared was meant for what was there before */
+    ui_open_now(&ui_MoodAskedScreen);
+    wait(100);
+    TAP(180, 272);
+    CHECK(ui_is_open(&ui_MoodAskedScreen) && ui_sim_asked.mood_skips == 0);
+    wait(600);
+    TAP(180, 272);  /* Not today */
+    wait(600);
+    CHECK(ui_is_open(&ui_NowPlayingScreen) && ui_sim_asked.mood_skips == 1);
+
+    /* So does a swipe right, and no other swipe */
+    ui_open(&ui_MoodAskedScreen);
+    wait(1000);
+    SWIPE_LEFT();
+    CHECK(ui_is_open(&ui_MoodAskedScreen) && ui_sim_asked.mood_skips == 1);
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_NowPlayingScreen) && ui_sim_asked.mood_skips == 2);
+
+    /* A tap on the button's edge is still for the button, and one anywhere else starts */
+    ui_open(&ui_MoodAskedScreen);
+    wait(1000);
+    TAP(180, 298);
+    wait(600);
+    CHECK(ui_is_open(&ui_NowPlayingScreen) && ui_sim_asked.mood_skips == 3);
+    static const int START_Y[] = {320, 180, 70};
+    for(size_t i = 0; i < sizeof(START_Y) / sizeof(START_Y[0]); i++) {
+        ui_open(&ui_MoodAskedScreen);
+        wait(1000);
+        TAP(180, START_Y[i]);
+        wait(600);
+        CHECK(ui_is_open(&ui_MoodPickerScreen));
+        SWIPE_RIGHT();
+        CHECK(ui_is_open(&ui_MoodAskedScreen));
+        SWIPE_RIGHT();
+        CHECK(ui_is_open(&ui_NowPlayingScreen));
+    }
+}
+
+static void The_mood_intro_leads_to_the_chart_once_there_is_one(void)
+{
+    ui_sim_asked.mood_skips = 0;
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_MoodIntroScreen_set_history(true);  /* Does nothing while it is closed */
+
+    ui_open(&ui_MoodIntroScreen);
+    wait(600);
+    TAP(180, 272);  /* No button there */
+    wait(600);
+    CHECK(ui_is_open(&ui_MoodPickerScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_MoodIntroScreen));
+
+    ui_MoodIntroScreen_set_history(true);
+    ui_MoodIntroScreen_set_history(true);
+    TAP(180, 272);
+    wait(600);
+    CHECK(ui_is_open(&ui_MoodChartScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_MoodIntroScreen));
+
+    ui_MoodIntroScreen_set_history(true);
+    ui_MoodIntroScreen_set_history(false);  /* The moods were cleared */
+    TAP(180, 272);
+    wait(600);
+    CHECK(ui_is_open(&ui_MoodPickerScreen));
+    SWIPE_RIGHT();
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_NowPlayingScreen) && ui_sim_asked.mood_skips == 0);  /* The user opened it, so nothing is put off */
+}
+
+/* ---- MoodPickerScreen ---- */
+#define SAD_X     84
+#define NEUTRAL_X 180
+#define HAPPY_X   276
+#define FACE_Y    165
+
+/* Goes from the app menu to the picker, on a day whose mood is this one */
+static void open_mood_picker(ui_mood_t today)
+{
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_open_now(&ui_AppMenuScreen);
+    ui_open_now(&ui_MoodIntroScreen);
+    ui_open(&ui_MoodPickerScreen);
+    ui_MoodPickerScreen_set_today(true, today);
+    wait(600);
+    ui_sim_asked.mood_choices = 0;
+}
+
+static void A_tap_on_a_face_saves_it_reacts_and_goes_on_to_the_chart(void)
+{
+    static const struct {
+        int x;
+        ui_mood_t mood;
+        const char * reaction;
+    } FACES[] = {
+        {SAD_X, UI_MOOD_SAD, "Oh no. Here\nis a hug. :("},
+        {NEUTRAL_X, UI_MOOD_NEUTRAL, "Okay is\nokay. :)"},
+        {HAPPY_X, UI_MOOD_HAPPY, "Yay! I am\nhappy too. :D"},
+    };
+    for(size_t i = 0; i < sizeof(FACES) / sizeof(FACES[0]); i++) {
+        open_mood_picker(UI_MOOD_NONE);
+        TAP(180, 270);  /* Not on a face */
+        CHECK(ui_sim_asked.mood_choices == 0);
+        TAP(FACES[i].x, FACE_Y);
+        CHECK(ui_sim_asked.mood_choices == 1 && ui_sim_asked.mood == FACES[i].mood);
+        CHECK(READS(FACES[i].reaction));
+
+        /* The service tells the screen what it chose itself, and more taps change nothing */
+        ui_MoodPickerScreen_set_today(true, FACES[i].mood);
+        CHECK(READS(FACES[i].reaction) && !READS("You said okay today.\nTap another face\nto change it."));
+        TAP(SAD_X, FACE_Y);
+        TAP(HAPPY_X, FACE_Y);
+        CHECK(ui_sim_asked.mood_choices == 1 && ui_is_open(&ui_MoodPickerScreen));
+
+        wait(3000);
+        CHECK(ui_is_open(&ui_MoodChartScreen));
+        SWIPE_RIGHT();  /* The question is answered, so not back to that */
+        CHECK(ui_is_open(&ui_AppMenuScreen));
+        wait(3000);  /* And nothing opens the chart again */
+        CHECK(ui_is_open(&ui_AppMenuScreen));
+    }
+}
+
+static void The_question_of_the_device_goes_back_to_what_was_open(void)
+{
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_open_now(&ui_ClockScreen);
+    ui_open_now(&ui_MoodAskedScreen);
+    wait(1000);
+    TAP(180, 180);
+    wait(600);
+    TAP(HAPPY_X, FACE_Y);
+    wait(3500);
+    CHECK(ui_is_open(&ui_MoodChartScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_ClockScreen));
+}
+
+static void The_mood_of_today_is_changed_from_the_chart(void)
+{
+    open_mood_picker(UI_MOOD_SAD);
+    CHECK(READS("You said sad today.\nTap another face\nto change it."));
+    ui_MoodPickerScreen_set_today(true, UI_MOOD_HAPPY);
+    CHECK(READS("You said happy today.\nTap another face\nto change it."));
+    ui_MoodPickerScreen_set_today(true, UI_MOOD_NONE);  /* Midnight */
+    CHECK(!READS("You said happy today.\nTap another face\nto change it."));
+    SWIPE_RIGHT();  /* Leaves without a choice */
+    CHECK(ui_is_open(&ui_MoodIntroScreen) && ui_sim_asked.mood_choices == 0);
+
+    ui_open_now(&ui_AppMenuScreen);
+    ui_open_now(&ui_MoodChartScreen);
+    ui_open(&ui_MoodPickerScreen);
+    ui_MoodPickerScreen_set_today(true, UI_MOOD_NEUTRAL);
+    wait(600);
+    CHECK(READS("You said okay today.\nTap another face\nto change it."));
+    TAP(SAD_X, FACE_Y);
+    CHECK(ui_sim_asked.mood_choices == 1 && ui_sim_asked.mood == UI_MOOD_SAD);
+    CHECK(!READS("You said okay today.\nTap another face\nto change it."));
+    wait(3000);
+    CHECK(ui_is_open(&ui_MoodChartScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_AppMenuScreen));
+}
+
+static void The_reaction_can_be_cut_short_and_covered(void)
+{
+    /* A swipe to either side goes on at once */
+    open_mood_picker(UI_MOOD_NONE);
+    TAP(NEUTRAL_X, FACE_Y);
+    SWIPE_RIGHT();
+    wait(600);
+    CHECK(ui_is_open(&ui_MoodChartScreen));
+    SWIPE_RIGHT();
+    wait(3000);
+    CHECK(ui_is_open(&ui_AppMenuScreen));
+
+    /* Quick settings stay open as long as the user wants, and then it goes on */
+    open_mood_picker(UI_MOOD_NONE);
+    TAP(NEUTRAL_X, FACE_Y);
+    SWIPE_DOWN();
+    wait(5000);
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&ui_MoodPickerScreen));
+    SWIPE_UP();
+    wait(1000);
+    CHECK(!ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&ui_MoodChartScreen));
+
+    /* The button leaves it, and the chart does not open later */
+    open_mood_picker(UI_MOOD_NONE);
+    TAP(NEUTRAL_X, FACE_Y);
+    ui_AppMenu_button();
+    wait(4000);
+    CHECK(ui_is_open(&ui_AppMenuScreen));
+}
+
+static void Without_the_date_no_mood_can_be_chosen(void)
+{
+    open_mood_picker(UI_MOOD_NONE);
+    ui_MoodPickerScreen_set_today(false, UI_MOOD_NONE);
+    CHECK(READS("I do not know what\nday it is yet, so I\ncannot save a mood.") && !READS("day going"));
+    TAP(SAD_X, FACE_Y);
+    TAP(HAPPY_X, FACE_Y);
+    CHECK(ui_sim_asked.mood_choices == 0 && ui_is_open(&ui_MoodPickerScreen));
+    TAP(180, 256);
+    wait(600);
+    CHECK(ui_is_open(&ui_ClockSettingsScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_MoodPickerScreen));
+
+    /* It becomes known while the screen is open */
+    ui_MoodPickerScreen_set_today(false, UI_MOOD_NONE);
+    ui_MoodPickerScreen_set_today(true, UI_MOOD_NONE);
+    CHECK(READS("day going") && !READS("--:--"));
+    TAP(HAPPY_X, FACE_Y);
+    CHECK(ui_sim_asked.mood_choices == 1 && READS("Yay! I am\nhappy too. :D"));
+
+    /* A choice that is not taken gets no reaction */
+    open_mood_picker(UI_MOOD_NONE);
+    ui_sim_clock_unknown = true;
+    TAP(HAPPY_X, FACE_Y);
+    wait(3000);
+    ui_sim_clock_unknown = false;
+    CHECK(ui_sim_asked.mood_choices == 0 && !READS("Yay! I am\nhappy too. :D") && ui_is_open(&ui_MoodPickerScreen));
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_MoodPickerScreen_set_today(true, UI_MOOD_SAD);  /* Does nothing while it is closed */
 }
 
 static void Opening_and_closing_200_times_loses_no_memory(void)
@@ -5162,7 +5651,7 @@ static void The_relax_session_opens_from_the_menu_and_goes_through_all_activitie
     ui_open_now(&ui_NowPlayingScreen);
     ui_AppMenu_button();
     wait(600);
-    TAP(180, 174);
+    TAP(90, 264);
     CHECK(ui_is_open(&ui_RelaxStartScreen) && !ui_Relax_is_running());
     tap_at(180, 40);  /* Anywhere, also on the title */
     for(int round = 0; round < 2; round++) {
@@ -5262,12 +5751,17 @@ static void The_relax_controls_work_above_an_activity_that_keeps_all_drags(void)
     CHECK(ui_is_open(&RELAX[1]));
     tap_at(180, 180);
     wait(FADE_WAIT);
-    /* A line that begins on a button clicks nothing, and the activity gets the rest of it */
-    press(152, 312);
-    slide_slowly(60, 200);
-    lift();
-    wait(500);
-    CHECK(ui_is_open(&RELAX[1]) && s_relax.touches == 1 && s_relax.moves > 1);
+    /* A line that begins on a button does nothing, neither there nor in the activity, also to the right */
+    static const int ENDS[][2] = {{60, 200}, {152, 270}, {300, 312}};
+    for(int i = 0; i < 6; i++) {
+        press(i < 3 ? 152 : 208, 312);
+        if(i % 2) slide_slowly(ENDS[i % 3][0], ENDS[i % 3][1]);
+        else s_finger.point = (lv_point_t){ (lv_coord_t)ENDS[i % 3][0], (lv_coord_t)ENDS[i % 3][1] };  /* Fast */
+        wait(100);
+        lift();
+        wait(FADE_WAIT);
+        CHECK(ui_is_open(&RELAX[1]) && s_relax.touches == 0 && s_relax.moves == 0);
+    }
     TAP_LEAVE();
     wait(500);
     CHECK(ui_is_open(&LIST) && !ui_Relax_is_running());
@@ -5497,6 +5991,66 @@ static void A_resting_finger_presses_nothing_on_a_screen_that_replaces_another(v
     lift();
     wait(1000);
     CHECK(ui_is_open(&RELAX[1]) && s_relax.starts == 0);
+    end_session();
+}
+
+/* ---- The colours of a relax session ---- */
+static void start_colours(void)
+{
+    static const ui_screen_t * const LIST_WITH_COLOURS[] = { &ui_RelaxColorsScreen, &RELAX[0] };
+    ui_Relax_set_activities(LIST_WITH_COLOURS, 2);
+    s_relax.waits = true;
+    ui_open_now(&LIST);
+    ui_Relax_start();
+    wait(FADE_WAIT);
+    CHECK(ui_is_open(&ui_RelaxColorsScreen) && ui_Relax_is_running());
+}
+
+static bool prompt_can_be_read(void) { return s_shown[126][180].full == ui_colors.background.full; }
+
+static void The_colours_last_30_seconds_or_until_a_tap(void)
+{
+    /* Without a tap: the prompt for 4 seconds, and then the picture for 30. Twice, as after "Again" */
+    for(int round = 0; round < 2; round++) {
+        start_colours();
+        CHECK(prompt_can_be_read());
+        wait(5000 - FADE_WAIT);
+        CHECK(!prompt_can_be_read());
+        wait(28 * 1000);
+        CHECK(ui_is_open(&ui_RelaxColorsScreen));
+        wait(3000);
+        CHECK(ui_is_open(&RELAX[0]) && ui_Relax_is_running());
+    }
+
+    /* The first tap ends the prompt, and the next one the picture */
+    start_colours();
+    tap_at(180, 180);
+    wait(FADE_WAIT);
+    CHECK(ui_is_open(&ui_RelaxColorsScreen) && !prompt_can_be_read());
+    /* Sliding off the cross or the arrow cancels it, and is no tap on the picture either */
+    for(int x = 152; x <= 208; x += 56) {
+        press(x, 312);
+        slide_slowly(x, 280);
+        lift();
+        wait(FADE_WAIT);
+        CHECK(ui_is_open(&ui_RelaxColorsScreen));
+    }
+    tap_at(60, 180);
+    wait(FADE_WAIT);
+    CHECK(ui_is_open(&RELAX[0]) && ui_Relax_is_running());
+
+    /* Quick settings stop the 30 seconds, and closing them is not a tap */
+    start_colours();
+    tap_at(180, 180);
+    wait(FADE_WAIT);
+    SWIPE_DOWN();
+    CHECK(ui_is_open(&ui_QuickSettingsScreen));
+    wait(60 * 1000);
+    ui_back();
+    wait(20 * 1000);
+    CHECK(ui_is_open(&ui_RelaxColorsScreen));
+    wait(10 * 1000);
+    CHECK(ui_is_open(&RELAX[0]));
     end_session();
 }
 
@@ -5848,6 +6402,19 @@ int main(void)
     RUN(The_button_under_a_resting_finger_presses_nothing);
     RUN(Every_menu_entry_opens_its_screen_and_swipes_back);
     RUN(The_menu_has_a_second_page_when_one_is_not_enough);
+    RUN(The_mood_question_starts_and_is_put_off);
+    RUN(The_mood_intro_leads_to_the_chart_once_there_is_one);
+    RUN(A_tap_on_a_face_saves_it_reacts_and_goes_on_to_the_chart);
+    RUN(The_question_of_the_device_goes_back_to_what_was_open);
+    RUN(The_mood_of_today_is_changed_from_the_chart);
+    RUN(The_reaction_can_be_cut_short_and_covered);
+    RUN(Without_the_date_no_mood_can_be_chosen);
+    RUN(Unread_messages_show_at_home_and_in_the_menu);
+    RUN(New_messages_keep_their_mark_until_the_screen_closes);
+    RUN(A_message_is_read_once_it_can_be_seen);
+    RUN(The_button_of_a_message_opens_the_colours);
+    RUN(Many_messages_scroll_and_fit_in_memory);
+    RUN(The_messages_page_changes_its_settings);
     RUN(The_relax_session_opens_from_the_menu_and_goes_through_all_activities);
     RUN(A_relax_session_works_with_any_number_of_activities);
     RUN(The_relax_instruction_fades_after_4_seconds_or_a_tap);
@@ -5858,6 +6425,7 @@ int main(void)
     RUN(A_forgotten_relax_session_ends);
     RUN(Replacing_a_screen_fades_and_is_forgotten_by_back);
     RUN(A_resting_finger_presses_nothing_on_a_screen_that_replaces_another);
+    RUN(The_colours_last_30_seconds_or_until_a_tap);
     RUN(Relax_sessions_lose_no_memory);
     RUN(Numbers_are_somewhere_else_every_time_and_never_overlap);
     RUN(Numbers_are_marked_in_order_and_a_wrong_tap_does_nothing);
