@@ -278,6 +278,7 @@ and `MALLOC_CAP_SPIRAM`.
 - To try the page on a PC, with pretended networks: see `tests/setup_host.cpp`.
 - **Limits:** the device and the phone share one channel, so the phone may lose the device's network for a moment while it
   joins a network on another channel. The page waits for it, and says to look at the screen if it does not come back.
+  A network whose name is not UTF-8 text can only be joined on the device.
 
 ### Clock
 
@@ -550,7 +551,7 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 | Calendar | Needs access to an online calendar. A private calendar link is far simpler than an account sign-in |
 | Spotify, AirPlay | See below |
 | Phone app over Bluetooth LE | A separate app project. Remote control only; files stay on Wi-Fi, because Bluetooth LE takes 1 to 2 minutes per song |
-| Wi-Fi setup from a phone | A page in the phone's browser, no app: see "Wi-Fi setup from a phone" below |
+| Wi-Fi setup from a phone | A page in the phone's browser, no app: see "Wi-Fi setup from a phone" above |
 | Wireless firmware updates | **Low priority.** The flash layout already has two update slots |
 
 ### Mood

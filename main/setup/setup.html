@@ -217,15 +217,16 @@ function failed(network, state) {
 }
 
 // Until there is a result. The phone can lose the page meanwhile, because Mika's own Wi-Fi moves to the channel of the
-// network it joins, and ends once that worked
+// network it joins, and ends once that worked. If the phone comes back, such as after a wrong password, this goes on
 async function follow(network) {
   byId('joining-name').textContent = network.name;
   show('joining');
-  for (let lost = 0; lost < 6;) {
-    await wait(1000);
+  for (let lost = 0; lost < 120; lost++) {
+    if (lost === 6) show('lost');
+    await wait(lost < 6 ? 1000 : 2000);
     try {
       const state = await api('state');
-      lost = 0;
+      lost = -1;
       if (state.state === 'joined') {
         byId('joined-name').textContent = network.name;
         show('joined');
@@ -236,11 +237,9 @@ async function follow(network) {
         show('choose');
         return look();
       }
-    } catch {
-      lost++;
-    }
+      if (view === 'lost') show('joining');
+    } catch { /* It may come back */ }
   }
-  show('lost');
 }
 
 async function join(network, password) {

@@ -899,6 +899,36 @@ static void Setup_makes_the_hotspot_at_once() {
     CHECK(Done() == "join Work; leave; hotspot own-password" && joining.Is_Hotspot());
 }
 
+// The driver reports a scan that was stopped too, and that must not be taken for the one after it
+static void A_stopped_scan_does_not_end_the_next_one() {
+    Device device({HOME});
+    device.Scan();
+    device.Setup(OWN);
+    device.Scan();
+    CHECK(Done() == "scan; stop scan; hotspot own-password" && device.logic.Scanning());
+    device.Scan_Fails();  // The stopped one
+    CHECK(Done() == "scan" && device.logic.Scanning());
+    device.Found({HOME_FOUND, WORK_FOUND});
+    CHECK(!device.logic.Scanning() && device.logic.Found().size() == 2);
+
+    device.Scan();
+    device.Join(WORK);
+    device.Scan();
+    device.Found({HOME_FOUND});  // It was just done when it was stopped
+    device.Unlinked(WRONG);
+    device.Unlinked(WRONG);
+    CHECK(Done() == "scan; stop scan; join Work; join Work; scan" && device.logic.Scanning());
+    CHECK(device.logic.Found().size() == 2);
+    device.Join(WORK);
+    device.Unlinked(WRONG);
+    Done();
+    device.Scan();
+    device.Unlinked(WRONG);
+    CHECK(Done().empty() && device.logic.Scanning());
+    device.Wait(1s);  // Should the report never come
+    CHECK(Done() == "scan" && device.logic.Scanning());
+}
+
 static void Setup_joins_with_the_hotspot_on() {
     Device device;
     device.Setup(OWN);
@@ -1288,6 +1318,7 @@ int main() {
     RUN(A_hotspot_that_fails_is_tried_again_and_never_stays);
     RUN(The_hotspot_can_be_turned_off_at_any_moment);
     RUN(Setup_makes_the_hotspot_at_once);
+    RUN(A_stopped_scan_does_not_end_the_next_one);
     RUN(Setup_joins_with_the_hotspot_on);
     RUN(Setup_without_an_address_or_internet);
     RUN(Setup_can_be_cancelled_at_any_moment);

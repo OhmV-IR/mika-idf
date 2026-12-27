@@ -71,6 +71,8 @@ class WifiLogic {
         void Check(Time now);
         void Conclude(bool online, Time now);
         void Start_Scan(Time now);
+        void Stop_Scan(Time now);
+        void Scan_Ended(const std::vector<WifiFound>* new_found, Time now);
         void Start_Hotspot(Time now);
         void End_Hotspot(Time now);
 
@@ -98,6 +100,7 @@ class WifiLogic {
 
         bool scan_wanted = false;
         bool scanning = false;
-        Time scan_deadline = {};
+        bool scan_stopping = false;            // The driver still reports it, which must not count for the next one
+        Time scan_deadline = {};               // For both
         std::vector<WifiFound> found;
 };

@@ -11,6 +11,7 @@ using std::chrono::seconds;
 
 // How long each step may take before it counts as failed
 static constexpr seconds SCAN_LIMIT(15);
+static constexpr seconds SCAN_STOP_LIMIT(1);
 static constexpr seconds LEAVE_LIMIT(3);
 static constexpr seconds LINK_LIMIT(20);
 static constexpr seconds ADDRESS_LIMIT(15);
@@ -113,10 +114,7 @@ void WifiLogic::Cancel(Time now) {
 
 // Joins the target, after leaving the network that is in use
 void WifiLogic::Go(Time now) {
-    if (scanning) {  // It would be in the way
-        WifiDriver_StopScan();
-        scanning = false;
-    }
+    Stop_Scan(now);  // It would be in the way
     if (link_busy) {
         WifiDriver_Disconnect();
         phase = Phase::LEAVING;
@@ -206,10 +204,7 @@ void WifiLogic::Hotspot(const WifiNetwork& network, bool for_setup, Time now) {
 
 void WifiLogic::Start_Hotspot(Time now) {
     hotspot_next = false;
-    if (scanning) {  // It would be in the way
-        WifiDriver_StopScan();
-        scanning = false;
-    }
+    Stop_Scan(now);  // It would be in the way
     if (!WifiDriver_StartHotspot(hotspot, setup ? 1 : 2)) {  // One phone, or a phone and a computer
         End_Hotspot(now);
         Rest(Search_Delay(), now);  // And then all of it again
@@ -286,10 +281,24 @@ void WifiLogic::Conclude(bool online, Time now) {
     }
 }
 
-void WifiLogic::Scanned(const std::vector<WifiFound>* new_found, Time now) {
-    if (!scanning) {  // It was stopped
+void WifiLogic::Stop_Scan(Time now) {
+    if (!scanning) {
         return;
     }
+    WifiDriver_StopScan();
+    scanning = false;
+    scan_stopping = true;
+    scan_deadline = now + SCAN_STOP_LIMIT;
+}
+
+void WifiLogic::Scanned(const std::vector<WifiFound>* new_found, Time now) {
+    if (scanning) {
+        Scan_Ended(new_found, now);
+    }
+    scan_stopping = false;
+}
+
+void WifiLogic::Scan_Ended(const std::vector<WifiFound>* new_found, Time now) {
     scanning = false;
     if (new_found != nullptr) {
         found = Wifi_MergeFound(*new_found);
@@ -403,8 +412,10 @@ void WifiLogic::Start_Scan(Time now) {
 
 void WifiLogic::Update(Time now) {
     if (scanning && now >= scan_deadline) {
-        WifiDriver_StopScan();
-        Scanned(nullptr, now);
+        Stop_Scan(now);
+        Scan_Ended(nullptr, now);
+    } else if (scan_stopping && now >= scan_deadline) {  // The driver had nothing to stop, so it did not report it
+        scan_stopping = false;
     }
     // It is not wanted any more, but the network that it was for was lost, cancelled or forgotten right after joining it
     if (now >= hotspot_retry || (hotspot_on && hotspot.name.empty() && phase != Phase::TELLING)) {
@@ -450,12 +461,12 @@ void WifiLogic::Update(Time now) {
     }
     const bool can_scan = phase == Phase::RESTING || phase == Phase::SEARCHING || phase == Phase::ONLINE ||
                           phase == Phase::OFFLINE || (phase == Phase::HOTSPOT && setup);
-    if (scan_wanted && can_scan) {
+    if (scan_wanted && can_scan && !scan_stopping) {
         Start_Scan(now);
     }
 }
 
 WifiLogic::Time WifiLogic::NextUpdate() const {
     const Time next = std::min(deadline, hotspot_retry);
-    return scanning ? std::min(next, scan_deadline) : next;
+    return scanning || scan_stopping ? std::min(next, scan_deadline) : next;
 }

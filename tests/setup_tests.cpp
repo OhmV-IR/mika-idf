@@ -276,6 +276,36 @@ static void Any_number_of_times_and_however_fast() {
     CHECK(Becomes(Is_Over));
 }
 
+static void Does_not_take_an_earlier_network_for_its_own() {
+    Wifi_ForgetAll();
+    CHECK(Becomes([] { return Wifi_Now().state == WIFI_DISCONNECTED; }));
+    g_radio.slow = 300ms;
+    Open();
+    Post("join", "Home\nhome password: with, odd; letters");
+    CHECK(Becomes([] { return Wifi_Now().joined; }));
+    Setup_TurnOff();  // Its network stays on for seconds, so that the phone hears that it worked
+    CHECK(Becomes([] { return !s_serving; }));
+    States();
+    Open();
+    std::this_thread::sleep_for(1s);
+    CHECK((States() == std::vector<SetupState>{SETUP_STARTING, SETUP_WAITING}));
+    CHECK(Hotspot() == Setup_Info().network + " " + Setup_Info().password);
+    Setup_TurnOff();
+    CHECK(Becomes(Is_Over));
+    Wifi_ForgetAll();
+
+    Wifi_OfferHotspot("Mika-upload", "upload-password");
+    CHECK(Becomes([] { return Wifi_Now().hotspot; }));
+    States();
+    Wifi_CloseHotspot("Mika-upload");
+    Open();
+    std::this_thread::sleep_for(1s);
+    CHECK((States() == std::vector<SetupState>{SETUP_STARTING, SETUP_WAITING}));
+    Setup_TurnOff();
+    CHECK(Becomes(Is_Over));
+    g_radio.slow = 20ms;
+}
+
 // ---- The name server ----
 
 static std::string Question(const std::string& name, uint8_t type, uint8_t flags = 1) {
@@ -363,6 +393,7 @@ int main() {
     RUN(Ends_when_nobody_uses_it);
     RUN(Tells_when_it_cannot_start);
     RUN(Any_number_of_times_and_however_fast);
+    RUN(Does_not_take_an_earlier_network_for_its_own);
     printf(s_failures == 0 ? "All passed\n" : "%d checks FAILED\n", s_failures.load());
     fflush(stdout);
     std::_Exit(s_failures == 0 ? 0 : 1);  // Without waiting for the tasks, which never end

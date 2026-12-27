@@ -190,6 +190,9 @@ void Wifi_OfferHotspot(const std::string& name, const std::string& password) {
 
 void Wifi_OpenSetup(const std::string& name, const std::string& password) {
     std::lock_guard<std::mutex> lock(s_mutex);
+    if (s_running && s_status != WifiStatus()) {
+        Publish_Status(WifiStatus());  // Already here, so that a hotspot from before is not taken for this one
+    }
     Request_Hotspot({{name, password}, true});
 }
 
@@ -320,7 +323,7 @@ static void Publish_Changes() {
     {
         std::lock_guard<std::mutex> lock(s_mutex);
         // What the logic says is out of date if there is a new request
-        if (!s_request && s_status != s_logic.Status()) {
+        if (!s_request && !s_hotspot_request && s_status != s_logic.Status()) {
             Publish_Status(s_logic.Status());
             log = true;
         }

@@ -159,7 +159,7 @@ static esp_err_t Get(httpd_req_t* request) {
     esp_err_t sent;
     if (s_site.answer_for_all && !Asked_For_Us(request)) {
         sent = Send_To_Page(request);
-    } else if (strcmp(request->uri, "/") != 0) {
+    } else if (strcspn(request->uri, "?") != 1) {  // All start with a slash
         sent = httpd_resp_send_404(request);
     } else {
         httpd_resp_set_type(request, "text/html; charset=utf-8");
