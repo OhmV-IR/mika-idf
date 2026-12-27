@@ -454,6 +454,18 @@ static void build_list(void)
     }
 }
 
+/* Whether a finger is on something of the screen, such as a list that it drags or has just stopped. Not when it is on
+ * the empty screen, or on an overlay or message above it */
+static bool finger_on_something(void)
+{
+    for(lv_indev_t * indev = lv_indev_get_next(NULL); indev; indev = lv_indev_get_next(indev)) {
+        const lv_obj_t * obj = indev->proc.types.pointer.act_obj;
+        while(obj && lv_obj_get_parent(obj) != s_root) obj = lv_obj_get_parent(obj);
+        if(obj) return true;
+    }
+    return false;
+}
+
 /* Shows the s_count songs there are now, where the list was */
 static void show_list(void)
 {
@@ -461,6 +473,7 @@ static void show_list(void)
                           : s_in_folder || s_scanning ? SHOWS_SONGS : SHOWS_SONGS_AND_JUMP;
     /* What is there stays, so that a finger on the list keeps scrolling it while songs are found */
     if(shows != s_shows) {
+        if(finger_on_something()) ui_ignore_touch();  /* Or it would press what appears under it */
         clear();
         s_shows = shows;
         if(shows == SHOWS_SCANNING || shows == SHOWS_EMPTY) build_message();

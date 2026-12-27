@@ -5417,6 +5417,67 @@ static void Songs_can_be_played_while_the_scan_goes_on(void)
     CHECK(ui_sim_songs.plays == 0 && ui_is_open(&ui_LibraryScreen));
 }
 
+/* The A-Z button comes and goes with a scan, and the list is made again for it */
+static void A_scan_under_a_finger_chooses_no_song(void)
+{
+    for(int starts = 0; starts < 2; starts++) {
+        for(int way = 0; way < 6; way++) {
+            To_the_top();
+            open_library(SONGS, !starts, NULL);
+            if(way / 2 == 0) press(180, 200);  /* Rests on a song */
+            else if(way / 2 == 1) {            /* Drags the list */
+                press(180, 280);
+                drag_to(180, 200);
+            }
+            else {                             /* Has just stopped it */
+                fling_songs();
+                press(180, 200);
+            }
+            ui_LibraryScreen_update(starts);
+            wait(way % 2 ? 1000 : 100);        /* Holds it, or lifts it soon */
+            bool nothing = nothing_was_chosen();
+            lift();
+            wait(500);
+            nothing = nothing_was_chosen() && nothing;
+            if(!nothing) {
+                printf("  the scan %s, way %d\n", starts ? "starts" : "ends", way);
+                return;
+            }
+
+            /* The next tap is one again */
+            int row = 200;
+            while(song_at(row) == 0) row++;
+            const int song = song_at(row);
+            tap(180, row);
+            wait(500);
+            CHECK(ui_sim_songs.plays == 1 && ui_sim_songs.id == (uint32_t)song);
+        }
+    }
+
+    /* The songs that appear where "Add songs" was */
+    To_the_top();
+    open_library(0, false, NULL);
+    press(180, 276);
+    ui_sim_songs.count = 30;
+    ui_LibraryScreen_update(false);
+    wait(100);
+    lift();
+    wait(500);
+    nothing_was_chosen();
+
+    /* A finger on an overlay above the list still presses what it is on */
+    To_the_top();
+    open_library(SONGS, false, NULL);
+    ui_open(&DIALOG);
+    wait(600);
+    press(180, 180);
+    ui_LibraryScreen_update(true);
+    wait(100);
+    lift();
+    wait(500);
+    CHECK(ui_is_open(&ui_ClockScreen) && ui_sim_songs.plays == 0);  /* Its button opens that */
+}
+
 static void A_folder_has_its_own_songs_and_place(void)
 {
     To_the_top();
@@ -5622,6 +5683,7 @@ int main(void)
     RUN(Jumping_to_a_letter);
     RUN(The_list_comes_back_to_the_same_songs);
     RUN(Songs_can_be_played_while_the_scan_goes_on);
+    RUN(A_scan_under_a_finger_chooses_no_song);
     RUN(A_folder_has_its_own_songs_and_place);
     RUN(The_library_panels_lose_no_memory);
     RUN(The_button_opens_the_menu_and_leaves_it_for_home);
