@@ -155,9 +155,8 @@ const ui_screen_t ui_WeatherPlaceScreen = {
 };
 
 /* ---- WeatherCityScreen ---- */
-#define NOTHING_SHOWN ((ui_cities_t)-1)
-
-static ui_cities_t s_cities;  /* What it shows */
+static bool s_shown;          /* It has content, about s_cities */
+static ui_cities_t s_cities;
 
 static void describe_city(int i, ui_detail_t * detail)
 {
@@ -199,8 +198,9 @@ static void look_at_cities(lv_timer_t * timer)
 {
     LV_UNUSED(timer);
     const ui_cities_t cities = ui_event_city_state();
-    if(cities == s_cities) return;
-    if(s_cities != NOTHING_SHOWN) ui_ignore_touch();  /* Or it would press what only just appeared under it */
+    if(s_shown && cities == s_cities) return;
+    if(s_shown) ui_ignore_touch();  /* Or it would press what only just appeared under it */
+    s_shown = true;
     s_cities = cities;
     lv_obj_clean(s_screen);
     s_list = NULL;
@@ -228,7 +228,7 @@ static void create_city(lv_obj_t * screen)
 {
     UI_NAME(screen, "Background");
     s_screen = screen;
-    s_cities = NOTHING_SHOWN;
+    s_shown = false;
     look_at_cities(NULL);
     s_timer = lv_timer_create(look_at_cities, LOOK_MS, NULL);
 }

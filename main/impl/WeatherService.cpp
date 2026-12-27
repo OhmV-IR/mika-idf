@@ -230,10 +230,26 @@ static bool Find_Place(const std::string& network, uint32_t* number) {
     return true;
 }
 
+// The device has just joined this network. After a failure it is worth another try, and on another network the device may be
+// somewhere else
+static void Joined(const std::string& network) {
+    const bool automatic = !Chosen();
+    std::lock_guard<std::mutex> lock(s_mutex);
+    if (s_schedule.Failed() || (automatic && s_found && s_found_on != network)) {
+        s_schedule.AskNow(steady_clock::now());
+    }
+}
+
 static void Ask_For_Report() {
+    static std::string s_joined;  // The network, or empty without internet. Only for this task
     WifiStatus wifi = {};
     if (!Wifi_Now(&wifi) || wifi.state != WIFI_CONNECTED) {
+        s_joined.clear();
         return;  // Quiet without internet
+    }
+    if (s_joined != wifi.name) {
+        s_joined = wifi.name;
+        Joined(s_joined);
     }
     uint32_t number = 0;
     {

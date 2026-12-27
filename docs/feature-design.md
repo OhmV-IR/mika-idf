@@ -634,14 +634,15 @@ The phases and times are in `main/ui/ui_relax_logic.c`, which `tests/relax_tests
   it leads to `WeatherSettingsScreen`, where a city can be chosen instead by typing its name. It is then kept in the
   settings, and nothing is looked up about the connection. Behind a VPN the automatic place can be wrong, as with the zone.
 - Celsius, or Fahrenheit with the switch on `WeatherSettingsScreen` (`SETTING_FAHRENHEIT`).
-- **When it is asked for:** after connecting, and then every 30 minutes. After a failure again after 1 minute, then twice as
-  long each time up to 30, and every minute while the screen is open.
+- **When it is asked for:** after the first connection, and then every 30 minutes. After a failure again after 1 minute, then
+  twice as long each time up to 30, and every minute while the screen is open. Joining Wi-Fi again asks at once if the last
+  try failed, or if it is another network and the place is automatic.
 - **Old data:** the screen always says how old the weather is. From 45 minutes on the mascot also says that it could not
   look. After 24 hours it is no longer shown. Without internet nothing is tried and no message appears.
 - It is kept in memory only. Writing it to flash every half hour could disturb sound, for something that is old after a
   restart anyway. The chosen city is written once.
-- **Memory:** a request takes about 5 KB of internal memory for less than a second, and all of it comes back. The rest,
-  such as the 16 KB buffers of the encryption and the task's stack, is in PSRAM. With less than 6 KB free, the request is
+- **Memory:** a request takes about 5 KB of internal memory for about a second, and all of it comes back. The rest,
+  such as the 16 KB buffers of the encryption and the task's stack, is in PSRAM. With less than 8 KB free, the request is
   skipped and tried again later. Measured with the real code in Espressif's emulator, where another 6 KB went to the
   packets of its network card. On the board those are Wi-Fi's, which are in PSRAM too. Not measured on the board yet, which
   `python tools/bench/bench.py run 1252` does.

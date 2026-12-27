@@ -14,6 +14,7 @@ NEEDS_HANDS = [
 JOINED = 60     # Seconds, see 1206_wifi.py
 FOUND = 60      # Up to 3 s until the service looks, then two requests. It gives up after 10 s a step
 CITY = "Reykjavik"
+SOUND = 4       # Seconds. The test sound takes this long, and each request about one. If it is too short, try again
 LEAST_LEFT = 1500  # Bytes of internal memory. Less than this could take sound or Wi-Fi down
 
 
@@ -68,7 +69,7 @@ def automatic(board):
 
 
 def choose_during_sound(board, what="test"):
-    """Looking for a city and its weather are three requests over HTTPS, while the test sound plays"""
+    """Looking for a city, and then its weather, are two requests over HTTPS, while the test sound plays"""
     with Hotspot() as router:
         router.on()
         join(board, router)
@@ -79,15 +80,15 @@ def choose_during_sound(board, what="test"):
         def play():
             board.command(f"play {what}")
             weather(board, f"city {CITY}")
-            wait_for(board, "The city was not found", 30, lambda now: now["search"] == "found")
+            wait_for(board, "The city was not found within the sound", SOUND / 2, lambda now: now["search"] == "found")
             weather(board, "choose 0")
+            wait_for(board, "Its weather did not come within the sound", SOUND / 2, lambda now: now["state"] == "ready")
 
-        samples, room = board.listen(4, play)
+        samples, room = board.listen(SOUND, play)
         audio.save(samples, board.folder / f"during-{what}.wav")
         clicks = audio.count_clicks(samples, room)
         board.expect(abs(samples).max() > 0.01, "Nothing played")
         board.expect(clicks == 0, f"{clicks} clicks while the weather was looked up")
-        wait_for(board, "No weather for the city came", FOUND, lambda now: now["state"] == "ready")
         board.expect(weather(board)["automatic"] == 0, "The city is not the place")
         board.watch(5)  # Until it is in flash
         board.restart()

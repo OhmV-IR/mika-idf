@@ -400,6 +400,66 @@ static void Without_internet_the_last_weather_gets_old() {
     CHECK(strcmp(Shown().place, "Montr\xC3\xA9" "al") == 0);
 }
 
+// Runs something that has to be quick up to 5 times, because a busy PC can hold up any one of them
+static bool Is_Quick(const std::function<bool()>& attempt) {
+    for (int i = 0; i < 5; i++) {
+        if (attempt()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Right after a report, so that the next one is only due in half an hour, which is 300 ms here
+static void Wait_For_A_Report() {
+    const int before = Asked("forecast");
+    CHECK(Wait_Until([before] { return Asked("forecast") > before; }));
+}
+
+static void Joining_another_network_asks_at_once() {
+    CHECK(Is_Quick([] {
+        Answer(MONTREAL, Report(-12, 2, 0));
+        Wifi(WIFI_CONNECTED, "Hotel");
+        CHECK(Wait_Until([] { return Shows(-12); }));
+        Wait_For_A_Report();
+        const auto start = steady_clock::now();
+        Wifi(WIFI_DISCONNECTED);
+        std::this_thread::sleep_for(20ms);
+        Answer(VANCOUVER, Report(20, 0, 1));
+        Wifi(WIFI_CONNECTED, "Home");
+        CHECK(Wait_Until([] { return Shows(20); }));
+        CHECK(strcmp(Shown().place, "Vancouver") == 0);
+        return steady_clock::now() - start < 200ms;
+    }));
+    // On the same one again nothing is due
+    CHECK(Is_Quick([] {
+        Wait_For_A_Report();
+        const int asked = Asked();
+        Wifi(WIFI_DISCONNECTED);
+        std::this_thread::sleep_for(20ms);
+        Wifi(WIFI_CONNECTED, "Home");
+        std::this_thread::sleep_for(50ms);
+        return Asked() == asked;
+    }));
+    // Unless the last try failed. After five of them the next is only due 16 minutes later, which is 160 ms here
+    CHECK(Is_Quick([] {
+        Answer(VANCOUVER, Report(20, 0, 1));
+        Wait_For_A_Report();
+        Answer(VANCOUVER, "");
+        const int before = Asked("forecast");
+        CHECK(Wait_Until([before] { return Asked("forecast") >= before + 5; }));
+        const auto start = steady_clock::now();
+        Wifi(WIFI_DISCONNECTED);
+        std::this_thread::sleep_for(20ms);
+        Wifi(WIFI_CONNECTED, "Home");
+        Wait_For_A_Report();
+        return steady_clock::now() - start < 100ms;
+    }));
+    Answer(MONTREAL, Report(-12, 2, 0));
+    Wifi(WIFI_CONNECTED, "Hotel");
+    CHECK(Wait_Until([] { return Shows(-12); }));
+}
+
 static void A_silent_service_is_asked_again() {
     // With a weather that is there, it stays
     Answer(MONTREAL, "");
@@ -566,6 +626,7 @@ int main(int argc, char** argv) {
         The_weather_of_the_connections_town_comes();
         It_is_updated_every_half_hour();
         Without_internet_the_last_weather_gets_old();
+        Joining_another_network_asks_at_once();
         A_silent_service_is_asked_again();
         A_place_that_is_not_found_is_said();
         Cities_can_be_looked_for_and_chosen();

@@ -31,7 +31,7 @@ void ui_AppMenu_set_unread(int count);
 void ui_AppMenu_set_mood_chosen(bool chosen);
 
 #ifdef UI_SIM
-/* For ui-check: shows these in place of the features that exist, from the next time the menu opens. 
+/* For ui-check: shows these in place of the features that exist, from the next time the menu opens.
  * The entries must stay in memory. With NULL, only so many of those that exist, or all of them with 0. */
 void ui_AppMenu_set_entries(const ui_menu_entry_t * entries, int count);
 #endif
