@@ -143,12 +143,15 @@ std::vector<Alarm> AlarmLogic::List() const {
 }
 
 std::optional<std::chrono::seconds> AlarmLogic::UntilNext(std::optional<time_t> utc, Time now) const {
+    // As Update will leave it. It may not have seen yet that the time became known or that the clock was set
+    AlarmLogic updated = *this;
+    updated.Update(utc, now);
     std::optional<std::chrono::seconds> soonest;
     const auto count = [&soonest](std::chrono::seconds left) {
         left = std::max(left, std::chrono::seconds(0));
         soonest = soonest ? std::min(*soonest, left) : left;
     };
-    for (const Entry& entry : alarms) {
+    for (const Entry& entry : updated.alarms) {
         if (entry.snoozed) {
             count(std::chrono::ceil<std::chrono::seconds>(entry.until - now));
         }

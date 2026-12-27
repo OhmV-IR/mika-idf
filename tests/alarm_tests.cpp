@@ -503,6 +503,41 @@ static void It_says_how_long_until_the_next_one() {
     CHECK(spring.Add(7, 0) == ALARM_OK && spring.logic.UntilNext(spring.utc, spring.steady) == 7h);
 }
 
+// The list is drawn when the clock changes, which can be just before the alarm task has seen the new time
+static void How_long_until_the_next_one_is_right_at_once() {
+    printf("How long until the next alarm is right as soon as the clock changes\n");
+    const auto stays = [](Rig& rig, seconds expected) {  // Before and after Update has seen the new time
+        const auto before = rig.logic.UntilNext(rig.utc, rig.steady);
+        const uint32_t starts = rig.logic.Starts();
+        rig.Look();
+        return before == expected && rig.logic.UntilNext(rig.utc, rig.steady) == expected && rig.logic.Starts() == starts;
+    };
+
+    // The time becomes known after three days off, at 12:00 local
+    Rig before_off;
+    CHECK(before_off.Add(7, 0, EVERY_DAY) == ALARM_OK);
+    Rig off(std::nullopt);
+    off.logic.Load(before_off.logic.Format());
+    off.utc = At(2027, 1, 8, 11, 0);
+    CHECK(stays(off, 19h));
+    CHECK(off.missed.size() == 1);  // Asking does not use up the report
+
+    // The clock is set back a day, to 6:00 local
+    Rig back(At(2027, 1, 6, 7, 0));
+    CHECK(back.Add(7, 0, EVERY_DAY) == ALARM_OK);
+    back.utc = At(2027, 1, 5, 5, 0);
+    CHECK(stays(back, 1h));
+
+    // The device is taken west, where it is 6:30 again after the alarm of 7:00 has rung
+    Rig west(At(2027, 1, 5, 5, 0));
+    CHECK(west.Add(7, 0, EVERY_DAY) == ALARM_OK);
+    west.Pass(1h + 30min);
+    west.logic.Stop();
+    s_moved = -1;
+    CHECK(stays(west, 30min));
+    s_moved = 0;
+}
+
 static void Alarms_are_kept_as_text() {
     printf("Alarms are kept as text, and damaged lines are left out\n");
     Rig rig;
@@ -913,6 +948,7 @@ int main(int argc, char** argv) {
         Daylight_saving_starts();
         Daylight_saving_ends();
         It_says_how_long_until_the_next_one();
+    How_long_until_the_next_one_is_right_at_once();
         Alarms_are_kept_as_text();
         The_timer_counts_down();
         The_timer_and_an_alarm_at_once();
