@@ -3545,9 +3545,10 @@ static void Every_menu_entry_opens_its_screen_and_swipes_back(void)
 {
     static const struct { int x, y; const ui_screen_t * screen; } ENTRY[] = {
         {90, 84, &ui_PlaylistsScreen},
-        {180, 84, &ui_CoverFlowScreen},
-        {270, 84, &ui_ToDoScreen},
-        {90, 174, &ui_SettingsScreen},
+        {180, 84, &ui_LibraryScreen},
+        {270, 84, &ui_CoverFlowScreen},
+        {90, 174, &ui_ToDoScreen},
+        {180, 174, &ui_SettingsScreen},
     };
     ui_AppMenu_button();
     wait(600);
@@ -3593,7 +3594,7 @@ static void The_menu_has_a_second_page_when_one_is_not_enough(void)
     ui_AppMenu_set_entries(NULL, 0);
     ui_AppMenu_button();
     wait(600);
-    SWIPE_LEFT();  /* Four features fit on one page */
+    SWIPE_LEFT();  /* Five features fit on one page */
     wait(600);
     CHECK(ui_is_open(&ui_AppMenuScreen));
     ui_AppMenu_button();
@@ -5076,6 +5077,282 @@ static void The_clock_page_leads_to_the_time_zone_and_switches_to_24_hours(void)
     ui_open_now(&ui_WelcomeScreen);
 }
 
+/* ---- LibraryScreen ---- */
+#define SONGS 2000
+#define ROW_Y(row) (84 + 64 * (row))  /* The middle of a row, counted from the top of the list as it is first */
+
+/* The number of the song in the row at this height, or 0 */
+static int song_at(int y)
+{
+    const lv_point_t point = { 130, (lv_coord_t)y };
+    const char * text = text_at(lv_scr_act(), &point);
+    int number;
+    return text && sscanf(text, "Song %d", &number) == 1 ? number : 0;
+}
+
+static int top_song(void)
+{
+    for(int y = 40; y < 340; y++) {
+        const int song = song_at(y);
+        if(song) return song;
+    }
+    return 0;
+}
+
+/* The list is the first object of the screen. Its title and end marker come before the rows */
+static lv_obj_t * song_list(void)
+{
+    return lv_obj_get_child(lv_scr_act(), 0);
+}
+
+/* As far as a finger could: no further than the list goes, and a part at a time, because the list follows when it
+ * stops */
+static void scroll_songs(int by)
+{
+    while(by != 0) {
+        const int step = LV_CLAMP(-1000, by, 1000);
+        by -= step;
+        const int up = lv_obj_get_scroll_top(song_list()), down = lv_obj_get_scroll_bottom(song_list());
+        const int bounded = LV_CLAMP(-LV_MAX(0, up), step, LV_MAX(0, down));
+        if(bounded == 0) break;
+        lv_obj_scroll_by(song_list(), 0, (lv_coord_t)-bounded, LV_ANIM_OFF);
+        lv_event_send(song_list(), LV_EVENT_SCROLL_END, NULL);
+        wait(100);
+    }
+}
+
+static void open_library(int count, bool scanning, const int * letters)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_screen_forget_history();
+    ui_sim_songs = (ui_sim_songs_t) {.count = count, .letters = letters};
+    ui_open_now(&ui_LibraryScreen);
+    ui_LibraryScreen_set_playing(0);
+    ui_LibraryScreen_update(scanning);
+    wait(100);
+}
+
+static void reopen_library(bool scanning)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_LibraryScreen);
+    ui_LibraryScreen_update(scanning);
+    wait(100);
+}
+
+static void To_the_top(void)
+{
+    open_library(3, false, NULL);
+    lv_obj_scroll_to_y(song_list(), 0, LV_ANIM_OFF);
+}
+
+static void Thousands_of_songs_need_only_a_few_rows(void)
+{
+    To_the_top();
+    open_library(SONGS, false, NULL);
+    const uint32_t objects = lv_obj_get_child_cnt(song_list());
+    CHECK(objects <= 7 + 2);
+    CHECK(top_song() == 1);
+    lv_mem_monitor_t before, after;
+    lv_mem_monitor(&before);
+    for(int i = 1; i < 1500; i++) {
+        scroll_songs(64);
+        if(top_song() != i + 1) {
+            printf("  after %d rows, song %d is at the top\n", i, top_song());
+            CHECK(false);
+            break;
+        }
+    }
+    lv_mem_monitor(&after);
+    CHECK(lv_obj_get_child_cnt(song_list()) == objects);
+    CHECK(before.free_size < after.free_size + 512);
+    for(int i = 0; i < 1600; i++) scroll_songs(64);  /* Goes no further than the end */
+    scroll_songs(-64);
+    scroll_songs(64);
+    CHECK(song_at(ROW_Y(3)) == SONGS);  /* The last row ends at y 304, as the fourth does at first */
+}
+
+static void Dragging_scrolls_the_songs(void)
+{
+    To_the_top();
+    open_library(SONGS, false, NULL);
+    swipe(180, 280, 180, 80);
+    wait(1500);
+    CHECK(top_song() > 2);
+    CHECK(ui_sim_songs.plays == 0 && ui_is_open(&ui_LibraryScreen));
+}
+
+static void Tapping_a_song_plays_the_list_from_it(void)
+{
+    To_the_top();
+    open_library(10, false, NULL);
+    tap(180, ROW_Y(2));
+    wait(500);
+    CHECK(ui_sim_songs.plays == 1 && ui_sim_songs.id == 3 && ui_sim_songs.playlist == UI_ALL_SONGS);
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+}
+
+static void A_long_press_offers_to_play_next(void)
+{
+    To_the_top();
+    open_library(10, false, NULL);
+    press(180, ROW_Y(1));
+    wait(600);
+    CHECK(text_at(lv_scr_act(), &(lv_point_t) {180, 200}) != NULL);  /* "Play next", where the third row was */
+    lift();
+    CHECK(ui_is_open(&ui_LibraryScreen) && ui_sim_songs.plays == 0 && ui_sim_songs.nexts == 0);
+    tap(180, 200);
+    wait(100);
+    CHECK(ui_sim_songs.nexts == 1 && ui_sim_songs.id == 2 && ui_sim_songs.plays == 0);
+    CHECK(top_song() == 1);
+
+    /* Cancel, and a swipe to the right, come back to the list without asking for anything */
+    for(int way = 0; way < 2; way++) {
+        press(180, ROW_Y(1));
+        wait(600);
+        lift();
+        if(way == 0) tap(180, 278);
+        else SWIPE_RIGHT();
+        wait(100);
+        CHECK(ui_is_open(&ui_LibraryScreen) && top_song() == 1);
+    }
+    CHECK(ui_sim_songs.nexts == 1);
+
+    /* The finger that stays down presses nothing of what appears under it */
+    press(180, ROW_Y(2));
+    wait(1500);
+    lift();
+    CHECK(ui_sim_songs.nexts == 1 && ui_sim_songs.plays == 0);
+    SWIPE_RIGHT();
+    SWIPE_RIGHT();  /* Now from the list, so back */
+    wait(100);
+    CHECK(!ui_is_open(&ui_LibraryScreen));
+}
+
+static void Jumping_to_a_letter(void)
+{
+    static int letters[UI_SONG_LETTERS];
+    for(int i = 0; i < UI_SONG_LETTERS; i++) letters[i] = -1;
+    letters[1] = 0;
+    letters[2] = 700;                      /* 'B', far outside the window */
+    letters[UI_SONG_LETTERS - 1] = SONGS - 1;
+    To_the_top();
+    open_library(SONGS, false, letters);
+    tap(180, 330);  /* A-Z */
+    wait(100);
+    tap(108, 80);   /* '#', which has no songs */
+    CHECK(song_at(ROW_Y(0)) == 0);
+    tap(204, 80);   /* 'B' */
+    wait(100);
+    CHECK(top_song() == 701 && song_at(ROW_Y(0)) == 701);
+
+    /* The last song cannot come to the top, but it is there */
+    tap(180, 330);
+    wait(100);
+    tap(300, 272);
+    wait(100);
+    CHECK(song_at(ROW_Y(3)) == SONGS);
+
+    tap(180, 330);
+    wait(100);
+    tap(180, 326);  /* Cancel */
+    wait(100);
+    CHECK(song_at(ROW_Y(3)) == SONGS);
+}
+
+static void The_list_comes_back_to_the_same_songs(void)
+{
+    To_the_top();
+    open_library(SONGS, false, NULL);
+    scroll_songs(64 * 300 + 20);
+    const int top = top_song(), third = song_at(ROW_Y(2));
+    CHECK(top > 290);
+    reopen_library(false);
+    CHECK(top_song() == top && song_at(ROW_Y(2)) == third);
+
+    /* A scan finds more songs that are sorted before these */
+    ui_sim_songs.count += 50;
+    ui_sim_songs.added += 50;
+    ui_LibraryScreen_update(false);
+    wait(100);
+    CHECK(top_song() == top && song_at(ROW_Y(2)) == third);
+
+    /* Also while the screen is closed */
+    ui_open_now(&ui_WelcomeScreen);
+    ui_sim_songs.count += 50;
+    ui_sim_songs.added += 50;
+    reopen_library(false);
+    CHECK(top_song() == top && song_at(ROW_Y(2)) == third);
+
+    /* At the top, it stays at the top */
+    scroll_songs(-64 * SONGS * 2);
+    ui_sim_songs.count += 50;
+    ui_sim_songs.added += 50;
+    ui_LibraryScreen_update(false);
+    wait(100);
+    CHECK(song_at(ROW_Y(0)) == top_song() && lv_obj_get_scroll_y(song_list()) == 0);
+}
+
+static void Songs_can_be_played_while_the_scan_goes_on(void)
+{
+    To_the_top();
+    open_library(0, true, NULL);
+    CHECK(top_song() == 0);
+    ui_sim_songs.count = 3;
+    ui_LibraryScreen_update(true);
+    wait(100);
+    CHECK(top_song() == 1 && lv_obj_get_child_cnt(lv_scr_act()) == 1);  /* Only the list, so no A-Z */
+    ui_sim_songs.count = 30;
+    ui_LibraryScreen_update(false);
+    wait(100);
+    CHECK(top_song() == 1 && lv_obj_get_child_cnt(lv_scr_act()) == 2);
+
+    /* A finger that is on a song when the list changes under it plays nothing */
+    press(180, ROW_Y(0));
+    ui_sim_songs.added = 1;
+    ui_LibraryScreen_update(false);
+    lift();
+    CHECK(ui_sim_songs.plays == 0 && ui_is_open(&ui_LibraryScreen));
+}
+
+static void A_folder_has_its_own_songs_and_place(void)
+{
+    To_the_top();
+    open_library(SONGS, false, NULL);
+    scroll_songs(64 * 100);
+    const int top = top_song();
+    ui_LibraryScreen_open_folder(7, "Jazz");
+    ui_LibraryScreen_update(false);
+    wait(600);
+    CHECK(ui_is_open(&ui_LibraryFolderScreen) && ui_sim_songs.listed == 7);
+    CHECK(top_song() == 1 && lv_obj_get_child_cnt(lv_scr_act()) == 1);  /* No A-Z */
+    tap(180, ROW_Y(1));
+    wait(500);
+    CHECK(ui_sim_songs.plays == 1 && ui_sim_songs.playlist == 7 && ui_sim_songs.id == 2);
+    reopen_library(false);
+    CHECK(ui_sim_songs.listed == UI_ALL_SONGS && top_song() == top);
+}
+
+static void The_library_panels_lose_no_memory(void)
+{
+    static int letters[UI_SONG_LETTERS];
+    To_the_top();
+    open_library(SONGS, false, letters);
+    lv_mem_monitor_t before, after;
+    for(int i = 0; i < 40; i++) {
+        if(i == 2) lv_mem_monitor(&before);
+        tap(180, 330);        /* A-Z */
+        tap(180, 326);        /* Cancel */
+        press(180, ROW_Y(1));
+        wait(600);
+        lift();
+        tap(180, 278);        /* Cancel */
+    }
+    lv_mem_monitor(&after);
+    CHECK(before.free_size < after.free_size + 512);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -5233,6 +5510,15 @@ int main(void)
     RUN(An_emptied_list_under_a_finger_plays_nothing);
     RUN(A_playlist_that_moves_under_a_finger_is_not_swapped_for_another);
     RUN(Many_playlists_scroll_all_the_way_and_back);
+    RUN(Thousands_of_songs_need_only_a_few_rows);
+    RUN(Dragging_scrolls_the_songs);
+    RUN(Tapping_a_song_plays_the_list_from_it);
+    RUN(A_long_press_offers_to_play_next);
+    RUN(Jumping_to_a_letter);
+    RUN(The_list_comes_back_to_the_same_songs);
+    RUN(Songs_can_be_played_while_the_scan_goes_on);
+    RUN(A_folder_has_its_own_songs_and_place);
+    RUN(The_library_panels_lose_no_memory);
     RUN(The_button_opens_the_menu_and_leaves_it_for_home);
     RUN(The_button_under_a_resting_finger_presses_nothing);
     RUN(Every_menu_entry_opens_its_screen_and_swipes_back);

@@ -25,6 +25,21 @@ void ui_event_set_time(const ui_date_time_t* time);
 void ui_event_set_date(int year, int month, int day);
 void ui_event_set_hour_24(bool on);
 
+#define UI_ALL_SONGS 0
+#define UI_SONG_LETTERS 28
+typedef struct {
+    uint32_t id;
+    const char* title;
+    const char* artist;
+} ui_song_t;
+int ui_event_songs(uint32_t playlist);
+bool ui_event_song(int song, ui_song_t* info);
+int ui_event_song_position(uint32_t id);
+int ui_event_song_letter(int letter);
+void ui_event_song_play(uint32_t playlist, uint32_t id);
+void ui_event_song_play_next(uint32_t id);
+void ui_event_songs_closed(void);
+
 void ui_event_set_brightness(int percent);
 void ui_event_set_dim_after(int seconds);
 void ui_event_set_off_after(int seconds);

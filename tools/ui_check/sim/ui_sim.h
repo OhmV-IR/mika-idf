@@ -23,6 +23,22 @@ typedef struct {
 } ui_sim_albums_t;
 extern ui_sim_albums_t ui_sim_albums;
 
+/* The songs that LibraryScreen gets, and what it asked for */
+typedef struct {
+    const char * title, * artist;
+} ui_sim_song_t;
+typedef struct {
+    int count;                    /* How many there are */
+    const ui_sim_song_t * songs;  /* NULL: "Song 1" and so on, by "Artist" */
+    int added;                    /* So many of them are at the top, found after the others */
+    const int * letters;          /* The first song of each of the UI_SONG_LETTERS letters, or -1. NULL: none has any */
+    int listings;                 /* How often the songs were listed */
+    uint32_t listed;              /* The playlist of the last time */
+    int plays, nexts;             /* How often a song was chosen, and put after the current one */
+    uint32_t playlist, id;        /* Of the last */
+} ui_sim_songs_t;
+extern ui_sim_songs_t ui_sim_songs;
+
 /* What WifiStatusScreen asked for */
 extern int ui_sim_wifi_cancels, ui_sim_wifi_retries;
 extern bool ui_sim_wifi_forgotten; /* Retry has nothing to join */

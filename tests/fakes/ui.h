@@ -144,5 +144,9 @@ extern const ui_screen_t ui_PlaylistsScreen;
 void ui_PlaylistsScreen_set(const ui_playlist_t* playlists, uint32_t count, bool scanning);
 void ui_PlaylistsScreen_set_playing(uint32_t playlist);
 
+extern const ui_screen_t ui_LibraryScreen;
+void ui_LibraryScreen_update(bool scanning);
+void ui_LibraryScreen_set_playing(uint32_t song);
+
 extern const ui_screen_t ui_LowBatteryScreen;
 bool ui_LowBatteryScreen_open(int percent, bool shutting_down, void (*closed)());

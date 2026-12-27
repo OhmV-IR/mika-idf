@@ -219,6 +219,17 @@ void ui_PlaylistsScreen_set(const ui_playlist_t* playlists, uint32_t count, bool
 }
 void ui_PlaylistsScreen_set_playing(uint32_t playlist) { s_playing = playlist; }
 
+// The library screen, which asks for the songs itself
+const ui_screen_t ui_LibraryScreen = {"LibraryScreen"};
+static int s_song_updates_of_library;
+static bool s_songs_scanning;
+static uint32_t s_song_marked;
+void ui_LibraryScreen_update(bool scanning) {
+    s_song_updates_of_library++;
+    s_songs_scanning = scanning;
+}
+void ui_LibraryScreen_set_playing(uint32_t song) { s_song_marked = song; }
+
 bool ui_is_open(const ui_screen_t* screen) {
     return (screen == &ui_MessageDialog && s_open) || (screen == &ui_LowBatteryScreen && s_low_battery) ||
            (screen == &ui_PlaylistsScreen && s_playlists_open) || (screen == &ui_WifiListScreen && s_list_open) ||
@@ -450,6 +461,23 @@ static void The_playlists_screen_shows_the_library_and_the_one_in_use() {
     ui_event_opened();  // Opening it again shows the newest
     CHECK(s_playing == 3 && s_playlists_shown == "0 All songs,3 Jazz,");
     s_playlists_open = false;
+}
+
+static void The_library_screen_hears_of_the_library_and_the_player() {
+    Publish_Library(true, 1);
+    CHECK(s_songs_scanning);
+    const int updates = s_song_updates_of_library;
+    Publish_Library(false, 2);
+    CHECK(s_song_updates_of_library == updates + 1 && !s_songs_scanning);
+
+    Publish_Playing(LIBRARY_ALL_SONGS, 8);
+    CHECK(s_song_marked == 8);
+    Event event = {EVENT_PLAYER, {}};  // After the last song: still the song of the queue, but it does not play
+    event.player.state = PLAYER_STOPPED;
+    event.player.song = 8;
+    Events_Publish(event);
+    Ui_Loop();
+    CHECK(s_song_marked == LIBRARY_NO_SONG);
 }
 
 static void Publish_Wifi(WifiState state, WifiFailure failure, bool asked) {
@@ -827,6 +855,7 @@ int main() {
     RUN(Quick_settings_shows_the_settings_and_the_connection);
     RUN(The_status_screen_follows_what_the_user_chose);
     RUN(The_playlists_screen_shows_the_library_and_the_one_in_use);
+    RUN(The_library_screen_hears_of_the_library_and_the_player);
     RUN(A_screen_that_opens_shows_the_present_values);
     RUN(Times_follow_the_12_or_24_hour_setting_and_the_minute);
     RUN(The_to_do_screen_shows_the_list_and_its_changes);
