@@ -3677,6 +3677,162 @@ static void The_mood_intro_leads_to_the_chart_once_there_is_one(void)
     CHECK(ui_is_open(&ui_NowPlayingScreen) && ui_sim_asked.mood_skips == 0);  /* The user opened it, so nothing is put off */
 }
 
+/* ---- MoodPickerScreen ---- */
+#define SAD_X     84
+#define NEUTRAL_X 180
+#define HAPPY_X   276
+#define FACE_Y    165
+
+/* Goes from the app menu to the picker, on a day whose mood is this one */
+static void open_mood_picker(ui_mood_t today)
+{
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_open_now(&ui_AppMenuScreen);
+    ui_open_now(&ui_MoodIntroScreen);
+    ui_open(&ui_MoodPickerScreen);
+    ui_MoodPickerScreen_set_today(true, today);
+    wait(600);
+    ui_sim_asked.mood_choices = 0;
+}
+
+static void A_tap_on_a_face_saves_it_reacts_and_goes_on_to_the_chart(void)
+{
+    static const struct {
+        int x;
+        ui_mood_t mood;
+        const char * reaction;
+    } FACES[] = {
+        {SAD_X, UI_MOOD_SAD, "Oh no. Here\nis a hug. :("},
+        {NEUTRAL_X, UI_MOOD_NEUTRAL, "Okay is\nokay. :)"},
+        {HAPPY_X, UI_MOOD_HAPPY, "Yay! I am\nhappy too. :D"},
+    };
+    for(size_t i = 0; i < sizeof(FACES) / sizeof(FACES[0]); i++) {
+        open_mood_picker(UI_MOOD_NONE);
+        TAP(180, 270);  /* Not on a face */
+        CHECK(ui_sim_asked.mood_choices == 0);
+        TAP(FACES[i].x, FACE_Y);
+        CHECK(ui_sim_asked.mood_choices == 1 && ui_sim_asked.mood == FACES[i].mood);
+        CHECK(READS(FACES[i].reaction));
+
+        /* The service tells the screen what it chose itself, and more taps change nothing */
+        ui_MoodPickerScreen_set_today(true, FACES[i].mood);
+        CHECK(READS(FACES[i].reaction) && !READS("You said okay today.\nTap another face\nto change it."));
+        TAP(SAD_X, FACE_Y);
+        TAP(HAPPY_X, FACE_Y);
+        CHECK(ui_sim_asked.mood_choices == 1 && ui_is_open(&ui_MoodPickerScreen));
+
+        wait(3000);
+        CHECK(ui_is_open(&ui_MoodChartScreen));
+        SWIPE_RIGHT();  /* The question is answered, so not back to that */
+        CHECK(ui_is_open(&ui_AppMenuScreen));
+        wait(3000);  /* And nothing opens the chart again */
+        CHECK(ui_is_open(&ui_AppMenuScreen));
+    }
+}
+
+static void The_question_of_the_device_goes_back_to_what_was_open(void)
+{
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_open_now(&ui_ClockScreen);
+    ui_open_now(&ui_MoodAskedScreen);
+    wait(1000);
+    TAP(180, 180);
+    wait(600);
+    TAP(HAPPY_X, FACE_Y);
+    wait(3500);
+    CHECK(ui_is_open(&ui_MoodChartScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_ClockScreen));
+}
+
+static void The_mood_of_today_is_changed_from_the_chart(void)
+{
+    open_mood_picker(UI_MOOD_SAD);
+    CHECK(READS("You said sad today.\nTap another face\nto change it."));
+    ui_MoodPickerScreen_set_today(true, UI_MOOD_HAPPY);
+    CHECK(READS("You said happy today.\nTap another face\nto change it."));
+    ui_MoodPickerScreen_set_today(true, UI_MOOD_NONE);  /* Midnight */
+    CHECK(!READS("You said happy today.\nTap another face\nto change it."));
+    SWIPE_RIGHT();  /* Leaves without a choice */
+    CHECK(ui_is_open(&ui_MoodIntroScreen) && ui_sim_asked.mood_choices == 0);
+
+    ui_open_now(&ui_AppMenuScreen);
+    ui_open_now(&ui_MoodChartScreen);
+    ui_open(&ui_MoodPickerScreen);
+    ui_MoodPickerScreen_set_today(true, UI_MOOD_NEUTRAL);
+    wait(600);
+    CHECK(READS("You said okay today.\nTap another face\nto change it."));
+    TAP(SAD_X, FACE_Y);
+    CHECK(ui_sim_asked.mood_choices == 1 && ui_sim_asked.mood == UI_MOOD_SAD);
+    CHECK(!READS("You said okay today.\nTap another face\nto change it."));
+    wait(3000);
+    CHECK(ui_is_open(&ui_MoodChartScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_AppMenuScreen));
+}
+
+static void The_reaction_can_be_cut_short_and_covered(void)
+{
+    /* A swipe to either side goes on at once */
+    open_mood_picker(UI_MOOD_NONE);
+    TAP(NEUTRAL_X, FACE_Y);
+    SWIPE_RIGHT();
+    wait(600);
+    CHECK(ui_is_open(&ui_MoodChartScreen));
+    SWIPE_RIGHT();
+    wait(3000);
+    CHECK(ui_is_open(&ui_AppMenuScreen));
+
+    /* Quick settings stay open as long as the user wants, and then it goes on */
+    open_mood_picker(UI_MOOD_NONE);
+    TAP(NEUTRAL_X, FACE_Y);
+    SWIPE_DOWN();
+    wait(5000);
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&ui_MoodPickerScreen));
+    SWIPE_UP();
+    wait(1000);
+    CHECK(!ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&ui_MoodChartScreen));
+
+    /* The button leaves it, and the chart does not open later */
+    open_mood_picker(UI_MOOD_NONE);
+    TAP(NEUTRAL_X, FACE_Y);
+    ui_AppMenu_button();
+    wait(4000);
+    CHECK(ui_is_open(&ui_AppMenuScreen));
+}
+
+static void Without_the_date_no_mood_can_be_chosen(void)
+{
+    open_mood_picker(UI_MOOD_NONE);
+    ui_MoodPickerScreen_set_today(false, UI_MOOD_NONE);
+    CHECK(READS("I do not know what\nday it is yet, so I\ncannot save a mood.") && !READS("day going"));
+    TAP(SAD_X, FACE_Y);
+    TAP(HAPPY_X, FACE_Y);
+    CHECK(ui_sim_asked.mood_choices == 0 && ui_is_open(&ui_MoodPickerScreen));
+    TAP(180, 256);
+    wait(600);
+    CHECK(ui_is_open(&ui_ClockSettingsScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_MoodPickerScreen));
+
+    /* It becomes known while the screen is open */
+    ui_MoodPickerScreen_set_today(false, UI_MOOD_NONE);
+    ui_MoodPickerScreen_set_today(true, UI_MOOD_NONE);
+    CHECK(READS("day going") && !READS("--:--"));
+    TAP(HAPPY_X, FACE_Y);
+    CHECK(ui_sim_asked.mood_choices == 1 && READS("Yay! I am\nhappy too. :D"));
+
+    /* A choice that is not taken gets no reaction */
+    open_mood_picker(UI_MOOD_NONE);
+    ui_sim_clock_unknown = true;
+    TAP(HAPPY_X, FACE_Y);
+    wait(3000);
+    ui_sim_clock_unknown = false;
+    CHECK(ui_sim_asked.mood_choices == 0 && !READS("Yay! I am\nhappy too. :D") && ui_is_open(&ui_MoodPickerScreen));
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_MoodPickerScreen_set_today(true, UI_MOOD_SAD);  /* Does nothing while it is closed */
+}
+
 static void Opening_and_closing_200_times_loses_no_memory(void)
 {
     CHECK(open_and_close(200, NULL));
@@ -5316,6 +5472,11 @@ int main(void)
     RUN(The_menu_has_a_second_page_when_one_is_not_enough);
     RUN(The_mood_question_starts_and_is_put_off);
     RUN(The_mood_intro_leads_to_the_chart_once_there_is_one);
+    RUN(A_tap_on_a_face_saves_it_reacts_and_goes_on_to_the_chart);
+    RUN(The_question_of_the_device_goes_back_to_what_was_open);
+    RUN(The_mood_of_today_is_changed_from_the_chart);
+    RUN(The_reaction_can_be_cut_short_and_covered);
+    RUN(Without_the_date_no_mood_can_be_chosen);
     RUN(Opening_and_closing_200_times_loses_no_memory);
     RUN(Only_one_screen_and_overlay_ever_existed);
     RUN(Only_leaks_count_as_leaks);  /* Last, because it leaks */

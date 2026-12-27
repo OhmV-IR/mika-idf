@@ -58,6 +58,8 @@ typedef struct {
     int playlist_plays;   /* How often a playlist was chosen */
     uint32_t playlist;    /* The last one */
     int mood_skips;       /* How often */
+    int mood_choices;     /* How often */
+    ui_mood_t mood;       /* The last one */
 } ui_sim_asked_t;
 extern ui_sim_asked_t ui_sim_asked;
 

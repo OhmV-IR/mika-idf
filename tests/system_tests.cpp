@@ -667,11 +667,21 @@ static void Screens_change_the_to_do_list() {
 
 // The same for the mood question, which mood_tests.cpp tests
 static int s_mood_skips;
+static std::string s_moods;
+static bool s_mood_taken = true;
 void Mood_Skip() { s_mood_skips++; }
+bool Mood_Choose(Mood mood) {
+    s_moods += mood == MOOD_SAD ? "sad;" : mood == MOOD_NEUTRAL ? "neutral;" : "happy;";
+    return s_mood_taken;
+}
 
-static void Not_today_reaches_the_mood_service() {
+static void Not_today_and_the_faces_reach_the_mood_service() {
     ui_event_mood_skip();
     CHECK(s_mood_skips == 1);
+    CHECK(ui_event_mood_choose(UI_MOOD_SAD) && ui_event_mood_choose(UI_MOOD_NEUTRAL) && ui_event_mood_choose(UI_MOOD_HAPPY));
+    s_mood_taken = false;
+    CHECK(!ui_event_mood_choose(UI_MOOD_HAPPY) && !ui_event_mood_choose(UI_MOOD_NONE));
+    CHECK(s_moods == "sad;neutral;happy;happy;");
 }
 
 // Last of all, because it is for good
@@ -749,7 +759,7 @@ int main(int argc, char** argv) {
     RUN(Storage_is_measured_when_asked);
     RUN(Screens_change_settings);
     RUN(Screens_change_the_to_do_list);
-    RUN(Not_today_reaches_the_mood_service);
+    RUN(Not_today_and_the_faces_reach_the_mood_service);
     RUN(A_playlist_is_played_from_its_start);
     RUN(A_screen_that_is_off_looks_for_no_networks);
     RUN(Only_a_yes_erases_anything);

@@ -256,7 +256,7 @@ add_test(NAME todo_off_tests COMMAND todo_tests off)
 add_test(NAME todo_unreadable_tests COMMAND todo_tests unreadable)
 set_tests_properties(todo_tests todo_off_tests todo_unreadable_tests PROPERTIES TIMEOUT 120)
 
-# When the device asks for a mood, and the service with a pretend clock and storage
+# When the device asks for a mood, keeping the answers, and the service with a pretend clock and storage
 add_executable(mood_tests mood_tests.cpp "${MAIN}/impl/MoodLog.cpp" "${MAIN}/impl/MoodService.cpp"
     "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
 target_include_directories(mood_tests PRIVATE "${MAIN}/include")
@@ -264,9 +264,10 @@ target_link_libraries(mood_tests PRIVATE Threads::Threads)
 target_compile_options(mood_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
     $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
 add_test(NAME mood_tests COMMAND mood_tests)
+add_test(NAME mood_keep_tests COMMAND mood_tests keep)
 add_test(NAME mood_restart_tests COMMAND mood_tests restart)
 add_test(NAME mood_unreadable_tests COMMAND mood_tests unreadable)
-set_tests_properties(mood_tests mood_restart_tests mood_unreadable_tests PROPERTIES TIMEOUT 120)
+set_tests_properties(mood_tests mood_keep_tests mood_restart_tests mood_unreadable_tests PROPERTIES TIMEOUT 120)
 
 set(COMPONENTS "${CMAKE_CURRENT_LIST_DIR}/../components")
 add_executable(touch_tests touch_tests.cpp "${COMPONENTS}/Touch_CST816/Touch_CST816.cpp")

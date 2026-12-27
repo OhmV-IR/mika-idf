@@ -60,6 +60,13 @@ void ui_event_reset_tone(void) { ui_sim_asked.tone_resets++; }
 void ui_event_measure_storage(void) { ui_sim_asked.measured++; }
 void ui_event_play_playlist(uint32_t playlist) { ui_sim_asked.playlist_plays++; ui_sim_asked.playlist = playlist; }
 void ui_event_mood_skip(void) { ui_sim_asked.mood_skips++; }
+bool ui_event_mood_choose(ui_mood_t mood)
+{
+    if(ui_sim_clock_unknown) return false;
+    ui_sim_asked.mood_choices++;
+    ui_sim_asked.mood = mood;
+    return true;
+}
 void ui_event_factory_reset(void) { ui_sim_asked.resets++; }
 /* The clock, at the time of the Figma frames of ClockSettingsScreen */
 ui_date_time_t ui_sim_clock = { 2026, 12, 26, 14, 41 };
@@ -931,6 +938,28 @@ static lv_obj_t * mood_from_menu(void)
     return screen;
 }
 
+/* ---- MoodPickerScreen ---- */
+static lv_obj_t * mood_picker(bool date_known, ui_mood_t today)
+{
+    lv_obj_t * screen = open(&ui_MoodPickerScreen);
+    ui_MoodPickerScreen_set_today(date_known, today);
+    return screen;
+}
+
+static lv_obj_t * mood_saved(int face_x)
+{
+    lv_obj_t * screen = mood_picker(true, UI_MOOD_NONE);
+    tap(face_x, 165);
+    return screen;
+}
+
+static lv_obj_t * mood_default(void) { return mood_picker(true, UI_MOOD_NONE); }
+static lv_obj_t * mood_change(void) { return mood_picker(true, UI_MOOD_NEUTRAL); }
+static lv_obj_t * mood_no_date(void) { return mood_picker(false, UI_MOOD_NONE); }
+static lv_obj_t * mood_saved_sad(void) { return mood_saved(84); }
+static lv_obj_t * mood_saved_neutral(void) { return mood_saved(180); }
+static lv_obj_t * mood_saved_happy(void) { return mood_saved(276); }
+
 /* ---- PlaylistsScreen ----
  * The first is in Figma, with its three names */
 static const ui_playlist_t THREE[] = {
@@ -1065,6 +1094,12 @@ const ui_scenario_t ui_scenarios[] = {
     { "MoodIntroScreen", "default", mood_intro },
     { "MoodIntroScreen", "asked", mood_asked },
     { "MoodIntroScreen", "from-menu", mood_from_menu },
+    { "MoodPickerScreen", "default", mood_default },
+    { "MoodPickerScreen", "saved-happy", mood_saved_happy },
+    { "MoodPickerScreen", "saved-neutral", mood_saved_neutral },
+    { "MoodPickerScreen", "saved-sad", mood_saved_sad },
+    { "MoodPickerScreen", "change", mood_change },
+    { "MoodPickerScreen", "no-date", mood_no_date },
     { "PlaylistsScreen", "default", playlists_default },
     { "PlaylistsScreen", "marked", playlists_marked },
     { "PlaylistsScreen", "long", playlists_long },

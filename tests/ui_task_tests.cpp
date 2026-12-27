@@ -1,5 +1,6 @@
 // Tests how the UI task joins messages, the idle timer and the touch panel, with a pretend LVGL and dialog. The real
 // dialog is tested by tools/ui_check/sim/tests.c. See CMakeLists.txt for how to run them.
+#include "ClockService.h"
 #include "DisplayService.h"
 #include "Display_ST77916.h"
 #include "Events.h"
@@ -20,6 +21,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -202,6 +204,15 @@ bool Mood_Ask(bool ui_busy) {
 }
 bool Mood_HasHistory() { return s_mood_history; }
 void ui_MoodIntroScreen_set_history(bool history) { s_mood_button = history; }
+static bool s_clock_known, s_date_shown;
+static std::optional<Mood> s_mood_today;
+static ui_mood_t s_mood_shown;
+bool Clock_Now(time_t*) { return s_clock_known; }
+std::optional<Mood> Mood_Today() { return s_mood_today; }
+void ui_MoodPickerScreen_set_today(bool date_known, ui_mood_t mood) {
+    s_date_shown = date_known;
+    s_mood_shown = mood;
+}
 static int s_screensaver_opens;
 void ui_open(const ui_screen_t* screen) {
     if (screen == &ui_MoodAskedScreen) {
@@ -925,6 +936,38 @@ static void The_mood_intro_gets_its_button_when_there_is_history() {
     CHECK(s_mood_button);
 }
 
+static void The_mood_picker_follows_the_date_and_the_mood() {
+    ui_event_opened();
+    CHECK(!s_date_shown && s_mood_shown == UI_MOOD_NONE);
+
+    // The time becomes known while it is open
+    s_clock_known = true;
+    Events_Publish({EVENT_CLOCK_CHANGE, {}});
+    Ui_Loop();
+    CHECK(s_date_shown && s_mood_shown == UI_MOOD_NONE);
+
+    // A mood is chosen
+    static const struct {
+        Mood mood;
+        ui_mood_t shown;
+    } MOODS[] = {{MOOD_SAD, UI_MOOD_SAD}, {MOOD_NEUTRAL, UI_MOOD_NEUTRAL}, {MOOD_HAPPY, UI_MOOD_HAPPY}};
+    for (const auto& [mood, shown] : MOODS) {
+        s_mood_today = mood;
+        Events_Publish({EVENT_MOOD, {}});
+        Ui_Loop();
+        CHECK(s_mood_shown == shown);
+    }
+    s_mood_shown = UI_MOOD_NONE;
+    ui_event_opened();
+    CHECK(s_date_shown && s_mood_shown == UI_MOOD_HAPPY);
+
+    // Midnight
+    s_mood_today.reset();
+    Events_Publish({EVENT_CLOCK_CHANGE, {}});
+    Ui_Loop();
+    CHECK(s_date_shown && s_mood_shown == UI_MOOD_NONE);
+}
+
 int main() {
     g_started = true;  // See refusing_mutex.h
     CHECK(Ui_Start());
@@ -953,6 +996,7 @@ int main() {
     RUN(The_mood_question_opens_when_the_screen_wakes);
     RUN(The_mood_question_does_not_interrupt);
     RUN(The_mood_intro_gets_its_button_when_there_is_history);
+    RUN(The_mood_picker_follows_the_date_and_the_mood);
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures);
     fflush(stdout);
     std::_Exit(s_failures ? 1 : 0);  // The display's task is still running

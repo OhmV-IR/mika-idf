@@ -297,6 +297,38 @@
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58773:886"
       }
+    },
+    "MoodPickerScreen": {
+      "default": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "129:262"
+      },
+      "saved-happy": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58773:894"
+      },
+      "saved-neutral": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58773:910"
+      },
+      "saved-sad": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58773:926"
+      },
+      "change": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58773:942"
+      },
+      "no-date": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58773:957"
+      }
     }
   }
 }

@@ -53,6 +53,10 @@ void ui_open_over(const ui_screen_t * screen, const ui_screen_t * below);
  * makes, which can come while a finger rests on the glass. */
 void ui_ignore_touch(void);
 
+/* Going back no longer leads to this screen, if it was open before the present one. For the steps of something that is
+ * finished, such as a question that was answered. */
+void ui_forget(const ui_screen_t * screen);
+
 /* Closes the overlay if there is one, otherwise goes back to the previous screen, if any. */
 void ui_back(void);
 

@@ -60,7 +60,7 @@ Services do the work and publish events; screens show state and send commands. O
 | Input | Button and gestures |
 | Display | Brightness, idle timer, screensaver |
 | Clock | Time, time zone, alarms, timer |
-| Mood | When to ask for a mood, and which day was asked |
+| Mood | When to ask for a mood, and the mood of each day |
 | Settings | Saved preferences, written a few seconds after the last change |
 | System | How full the storage is, and the factory reset |
 
@@ -164,6 +164,7 @@ Things to know:
   screens. They go on with a tap on the box or a swipe to the left outside the numbers.
   `ui_Alarm_open` in `main/ui/screens/ui_AlarmRepeatScreen.h` asks for a whole alarm: the time, then AM / PM and days.
 - **Ticking lines:** `ui_CheckRow_create` in `main/ui/components/ui_CheckRow.h` is one line of a checklist.
+- `ui_forget` takes a screen out of the way back, such as a question that is answered. `MoodPickerScreen` is an example.
 - After `ui_open` or `ui_back`, the screen that called it may no longer exist, so return without touching its widgets.
 - A touch that is going on when an overlay or a message opens or closes is ignored until the finger is lifted.
 - A read of the touch panel can fail. The finger then stays as it was for up to 100 ms of failing reads, and counts as
@@ -503,11 +504,15 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
   on `MessagesSettingsScreen` turns the question off, and the app menu still opens it.
 - The switching on of the device is no wake, but a dimmed screen that lights up is. While uploads are on, they count as
   uploading. A message or the low battery screen is not interrupted either, nor are the mood screens themselves.
-- `main/include/MoodService.h` decides this and keeps the day that was asked or skipped, in `mood.txt`. When the question
-  opens, that day counts as asked, also if the user leaves it some other way.
+- `main/include/MoodService.h` decides this. It keeps the day that was asked or skipped, and the moods, in `mood.txt`. When
+  the question opens, that day counts as asked, also if the user leaves it some other way. A day with a mood is not asked.
 - One mood for each local day: sad, neutral or happy. Only today's can be changed, also after "Not today". A tap on a
-  face saves it, the mascot reacts, and then the chart opens.
-- A year of days is kept, only on the device, in the storage partition. "Clear moods" erases all after a confirmation.
+  face saves it, the mascot reacts for 2.5 seconds, and then the chart opens. A swipe to the side goes on at once. The
+  chart then goes back to where the question was opened.
+- The day is that of the tap: after midnight it is the new day, whose evening then does not ask. While the date is unknown,
+  `MoodPickerScreen` has no faces, says why and offers the clock settings.
+- A year of days is kept, which is the last 366 that have a mood, only on the device, in the storage partition. "Clear
+  moods" erases all after a confirmation.
 - "Mood" in the app menu opens `MoodIntroScreen` until today has a mood, and then `MoodChartScreen`. The intro has "See
   chart" when there is any history.
 - The chart shows a week from Monday to Sunday. A swipe left, or "Earlier", goes a week back, and a swipe right comes
