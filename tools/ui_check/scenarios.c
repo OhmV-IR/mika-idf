@@ -1281,11 +1281,100 @@ static lv_obj_t * relax_active(const ui_screen_t * activity)
 }
 
 static lv_obj_t * relax_breathe(void) { return open(&ui_RelaxBreatheScreen); }
+
+/* The end of a breath, where the frames are, so many ms after the first one began. The waves are one object, so each layer
+ * of the frame gets an empty one here, which begins where the wave really does */
+static lv_obj_t * relax_breathe_until(uint32_t ms)
+{
+    static const char * const WAVES[] = { "Wave1", "Wave2", "Wave3", "Wave4" };
+    lv_obj_t * screen = relax_active(&ui_RelaxBreatheScreen);
+    while(ui_RelaxBreatheScreen_time() < ms) { lv_tick_inc(10); lv_timer_handler(); }
+    ui_Relax_set_dark(true);  /* It stands still from here */
+    for(int i = 0; i < 4; i++) {
+        /* Figma's box starts 20 px beside the screen, where the edge is 20 px higher than at x = 20 */
+        const lv_coord_t top = (lv_coord_t)(ui_RelaxBreatheScreen_edge(i, 20) - 20 + 0.5f);
+        lv_obj_t * wave = lv_obj_create(screen);
+        lv_obj_remove_style_all(wave);
+        lv_obj_set_pos(wave, -20, top);
+        lv_obj_set_size(wave, 400, 420 - top);
+        UI_NAME(wave, WAVES[i]);
+    }
+    return screen;
+}
+static lv_obj_t * relax_breathe_in(void) { return relax_breathe_until(10000 + 4000 - 20); }
+static lv_obj_t * relax_breathe_out(void) { return relax_breathe_until(2 * 10000 - 20); }
 static lv_obj_t * relax_spiral(void) { return open(&ui_RelaxSpiralScreen); }
-static lv_obj_t * relax_five_things(void) { return open(&ui_RelaxFiveThingsScreen); }
+
+/* The finger follows the spiral up to this angle, and is then lifted */
+static lv_obj_t * relax_spiral_traced(float end)
+{
+    lv_obj_t * screen = relax_active(&ui_RelaxSpiralScreen);
+    float x = 0, y = 0;
+    for(float angle = 0; angle < end;) {
+        angle = LV_MIN(ui_Spiral_ahead(angle, 30), end);
+        ui_Spiral_point(angle, &x, &y);
+        touch((int)x, (int)y, LV_INDEV_STATE_PRESSED);
+    }
+    for(int i = 0; i < 20; i++) touch((int)x, (int)y, LV_INDEV_STATE_RELEASED);
+    return screen;
+}
+
+static lv_obj_t * relax_spiral_tracing(void) { return relax_spiral_traced(10.21f); }
+static lv_obj_t * relax_spiral_done(void) { return relax_spiral_traced(UI_SPIRAL_END); }
+
+/* As it fades in. Its active phase begins once it can be seen, so keep it in the dark */
+static lv_obj_t * relax_five_things(void)
+{
+    ui_Relax_set_dark(true);
+    return open(&ui_RelaxFiveThingsScreen);
+}
+static lv_obj_t * relax_five_things_after(int taps)
+{
+    lv_obj_t * screen = relax_active(&ui_RelaxFiveThingsScreen);
+    for(int i = 1; i < taps; i++) tap(180, 100);  /* relax_active did the first one */
+    for(int i = 0; i < 50; i++) { lv_tick_inc(10); lv_timer_handler(); }  /* The ring fills */
+    return screen;
+}
+static lv_obj_t * relax_five_things_counting(void) { return relax_five_things_after(2); }
+static lv_obj_t * relax_five_things_done(void) { return relax_five_things_after(5); }
 static lv_obj_t * relax_colors(void) { return open(&ui_RelaxColorsScreen); }
-static lv_obj_t * relax_numbers(void) { return open(&ui_RelaxNumbersScreen); }
+static lv_obj_t * relax_colors_looking(void) { return relax_active(&ui_RelaxColorsScreen); }
 static lv_obj_t * relax_squiggle(void) { return open(&ui_RelaxSquiggleScreen); }
+
+/* The numbers from 1 to 10 where Figma has them. Its first frame has them elsewhere than the others */
+static const lv_point_t NUMBERS_AT_FIRST[10] = {
+    { 139, 254 }, { 65, 168 }, { 276, 154 }, { 289, 267 }, { 220, 69 },
+    { 85, 257 }, { 163, 119 }, { 123, 79 }, { 236, 233 }, { 216, 300 },
+};
+static const lv_point_t NUMBERS[10] = {
+    { 110, 235 }, { 60, 165 }, { 288, 150 }, { 278, 240 }, { 225, 70 },
+    { 75, 100 }, { 165, 108 }, { 130, 55 }, { 205, 232 }, { 185, 172 },
+};
+
+static lv_obj_t * relax_numbers(void)
+{
+    ui_RelaxNumbersScreen_set_places(NUMBERS_AT_FIRST);
+    return open(&ui_RelaxNumbersScreen);
+}
+
+static lv_obj_t * relax_numbers_found(int count)
+{
+    ui_RelaxNumbersScreen_set_places(NUMBERS);
+    lv_obj_t * screen = relax_active(&ui_RelaxNumbersScreen);
+    for(int i = 0; i < count; i++) tap(NUMBERS[i].x, NUMBERS[i].y);
+    for(int i = 0; i < 100; i++) { lv_tick_inc(10); lv_timer_handler(); }
+    return screen;
+}
+
+static lv_obj_t * relax_numbers_finding(void) { return relax_numbers_found(3); }
+static lv_obj_t * relax_numbers_done(void) { return relax_numbers_found(10); }
+
+static lv_obj_t * relax_squiggle_following(void)
+{
+    lv_obj_t * screen = relax_active(&ui_RelaxSquiggleScreen);
+    for(int i = 0; i < 1471; i++) { lv_tick_inc(10); lv_timer_handler(); }  /* Where the dot is in Figma */
+    return screen;
+}
 
 /* Only the controls, on the empty active phase of a screen that no list has. The reference is
  * RelaxNumbersScreen:finding with the numbers painted in the background colour */
@@ -1333,11 +1422,21 @@ const ui_scenario_t ui_scenarios[] = {
     { "PlaylistsScreen", "scanning", playlists_scanning },
     { "RelaxStartScreen", "default", relax_start },
     { "RelaxBreatheScreen", "default", relax_breathe },
+    { "RelaxBreatheScreen", "in", relax_breathe_in },
+    { "RelaxBreatheScreen", "out", relax_breathe_out },
     { "RelaxSpiralScreen", "default", relax_spiral },
+    { "RelaxSpiralScreen", "tracing", relax_spiral_tracing },
+    { "RelaxSpiralScreen", "done", relax_spiral_done },
     { "RelaxFiveThingsScreen", "default", relax_five_things },
+    { "RelaxFiveThingsScreen", "counting", relax_five_things_counting },
+    { "RelaxFiveThingsScreen", "done", relax_five_things_done },
     { "RelaxColorsScreen", "prompt", relax_colors },
+    { "RelaxColorsScreen", "looking", relax_colors_looking },
     { "RelaxNumbersScreen", "default", relax_numbers },
+    { "RelaxNumbersScreen", "finding", relax_numbers_finding },
+    { "RelaxNumbersScreen", "done", relax_numbers_done },
     { "RelaxSquiggleScreen", "default", relax_squiggle },
+    { "RelaxSquiggleScreen", "following", relax_squiggle_following },
     { "RelaxControls", "default", relax_controls },
     { "RelaxEndScreen", "default", relax_end },
     { "WelcomeScreen", "default", welcome },
