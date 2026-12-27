@@ -30,7 +30,7 @@ unchanged() {
     local changed
     changed=$(git status --porcelain -- "$@")
     if [ -n "$changed" ]; then
-        git diff --stat -- "$@"
+        git --no-pager diff -- "$@" | cut -c 1-200 | head -n 100
         fail "these generated files are out of date, make them again and commit:"$'\n'"$changed"
     fi
 }
