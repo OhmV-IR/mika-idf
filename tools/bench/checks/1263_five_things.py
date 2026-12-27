@@ -17,8 +17,8 @@ def name_things(board, taps):
 
 
 @check("The fifth thing moves on to the next relax activity", must_fail=lambda board: name_things(board, 4),
-       try_later="Open Relax, skip to \"Name 5 things you can see\" and tap 5 times. Look whether each part of the ring "
-                 "fills smoothly, and whether the dots look as soft as in Figma")
+       try_later="Open Relax, skip to \"Name 5 things you can see\" and tap 5 times. Look whether the ring appears and "
+                 "each part of it fills smoothly, and whether the dots look as soft as in Figma")
 def five_things(board):
     name_things(board, 5)
 

@@ -5549,6 +5549,11 @@ static void Each_thing_fills_a_fifth_of_the_ring_and_the_fifth_moves_on(void)
     wait(500);
     CHECK(things_found() == 5 && READS("You found\nall 5! :D"));
     CHECK(!READS("Name 5 things\nyou can see") && !READS("Tap for each one"));
+    static lv_color_t bit_by_bit[H][W];  /* As the sweeps left it. Drawing all of it again changes nothing */
+    memcpy(bit_by_bit, s_shown, sizeof(bit_by_bit));
+    lv_obj_invalidate(lv_scr_act());
+    lv_refr_now(NULL);
+    CHECK(memcmp(bit_by_bit, s_shown, sizeof(bit_by_bit)) == 0);
     name_a_thing(180, 100);  /* One more does nothing */
     wait(1700);
     CHECK(ui_is_open(&ui_RelaxFiveThingsScreen) && things_found() == 5);

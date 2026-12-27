@@ -1,8 +1,8 @@
 #include "../ui.h"
 
 #define THINGS     5
-#define FILL_MS    400  /* How long a part of the ring takes to fill */
-#define SHOW_MS    400  /* How long the ring and the new text take to appear, like RelaxControls */
+#define RING_MS    400  /* How long the empty ring takes to appear, and then each part to fill */
+#define FADE_MS    400  /* For the texts, like RelaxControls */
 
 /* Each part of the ring has 72 degrees, and leaves 2 free at both ends */
 #define PART_START 2
@@ -66,10 +66,34 @@ static void draw_dots(lv_event_t * e)
     }
 }
 
-static void add_part(lv_obj_t * parent, int i)
+static void set_empty(void * part, int32_t angle)
+{
+    lv_arc_set_bg_end_angle(part, (uint16_t)angle);
+}
+
+static void set_full(void * part, int32_t angle)
+{
+    lv_arc_set_end_angle(part, (uint16_t)angle);
+}
+
+/* Draws a part from its start to its end. Only what is new is drawn, while a fade would draw the whole screen each time.
+ * Short enough for an animation, which is deleted with the part */
+static void sweep(lv_obj_t * part, lv_anim_exec_xcb_t set)
+{
+    lv_anim_t anim;
+    lv_anim_init(&anim);
+    lv_anim_set_var(&anim, part);
+    lv_anim_set_exec_cb(&anim, set);
+    lv_anim_set_values(&anim, PART_START, PART_END);
+    lv_anim_set_time(&anim, RING_MS);
+    lv_anim_set_path_cb(&anim, lv_anim_path_ease_in_out);
+    lv_anim_start(&anim);
+}
+
+static void add_part(int i)
 {
     static const char * const NAMES[THINGS] = { "RingPart1", "RingPart2", "RingPart3", "RingPart4", "RingPart5" };
-    lv_obj_t * part = lv_arc_create(parent);
+    lv_obj_t * part = lv_arc_create(s_screen);
     lv_obj_remove_style_all(part);
     lv_obj_clear_flag(part, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_pos(part, 6, 6);
@@ -80,16 +104,12 @@ static void add_part(lv_obj_t * parent, int i)
     lv_obj_set_style_arc_width(part, 14, LV_PART_INDICATOR);
     lv_obj_set_style_arc_color(part, ui_colors.text_blue, LV_PART_INDICATOR);
     lv_arc_set_rotation(part, (uint16_t)((270 + i * 72) % 360));  /* The first one starts at the top */
-    lv_arc_set_bg_angles(part, PART_START, PART_END);
+    lv_arc_set_bg_angles(part, PART_START, PART_START);
     lv_arc_set_angles(part, PART_START, PART_START);  /* Empty */
     UI_NAME(part, NAMES[i]);
     LV_UNUSED(NAMES);
     s_parts[i] = part;
-}
-
-static void fill(void * part, int32_t angle)
-{
-    lv_arc_set_end_angle(part, (uint16_t)angle);
+    sweep(part, set_empty);
 }
 
 static void on_tap(lv_event_t * e)
@@ -97,44 +117,29 @@ static void on_tap(lv_event_t * e)
     LV_UNUSED(e);
     if(s_found == THINGS) return;
 
-    /* Short enough for an animation. It is deleted with the part */
-    lv_anim_t anim;
-    lv_anim_init(&anim);
-    lv_anim_set_var(&anim, s_parts[s_found]);
-    lv_anim_set_exec_cb(&anim, fill);
-    lv_anim_set_values(&anim, PART_START, PART_END);
-    lv_anim_set_time(&anim, FILL_MS);
-    lv_anim_set_path_cb(&anim, lv_anim_path_ease_in_out);
-    lv_anim_start(&anim);
-
+    sweep(s_parts[s_found], set_full);
     if(++s_found < THINGS) return;
     /* Figma 58775:1045 */
     lv_label_set_text_static(s_text, "You found\nall 5! :D");
-    lv_obj_fade_in(s_text, SHOW_MS, 0);
+    lv_obj_fade_in(s_text, FADE_MS, 0);
     lv_obj_del(s_hint);
     ui_Relax_finish(true);
 }
 
 static void start(void)
 {
-    lv_obj_t * all = lv_obj_create(s_screen);
-    lv_obj_remove_style_all(all);
-    lv_obj_clear_flag(all, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_size(all, 360, 360);
-
     /* Figma 58775:1029 to 58775:1033 */
-    for(int i = 0; i < THINGS; i++) add_part(all, i);
+    for(int i = 0; i < THINGS; i++) add_part(i);
 
     /* Figma 58775:1034 */
-    s_hint = lv_label_create(all);
+    s_hint = lv_label_create(s_screen);
     lv_obj_add_style(s_hint, &ui_style_text_label, 0);
     lv_obj_set_style_text_align(s_hint, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_text_static(s_hint, "Tap for each one");
     lv_obj_set_pos(s_hint, 80, 240);
     lv_obj_set_size(s_hint, 200, 20);
+    lv_obj_fade_in(s_hint, FADE_MS, 0);
     UI_NAME(s_hint, "TapHint");
-
-    lv_obj_fade_in(all, SHOW_MS, 0);
 }
 
 static void create(lv_obj_t * screen)
