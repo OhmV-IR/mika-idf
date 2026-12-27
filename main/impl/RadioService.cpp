@@ -57,8 +57,9 @@ static Test s_test;
 static std::vector<std::string> s_tested;  // The addresses that played, the newest last
 static bool s_resume = false;  // The radio played before the test, and goes on after it
 static Time s_resume_at = {};
+static std::vector<RadioStation> s_to_remove;  // The radio task does it, within UPDATE_MS
 
-static bool Has_Wifi() {
+bool Radio_HasWifi() {
     Event event;
     if (!Events_Latest(EVENT_WIFI, &event)) {
         return false;
@@ -122,7 +123,7 @@ static void Play(size_t station) {
     Cancel_Test();
     s_status.station = station;
     s_status.name = s_stations[station].name;
-    const bool wifi = Has_Wifi();
+    const bool wifi = Radio_HasWifi();
     s_logic.Start(wifi, std::chrono::steady_clock::now());
     s_attempt = Choose(wifi);
     Audio_Play(AudioFile_Stream());
@@ -255,7 +256,7 @@ uint32_t Radio_Test(const std::string& url) {
     // The radio still has the speaker, or an earlier test has it and the radio waits to go on
     const bool resume = (Is_Playing() && Audio_IsCurrent(AudioFile_Stream())) || (s_resume && Audio_IsCurrent(s_silent));
     const uint32_t number = s_test.number + 1;
-    if (!s_loaded || !Has_Wifi()) {
+    if (!s_loaded || !Radio_HasWifi()) {
         s_test = {number, s_loaded ? RADIO_TEST_NO_WIFI : RADIO_TEST_NOT_READY, url};
         s_resume = false;
         Audio_StopIf(s_silent);
@@ -275,8 +276,8 @@ RadioTest Radio_TestResult(uint32_t test) {
     return test == s_test.number ? s_test.result : RADIO_TEST_INTERRUPTED;
 }
 
-RadioSave Radio_SaveStations(const std::vector<RadioStation>& stations) {
-    const std::lock_guard<std::mutex> one_at_a_time(s_save_mutex);
+// Call with s_save_mutex held
+static RadioSave Save(const std::vector<RadioStation>& stations) {
     if (stations.size() > MOST_RADIO_STATIONS ||
         std::any_of(stations.begin(), stations.end(),
                     [](const RadioStation& station) { return RadioStations_Problem(station) != nullptr; })) {
@@ -304,7 +305,37 @@ RadioSave Radio_SaveStations(const std::vector<RadioStation>& stations) {
     return RADIO_SAVED;
 }
 
+RadioSave Radio_SaveStations(const std::vector<RadioStation>& stations) {
+    const std::lock_guard<std::mutex> one_at_a_time(s_save_mutex);
+    return Save(stations);
+}
+
+void Radio_RemoveStation(const RadioStation& station) {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    s_to_remove.push_back(station);
+}
+
 // ---- The radio task ----
+
+static void Remove_Stations() {
+    std::vector<RadioStation> to_remove;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        to_remove.swap(s_to_remove);
+    }
+    for (const RadioStation& station : to_remove) {
+        const std::lock_guard<std::mutex> one_at_a_time(s_save_mutex);  // So that no other change comes between
+        std::vector<RadioStation> stations = Radio_Stations();
+        const auto found = std::find(stations.begin(), stations.end(), station);
+        if (found == stations.end()) {
+            continue;
+        }
+        stations.erase(found);
+        if (Save(stations) != RADIO_SAVED) {
+            Message_Show("Not removed", ("I cannot save the list, so " + station.name + " stays. Try again.").c_str());
+        }
+    }
+}
 
 // Call with s_mutex held
 static void Update_Test() {
@@ -333,7 +364,7 @@ static void Update_Test() {
             s_tested.erase(s_tested.begin());
         }
     } else if ((opened && stream.state == STREAM_ENDED) || now >= s_test.deadline) {
-        s_test.result = Has_Wifi() ? RADIO_TEST_NO_SOUND : RADIO_TEST_NO_WIFI;
+        s_test.result = Radio_HasWifi() ? RADIO_TEST_NO_SOUND : RADIO_TEST_NO_WIFI;
     } else {
         return;
     }
@@ -358,7 +389,7 @@ static void Update() {
         return;
     }
 
-    const bool wifi = Has_Wifi();
+    const bool wifi = Radio_HasWifi();
     const StreamStatus stream = AudioFile_StreamStatus();
     const bool opened = stream.attempt == s_attempt;
     std::string sent_name = s_status.sent_name;
@@ -401,6 +432,7 @@ static void Radio_Run() {
     while (true) {
         Event event;
         s_inbox.Receive(&event, UPDATE_MS);
+        Remove_Stations();
         Update();
     }
 }

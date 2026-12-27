@@ -11,6 +11,7 @@
 static const ui_menu_entry_t ENTRIES[] = {
     {"Playlists", "PlaylistsEntry", &ui_img_menu_playlists, &ui_PlaylistsScreen},
     {"Cover flow", "CoverFlowEntry", &ui_img_menu_cover_flow, &ui_CoverFlowScreen},
+    {"Radio", "RadioEntry", &ui_img_menu_radio, &ui_RadioStationsScreen},
     {"To-do", "ToDoEntry", &ui_img_menu_todo, &ui_ToDoScreen},
     {"Settings", "SettingsEntry", &ui_img_menu_settings, &ui_SettingsScreen},
 };

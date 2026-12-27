@@ -185,6 +185,13 @@ void ui_event_next(void) { ui_sim_asked.nexts++; }
 void ui_event_set_shuffle(bool shuffle) { ui_sim_asked.shuffles++; ui_sim_asked.shuffle = shuffle; }
 void ui_event_set_repeat(ui_repeat_t repeat) { ui_sim_asked.repeats++; ui_sim_asked.repeat = repeat; }
 void ui_event_seek(uint32_t seconds) { ui_sim_asked.seeks++; ui_sim_asked.seek = seconds; }
+bool ui_event_radio_play(int station)
+{
+    ui_sim_asked.station_plays++;
+    ui_sim_asked.station = station;
+    return !ui_sim_asked.station_gone;
+}
+void ui_event_radio_remove(int station) { ui_sim_asked.station_removes++; ui_sim_asked.station = station; }
 void ui_event_test_save(void) {}
 void ui_event_test_look(void) {}
 
@@ -323,6 +330,37 @@ static lv_obj_t * now_playing_no_card(void) { return now_playing_without(UI_MUSI
 static lv_obj_t * now_playing_unreadable(void) { return now_playing_without(UI_MUSIC_UNREADABLE); }
 static lv_obj_t * now_playing_searching(void) { return now_playing_without(UI_MUSIC_SEARCHING); }
 static lv_obj_t * now_playing_no_songs(void) { return now_playing_without(UI_MUSIC_NO_SONGS); }
+
+/* ---- The radio on NowPlayingScreen ---- */
+static lv_obj_t * now_playing_radio(ui_radio_state_t state, const char * station, const char * song)
+{
+    lv_obj_t * screen = open(&ui_NowPlayingScreen);
+    ui_NowPlayingScreen_set_radio(&(ui_radio_t){ .state = state, .station = station, .song = song });
+    ui_NowPlayingScreen_set_battery(80);
+    ui_NowPlayingScreen_set_wifi(UI_QUICK_WIFI_CONNECTED);
+    return screen;
+}
+
+static lv_obj_t * now_playing_live(void) { return now_playing_radio(UI_RADIO_LIVE, "Radio Paradise", "Miles Davis - So What"); }
+
+static lv_obj_t * now_playing_connecting(void)
+{
+    lv_obj_t * screen = now_playing_radio(UI_RADIO_CONNECTING, "Radio Paradise", "");
+    /* So that the picture is taken when the dot in the middle is lit, as in Figma */
+    for(int i = 0; i < 70; i++) { lv_tick_inc(10); lv_timer_handler(); }
+    return screen;
+}
+
+static lv_obj_t * now_playing_stopped(void) { return now_playing_radio(UI_RADIO_STOPPED, "Radio Paradise", ""); }
+
+/* Only the three above are in Figma */
+static lv_obj_t * now_playing_live_no_song(void) { return now_playing_radio(UI_RADIO_LIVE, "FIP", ""); }
+static lv_obj_t * now_playing_live_long(void)
+{
+    return now_playing_radio(UI_RADIO_LIVE, "Radio Suisse Classique, the station with a long name",
+                             "Orchestre de la Suisse Romande - Symphony No. 9 in D minor, Op. 125");
+}
+
 static lv_obj_t * cover_flow(int count, int playing, bool loading)
 {
     load_art();
@@ -1046,6 +1084,35 @@ static lv_obj_t * wifi_list_most(void)
     return screen;
 }
 
+/* ---- RadioStationsScreen ---- */
+static lv_obj_t * stations(const char * const * names, int count, bool wifi, int playing, bool connecting)
+{
+    lv_obj_t * screen = open(&ui_RadioStationsScreen);
+    ui_RadioStationsScreen_set(names, count, wifi);
+    ui_RadioStationsScreen_set_playing(playing, connecting);
+    return screen;
+}
+
+static const char * const FIVE[] = { "Groove Salad", "Radio Paradise", "Swiss Jazz", "FIP", "Drone Zone" };
+
+static lv_obj_t * stations_list(void) { return stations(FIVE, 5, true, 1, false); }
+static lv_obj_t * stations_empty(void) { return stations(NULL, 0, true, -1, false); }
+static lv_obj_t * stations_no_wifi(void) { return stations(FIVE, 5, false, -1, false); }
+
+/* As many stations as there can be, with names as long as they can be. Not in Figma */
+static lv_obj_t * stations_full(void)
+{
+    static char names[UI_STATIONS_MAX][UI_STATION_NAME_LENGTH + 1];
+    static const char * list[UI_STATIONS_MAX];
+    for(int i = 0; i < UI_STATIONS_MAX; i++) {
+        lv_snprintf(names[i], sizeof(names[i]), "%02d The station with a name that is as long as a name can be.....", i);
+        list[i] = names[i];
+    }
+    lv_obj_t * screen = stations(list, UI_STATIONS_MAX, true, UI_STATIONS_MAX - 2, true);
+    ui_SettingsList_scroll_to(lv_obj_get_child(screen, 0), LV_COORD_MAX);
+    return screen;
+}
+
 const ui_scenario_t ui_scenarios[] = {
     { "AppMenuScreen", "page-1", menu_page_1 },
     { "AppMenuScreen", "page-2", menu_page_2 },
@@ -1068,6 +1135,15 @@ const ui_scenario_t ui_scenarios[] = {
     { "NowPlayingScreen", "unreadable-card", now_playing_unreadable },
     { "NowPlayingScreen", "searching", now_playing_searching },
     { "NowPlayingScreen", "no-songs", now_playing_no_songs },
+    { "NowPlayingScreen", "live", now_playing_live },
+    { "NowPlayingScreen", "connecting", now_playing_connecting },
+    { "NowPlayingScreen", "stopped", now_playing_stopped },
+    { "NowPlayingScreen", "live-no-song", now_playing_live_no_song },
+    { "NowPlayingScreen", "live-long-texts", now_playing_live_long },
+    { "RadioStationsScreen", "list", stations_list },
+    { "RadioStationsScreen", "empty", stations_empty },
+    { "RadioStationsScreen", "no-wifi", stations_no_wifi },
+    { "RadioStationsScreen", "full", stations_full },
     { "CoverFlowScreen", "default", cover_flow_default },
     { "CoverFlowScreen", "loading", cover_flow_loading },
     { "CoverFlowScreen", "first", cover_flow_first },

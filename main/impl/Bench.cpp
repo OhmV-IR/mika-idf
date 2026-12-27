@@ -20,6 +20,7 @@
 #include "BenchDevices.h"
 #include "BenchLogic.h"
 #include "Events.h"
+#include "RadioService.h"
 #include "Settings.h"
 #include "TimeZoneService.h"
 #include "Touch_CST816.h"
@@ -252,6 +253,17 @@ static BenchAnswer Zone(const BenchWords& words) {
     return {true, Bench_Format("automatic=%d zone=%s", choice.automatic ? 1 : 0, choice.zone.c_str())};
 }
 
+// ---- The radio ----
+
+static const char* const RADIO[] = {"stopped", "connecting", "playing", "failed"};  // By RadioState
+
+// Without names, because the user chose the stations. The first is station 0
+static BenchAnswer Radio(const BenchWords&) {
+    const RadioStatus radio = Radio_Status();
+    return {true, Bench_Format("state=%s station=%u stations=%u song=%d", RADIO[radio.state], (unsigned)radio.station,
+                               (unsigned)Radio_Stations().size(), radio.title.empty() ? 0 : 1)};
+}
+
 // ---- Events ----
 
 static bool s_events_on = false;
@@ -288,6 +300,8 @@ static std::string Describe(const Event& event) {
                           event.wifi.state == WIFI_FAILED ? FAILURE[event.wifi.failure] : "");
         case EVENT_WIFI_LIST:
             return Bench_Format("wifi_list %d", event.wifi_list.scanning ? 1 : 0);
+        case EVENT_RADIO:
+            return Bench_Format("radio %s", RADIO[event.radio.state]);
 #if __has_include("InputService.h")
         case EVENT_BUTTON: {
             static const char* const PRESS[] = {"single", "double", "long"};
@@ -305,7 +319,7 @@ static std::string Describe(const Event& event) {
 
 void Bench_SendEvents() {
     static EventInbox inbox("Bench", {EVENT_BATTERY, EVENT_CLOCK, EVENT_SETTING, EVENT_SCREEN, EVENT_MESSAGE, EVENT_ANSWER,
-                                      EVENT_WIFI, EVENT_WIFI_LIST, EVENT_CLOCK_CHANGE,
+                                      EVENT_WIFI, EVENT_WIFI_LIST, EVENT_CLOCK_CHANGE, EVENT_RADIO,
 #if __has_include("InputService.h")
                                       EVENT_BUTTON,
 #endif
@@ -392,6 +406,7 @@ static struct {
     {"clock", 0, 2, Bench_Clock},      // The time. clock set <seconds since 1970>: as by hand. clock forget: the clock chip
                                        // loses the time, as without power, but the device still has it until it restarts
     {"zone", 0, 1, Zone},              // The time zone. zone <name>: as chosen by hand. zone auto
+    {"radio", 0, 0, Radio},            // What the radio does, and how many stations there are
     {"crash", 0, 0, Crash},
     {"leak", 0, 0, Leak},
     {"spin", 1, 1, Spin},              // spin <ms>: the watchdog complains after 5 seconds

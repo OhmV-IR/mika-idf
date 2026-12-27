@@ -48,6 +48,9 @@ struct RadioStatus {
 
 RadioStatus Radio_Status();
 
+// There is a network that a station can be played over
+bool Radio_HasWifi();
+
 // ---- Changing the list ----
 
 enum RadioTest : uint8_t {
@@ -78,3 +81,7 @@ enum RadioSave : uint8_t {
 // list, under its name or a new one, or if it is the only one that changed, and otherwise stops. With a new address it
 // connects again. Returns once the list is stored, which takes a moment, so do not call it from the UI task.
 RadioSave Radio_SaveStations(const std::vector<RadioStation>& stations);
+
+// Removes this station, if it is still in the list. The same as saving the list without it, but it returns at once: the
+// list changes a moment later. If that fails, the user is told, and the station stays.
+void Radio_RemoveStation(const RadioStation& station);

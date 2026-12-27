@@ -210,13 +210,21 @@ add_test(NAME player_early_shutdown_tests COMMAND player_tests early_shutdown)
 set_tests_properties(player_tests player_restart_tests player_restart_paused_tests player_restart_gone_tests
     player_shutdown_mounting_tests player_early_shutdown_tests PROPERTIES TIMEOUT 300)
 
-# What the home screen shows and asks for, with a pretend player, library, covers and screen
+# What the home screen shows and asks for, with a pretend player, library, covers, radio and screen
 add_executable(now_playing_tests now_playing_tests.cpp "${MAIN}/impl/NowPlaying.cpp" "${MAIN}/impl/Events.cpp")
 target_include_directories(now_playing_tests PRIVATE "${MAIN}/include" fakes fakes/library)
 target_link_libraries(now_playing_tests PRIVATE Threads::Threads)
 target_compile_options(now_playing_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>)
 add_test(NAME now_playing_tests COMMAND now_playing_tests)
 set_tests_properties(now_playing_tests PROPERTIES TIMEOUT 60)
+
+# The radio stations screen, with a pretend radio, message and screen
+add_executable(station_list_tests station_list_tests.cpp "${MAIN}/impl/StationList.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(station_list_tests PRIVATE "${MAIN}/include" fakes fakes/library)
+target_link_libraries(station_list_tests PRIVATE Threads::Threads)
+target_compile_options(station_list_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>)
+add_test(NAME station_list_tests COMMAND station_list_tests)
+set_tests_properties(station_list_tests PROPERTIES TIMEOUT 60)
 
 # The albums of CoverFlowScreen, with a pretend library, covers and player
 add_executable(cover_flow_tests cover_flow_tests.cpp "${MAIN}/impl/CoverFlow.cpp")

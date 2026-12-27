@@ -42,6 +42,14 @@ void ui_sim_error(const char * format, ...);
 lv_obj_t * ui_add_text(lv_obj_t * parent, lv_style_t * style, const char * text,
                        lv_coord_t x, lv_coord_t y, lv_coord_t width, lv_coord_t height);
 
+/**
+ * For a screen that has nothing to list: a message in the middle, with a line break where Figma has one, and a button
+ * below it. y is that of the Figma layer. They get the names "Message", "MainButton" and "MainLabel". The texts are not
+ * copied.
+ */
+void ui_add_message(lv_obj_t * screen, const char * text, lv_coord_t y);
+void ui_add_main_button(lv_obj_t * screen, const char * text, lv_coord_t y, lv_event_cb_t clicked);
+
 #ifdef __cplusplus
 }
 #endif

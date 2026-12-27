@@ -1,6 +1,7 @@
 /**
  * The home screen: the song that the music player is on, with its controls and a progress bar to drag. Without a card or
- * without songs, it says so instead. Small battery and Wi-Fi icons are at the top left.
+ * without songs, it says so instead. While the radio is what was played last, it shows the station: its widgets take the
+ * place of all those of the music, and the other way round. Small battery and Wi-Fi icons are at the top left.
  */
 #include <string.h>
 
@@ -29,7 +30,17 @@
 
 #define BATTERY_LOW    20  /* Percent */
 
+#define DOTS           3    /* While the radio connects */
+#define DOT_SIZE       10
+#define DOT_PITCH      22
+#define DOT_STEP_MS    400  /* Until the next one is lit */
+
 /* Valid only while the screen is open */
+static lv_obj_t * s_screen;
+static lv_obj_t * s_battery;
+static lv_obj_t * s_wifi;
+
+/* Valid only while it shows the music */
 static lv_obj_t * s_title_box;
 static lv_obj_t * s_title;
 static lv_obj_t * s_artist_box;
@@ -46,10 +57,17 @@ static lv_obj_t * s_elapsed;
 static lv_obj_t * s_total;
 static lv_obj_t * s_decoration[4];  /* Waveform, mascot, speech bubble and what it says */
 static lv_obj_t * s_problem[3];     /* Title, mascot and message, in place of all of the above */
-static lv_obj_t * s_battery;
-static lv_obj_t * s_wifi;
+
+/* Valid only while it shows the radio */
+static lv_obj_t * s_station;
+static lv_obj_t * s_song;           /* NULL while it is stopped */
+static lv_obj_t * s_dots;
+static lv_timer_t * s_dots_timer;   /* NULL if the radio is not connecting, also while the music is shown */
+static int s_dot_lit;
 
 /* What the screen shows */
+static bool s_is_radio;
+static ui_radio_state_t s_radio_state;
 static ui_music_t s_music;
 static bool s_chosen;
 static bool s_playing;
@@ -438,9 +456,51 @@ static void show_problem(ui_music_t music)
     set_text(lv_obj_get_child(s_problem[2], 0), message);
 }
 
-static void create(lv_obj_t * screen)
+/* The mascot with its speech bubble. Returns the mascot, the bubble and what it says in parts */
+static void add_mascot(lv_obj_t * parts[3])
 {
-    UI_NAME(screen, "Background");  /* Figma 31:766 */
+    /* Figma 58699:238, 58699:239 and 116:383 */
+    parts[0] = add_image(s_screen, &ui_img_mascot_stars, 251, 223);
+    UI_NAME(parts[0], "Mascot");
+    parts[1] = add_image(s_screen, &ui_img_hello_bubble, 160, 260);
+    UI_NAME(parts[1], "SpeechBubble");
+    lv_obj_t * speech = ui_add_text(s_screen, &ui_style_text_label, "Ello. \xC3\x89-low.\n(hello)!", 160, 283, 106, 41);
+    lv_obj_add_style(speech, &ui_style_text_black, 0);
+    lv_obj_set_width(speech, 106);
+    lv_obj_set_style_text_align(speech, LV_TEXT_ALIGN_CENTER, 0);
+    parts[2] = lv_obj_get_parent(speech);
+    UI_NAME(parts[2], "SpeechText");
+}
+
+static lv_obj_t * add_waveform(void)
+{
+    /* Figma 58698:321 */
+    lv_obj_t * waveform = add_drawing(s_screen, 48, 200, 256, 17, draw_waveform);
+    UI_NAME(waveform, "Waveform");
+    return waveform;
+}
+
+/* Not in Figma */
+static void add_status_icons(void)
+{
+    s_wifi = add_drawing(s_screen, 86, 59, 19, 14, draw_wifi);
+    s_battery = add_drawing(s_screen, 110, 61, 20, 10, draw_battery);
+}
+
+static void clear(void)
+{
+    if(s_dots_timer) lv_timer_del(s_dots_timer);
+    s_dots_timer = NULL;
+    lv_obj_clean(s_screen);
+}
+
+/* ---- The music ---- */
+
+static void show_music(void)
+{
+    clear();
+    s_is_radio = false;
+    lv_obj_t * screen = s_screen;
 
     /* Figma 36:839 and 36:840 */
     s_title = add_scrolling_text(screen, &ui_style_text_label, 144, 10, 140, 29, TITLE_WIDTH);
@@ -473,9 +533,7 @@ static void create(lv_obj_t * screen)
     lv_obj_center(s_repeat_one);
     lv_obj_add_flag(s_repeat_one, LV_OBJ_FLAG_HIDDEN);
 
-    /* Figma 58698:321 */
-    s_decoration[0] = add_drawing(screen, 48, 200, 256, 17, draw_waveform);
-    UI_NAME(s_decoration[0], "Waveform");
+    s_decoration[0] = add_waveform();
 
     /* Figma 46:509, 46:521 and 46:522 */
     s_bar = lv_slider_create(screen);
@@ -503,26 +561,13 @@ static void create(lv_obj_t * screen)
     UI_NAME(s_elapsed, "ElapsedTime");
     UI_NAME(s_total, "TotalTime");
 
-    /* Figma 58699:238, 58699:239 and 116:383, over the end of the progress bar */
-    s_decoration[1] = add_image(screen, &ui_img_mascot_stars, 251, 223);
-    UI_NAME(s_decoration[1], "Mascot");
-    s_decoration[2] = add_image(screen, &ui_img_hello_bubble, 160, 260);
-    UI_NAME(s_decoration[2], "SpeechBubble");
-    lv_obj_t * speech = ui_add_text(screen, &ui_style_text_label, "Ello. \xC3\x89-low.\n(hello)!", 160, 283, 106, 41);
-    lv_obj_add_style(speech, &ui_style_text_black, 0);
-    lv_obj_set_width(speech, 106);
-    lv_obj_set_style_text_align(speech, LV_TEXT_ALIGN_CENTER, 0);
-    s_decoration[3] = lv_obj_get_parent(speech);
-    UI_NAME(s_decoration[3], "SpeechText");
+    add_mascot(&s_decoration[1]);  /* Over the end of the progress bar */
 
     /* Without music. Not in Figma: as UploadScreen:no-card (58752:670), but below the status icons */
     s_problem[0] = add_centred_text(screen, &ui_style_text_title, 40, 76, 280, 34);
     s_problem[1] = add_image(screen, &ui_img_mascot4, 135, 116);
     s_problem[2] = add_centred_text(screen, &ui_style_text_body, 40, 226, 280, 54);
-
-    /* Not in Figma */
-    s_wifi = add_drawing(screen, 86, 59, 19, 14, draw_wifi);
-    s_battery = add_drawing(screen, 110, 61, 20, 10, draw_battery);
+    add_status_icons();
 
     s_music = UI_MUSIC_READY;
     s_chosen = false;
@@ -532,8 +577,6 @@ static void create(lv_obj_t * screen)
     s_position = 0;
     s_seconds = 0;
     s_dragging = false;
-    s_percent = -1;
-    s_wifi_shown = UI_QUICK_WIFI_DISCONNECTED;
     place_title(false);
     set_text(s_title, "Nothing playing");
     show_parts();
@@ -542,6 +585,10 @@ static void create(lv_obj_t * screen)
 void ui_NowPlayingScreen_set(const ui_now_playing_t * now)
 {
     if(!ui_is_open(&ui_NowPlayingScreen)) return;
+    if(s_is_radio) {
+        ui_ignore_touch();  /* A finger on the radio's controls does nothing to the music */
+        show_music();
+    }
 
     const bool chosen = now->music == UI_MUSIC_READY && now->chosen;
     if(now->music != s_music || chosen != s_chosen) {
@@ -581,6 +628,145 @@ void ui_NowPlayingScreen_set(const ui_now_playing_t * now)
     if(chosen) show_position();
 }
 
+/* ---- The radio ---- */
+
+static void draw_dots(lv_event_t * e)
+{
+    lv_area_t a;
+    lv_obj_get_coords(lv_event_get_target(e), &a);
+    for(int i = 0; i < DOTS; i++) {
+        const lv_coord_t x = (lv_coord_t)(a.x1 + i * DOT_PITCH);
+        draw_line(lv_event_get_draw_ctx(e), i == s_dot_lit ? ui_colors.text_blue : ui_colors.accent, x,
+                  (lv_coord_t)(x + DOT_SIZE - 1), a.y1, DOT_SIZE);
+    }
+}
+
+static void on_dots_timer(lv_timer_t * timer)
+{
+    LV_UNUSED(timer);
+    s_dot_lit = (s_dot_lit + 1) % DOTS;
+    lv_obj_invalidate(s_dots);
+}
+
+/* A label of one line in the middle, which scrolls if its text is wider */
+static lv_obj_t * add_radio_text(lv_coord_t x, lv_coord_t y, lv_coord_t width)
+{
+    lv_obj_t * label = add_scrolling_text(s_screen, &ui_style_text_label, x, y, width, 20, width);
+    lv_obj_set_style_text_font(label, &ui_font_mogra_17_spaced, 0);  /* Has Figma's letter spacing in it */
+    lv_obj_set_style_text_letter_space(label, 0, 0);
+    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+    return label;
+}
+
+static void add_live_badge(void)
+{
+    /* Figma 58756:844 */
+    lv_obj_t * badge = lv_obj_create(s_screen);
+    lv_obj_remove_style_all(badge);
+    lv_obj_clear_flag(badge, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_pos(badge, 138, 222);
+    lv_obj_set_size(badge, 84, 30);
+    lv_obj_set_style_radius(badge, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(badge, ui_colors.accent_soft, 0);
+    lv_obj_set_style_bg_opa(badge, LV_OPA_COVER, 0);
+    UI_NAME(badge, "LiveBadge");
+
+    lv_obj_t * dot = lv_obj_create(badge);
+    lv_obj_remove_style_all(dot);
+    lv_obj_clear_flag(dot, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_pos(dot, 16, 10);
+    lv_obj_set_size(dot, DOT_SIZE, DOT_SIZE);
+    lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(dot, ui_colors.error, 0);
+    lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+    UI_NAME(dot, "LiveDot");
+
+    lv_obj_t * label = lv_label_create(badge);
+    lv_obj_add_style(label, &ui_style_text_label, 0);
+    lv_obj_add_style(label, &ui_style_text_black, 0);
+    lv_label_set_text_static(label, "Live");
+    lv_obj_set_pos(label, 34, 5);
+    UI_NAME(label, "LiveLabel");
+}
+
+/* Each state has its own widgets, those of Figma 58756:774, 58756:847 and 58762:778 */
+static void show_radio(ui_radio_state_t state)
+{
+    clear();
+    s_is_radio = true;
+    s_radio_state = state;
+
+    s_station = add_radio_text(100, 24, 160);
+    lv_obj_add_style(s_station, &ui_style_text_black, 0);
+    UI_NAME(lv_obj_get_parent(s_station), "StationName");
+    s_song = NULL;
+    if(state != UI_RADIO_STOPPED) {
+        s_song = add_radio_text(36, 121, 288);
+        UI_NAME(lv_obj_get_parent(s_song), "SongTitle");
+    }
+
+    lv_obj_t * art = lv_obj_create(s_screen);
+    lv_obj_remove_style_all(art);
+    lv_obj_clear_flag(art, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_pos(art, 148, 53);
+    lv_obj_set_size(art, 64, 64);
+    lv_obj_set_style_radius(art, 16, 0);
+    lv_obj_set_style_bg_color(art, ui_colors.accent_soft, 0);
+    lv_obj_set_style_bg_opa(art, LV_OPA_COVER, 0);
+    UI_NAME(art, "StationArt");
+    lv_obj_t * icon = add_image(art, &ui_img_radio_large, 12, 12);
+    lv_obj_set_style_img_recolor(icon, ui_colors.text_blue, 0);
+    lv_obj_set_style_img_recolor_opa(icon, LV_OPA_COVER, 0);
+    UI_NAME(icon, "RadioIcon");
+
+    lv_obj_t * previous = add_button(s_screen, &ui_img_skip_previous, 105, on_previous);
+    UI_NAME(previous, "PreviousButton");
+    lv_obj_t * next = add_button(s_screen, &ui_img_skip_next, 219, on_next);
+    UI_NAME(next, "NextButton");
+    lv_obj_t * play = add_button(s_screen, state == UI_RADIO_STOPPED ? &ui_img_play : &ui_img_stop, 162, on_play);
+    if(state == UI_RADIO_STOPPED) {
+        UI_NAME(play, "PlayButton");
+    }
+    else {
+        UI_NAME(play, "StopButton");
+        UI_NAME(lv_obj_get_child(play, 0), "StopIcon");
+    }
+    LV_UNUSED(previous);
+    LV_UNUSED(next);
+    LV_UNUSED(play);
+
+    if(state == UI_RADIO_LIVE) {
+        add_waveform();
+        add_live_badge();
+    }
+    else if(state == UI_RADIO_CONNECTING) {
+        s_dot_lit = 0;
+        s_dots = add_drawing(s_screen, 153, 204, (DOTS - 1) * DOT_PITCH + DOT_SIZE, DOT_SIZE, draw_dots);
+        s_dots_timer = lv_timer_create(on_dots_timer, DOT_STEP_MS, NULL);
+        UI_NAME(s_dots, "ConnectingDots");
+    }
+
+    lv_obj_t * mascot[3];
+    add_mascot(mascot);
+    add_status_icons();
+}
+
+void ui_NowPlayingScreen_set_radio(const ui_radio_t * radio)
+{
+    if(!ui_is_open(&ui_NowPlayingScreen)) return;
+    if(!s_is_radio) ui_ignore_touch();  /* A finger on the music's controls does nothing to the radio */
+    if(!s_is_radio || radio->state != s_radio_state) show_radio(radio->state);
+
+    char line[MOST_TEXT + 1];
+    one_line(line, radio->station);
+    set_text(s_station, line);
+    if(!s_song) return;
+    one_line(line, radio->state == UI_RADIO_LIVE ? radio->song : "Connecting\xE2\x80\xA6");
+    set_text(s_song, line);
+}
+
+/* ---- Battery and Wi-Fi, over both ---- */
+
 void ui_NowPlayingScreen_set_battery(int percent)
 {
     if(!ui_is_open(&ui_NowPlayingScreen) || percent == s_percent) return;
@@ -595,7 +781,23 @@ void ui_NowPlayingScreen_set_wifi(ui_wifi_t wifi)
     lv_obj_invalidate(s_wifi);
 }
 
+static void create(lv_obj_t * screen)
+{
+    UI_NAME(screen, "Background");  /* Figma 31:766 */
+    s_screen = screen;
+    s_percent = -1;
+    s_wifi_shown = UI_QUICK_WIFI_DISCONNECTED;
+    show_music();
+}
+
+static void destroy(void)
+{
+    if(s_dots_timer) lv_timer_del(s_dots_timer);
+    s_dots_timer = NULL;
+}
+
 const ui_screen_t ui_NowPlayingScreen = {
     .name = "NowPlayingScreen",
     .create = create,
+    .destroy = destroy,
 };

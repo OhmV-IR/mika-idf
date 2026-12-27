@@ -57,6 +57,9 @@ typedef struct {
     uint32_t seek;
     int playlist_plays;   /* How often a playlist was chosen */
     uint32_t playlist;    /* The last one */
+    int station_plays, station_removes; /* How often */
+    int station;          /* The last one of either */
+    bool station_gone;    /* Set by tests.c: no station can be played, because it was removed since */
 } ui_sim_asked_t;
 extern ui_sim_asked_t ui_sim_asked;
 

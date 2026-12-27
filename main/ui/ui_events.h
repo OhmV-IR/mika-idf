@@ -101,7 +101,8 @@ void ui_event_todo_edit(uint32_t id, const char * text);
 void ui_event_todo_tick(uint32_t id, bool ticked);
 void ui_event_todo_full(void);
 
-/* The controls of NowPlayingScreen, which steer the music. In NowPlaying.cpp. */
+/* The controls of NowPlayingScreen. The first three steer the radio while that is what the screen shows, and otherwise
+ * the music. In NowPlaying.cpp. */
 typedef enum { UI_REPEAT_OFF, UI_REPEAT_ALL, UI_REPEAT_ONE } ui_repeat_t;
 
 void ui_event_play_pause(void);
@@ -125,6 +126,11 @@ const uint16_t * ui_event_album_cover(int album, int slot, int size);
 
 void ui_event_album_play(int album);
 void ui_event_albums_closed(void);            /* Lets go of the albums and all covers */
+
+/* RadioStationsScreen, in StationList.cpp. Stations are counted from 0, in the order that ui_RadioStationsScreen_set got
+ * them. play returns false if the station was removed since. remove asks the user first, and does it after a yes. */
+bool ui_event_radio_play(int station);
+void ui_event_radio_remove(int station);
 
 /* Example: void ui_event_play_pause(lv_event_t * e); */
 

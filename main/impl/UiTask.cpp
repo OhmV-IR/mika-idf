@@ -12,6 +12,7 @@
 #include "Messages.h"
 #include "NowPlaying.h"
 #include "Settings.h"
+#include "StationList.h"
 #include "TodoService.h"
 #include "UsbCommands.h"
 #include "WifiService.h"
@@ -21,8 +22,8 @@
 
 // List every event the screens show
 static EventInbox s_inbox("UI", {EVENT_ANSWER, EVENT_BATTERY, EVENT_BUTTON, EVENT_CLOCK, EVENT_CLOCK_CHANGE,
-                                 EVENT_COVER, EVENT_LIBRARY, EVENT_MESSAGE, EVENT_PLAYER, EVENT_SETTING,
-                                 EVENT_STORAGE, EVENT_TODO, EVENT_WIFI, EVENT_WIFI_LIST});
+                                 EVENT_COVER, EVENT_LIBRARY, EVENT_MESSAGE, EVENT_PLAYER, EVENT_RADIO,
+                                 EVENT_SETTING, EVENT_STORAGE, EVENT_TODO, EVENT_WIFI, EVENT_WIFI_LIST});
 
 // The open question about forgetting a network. 0 if there is none
 static uint32_t s_forget_question = 0;
@@ -189,6 +190,10 @@ static void Show(const Event& event) {
             ui_CoverFlowScreen_update_song();
             NowPlaying_Show();
             break;
+        case EVENT_RADIO:
+            StationList_Show();
+            NowPlaying_Show();
+            break;
         case EVENT_SETTING:
             Show_Settings();
             break;
@@ -202,6 +207,7 @@ static void Show(const Event& event) {
             Show_Wifi(event.wifi);
             ui_QuickSettingsScreen_set_wifi(Wifi_Shown(event.wifi));
             ui_NowPlayingScreen_set_wifi(Wifi_Shown(event.wifi));
+            StationList_Show();
             break;
         case EVENT_COVER:
             ui_CoverFlowScreen_update_covers();
@@ -246,6 +252,7 @@ static void OnEvent(const Event& event) {
 
     if (event.type == EVENT_ANSWER) {
         Answer(event.answer);
+        StationList_Answer(event.answer);
     }
 
     // The player takes the double press, and InputService the long one
