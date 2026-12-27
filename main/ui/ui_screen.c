@@ -376,6 +376,11 @@ bool ui_has_overlay(void)
     return s_overlay.root != NULL;
 }
 
+bool ui_is_covered(void)
+{
+    return s_overlay.root || s_message.root || s_screensaver.root;
+}
+
 bool ui_is_open(const ui_screen_t * screen)
 {
     return screen == s_screen.type || screen == s_overlay.type || screen == s_message.type ||

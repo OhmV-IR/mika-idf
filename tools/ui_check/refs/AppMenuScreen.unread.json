@@ -1,0 +1,84 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "MoodEntry",
+      "type": "instance",
+      "box": [
+        46.0,
+        40.0,
+        88.0,
+        88.0
+      ]
+    },
+    {
+      "name": "MessagesEntry",
+      "type": "instance",
+      "box": [
+        136.0,
+        40.0,
+        88.0,
+        88.0
+      ]
+    },
+    {
+      "name": "RelaxEntry",
+      "type": "instance",
+      "box": [
+        226.0,
+        40.0,
+        88.0,
+        88.0
+      ]
+    },
+    {
+      "name": "ColoursEntry",
+      "type": "instance",
+      "box": [
+        46.0,
+        130.0,
+        88.0,
+        88.0
+      ]
+    },
+    {
+      "name": "PageDots",
+      "type": "frame",
+      "box": [
+        168.0,
+        322.0,
+        24.0,
+        8.0
+      ]
+    },
+    {
+      "name": "UnreadCount",
+      "type": "frame",
+      "box": [
+        193.0,
+        38.0,
+        24.0,
+        24.0
+      ]
+    },
+    {
+      "name": "UnreadNumber",
+      "type": "text",
+      "box": [
+        193.0,
+        41.0,
+        24.0,
+        18.0
+      ]
+    }
+  ]
+}

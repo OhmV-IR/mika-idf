@@ -40,6 +40,13 @@ void ui_event_todo_add(const char* text);
 void ui_event_todo_edit(uint32_t id, const char* text);
 void ui_event_todo_tick(uint32_t id, bool ticked);
 void ui_event_todo_full(void);
+void ui_event_mood_skip(void);
+
+void ui_event_messages_read(void);
+void ui_event_set_messages(bool on);
+void ui_event_set_ask_mood(bool on);
+void ui_event_set_bedtime(int minute);
+void ui_event_clear_moods(void);
 
 #define UI_ALBUM_COVER_SLOTS 8
 int ui_event_albums(void);

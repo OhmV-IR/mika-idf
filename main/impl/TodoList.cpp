@@ -1,9 +1,9 @@
 #include "TodoList.h"
 
 #include <algorithm>
-#include <charconv>
-#include <cstdio>
 #include <string_view>
+
+#include "LocalDay.h"
 
 using std::chrono::seconds;
 
@@ -181,39 +181,11 @@ bool TodoList::SetToday(Day new_today, seconds since_midnight, seconds up, bool*
 //     item 1 Make bed        (1 is ticked, 2 is ticked when the day was finished already)
 //     done 2026-12-25
 
-static std::string Format_Day(TodoList::Day day) {
-    const std::chrono::year_month_day date(day);
-    char text[16];
-    snprintf(text, sizeof(text), "%04d-%02u-%02u", (int)date.year(), (unsigned)date.month(), (unsigned)date.day());
-    return text;
-}
-
-static bool Parse_Number(std::string_view text, int* number) {
-    const auto result = std::from_chars(text.data(), text.data() + text.size(), *number);
-    return result.ec == std::errc() && result.ptr == text.data() + text.size();
-}
-
-static std::optional<TodoList::Day> Parse_Day(std::string_view text) {
-    int year = 0;
-    int month = 0;
-    int day = 0;
-    if (text.size() != 10 || text[4] != '-' || text[7] != '-' || !Parse_Number(text.substr(0, 4), &year) ||
-        !Parse_Number(text.substr(5, 2), &month) || !Parse_Number(text.substr(8, 2), &day)) {
-        return std::nullopt;
-    }
-    const std::chrono::year_month_day date(std::chrono::year(year), std::chrono::month((unsigned)month),
-                                           std::chrono::day((unsigned)day));
-    if (!date.ok()) {
-        return std::nullopt;
-    }
-    return TodoList::Day(date);
-}
-
 std::string TodoList::Format() const {
     std::string contents(HEADER);
     contents += '\n';
     if (day) {
-        contents += "day " + Format_Day(*day) + '\n';
+        contents += "day " + LocalDay_Format(*day) + '\n';
     }
     for (const Todo& item : items) {
         const bool is_extra = std::find(extra.begin(), extra.end(), item.id) != extra.end();
@@ -222,7 +194,7 @@ std::string TodoList::Format() const {
         contents += '\n';
     }
     for (const Day finished_day : finished) {
-        contents += "done " + Format_Day(finished_day) + '\n';
+        contents += "done " + LocalDay_Format(finished_day) + '\n';
     }
     return contents;
 }
@@ -243,7 +215,7 @@ bool TodoList::Parse(const std::string& contents) {
             }
             header = true;
         } else if (line.starts_with("day ")) {
-            parsed.day = Parse_Day(line.substr(4));
+            parsed.day = LocalDay_Parse(line.substr(4));
         } else if (line.starts_with("item 0 ") || line.starts_with("item 1 ") || line.starts_with("item 2 ")) {
             const char state = line[5];
             if (parsed.Add(std::string(line.substr(7)))) {
@@ -253,7 +225,7 @@ bool TodoList::Parse(const std::string& contents) {
                 }
             }
         } else if (line.starts_with("done ")) {
-            if (const std::optional<Day> finished_day = Parse_Day(line.substr(5))) {
+            if (const std::optional<Day> finished_day = LocalDay_Parse(line.substr(5))) {
                 parsed.Record(*finished_day);
             }
         }

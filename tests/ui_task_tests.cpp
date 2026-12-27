@@ -5,7 +5,9 @@
 #include "Events.h"
 #include "LVGL_Driver.h"
 #include "LibraryService.h"
+#include "MailboxService.h"
 #include "Messages.h"
+#include "MoodService.h"
 #include "NowPlaying.h"
 #include "Services.h"
 #include "Settings.h"
@@ -164,6 +166,40 @@ void ui_ToDoScreen_set(const ui_todo_t* items, int count) {
     }
 }
 
+// The messages of the device, and the screens that show them
+static std::vector<MailboxItem> s_mails;
+static std::string s_mails_shown;  // As the screen got them last
+static bool s_mails_open;
+static int s_home_unread, s_menu_unread;
+std::vector<MailboxItem> Mailbox_Get() { return s_mails; }
+int Mailbox_Unread() {
+    int unread = 0;
+    for (const MailboxItem& mail : s_mails) {
+        unread += mail.unread;
+    }
+    return unread;
+}
+const ui_screen_t ui_MessagesScreen = {"MessagesScreen"};
+void ui_MessagesScreen_set(const ui_mail_t* mails, int count) {
+    s_mails_shown.clear();
+    for (int i = 0; i < count; i++) {
+        s_mails_shown += std::to_string(mails[i].id) + (mails[i].unread ? "!" : ".") + (mails[i].colours ? "c" : "") +
+                         mails[i].text + ";";
+    }
+}
+static bool s_mails_awake;
+void ui_MessagesScreen_set_awake(bool awake) { s_mails_awake = awake; }
+void ui_NowPlayingScreen_set_unread(int count) { s_home_unread = count; }
+void ui_AppMenu_set_unread(int count) { s_menu_unread = count; }
+static bool s_messages_on, s_ask_mood, s_messages_24_hour;
+static int s_bedtime;
+void ui_MessagesSettingsScreen_set(bool messages, bool ask_mood, int bedtime, bool hour_24) {
+    s_messages_on = messages;
+    s_ask_mood = ask_mood;
+    s_bedtime = bedtime;
+    s_messages_24_hour = hour_24;
+}
+
 // The dialog
 const ui_screen_t ui_MessageDialog = {"MessageDialog"};
 static bool s_open;
@@ -184,8 +220,30 @@ static void (*s_low_closed)();
 const ui_screen_t ui_Screensaver = {"Screensaver"};
 const ui_screen_t ui_KeyboardScreen = {"KeyboardScreen"};
 static bool s_screensaver, s_keyboard;
+
+// The mood service, and its screens
+const ui_screen_t ui_MoodIntroScreen = {"MoodIntroScreen"};
+const ui_screen_t ui_MoodAskedScreen = {"MoodAskedScreen"};
+const ui_screen_t ui_MoodPickerScreen = {"MoodPickerScreen"};
+const ui_screen_t ui_MoodChartScreen = {"MoodChartScreen"};
+static const ui_screen_t* s_mood_open;  // Which of these is
+static int s_mood_asked;                // How often the question opened
+static bool s_mood_due, s_mood_history, s_mood_button;
+static int s_mood_calls, s_mood_busy;   // How often Mood_Ask was called, and with something in the way
+bool Mood_Ask(bool ui_busy) {
+    s_mood_calls++;
+    s_mood_busy += ui_busy;
+    return s_mood_due && !ui_busy;
+}
+bool Mood_HasHistory() { return s_mood_history; }
+void ui_MoodIntroScreen_set_history(bool history) { s_mood_button = history; }
 static int s_screensaver_opens;
 void ui_open(const ui_screen_t* screen) {
+    if (screen == &ui_MoodAskedScreen) {
+        CHECK(!s_screensaver);  // It would be below that
+        s_mood_asked++;
+        return;
+    }
     CHECK(screen == &ui_Screensaver);  // The UI task opens nothing else this way
     s_screensaver = true;
     s_screensaver_opens++;
@@ -229,7 +287,8 @@ bool ui_is_open(const ui_screen_t* screen) {
     return (screen == &ui_MessageDialog && s_open) || (screen == &ui_LowBatteryScreen && s_low_battery) ||
            (screen == &ui_PlaylistsScreen && s_playlists_open) || (screen == &ui_WifiListScreen && s_list_open) ||
            (screen == &ui_ToDoScreen && s_todo_open) || (screen == &ui_Screensaver && s_screensaver) ||
-           (screen == &ui_KeyboardScreen && s_keyboard);
+           (screen == &ui_KeyboardScreen && s_keyboard) || (screen == &ui_MessagesScreen && s_mails_open) ||
+           (s_mood_open != nullptr && screen == s_mood_open);
 }
 bool ui_LowBatteryScreen_open(int percent, bool shutting_down, void (*closed)()) {
     if (s_open && !shutting_down) {
@@ -409,6 +468,32 @@ static void The_to_do_screen_shows_the_list_and_its_changes() {
     s_todo_open = false;
 }
 
+static void Messages_and_how_many_are_unread_are_shown() {
+    s_mails = {{2, "B", true, true}, {1, "A", false, false}};
+    Events_Publish({EVENT_MAILBOX, {}});
+    Ui_Loop();
+    CHECK(s_home_unread == 1 && s_menu_unread == 1 && s_mails_shown.empty());  // The screen is closed
+    s_home_unread = s_menu_unread = 0;
+    s_mails_open = true;
+    ui_event_opened();
+    CHECK(s_home_unread == 1 && s_menu_unread == 1 && s_mails_shown == "2!cB;1.A;");
+    s_mails = {{2, "B", false, true}};
+    Events_Publish({EVENT_MAILBOX, {}});
+    Ui_Loop();
+    CHECK(s_home_unread == 0 && s_menu_unread == 0 && s_mails_shown == "2.cB;");
+    s_mails_open = false;
+
+    // Its page of settings
+    CHECK(s_messages_on && s_ask_mood && s_bedtime == 20 * 60 + 30 && !s_messages_24_hour);
+    SETTING_MESSAGES.Set(false);
+    SETTING_ASK_MOOD.Set(false);
+    SETTING_BEDTIME.Set(5);
+    SETTING_HOUR_24.Set(true);
+    Ui_Loop();
+    CHECK(!s_messages_on && !s_ask_mood && s_bedtime == 5 && s_messages_24_hour);
+    SETTING_HOUR_24.Set(false);
+}
+
 static void Publish_Playing(uint32_t playlist, uint32_t song) {
     Event event = {EVENT_PLAYER, {}};
     event.player.state = PLAYER_PLAYING;
@@ -522,12 +607,13 @@ static void Quick_settings_shows_the_settings_and_the_connection() {
 static void Turning_off_without_dimming_opens_no_screensaver() {
     Display_Wake();
     Ui_Loop();
-    CHECK(!s_screensaver);
+    CHECK(!s_screensaver && s_mails_awake);
     Display_TurnOff();  // Turned off without dimming, such as by a long press: nothing to cover
     Ui_Loop();
-    CHECK(!s_screensaver);
+    CHECK(!s_screensaver && !s_mails_awake);
     Display_Wake();
     Ui_Loop();
+    CHECK(s_mails_awake);
 }
 
 static void Run_For(std::chrono::milliseconds time) {
@@ -548,7 +634,7 @@ static void The_screensaver_appears_when_idle_and_goes_on_a_touch() {
     Run_For(4s);
     CHECK(!s_screensaver);
     Run_For(1500ms);
-    CHECK(s_screensaver && Screen() == SCREEN_DIMMED);
+    CHECK(s_screensaver && Screen() == SCREEN_DIMMED && !s_mails_awake);
 
     // Closed by something else, such as ui_show_screen: it stays closed until the screen dims again
     ui_close_screensaver();
@@ -839,6 +925,99 @@ static void Only_a_single_press_is_for_the_menu() {
     CHECK(s_menu_presses == before + 1);
 }
 
+// Turns the screen off and on, as a touch or the button does
+static void Sleep_And_Wake() {
+    Display_TurnOff();
+    Ui_Loop();
+    Display_Wake();
+    Ui_Loop();
+}
+
+static void The_mood_question_opens_when_the_screen_wakes() {
+    s_mood_due = true;
+    s_mood_calls = s_mood_busy = s_mood_asked = 0;
+    Ui_Loop();
+    CHECK(s_mood_calls == 0);  // It has been on all the time
+    Display_TurnOff();
+    Ui_Loop();
+    CHECK(s_mood_calls == 0);
+    Display_Wake();
+    Ui_Loop();
+    Ui_Loop();
+    CHECK(s_mood_calls == 1 && s_mood_asked == 1);  // Once for each wake
+
+    s_mood_due = false;
+    Sleep_And_Wake();
+    CHECK(s_mood_calls == 2 && s_mood_asked == 1);
+
+    // From dimmed too, once the screensaver is gone
+    s_mood_due = true;
+    SETTING_DIM_AFTER.Set(5);
+    SETTING_OFF_AFTER.Set(600);
+    Run_For(5500ms);
+    CHECK(s_screensaver && s_mood_asked == 1);
+    Display_Wake();
+    Ui_Loop();
+    CHECK(!s_screensaver && s_mood_asked == 2);
+}
+
+static void The_mood_question_does_not_interrupt() {
+    s_mood_due = true;
+    s_mood_calls = s_mood_busy = s_mood_asked = 0;
+    s_keyboard = true;
+    Sleep_And_Wake();
+    CHECK(s_mood_calls == 1 && s_mood_busy == 1);
+    s_keyboard = false;
+    Ui_Loop();
+    CHECK(s_mood_calls == 1);  // Not as soon as the user is done, but at the next wake
+
+    // A message that wakes the screen, and one that was open already
+    Display_TurnOff();
+    Ui_Loop();
+    Message_Show("Wake", "");
+    Ui_Loop();
+    CHECK(s_open && Screen() == SCREEN_ACTIVE && s_mood_calls == 2 && s_mood_busy == 2);
+    Sleep_And_Wake();
+    CHECK(s_mood_busy == 3);
+    Close(false);
+
+    Display_TurnOff();
+    Ui_Loop();
+    Publish_Low_Battery(100, 10, false);
+    Ui_Loop();
+    CHECK(s_low_battery && Screen() == SCREEN_ACTIVE && s_mood_calls == 4 && s_mood_busy == 4);
+    Dismiss_Warning();
+
+    // The button can turn the screen off and on during a relax session
+    s_relaxing = true;
+    Sleep_And_Wake();
+    CHECK(s_mood_calls == 5 && s_mood_busy == 5);
+    s_relaxing = false;
+
+    // While the user looks at moods, it does not even count as asked
+    for (const ui_screen_t* screen : {&ui_MoodPickerScreen, &ui_MoodChartScreen}) {
+        s_mood_open = screen;
+        Sleep_And_Wake();
+        CHECK(s_mood_calls == 5 && s_mood_asked == 0);
+    }
+    // The question that the user opened stays, and counts
+    s_mood_open = &ui_MoodIntroScreen;
+    Sleep_And_Wake();
+    CHECK(s_mood_calls == 6 && s_mood_busy == 5 && s_mood_asked == 0);
+    s_mood_open = nullptr;
+    Sleep_And_Wake();
+    CHECK(s_mood_asked == 1);
+    s_mood_due = false;
+}
+
+static void The_mood_intro_gets_its_button_when_there_is_history() {
+    ui_event_opened();
+    CHECK(!s_mood_button);
+    s_mood_history = true;
+    ui_event_opened();
+    CHECK(s_mood_button);
+}
+
 int main() {
     g_started = true;  // See refusing_mutex.h
     CHECK(Ui_Start());
@@ -854,6 +1033,7 @@ int main() {
     RUN(A_screen_that_opens_shows_the_present_values);
     RUN(Times_follow_the_12_or_24_hour_setting_and_the_minute);
     RUN(The_to_do_screen_shows_the_list_and_its_changes);
+    RUN(Messages_and_how_many_are_unread_are_shown);
     RUN(The_home_screen_follows_the_music_the_battery_and_the_connection);
     RUN(The_cover_flow_hears_of_the_library_covers_and_player);
     RUN(The_list_screen_gets_the_networks);
@@ -865,6 +1045,9 @@ int main() {
     RUN(The_screensaver_does_not_appear_while_typing);
     RUN(The_screensaver_does_not_appear_during_a_relax_session);
     RUN(Only_a_single_press_is_for_the_menu);
+    RUN(The_mood_question_opens_when_the_screen_wakes);
+    RUN(The_mood_question_does_not_interrupt);
+    RUN(The_mood_intro_gets_its_button_when_there_is_history);
     printf(s_failures ? "%d checks FAILED\n" : "All passed\n", s_failures);
     fflush(stdout);
     std::_Exit(s_failures ? 1 : 0);  // The display's task is still running
