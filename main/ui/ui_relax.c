@@ -144,7 +144,7 @@ void ui_Relax_begin(lv_obj_t * screen, const ui_relax_activity_t * activity)
     s_open.screen = screen;
     s_open.controls = NULL;
     s_open.activity = *activity;
-    ui_relax_logic_open(&s_open.logic, index, s_count, activity->waits);
+    ui_relax_logic_open(&s_open.logic, index, s_count, activity->instruction != NULL, activity->waits);
     lv_obj_add_event_cb(screen, on_delete, LV_EVENT_DELETE, NULL);
 
     s_open.cover = lv_obj_create(screen);

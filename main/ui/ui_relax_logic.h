@@ -43,8 +43,8 @@ typedef struct {
 /* The activity after number index of count, or UI_RELAX_END. After -1 comes the first. */
 int ui_relax_after(int index, int count);
 
-/* Activity number index of count has opened. */
-void ui_relax_logic_open(ui_relax_logic_t * logic, int index, int count, bool waits);
+/* Activity number index of count has opened. Without an instruction, its active phase begins as soon as it is seen. */
+void ui_relax_logic_open(ui_relax_logic_t * logic, int index, int count, bool instructs, bool waits);
 
 void ui_relax_logic_tap(ui_relax_logic_t * logic);  /* Ends the instruction */
 bool ui_relax_logic_finish(ui_relax_logic_t * logic, bool reaction);  /* False, and nothing happens, outside the active phase */
