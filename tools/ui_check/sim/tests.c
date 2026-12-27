@@ -5612,6 +5612,20 @@ static void Finding_five_things_has_no_time_limit_and_ignores_swipes(void)
     CHECK(ui_is_open(&ui_QuickSettingsScreen));
     SWIPE_UP();
     CHECK(!ui_has_overlay() && ui_is_open(&ui_RelaxFiveThingsScreen) && things_found() == 4);
+
+    /* Sliding off the cross or the arrow cancels it, and is not a thing either. The next tap is */
+    open_five_things();
+    wait(600);
+    for(int i = 0; i < 2; i++) {
+        press(152 + 56 * i, 312);
+        slide_slowly(152 + 56 * i, 270);
+        lift();
+        wait(500);
+        CHECK(ui_is_open(&ui_RelaxFiveThingsScreen) && things_found() == i);
+        name_a_thing(152 + 56 * i, 270);
+        wait(500);
+        CHECK(things_found() == i + 1);
+    }
     SWIPE_RIGHT();
     CHECK(ui_is_open(&LIST) && !ui_Relax_is_running());
     ui_open_now(&ui_WelcomeScreen);

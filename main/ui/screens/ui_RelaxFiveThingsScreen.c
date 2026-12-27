@@ -38,6 +38,8 @@ static const uint8_t DOT[DOTS][DOTS] = {
 static lv_obj_t * s_screen, * s_text, * s_hint;  /* The hint only from start on */
 static lv_obj_t * s_parts[THINGS];
 static int s_found;
+static bool s_finger_down;  /* At the last tick */
+static bool s_slid_here;    /* This touch began on RelaxControls, and slid off to cancel. It is not a thing */
 
 static void draw_dots(lv_event_t * e)
 {
@@ -112,10 +114,16 @@ static void add_part(int i)
     sweep(part, set_empty);
 }
 
+static void on_press(lv_event_t * e)
+{
+    LV_UNUSED(e);
+    s_slid_here = s_finger_down;
+}
+
 static void on_tap(lv_event_t * e)
 {
     LV_UNUSED(e);
-    if(s_found == THINGS) return;
+    if(s_found == THINGS || s_slid_here) return;
 
     sweep(s_parts[s_found], set_full);
     if(++s_found < THINGS) return;
@@ -142,12 +150,20 @@ static void start(void)
     UI_NAME(s_hint, "TapHint");
 }
 
+static void tick(uint32_t ms)
+{
+    LV_UNUSED(ms);
+    s_finger_down = lv_indev_get_next(NULL)->proc.state == LV_INDEV_STATE_PRESSED;
+}
+
 static void create(lv_obj_t * screen)
 {
     s_screen = screen;
     s_found = 0;
+    s_finger_down = false;
     UI_NAME(screen, "Background");
     /* Touches reach it only in the active phase. A swipe is not a tap */
+    lv_obj_add_event_cb(screen, on_press, LV_EVENT_PRESSED, NULL);
     lv_obj_add_event_cb(screen, on_tap, LV_EVENT_CLICKED, NULL);
 
     /* Figma 55:270 */
@@ -170,7 +186,7 @@ static void create(lv_obj_t * screen)
     UI_NAME(s_text, "Instruction");
 
     /* The text stays, so the active phase begins at once. It waits for as long as the user needs */
-    ui_Relax_begin(screen, &(ui_relax_activity_t){ .instruction = NULL, .start = start, .waits = true });
+    ui_Relax_begin(screen, &(ui_relax_activity_t){ .instruction = NULL, .start = start, .tick = tick, .waits = true });
 }
 
 const ui_screen_t ui_RelaxFiveThingsScreen = {
