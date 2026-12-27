@@ -391,10 +391,10 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 | Resume | Remembers song, position, shuffle and repeat after a restart, and starts paused |
 | End of list | Stops unless repeat is on |
 | Sound | Bass, mid and treble, plus a volume cap to protect the speaker |
-| Sleep timer | Stops the music when the timer ends |
+| Sleep timer | The timer can stop the music instead of ringing, after a time or at the end of the song. See the timer below |
 
 - The player is `main/include/PlayerService.h`: it publishes `EVENT_PLAYER` and takes commands from any task. The sound
-  settings and the sleep timer are not part of it.
+  settings are not part of it, and of the sleep timer only stopping after a song.
 - A song that cannot be played is skipped with a message, and after 5 in a row the music stops. When the card is removed
   it stops with a message, and a card that is put in is mounted and scanned again, once nothing has a file open any
   more.
@@ -457,6 +457,16 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 - **Timer:** countdown with quick presets (1, 5, 10, 25 minutes) and custom time, pause and cancel. It keeps running
   while other screens are open and shares the alarm's ringing screen. A mark on now playing leads back to it. For at least
   10 minutes after it rang, that mark and `TimerRunningScreen` offer to run it again.
+- **Sleep timer:** the same timer with another end, so there is one or the other. While music or the radio plays,
+  `TimerSetScreen` has a button "Stop music" to `SleepTimerScreen`: 15, 30 or 60 minutes, a custom time, or the end of the
+  song that plays. The sound fades out over the last 20 seconds, so it is silent when the time is up, and then pauses. The
+  next time it is as loud as before: the fade is not in the volume setting, so nothing can keep the quiet one. A double
+  press then goes on with the same music or station. Nothing rings and the screen stays dark.
+- For the end of the song, that is whichever song plays by then, and the player waits at the start of the next one. It can
+  be cancelled but not paused. The radio has no songs that end, and starting it cancels this. A song whose length is not
+  known stops at its end without fading.
+- An alarm is as loud as ever during the fade and after it. If the sleep timer ends while something rings, the music stays
+  off afterwards.
 - **Limits:** alarms and timers cannot ring when the slide switch is off or the battery is flat.
 
 `main/include/AlarmService.h` describes how screens set alarms and the timer, and stop or snooze what rings.

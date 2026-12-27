@@ -1,4 +1,5 @@
-/* Figma 58753:658 and 58753:669. Once the timer has rung it says "0:00", with Close and Again, which is not in Figma */
+/* Figma 58753:658 and 58753:669. Not in Figma: once the timer has rung it says "0:00", with Close and Again, and a sleep
+ * timer says that the music stops. While that waits for the end of a song, Cancel is the only button */
 #include <string.h>
 
 #include "../ui.h"
@@ -8,6 +9,8 @@
 #define RING_WIDTH 14
 /* Degrees that a round end takes up. Figma has it inside the angle, and LVGL adds it */
 #define ROUND_END  2
+#define CANCEL_X   62
+#define BUTTON_WIDTH 112
 #define TOO_EARLY_MS 500  /* A tap this soon after RingingScreen went was a second one on its Stop */
 
 /* Valid only while the screen is open */
@@ -39,17 +42,26 @@ static void show_ring(void)
     if(lv_arc_get_angle_end(s_ring) != end) lv_arc_set_end_angle(s_ring, end);
 }
 
+/* The button that this label is on */
+static lv_obj_t * button_of(lv_obj_t * label)
+{
+    return lv_obj_get_parent(lv_obj_get_parent(label));
+}
+
 static void show(void)
 {
     char text[32];
     show_ring();
-    ui_format_time_left(text, sizeof(text), s_timer.left_ms);
+    ui_format_timer(text, sizeof(text), &s_timer);
     set_text(s_time, text);
 
     const bool paused = s_timer.state == UI_TIMER_PAUSED;
     const bool over = s_timer.state == UI_TIMER_FINISHED || s_timer.state == UI_TIMER_NONE;
     if(paused) {
         lv_snprintf(text, sizeof(text), "Paused");
+    }
+    else if(!over && s_timer.end != UI_TIMER_RINGS) {
+        lv_snprintf(text, sizeof(text), s_timer.end == UI_TIMER_STOPS_MUSIC ? "until the music stops" : "until this song ends");
     }
     else if(s_timer.seconds == 0) {
         text[0] = '\0';
@@ -64,6 +76,14 @@ static void show(void)
     }
     set_text(s_cancel, over ? "Close" : "Cancel");
     set_text(s_main, over ? "Again" : paused ? "Resume" : "Pause");
+
+    /* The end of a song cannot be put off */
+    const bool alone = !over && s_timer.end == UI_TIMER_STOPS_AFTER_SONG;
+    lv_obj_t * main_button = button_of(s_main);
+    if(lv_obj_has_flag(main_button, LV_OBJ_FLAG_HIDDEN) == alone) return;
+    if(alone) lv_obj_add_flag(main_button, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_clear_flag(main_button, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_x(button_of(s_cancel), alone ? (LV_HOR_RES - BUTTON_WIDTH) / 2 : CANCEL_X);
 }
 
 /* The screen may be closed when this returns */
@@ -146,7 +166,7 @@ static lv_obj_t * add_button(lv_obj_t * screen, lv_coord_t x, lv_color_t color, 
     lv_obj_remove_style_all(button);
     lv_obj_clear_flag(button, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_pos(button, x, 216);
-    lv_obj_set_size(button, 112, 48);
+    lv_obj_set_size(button, BUTTON_WIDTH, 48);
     lv_obj_set_style_radius(button, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(button, color, 0);
     lv_obj_set_style_bg_color(button, pressed, LV_STATE_PRESSED);
@@ -154,7 +174,7 @@ static lv_obj_t * add_button(lv_obj_t * screen, lv_coord_t x, lv_color_t color, 
     lv_obj_add_event_cb(button, clicked, LV_EVENT_CLICKED, NULL);
     UI_NAME(button, layer);
     LV_UNUSED(layer);
-    return add_text(button, &ui_style_text_key, 0, 12, 112, 24, label_layer);
+    return add_text(button, &ui_style_text_key, 0, 12, BUTTON_WIDTH, 24, label_layer);
 }
 
 static void create(lv_obj_t * screen)
@@ -194,7 +214,7 @@ static void create(lv_obj_t * screen)
     lv_obj_set_style_text_font(s_caption, &ui_font_mogra_19, 0);
 
     /* Figma 58753:665 to 58753:668 */
-    s_cancel = add_button(screen, 62, ui_colors.accent_soft, ui_colors.accent_mid, on_cancel, "CancelButton",
+    s_cancel = add_button(screen, CANCEL_X, ui_colors.accent_soft, ui_colors.accent_mid, on_cancel, "CancelButton",
                           "CancelLabel");
     s_main = add_button(screen, 186, ui_colors.text_blue, ui_colors.accent, on_main, "MainButton", "MainLabel");
     lv_obj_set_style_text_color(s_main, ui_colors.background, 0);

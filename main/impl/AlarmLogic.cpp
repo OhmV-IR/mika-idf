@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <sstream>
+#include <utility>
 
 using std::chrono::steady_clock;
 using std::chrono::sys_days;
@@ -142,18 +143,42 @@ std::vector<Alarm> AlarmLogic::List() const {
     return list;
 }
 
-bool AlarmLogic::StartTimer(uint32_t seconds, Time now) {
+bool AlarmLogic::StartTimer(uint32_t seconds, Time now, TimerEnd end) {
     if (seconds == 0 || seconds > TIMER_LONGEST_SECONDS) {
         return false;
     }
     timer_state = TIMER_RUNNING;
     timer_seconds = seconds;
     timer_until = now + std::chrono::seconds(seconds);
+    timer_end = end;
     return true;
 }
 
+void AlarmLogic::StartSongTimer(uint32_t seconds, uint32_t left) {
+    timer_state = TIMER_RUNNING;
+    timer_end = TIMER_STOPS_AFTER_SONG;
+    SetSong(seconds, left);
+}
+
+void AlarmLogic::SetSong(uint32_t seconds, uint32_t left) {
+    if (FollowsSong()) {
+        timer_seconds = seconds;
+        timer_left = std::chrono::seconds(left);
+    }
+}
+
+void AlarmLogic::EndSong() {
+    if (FollowsSong()) {
+        timer_state = TIMER_IDLE;
+    }
+}
+
+bool AlarmLogic::TakeMusicStop() {
+    return std::exchange(music_stop, false);
+}
+
 void AlarmLogic::PauseTimer(Time now) {
-    if (timer_state == TIMER_RUNNING && now < timer_until) {
+    if (timer_state == TIMER_RUNNING && !FollowsSong() && now < timer_until) {
         timer_state = TIMER_PAUSED;
         timer_left = timer_until - now;
     }
@@ -171,16 +196,16 @@ void AlarmLogic::CancelTimer() {
 }
 
 steady_clock::duration AlarmLogic::TimerLeft(Time now) const {
-    if (timer_state == TIMER_RUNNING) {
+    if (timer_state == TIMER_RUNNING && !FollowsSong()) {
         return std::max(timer_until - now, steady_clock::duration::zero());
     }
-    return timer_state == TIMER_PAUSED ? timer_left : steady_clock::duration::zero();
+    return timer_state == TIMER_PAUSED || FollowsSong() ? timer_left : steady_clock::duration::zero();
 }
 
 TimerEvent AlarmLogic::Timer(Time now) const {
     // Rounded up, so that 0 only shows at the end
     return {timer_state, timer_seconds,
-            static_cast<uint32_t>(std::chrono::ceil<std::chrono::seconds>(TimerLeft(now)).count())};
+            static_cast<uint32_t>(std::chrono::ceil<std::chrono::seconds>(TimerLeft(now)).count()), timer_end};
 }
 
 void AlarmLogic::EndTimer() {
@@ -261,7 +286,10 @@ std::vector<Alarm> AlarmLogic::Update(std::optional<time_t> utc, Time now) {
         time_was_known = true;
     }
 
-    if (timer_state == TIMER_RUNNING && now >= timer_until) {
+    if (timer_state == TIMER_RUNNING && timer_end == TIMER_STOPS_MUSIC && now >= timer_until) {
+        timer_state = TIMER_IDLE;
+        music_stop = true;
+    } else if (timer_state == TIMER_RUNNING && timer_end == TIMER_RINGS && now >= timer_until) {
         timer_state = TIMER_RINGING;
         timer_until = now + ALARM_RINGS_FOR;
         starts++;

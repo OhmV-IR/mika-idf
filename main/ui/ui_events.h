@@ -112,6 +112,18 @@ bool ui_event_timer_start(uint32_t seconds);
 void ui_event_set_timer_custom(int seconds);
 bool ui_event_timer_active(void);
 
+/* The same screen's sleep timer: the same timer, but at its end the music or the radio fades out and stops, and nothing
+ * rings. for_song is for the end of the song that plays, and returns false if none does. */
+typedef enum {
+    UI_SOUND_NONE,
+    UI_SOUND_MUSIC,
+    UI_SOUND_RADIO,
+} ui_sound_t;
+
+ui_sound_t ui_event_sound_on(void);  /* What plays now */
+bool ui_event_sleep_timer_start(uint32_t seconds);
+bool ui_event_sleep_timer_start_for_song(void);
+
 /* The timer, for TimerRunningScreen and the mark on other screens, which ask often. It counts whatever is open. */
 typedef enum {
     UI_TIMER_NONE,
@@ -120,10 +132,17 @@ typedef enum {
     UI_TIMER_FINISHED,  /* It rings, or rang in the last minutes, and can be started again */
 } ui_timer_state_t;
 
+typedef enum {
+    UI_TIMER_RINGS,
+    UI_TIMER_STOPS_MUSIC,
+    UI_TIMER_STOPS_AFTER_SONG,  /* It follows the song, and cannot be paused */
+} ui_timer_end_t;
+
 typedef struct {
     ui_timer_state_t state;
-    uint32_t seconds;  /* How long it was set to */
+    uint32_t seconds;  /* How long it was set to, or the song is. 0 if the song's length is unknown */
     uint32_t left_ms;
+    ui_timer_end_t end;
 } ui_timer_t;
 
 void ui_event_timer_now(ui_timer_t * timer);

@@ -44,11 +44,17 @@ bool ui_event_timer_start(uint32_t seconds);
 void ui_event_set_timer_custom(int seconds);
 bool ui_event_timer_active(void);
 typedef enum { UI_TIMER_NONE, UI_TIMER_RUNNING, UI_TIMER_PAUSED, UI_TIMER_FINISHED } ui_timer_state_t;
+typedef enum { UI_TIMER_RINGS, UI_TIMER_STOPS_MUSIC, UI_TIMER_STOPS_AFTER_SONG } ui_timer_end_t;
 typedef struct {
     ui_timer_state_t state;
     uint32_t seconds;
     uint32_t left_ms;
+    ui_timer_end_t end;
 } ui_timer_t;
+typedef enum { UI_SOUND_NONE, UI_SOUND_MUSIC, UI_SOUND_RADIO } ui_sound_t;
+ui_sound_t ui_event_sound_on(void);
+bool ui_event_sleep_timer_start(uint32_t seconds);
+bool ui_event_sleep_timer_start_for_song(void);
 void ui_event_timer_now(ui_timer_t* timer);
 void ui_event_timer_pause(void);
 void ui_event_timer_resume(void);

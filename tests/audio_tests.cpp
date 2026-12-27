@@ -701,6 +701,47 @@ static void Test_Minimum_Volume() {
     CHECK(speaker.Biggest_Step() < 0.01f);
 }
 
+// A song that the sleep timer fades out
+class Fading final : public Constant {
+    public:
+        Fading() : Constant(LOUDEST, LOUDEST) {}
+        float Fade() override { return part; }
+        float part = 1;
+};
+
+static void Test_Fade() {
+    printf("A source that fades out leaves the volume alone, and an alarm after it is as loud as ever\n");
+    Recorder speaker(true);
+    AudioEngine engine(speaker);
+    engine.SetGain(Audio_Gain(80, false));
+    Fading music;
+    engine.Play(&music);
+    Run(engine, 40);
+    CHECK(Near(speaker.Last(0), Audio_Gain(80, false)));
+    music.part = 0.25f;
+    Run(engine, 40);
+    CHECK(Near(speaker.Last(0), Audio_Gain(80, false) / 4));
+    engine.SetGain(Audio_Gain(40, false));  // The volume still counts
+    Run(engine, 40);
+    CHECK(Near(speaker.Last(0), Audio_Gain(40, false) / 4));
+    engine.SetGain(Audio_Gain(80, false));
+    music.part = 0;
+    Run(engine, 80);
+    CHECK(speaker.Last(0) == 0);
+
+    Insistent alarm;
+    engine.Play(&alarm);  // The music fades out for good first, and is not heard again in that time
+    Run(engine, 4);
+    CHECK(speaker.Last(0) < Audio_Gain(80, false) / 50);
+    Run(engine, 40);
+    CHECK(Near(speaker.Last(0), Audio_Gain(80, false)));
+    music.part = 1;
+    engine.Play(&music);
+    Run(engine, 40);
+    CHECK(Near(speaker.Last(0), Audio_Gain(80, false)));
+    CHECK(speaker.Biggest_Step() < 0.01f);
+}
+
 // The loudest sample of the next second and a bit, which holds a whole group of beeps and its pause. Counts silent frames
 static float Loudest_Of(AlarmSound& sound, size_t* silent = nullptr) {
     float loudest = 0;
@@ -876,6 +917,7 @@ int main() {
     Test_Volume_Limit();
     Test_Dragging();
     Test_Minimum_Volume();
+    Test_Fade();
     Test_Alarm_Sound();
     Test_Start_Failures();
     Test_Service();
