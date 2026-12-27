@@ -4,6 +4,7 @@
 #include "Events.h"
 #include "Messages.h"
 #include "LibraryService.h"
+#include "MoodService.h"
 #include "PlayerService.h"
 #include "Settings.h"
 #include "TodoService.h"
@@ -110,4 +111,8 @@ void ui_event_todo_tick(uint32_t id, bool ticked) {
 
 void ui_event_todo_full(void) {
     Message_Show("List is full", "Hold an item and clear its text to delete it, then add another.");
+}
+
+void ui_event_mood_skip(void) {
+    Mood_Skip();
 }

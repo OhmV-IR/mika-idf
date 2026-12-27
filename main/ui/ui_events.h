@@ -101,6 +101,9 @@ void ui_event_todo_edit(uint32_t id, const char * text);
 void ui_event_todo_tick(uint32_t id, bool ticked);
 void ui_event_todo_full(void);
 
+/* The user does not want to be asked for a mood today. In ui_events.cpp. */
+void ui_event_mood_skip(void);
+
 /* The controls of NowPlayingScreen, which steer the music. In NowPlaying.cpp. */
 typedef enum { UI_REPEAT_OFF, UI_REPEAT_ALL, UI_REPEAT_ONE } ui_repeat_t;
 

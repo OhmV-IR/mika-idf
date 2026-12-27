@@ -145,6 +145,9 @@ static void wait(uint32_t ms)
 
 static void swipe_without_waiting(int x0, int y0, int x1, int y1)
 {
+    /* What a test just added has no place until the next frame is drawn, and nobody can touch it before that */
+    lv_obj_update_layout(lv_scr_act());
+    lv_obj_update_layout(lv_layer_top());
     s_finger.state = LV_INDEV_STATE_PRESSED;
     for(int i = 0; i <= 10; i++) {
         s_finger.point.x = (lv_coord_t)(x0 + (x1 - x0) * i / 10);
@@ -3548,6 +3551,7 @@ static void Every_menu_entry_opens_its_screen_and_swipes_back(void)
         {180, 84, &ui_CoverFlowScreen},
         {270, 84, &ui_ToDoScreen},
         {90, 174, &ui_SettingsScreen},
+        {180, 174, &ui_MoodIntroScreen},
     };
     ui_AppMenu_button();
     wait(600);
@@ -3593,11 +3597,87 @@ static void The_menu_has_a_second_page_when_one_is_not_enough(void)
     ui_AppMenu_set_entries(NULL, 0);
     ui_AppMenu_button();
     wait(600);
-    SWIPE_LEFT();  /* Four features fit on one page */
+    SWIPE_LEFT();  /* Those that exist fit on one page */
     wait(600);
     CHECK(ui_is_open(&ui_AppMenuScreen));
     ui_AppMenu_button();
     wait(600);
+}
+
+/* ---- MoodIntroScreen ---- */
+static void The_mood_question_starts_and_is_put_off(void)
+{
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_sim_asked.mood_skips = 0;
+
+    /* A tap just after it appeared was meant for what was there before */
+    ui_open_now(&ui_MoodAskedScreen);
+    wait(100);
+    TAP(180, 272);
+    CHECK(ui_is_open(&ui_MoodAskedScreen) && ui_sim_asked.mood_skips == 0);
+    wait(600);
+    TAP(180, 272);  /* Not today */
+    wait(600);
+    CHECK(ui_is_open(&ui_NowPlayingScreen) && ui_sim_asked.mood_skips == 1);
+
+    /* So does a swipe right, and no other swipe */
+    ui_open(&ui_MoodAskedScreen);
+    wait(1000);
+    SWIPE_LEFT();
+    CHECK(ui_is_open(&ui_MoodAskedScreen) && ui_sim_asked.mood_skips == 1);
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_NowPlayingScreen) && ui_sim_asked.mood_skips == 2);
+
+    /* A tap on the button's edge is still for the button, and one anywhere else starts */
+    ui_open(&ui_MoodAskedScreen);
+    wait(1000);
+    TAP(180, 298);
+    wait(600);
+    CHECK(ui_is_open(&ui_NowPlayingScreen) && ui_sim_asked.mood_skips == 3);
+    static const int START_Y[] = {320, 180, 70};
+    for(size_t i = 0; i < sizeof(START_Y) / sizeof(START_Y[0]); i++) {
+        ui_open(&ui_MoodAskedScreen);
+        wait(1000);
+        TAP(180, START_Y[i]);
+        wait(600);
+        CHECK(ui_is_open(&ui_MoodPickerScreen));
+        SWIPE_RIGHT();
+        CHECK(ui_is_open(&ui_MoodAskedScreen));
+        SWIPE_RIGHT();
+        CHECK(ui_is_open(&ui_NowPlayingScreen));
+    }
+}
+
+static void The_mood_intro_leads_to_the_chart_once_there_is_one(void)
+{
+    ui_sim_asked.mood_skips = 0;
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_MoodIntroScreen_set_history(true);  /* Does nothing while it is closed */
+
+    ui_open(&ui_MoodIntroScreen);
+    wait(600);
+    TAP(180, 272);  /* No button there */
+    wait(600);
+    CHECK(ui_is_open(&ui_MoodPickerScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_MoodIntroScreen));
+
+    ui_MoodIntroScreen_set_history(true);
+    ui_MoodIntroScreen_set_history(true);
+    TAP(180, 272);
+    wait(600);
+    CHECK(ui_is_open(&ui_MoodChartScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_MoodIntroScreen));
+
+    ui_MoodIntroScreen_set_history(true);
+    ui_MoodIntroScreen_set_history(false);  /* The moods were cleared */
+    TAP(180, 272);
+    wait(600);
+    CHECK(ui_is_open(&ui_MoodPickerScreen));
+    SWIPE_RIGHT();
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_NowPlayingScreen) && ui_sim_asked.mood_skips == 0);  /* The user opened it, so nothing is put off */
 }
 
 static void Opening_and_closing_200_times_loses_no_memory(void)
@@ -5237,6 +5317,8 @@ int main(void)
     RUN(The_button_under_a_resting_finger_presses_nothing);
     RUN(Every_menu_entry_opens_its_screen_and_swipes_back);
     RUN(The_menu_has_a_second_page_when_one_is_not_enough);
+    RUN(The_mood_question_starts_and_is_put_off);
+    RUN(The_mood_intro_leads_to_the_chart_once_there_is_one);
     RUN(Opening_and_closing_200_times_loses_no_memory);
     RUN(Only_one_screen_and_overlay_ever_existed);
     RUN(Only_leaks_count_as_leaks);  /* Last, because it leaks */

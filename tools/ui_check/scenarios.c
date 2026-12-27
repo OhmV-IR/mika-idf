@@ -59,6 +59,7 @@ void ui_event_set_treble(int decibels) { ui_sim_asked.treble = decibels; }
 void ui_event_reset_tone(void) { ui_sim_asked.tone_resets++; }
 void ui_event_measure_storage(void) { ui_sim_asked.measured++; }
 void ui_event_play_playlist(uint32_t playlist) { ui_sim_asked.playlist_plays++; ui_sim_asked.playlist = playlist; }
+void ui_event_mood_skip(void) { ui_sim_asked.mood_skips++; }
 void ui_event_factory_reset(void) { ui_sim_asked.resets++; }
 /* The clock, at the time of the Figma frames of ClockSettingsScreen */
 ui_date_time_t ui_sim_clock = { 2026, 12, 26, 14, 41 };
@@ -903,7 +904,7 @@ static const ui_menu_entry_t PLANNED[] = {
     { "Alarm", "AlarmEntry", &ui_img_menu_alarm, &ui_ClockScreen },
     { "Timer", "TimerEntry", &ui_img_menu_timer, &ui_ClockScreen },
     { "Settings", "SettingsEntry", &ui_img_menu_settings, &ui_SettingsScreen },
-    { "Mood", "MoodEntry", &ui_img_menu_mood, &ui_ClockScreen },
+    { "Mood", "MoodEntry", &ui_img_menu_mood, &ui_MoodIntroScreen },
     { "Messages", "MessagesEntry", &ui_img_menu_messages, &ui_ClockScreen },
     { "Relax", "RelaxEntry", &ui_img_menu_relax, &ui_ClockScreen },
     { "Colours", "ColoursEntry", &ui_img_menu_colours, &ui_ClockScreen },
@@ -918,6 +919,17 @@ static lv_obj_t * menu(const ui_screen_t * page, const ui_menu_entry_t * entries
 static lv_obj_t * menu_page_1(void) { return menu(&ui_AppMenuScreen, PLANNED, 13); }
 static lv_obj_t * menu_page_2(void) { return menu(&ui_AppMenuPage2, PLANNED, 13); }
 static lv_obj_t * menu_present(void) { return menu(&ui_AppMenuScreen, NULL, 0); }  /* The features that exist */
+
+/* ---- MoodIntroScreen ---- */
+static lv_obj_t * mood_intro(void) { return open(&ui_MoodIntroScreen); }
+static lv_obj_t * mood_asked(void) { return open(&ui_MoodAskedScreen); }
+
+static lv_obj_t * mood_from_menu(void)
+{
+    lv_obj_t * screen = open(&ui_MoodIntroScreen);
+    ui_MoodIntroScreen_set_history(true);
+    return screen;
+}
 
 /* ---- PlaylistsScreen ----
  * The first is in Figma, with its three names */
@@ -1050,6 +1062,9 @@ const ui_scenario_t ui_scenarios[] = {
     { "AppMenuScreen", "page-1", menu_page_1 },
     { "AppMenuScreen", "page-2", menu_page_2 },
     { "AppMenuScreen", "present", menu_present },  /* Not in Figma: only what exists */
+    { "MoodIntroScreen", "default", mood_intro },
+    { "MoodIntroScreen", "asked", mood_asked },
+    { "MoodIntroScreen", "from-menu", mood_from_menu },
     { "PlaylistsScreen", "default", playlists_default },
     { "PlaylistsScreen", "marked", playlists_marked },
     { "PlaylistsScreen", "long", playlists_long },

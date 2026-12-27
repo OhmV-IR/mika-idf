@@ -152,6 +152,7 @@ inline TextSetting SETTING_ZONE_FOUND("zone_found", "", 64);
 
 // The time of day as 19:41 instead of 7:41 PM. It changes only how times are shown and picked
 inline BoolSetting SETTING_HOUR_24("hour_24", false);
+inline BoolSetting SETTING_ASK_MOOD("ask_mood", true);  // Whether the device asks for a mood by itself
 
 // ---------------------------------------
 

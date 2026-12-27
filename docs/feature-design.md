@@ -60,6 +60,7 @@ Services do the work and publish events; screens show state and send commands. O
 | Input | Button and gestures |
 | Display | Brightness, idle timer, screensaver |
 | Clock | Time, time zone, alarms, timer |
+| Mood | When to ask for a mood, and which day was asked |
 | Settings | Saved preferences, written a few seconds after the last change |
 | System | How full the storage is, and the factory reset |
 
@@ -498,8 +499,12 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 
 - Asks once a day: the first time the screen wakes after 18:00 local time, `MoodIntroScreen` opens. It never interrupts
   typing, uploading or ringing, and never asks while the time is unknown. When it could not ask, it tries at the next wake.
-- "Not today", or a swipe right, skips the day. It does not ask again until the next day. "Ask my mood" on
-  `MessagesSettingsScreen` turns the question off, and the app menu still opens it.
+- "Not today", or a swipe right, skips the day it asked, also after midnight. The next evening it asks again. "Ask my mood"
+  on `MessagesSettingsScreen` turns the question off, and the app menu still opens it.
+- The switching on of the device is no wake, but a dimmed screen that lights up is. While uploads are on, they count as
+  uploading. A message or the low battery screen is not interrupted either, nor are the mood screens themselves.
+- `main/include/MoodService.h` decides this and keeps the day that was asked or skipped, in `mood.txt`. When the question
+  opens, that day counts as asked, also if the user leaves it some other way.
 - One mood for each local day: sad, neutral or happy. Only today's can be changed, also after "Not today". A tap on a
   face saves it, the mascot reacts, and then the chart opens.
 - A year of days is kept, only on the device, in the storage partition. "Clear moods" erases all after a confirmation.
