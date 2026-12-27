@@ -1,0 +1,63 @@
+name: Tests
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# The checks that need no ESP-IDF. tools/ci/ci.sh has what each one does, and the Jenkinsfile runs the same ones.
+jobs:
+  unit-tests:
+    name: PC tests
+    # Branches in this repository are already checked on push, so only check pull requests from forks.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash tools/ci/ci.sh unit-tests
+
+  ui-check:
+    name: UI check
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      # The UI is built 32-bit, so that LVGL uses its heap as on the ESP32
+      - name: Install 32-bit GCC and Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-multilib ninja-build
+
+      - run: bash tools/ci/ci.sh ui-check
+
+      # Has side_by_side.png of every screen that was compared
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: ui-check
+          path: tools/ui_check/out
+
+  bench-selftest:
+    name: Bench tool self-test
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash tools/ci/ci.sh bench-selftest
+
+  fonts:
+    name: Generated fonts
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash tools/ci/ci.sh fonts

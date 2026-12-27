@@ -1,7 +1,8 @@
 /**
  * The home screen: the song that the music player is on, with its controls and a progress bar to drag. Without a card or
  * without songs, it says so instead. While the radio is what was played last, it shows the station: its widgets take the
- * place of all those of the music, and the other way round. Small battery and Wi-Fi icons are at the top left.
+ * place of all those of the music, and the other way round. Small battery and Wi-Fi icons are at the top left, and a mark
+ * while there is a timer at the top right.
  */
 #include <string.h>
 
@@ -30,6 +31,12 @@
 
 #define BATTERY_LOW    20  /* Percent */
 
+/* The timer's mark, beside the bottom of the cover or of the radio's picture, which has the song right below it. Leaves
+ * room for UnreadMark (Figma 58773:867), which goes above it and to its right */
+#define MARK_X         222
+#define MARK_Y         92
+#define MARK_RADIO_Y   89
+
 #define DOTS           3    /* While the radio connects */
 #define DOT_SIZE       10
 #define DOT_PITCH      22
@@ -39,6 +46,7 @@
 static lv_obj_t * s_screen;
 static lv_obj_t * s_battery;
 static lv_obj_t * s_wifi;
+static lv_obj_t * s_timer_mark;
 
 /* Valid only while it shows the music */
 static lv_obj_t * s_title_box;
@@ -431,6 +439,8 @@ static void show_parts(void)
     }
     for(size_t i = 0; i < sizeof(s_decoration) / sizeof(s_decoration[0]); i++) set_hidden(s_decoration[i], !ready);
     for(size_t i = 0; i < sizeof(s_problem) / sizeof(s_problem[0]); i++) set_hidden(s_problem[i], ready);
+    if(ready) lv_obj_set_pos(s_timer_mark, MARK_X, MARK_Y);
+    else lv_obj_set_pos(s_timer_mark, 122, 28);  /* Above the title of the problem */
 }
 
 static void show_problem(ui_music_t music)
@@ -480,11 +490,16 @@ static lv_obj_t * add_waveform(void)
     return waveform;
 }
 
-/* Not in Figma */
-static void add_status_icons(void)
+/* What both the music and the radio have */
+static void add_status(void)
 {
+    /* Not in Figma */
     s_wifi = add_drawing(s_screen, 86, 59, 19, 14, draw_wifi);
     s_battery = add_drawing(s_screen, 110, 61, 20, 10, draw_battery);
+
+    /* Figma has the mark, 58753:680, but not on this screen's frames */
+    s_timer_mark = ui_TimerMark_create(s_screen);
+    lv_obj_set_pos(s_timer_mark, MARK_X, s_is_radio ? MARK_RADIO_Y : MARK_Y);
 }
 
 static void clear(void)
@@ -567,7 +582,7 @@ static void show_music(void)
     s_problem[0] = add_centred_text(screen, &ui_style_text_title, 40, 76, 280, 34);
     s_problem[1] = add_image(screen, &ui_img_mascot4, 135, 116);
     s_problem[2] = add_centred_text(screen, &ui_style_text_body, 40, 226, 280, 54);
-    add_status_icons();
+    add_status();
 
     s_music = UI_MUSIC_READY;
     s_chosen = false;
@@ -748,7 +763,7 @@ static void show_radio(ui_radio_state_t state)
 
     lv_obj_t * mascot[3];
     add_mascot(mascot);
-    add_status_icons();
+    add_status();
 }
 
 void ui_NowPlayingScreen_set_radio(const ui_radio_t * radio)

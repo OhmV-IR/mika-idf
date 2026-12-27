@@ -13,7 +13,7 @@
  *
  * While something rings, the service plays its sound (AlarmSound.h), wakes the screen and keeps it on, and pauses the
  * music or the radio, which it starts again afterwards. It stops by itself after 10 minutes. Snoozed alarms ring again
- * after 9 minutes. Showing it, and reacting to touch and button, is up to the screens: the device button is meant to call
+ * after 9 minutes. RingingScreen shows it (see Update_Ringing in UiTask.cpp), and any press of the device button calls
  * Ringing_Snooze, which snoozes an alarm and stops the timer.
  *
  * Alarms are kept over restarts and need the time of day, see ClockService.h. One whose time passed while the device was
@@ -23,6 +23,7 @@
  * All functions are quick and safe from any task, but not from an interrupt or the constructor of a global variable.
  */
 #pragma once
+#include <chrono>
 #include <cstdint>
 #include <vector>
 
@@ -45,8 +46,9 @@ AlarmResult Alarm_Delete(uint32_t id);
 bool Timer_Start(uint32_t seconds);
 void Timer_Pause();
 void Timer_Resume();
-void Timer_Cancel();
-TimerEvent Timer_Status();
+void Timer_Cancel();  // Also ends the offer to start one that rang again, which is TIMER_FINISHED
+// `left`, if given, gets what is left more precisely than whole seconds
+TimerEvent Timer_Status(std::chrono::milliseconds* left = nullptr);
 
 void Ringing_Stop();    // All that rings
 void Ringing_Snooze();  // Ringing alarms come back later. A ringing timer just stops

@@ -193,8 +193,10 @@ static void Alarm_Run() {
     while (true) {
         Event event;
         if (s_inbox.Receive(&event, TICK_MS) && event.type == EVENT_LOW_BATTERY && event.low_battery.shutting_down) {
-            // The shutdown stops the sound and closes down, so the ringing ends here for good
+            // The shutdown stops the sound and closes down, so the ringing ends here for good. Say so, or the screen
+            // that shows it would stay over the good night
             Audio_StopIf(s_sound);
+            Publish(Alarm_List(), {}, Timer_Status());
             return;
         }
         Step();
@@ -273,9 +275,13 @@ void Timer_Cancel() {
     });
 }
 
-TimerEvent Timer_Status() {
+TimerEvent Timer_Status(std::chrono::milliseconds* left) {
     std::lock_guard<std::mutex> lock(s_mutex);
-    return s_logic.Timer(steady_clock::now());
+    const steady_clock::time_point now = steady_clock::now();
+    if (left) {
+        *left = std::chrono::ceil<std::chrono::milliseconds>(s_logic.TimerLeft(now));
+    }
+    return s_logic.Timer(now);
 }
 
 void Ringing_Stop() {

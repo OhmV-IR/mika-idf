@@ -137,7 +137,7 @@ static void wait(uint32_t ms)
         const uint32_t screens = lv_disp_get_default()->screen_cnt - 3;
         const uint32_t overlays = lv_obj_get_child_cnt(lv_layer_top()) -
                                   (ui_is_open(&ui_MessageDialog) || ui_is_open(&ui_LowBatteryScreen)) -  /* Messages */
-                                  ui_is_open(&ui_Screensaver);
+                                  ui_is_open(&ui_Screensaver) - ui_is_open(&ui_RingingScreen);
         s_most_screens = LV_MAX(s_most_screens, screens);
         s_most_overlays = LV_MAX(s_most_overlays, overlays);
     }
@@ -3578,6 +3578,484 @@ static bool open_and_close(int times, const ui_screen_t * extra)
     return passed;
 }
 
+/* ---- The timer ---- */
+/* TimerSetScreen as the menu would leave it, without a timer: with home to go back to */
+static void open_timer(uint32_t custom)
+{
+    ui_sim_timer_set(UI_TIMER_NONE, 0, 0);
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_screen_forget_history();
+    ui_TimerSetScreen_set_custom(custom);
+    ui_open(&ui_TimerSetScreen);
+    wait(500);
+    CHECK(ui_is_open(&ui_TimerSetScreen));
+}
+
+#define TAP_CUSTOM() tap_at(180, 254)
+
+/* The time at the top of the screens that ask for a custom one. The first label, as on the date screens */
+static bool timer_at_the_top(const char * time)
+{
+    return strcmp(lv_label_get_text(lv_obj_get_child(lv_obj_get_child(lv_scr_act(), 0), 0)), time) == 0;
+}
+
+static void Quick_timers_start_at_once(void)
+{
+    static const struct { int x, y; uint32_t seconds; } PRESETS[] = {
+        { 113, 114, 60 }, { 247, 114, 300 }, { 113, 182, 600 }, { 247, 182, 1500 },
+    };
+    for(size_t i = 0; i < sizeof(PRESETS) / sizeof(PRESETS[0]); i++) {
+        open_timer(900);
+        tap_at(PRESETS[i].x, PRESETS[i].y);
+        CHECK(ui_sim_asked.timer_starts == 1 && ui_sim_asked.timer_seconds == PRESETS[i].seconds);
+        CHECK(ui_is_open(&ui_TimerRunningScreen));
+        CHECK(ui_sim_asked.timer_custom == 0);  /* Not a custom time */
+    }
+
+    open_timer(900);
+    swipe(60, 114, 300, 114);  /* Back, from on top of the buttons */
+    CHECK(ui_is_open(&ui_NowPlayingScreen) && ui_sim_asked.timer_starts == 0);
+
+    /* One that cannot be started leaves the screen */
+    ui_sim_timer_refused = true;
+    open_timer(900);
+    tap_at(113, 114);
+    CHECK(ui_sim_asked.timer_starts == 1 && ui_is_open(&ui_TimerSetScreen));
+    ui_sim_timer_refused = false;
+}
+
+static void A_custom_timer_is_asked_for_and_remembered(void)
+{
+    open_timer(900);
+    TAP_CUSTOM();
+    CHECK(ui_is_open(&ui_TimerHoursScreen) && timer_at_the_top("0:15:00"));
+    tap(245, 185);  /* 1 hour */
+    wait(1000);
+    tap_the_box();
+    CHECK(ui_is_open(&ui_TimerMinutesScreen));
+    tap(300, 185);  /* 2 more minutes */
+    wait(1000);
+    swipe(280, 80, 80, 80);  /* On, from above the numbers */
+    CHECK(ui_is_open(&ui_TimerSecondsScreen));
+    tap(115, 185);  /* The second before 0 */
+    wait(1000);
+    CHECK(timer_at_the_top("1:17:59") && ui_sim_asked.timer_starts == 0);
+
+    /* Each step keeps its number when going back and on again */
+    swipe(80, 60, 280, 60);
+    CHECK(ui_is_open(&ui_TimerMinutesScreen) && timer_at_the_top("1:17:59"));
+    swipe(80, 60, 280, 60);
+    CHECK(ui_is_open(&ui_TimerHoursScreen) && timer_at_the_top("1:17:59"));
+    tap_the_box();
+    tap_the_box();
+    tap_the_box();
+    CHECK(ui_sim_asked.timer_starts == 1 && ui_sim_asked.timer_seconds == 3600 + 17 * 60 + 59);
+    CHECK(ui_sim_asked.timer_custom == 3600 + 17 * 60 + 59 && ui_is_open(&ui_TimerRunningScreen));
+    SWIPE_RIGHT();  /* Home, and not back to the seconds */
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+
+    /* It is offered next time, and going back keeps nothing */
+    ui_event_timer_cancel();
+    ui_open(&ui_TimerSetScreen);
+    wait(500);
+    TAP_CUSTOM();
+    CHECK(timer_at_the_top("1:17:59"));
+    tap(245, 185);
+    wait(1000);
+    swipe(80, 60, 280, 60);
+    CHECK(ui_is_open(&ui_TimerSetScreen));
+    TAP_CUSTOM();
+    CHECK(timer_at_the_top("1:17:59") && ui_sim_asked.timer_starts == 1);
+}
+
+static void A_custom_timer_is_from_5_seconds_to_24_hours(void)
+{
+    /* The seconds of less than a minute start at 5, after which comes 5 again */
+    open_timer(5);
+    TAP_CUSTOM();
+    tap_the_box();
+    tap_the_box();
+    CHECK(timer_at_the_top("0:00:05"));
+    tap(115, 185);
+    wait(1000);
+    CHECK(timer_at_the_top("0:00:59"));
+    tap(245, 185);
+    wait(1000);
+    CHECK(timer_at_the_top("0:00:05"));
+    tap_the_box();
+    CHECK(ui_sim_asked.timer_seconds == 5);
+
+    /* Also after taking the last minute away */
+    open_timer(62);
+    TAP_CUSTOM();
+    tap_the_box();
+    tap(115, 185);  /* No minutes */
+    wait(1000);
+    tap_the_box();
+    CHECK(timer_at_the_top("0:00:05"));
+    tap_the_box();
+    CHECK(ui_sim_asked.timer_seconds == 5);
+
+    /* 24 hours is the end: there are no minutes and seconds to ask for */
+    open_timer(24 * 60 * 60 - 1);
+    TAP_CUSTOM();
+    CHECK(timer_at_the_top("23:59:59"));
+    tap(245, 185);
+    wait(1000);
+    CHECK(timer_at_the_top("24:00:00"));
+    tap_the_box();
+    CHECK(ui_sim_asked.timer_starts == 1 && ui_sim_asked.timer_seconds == 24 * 60 * 60);
+    CHECK(ui_is_open(&ui_TimerRunningScreen));
+
+    /* And after it come 0 hours again, with the minutes and seconds as they were */
+    ui_event_timer_cancel();
+    wait(500);
+    ui_open(&ui_TimerSetScreen);
+    wait(500);
+    TAP_CUSTOM();
+    CHECK(timer_at_the_top("24:00:00"));
+    tap(245, 185);
+    wait(1000);
+    CHECK(timer_at_the_top("0:00:00"));
+    tap_the_box();
+    tap_the_box();
+    CHECK(ui_is_open(&ui_TimerSecondsScreen) && timer_at_the_top("0:00:05"));
+}
+
+#define TAP_TIMER_CANCEL() tap_at(118, 240)
+#define TAP_TIMER_MAIN()   tap_at(242, 240)
+#define TAP_TIMER_MARK()   tap_at(263, 106)
+
+/* The text of the label in the nth thing on TimerRunningScreen: 2 for the time, 3 for what is below it, and 4 and 5 for
+ * the buttons, whose label is one deeper */
+static const char * running_text(uint32_t n)
+{
+    lv_obj_t * obj = lv_obj_get_child(lv_obj_get_child(lv_scr_act(), (int32_t)n), 0);
+    return lv_label_get_text(n < 4 ? obj : lv_obj_get_child(obj, 0));
+}
+
+static bool running_says(const char * time, const char * caption, const char * cancel, const char * main)
+{
+    if(!ui_is_open(&ui_TimerRunningScreen)) return false;
+    const bool right = !strcmp(running_text(2), time) && !strcmp(running_text(3), caption) &&
+                       !strcmp(running_text(4), cancel) && !strcmp(running_text(5), main);
+    if(!right) printf("    says %s, %s, %s, %s\n", running_text(2), running_text(3), running_text(4), running_text(5));
+    return right;
+}
+
+/* The end of the ring in degrees, or 0 while it is empty */
+static int ring_end(void)
+{
+    lv_obj_t * ring = lv_obj_get_child(lv_scr_act(), 1);
+    return lv_obj_has_flag(ring, LV_OBJ_FLAG_HIDDEN) ? 0 : lv_arc_get_angle_end(ring);
+}
+
+/* The mark is the last thing on NowPlayingScreen. NULL while it is hidden */
+static const char * mark_text(void)
+{
+    lv_obj_t * mark = lv_obj_get_child(lv_scr_act(), -1);
+    return lv_obj_has_flag(mark, LV_OBJ_FLAG_HIDDEN) ? NULL : lv_label_get_text(lv_obj_get_child(mark, 1));
+}
+
+static bool mark_says(const char * time)
+{
+    return ui_is_open(&ui_NowPlayingScreen) && mark_text() && strcmp(mark_text(), time) == 0;
+}
+
+static void The_running_timer_pauses_resumes_and_cancels(void)
+{
+    open_timer(900);
+    tap_at(113, 182);
+    ui_sim_timer_set(UI_TIMER_RUNNING, 600, 384500);
+    wait(100);
+    CHECK(running_says("6:25", "of 10 min", "Cancel", "Pause"));
+    wait(1000);
+    CHECK(running_says("6:24", "of 10 min", "Cancel", "Pause"));
+
+    TAP_TIMER_MAIN();
+    CHECK(ui_sim_timer.state == UI_TIMER_PAUSED);
+    const uint32_t left = ui_sim_timer.left_ms;
+    const char * const time = left > 383000 ? "6:24" : "6:23";
+    CHECK(running_says(time, "Paused", "Cancel", "Resume"));
+    wait(5000);
+    CHECK(ui_sim_timer.left_ms == left && running_says(time, "Paused", "Cancel", "Resume"));
+    TAP_TIMER_MAIN();
+    wait(2000);
+    CHECK(ui_sim_timer.state == UI_TIMER_RUNNING && ui_sim_timer.left_ms < left - 2000);
+    CHECK(running_says(ui_sim_timer.left_ms > 381000 ? "6:22" : "6:21", "of 10 min", "Cancel", "Pause"));
+
+    TAP_TIMER_CANCEL();
+    CHECK(ui_sim_timer.state == UI_TIMER_NONE && ui_is_open(&ui_NowPlayingScreen) && !mark_text());
+    CHECK(ui_sim_asked.timer_starts == 1);
+
+    /* An hour or more, and a paused one can be cancelled too */
+    ui_sim_timer_set(UI_TIMER_PAUSED, 5400, 3984000);
+    ui_open(&ui_TimerRunningScreen);
+    wait(500);
+    CHECK(running_says("1:06:24", "Paused", "Cancel", "Resume"));
+    TAP_TIMER_CANCEL();
+    CHECK(ui_sim_timer.state == UI_TIMER_NONE && ui_is_open(&ui_NowPlayingScreen));
+}
+
+/* The seconds change on time, and the ring moves by a degree or two at a time, whatever the length */
+static void The_running_timer_moves_smoothly(void)
+{
+    static const uint32_t SECONDS[] = { 20, 60, 1500 };
+    for(size_t i = 0; i < sizeof(SECONDS) / sizeof(SECONDS[0]); i++) {
+        open_timer(900);
+        ui_event_timer_start(SECONDS[i]);
+        ui_open_now(&ui_TimerRunningScreen);
+        wait(100);
+        int most = 0, late = 0, before = ring_end();
+        for(int t = 0; t < 15000; t += 10) {
+            wait(10);
+            const int now = ring_end();
+            most = LV_MAX(most, before - now);
+            if(now > before) most = 360;  /* It only drains */
+            before = now;
+            ui_timer_t timer;
+            char text[16];
+            ui_event_timer_now(&timer);
+            ui_format_time_left(text, sizeof(text), timer.left_ms);
+            late = strcmp(running_text(2), text) ? late + 10 : 0;
+            if(late > 50) break;
+        }
+        CHECK(late <= 50 && most <= 2);
+        CHECK(LV_ABS(before - (int)(360 * ui_sim_timer.left_ms / (SECONDS[i] * 1000))) <= 4);
+    }
+}
+
+static void A_timer_goes_on_behind_other_screens_and_its_mark_leads_back(void)
+{
+    ui_sim_timer_set(UI_TIMER_NONE, 0, 0);
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_screen_forget_history();
+    ui_NowPlayingScreen_set(&SONG);
+    wait(200);
+    CHECK(!mark_text());
+    TAP_TIMER_MARK();  /* Nothing is there */
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+
+    ui_open(&ui_TimerSetScreen);
+    wait(500);
+    tap_at(113, 182);
+    ui_sim_timer_set(UI_TIMER_RUNNING, 600, 384900);
+    SWIPE_RIGHT();  /* Home, and not TimerSetScreen, which would lead forward again */
+    CHECK(mark_says("6:25"));
+    wait(3000);
+    CHECK(mark_says("6:22"));
+    TAP_TIMER_MARK();
+    CHECK(running_says("6:21", "of 10 min", "Cancel", "Pause"));
+
+    /* On any other screen it counts too, and the menu's Timer shows it */
+    ui_AppMenu_button();
+    wait(10500);
+    CHECK(ui_is_open(&ui_AppMenuScreen));
+    lift();
+    TAP(180, 174);
+    wait(600);
+    CHECK(ui_is_open(&ui_TimerRunningScreen) && ui_sim_timer.left_ms < 372000);
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_AppMenuScreen));
+    ui_AppMenu_button();
+    wait(600);
+    CHECK(mark_text() != NULL);
+
+    /* Paused, it stays and stands still */
+    ui_event_timer_pause();
+    ui_sim_timer.left_ms = 384000;
+    wait(3000);
+    CHECK(mark_says("6:24"));
+    TAP_TIMER_MARK();
+    CHECK(running_says("6:24", "Paused", "Cancel", "Resume"));
+    SWIPE_RIGHT();
+    ui_event_timer_cancel();
+    wait(200);
+    CHECK(ui_is_open(&ui_NowPlayingScreen) && !mark_text());
+}
+
+/* Where an object is on the screen, with the area around it that takes touches if it has one */
+static lv_area_t touched_area(lv_obj_t * obj)
+{
+    lv_area_t area;
+    lv_obj_get_click_area(obj, &area);
+    return area;
+}
+
+/* Whether the mark covers no label, picture or button of NowPlayingScreen, nor takes the touches of a button */
+static bool mark_is_clear(void)
+{
+    lv_obj_t * screen = lv_scr_act();
+    lv_obj_t * mark = lv_obj_get_child(screen, -1);
+    lv_area_t shown, both;
+    lv_obj_get_coords(mark, &shown);
+    const lv_area_t touched = touched_area(mark);
+    for(int i = 0; i < (int)lv_obj_get_child_cnt(screen) - 1; i++) {
+        lv_obj_t * other = lv_obj_get_child(screen, i);
+        if(lv_obj_has_flag(other, LV_OBJ_FLAG_HIDDEN)) continue;
+        if(_lv_area_intersect(&both, &shown, &other->coords)) return false;
+        const lv_area_t area = touched_area(other);
+        if(lv_obj_has_flag(other, LV_OBJ_FLAG_CLICKABLE) && _lv_area_intersect(&both, &touched, &area)) return false;
+    }
+    return true;
+}
+
+static void The_timer_mark_is_there_with_the_radio_too(void)
+{
+    ui_sim_timer_set(UI_TIMER_NONE, 0, 0);
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_screen_forget_history();
+    ui_radio_t radio = { .station = "Radio Suisse Classique, the station with a long name",
+                         .song = "Orchestre de la Suisse Romande - Symphony No. 9 in D minor, Op. 125" };
+    static const ui_radio_state_t STATES[] = { UI_RADIO_CONNECTING, UI_RADIO_LIVE, UI_RADIO_STOPPED };
+    for(int i = 0; i < 3; i++) {
+        radio.state = STATES[i];
+        ui_event_timer_cancel();
+        ui_NowPlayingScreen_set_radio(&radio);
+        wait(200);
+        CHECK(!mark_text());
+        TAP_TIMER_MARK();  /* Nothing is there */
+        CHECK(ui_is_open(&ui_NowPlayingScreen));
+
+        /* With the longest time, which makes the mark the widest */
+        ui_sim_timer_set(UI_TIMER_PAUSED, 24 * 60 * 60, 24 * 60 * 60 * 1000);
+        wait(200);
+        CHECK(mark_says("24:00:00") && mark_is_clear());
+
+        ui_sim_timer_set(UI_TIMER_RUNNING, 600, 384900);
+        wait(200);
+        CHECK(mark_says("6:25") && mark_is_clear());
+        memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+        TAP_TIMER_MARK();
+        CHECK(ui_is_open(&ui_TimerRunningScreen) && ui_sim_asked.nexts == 0 && ui_sim_asked.plays == 0);
+        SWIPE_RIGHT();
+        ui_NowPlayingScreen_set_radio(&radio);  /* As NowPlaying_Show does when it opens */
+        wait(200);
+        CHECK(ui_is_open(&ui_NowPlayingScreen) && mark_text() != NULL && mark_is_clear());
+        TAP_NEXT();     /* The button below it still works */
+        CHECK(ui_sim_asked.nexts == 1 && ui_is_open(&ui_NowPlayingScreen));
+    }
+
+    /* It stays when the radio or the music takes over. Without music, it is above the title of the problem, and then the
+     * radio has it beside the picture again */
+    ui_now_playing_t now = SONG;
+    ui_NowPlayingScreen_set(&now);
+    wait(50);
+    CHECK(mark_text() != NULL && mark_is_clear());
+    now.music = UI_MUSIC_NO_CARD;
+    ui_NowPlayingScreen_set(&now);
+    wait(50);
+    CHECK(mark_text() != NULL && mark_is_clear());
+    radio.state = UI_RADIO_CONNECTING;
+    ui_NowPlayingScreen_set_radio(&radio);
+    wait(50);
+    CHECK(mark_text() != NULL && mark_is_clear());
+    TAP_TIMER_MARK();
+    CHECK(ui_is_open(&ui_TimerRunningScreen));
+    SWIPE_RIGHT();
+    ui_event_timer_cancel();
+    wait(200);
+}
+
+/* As main/impl does it: the ringing stops the radio, and starts it again afterwards */
+static void A_timer_rings_over_the_radio(void)
+{
+    static const ui_ringing_t timer = { .timer = true, .timer_seconds = 5 }, nothing = { 0 };
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_screen_forget_history();
+    ui_radio_t radio = { .state = UI_RADIO_LIVE, .station = "Radio Paradise", .song = "Miles Davis - So What" };
+    ui_NowPlayingScreen_set_radio(&radio);
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    ui_event_timer_start(5);
+    wait(5200);
+    CHECK(ui_sim_timer.state == UI_TIMER_FINISHED && mark_says("0:00"));
+    ui_RingingScreen_show(&timer);
+    wait(700);
+    static lv_color_t before[H][W];
+    memcpy(before, s_shown, sizeof(before));
+
+    /* What the radio does below does not show, and takes no finger off the Stop button */
+    press(180, 216);
+    radio.state = UI_RADIO_STOPPED;
+    ui_NowPlayingScreen_set_radio(&radio);
+    wait(100);
+    lift();
+    CHECK(ui_sim_asked.ringing_stops == 1 && ui_sim_asked.plays == 0);
+    wait(500);
+    CHECK(ui_is_open(&ui_RingingScreen) && memcmp(before, s_shown, sizeof(before)) == 0);
+    TAP_NEXT();
+    CHECK(ui_sim_asked.nexts == 0);
+
+    ui_RingingScreen_show(&nothing);
+    radio.state = UI_RADIO_CONNECTING;
+    ui_NowPlayingScreen_set_radio(&radio);
+    wait(200);
+    CHECK(READS("Radio Paradise") && READS("Connecting\xE2\x80\xA6") && mark_says("0:00"));
+    radio.state = UI_RADIO_LIVE;
+    ui_NowPlayingScreen_set_radio(&radio);
+    wait(200);
+    CHECK(READS("Miles Davis - So What") && mark_says("0:00") && mark_is_clear());
+    TAP_TIMER_MARK();
+    CHECK(running_says("0:00", "of 5 s", "Close", "Again"));
+    TAP_TIMER_CANCEL();
+    CHECK(ui_is_open(&ui_NowPlayingScreen) && !mark_text());
+}
+
+/* RingingScreen is opened as Update_Ringing in main/impl/UiTask.cpp does */
+static void A_timer_that_rang_can_run_again(void)
+{
+    static const ui_ringing_t timer = { .timer = true, .timer_seconds = 5 }, nothing = { 0 };
+    open_timer(900);
+    ui_event_timer_start(5);
+    ui_open_over(&ui_TimerRunningScreen, &ui_NowPlayingScreen);
+    wait(4500);
+    CHECK(running_says("0:01", "of 5 s", "Cancel", "Pause") && ring_end() > 0);
+    wait(1000);
+    CHECK(ui_sim_timer.state == UI_TIMER_FINISHED);
+    ui_RingingScreen_show(&timer);
+    wait(700);
+    ui_RingingScreen_show(&nothing);
+    TAP_TIMER_MAIN();  /* A second tap on the big Stop button, which was over this one */
+    CHECK(ui_sim_asked.timer_starts == 1);
+    wait(600);
+    CHECK(running_says("0:00", "of 5 s", "Close", "Again") && ring_end() == 0);
+    TAP_TIMER_MAIN();
+    CHECK(ui_sim_asked.timer_starts == 2 && ui_sim_asked.timer_seconds == 5);
+    CHECK(running_says("0:05", "of 5 s", "Cancel", "Pause"));
+
+    /* From now playing, by the mark. Close goes back and takes the mark away */
+    SWIPE_RIGHT();
+    wait(5000);
+    CHECK(mark_says("0:00"));
+    TAP_TIMER_MARK();
+    CHECK(running_says("0:00", "of 5 s", "Close", "Again"));
+    TAP_TIMER_CANCEL();
+    CHECK(ui_sim_timer.state == UI_TIMER_NONE && ui_is_open(&ui_NowPlayingScreen) && !mark_text());
+
+    /* A finished one does not keep the menu's Timer from starting another */
+    ui_sim_timer_set(UI_TIMER_FINISHED, 5, 0);
+    ui_open(&ui_TimerSetScreen);
+    wait(500);
+    CHECK(ui_is_open(&ui_TimerSetScreen));
+
+    /* When it is no longer offered, the screen goes, but closes no overlay instead */
+    ui_open_over(&ui_TimerRunningScreen, &ui_NowPlayingScreen);
+    wait(500);
+    ui_open(&ui_QuickSettingsScreen);
+    wait(500);
+    ui_event_timer_cancel();
+    wait(500);
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&ui_TimerRunningScreen));
+    ui_back();
+    wait(800);
+    CHECK(ui_is_open(&ui_NowPlayingScreen) && !ui_has_overlay());
+}
+
 /* ---- AppMenuScreen ---- */
 static void The_button_opens_the_menu_and_leaves_it_for_home(void)
 {
@@ -3644,7 +4122,8 @@ static void Every_menu_entry_opens_its_screen_and_swipes_back(void)
         {180, 84, &ui_CoverFlowScreen},
         {270, 84, &ui_RadioStationsScreen},
         {90, 174, &ui_ToDoScreen},
-        {180, 174, &ui_SettingsScreen},
+        {180, 174, &ui_TimerSetScreen},
+        {270, 174, &ui_SettingsScreen},
     };
     ui_AppMenu_button();
     wait(600);
@@ -4113,6 +4592,112 @@ static void A_message_stays_above_the_screensaver(void)
     ui_open_now(&ui_WelcomeScreen);
 }
 
+/* ---- RingingScreen ---- */
+static const ui_ringing_t AN_ALARM = { .alarm = true, .hour = 6, .minute = 30 };
+static const ui_ringing_t A_TIMER = { .timer = true, .timer_seconds = 600 };
+static const ui_ringing_t NOTHING = { 0 };
+
+static void The_ringing_screen_covers_everything_and_leaves_it_as_it_was(void)
+{
+    static lv_color_t before[H][W];
+    s_typing_lost = 0;
+    ui_open_now(&ui_SettingsScreen);
+    swipe(180, 280, 180, 150);  /* Scroll the list, which opening it again would not keep */
+    ui_open_now(&TYPING);
+    lv_label_set_text(s_typing, "Blue7");
+    wait(100);
+    memcpy(before, s_shown, sizeof(before));
+
+    ui_RingingScreen_show(&AN_ALARM);
+    wait(700);
+    CHECK(ui_is_open(&ui_RingingScreen) && ui_is_open(&TYPING) && ui_is_open(&ui_SettingsScreen));
+    CHECK(memcmp(before, s_shown, sizeof(before)) != 0);
+    SWIPE_RIGHT();  /* No swipe ends it, goes back or opens quick settings */
+    SWIPE_UP();
+    SWIPE_DOWN();
+    swipe(180, 20, 180, 250);
+    TAP(30, 180);   /* Beside the buttons */
+    CHECK(ui_is_open(&ui_RingingScreen) && !ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&TYPING));
+
+    ui_RingingScreen_show(&NOTHING);
+    ui_RingingScreen_show(&NOTHING);  /* Closing it again changes nothing */
+    wait(100);
+    CHECK(!ui_is_open(&ui_RingingScreen) && s_typing_lost == 0);
+    CHECK(memcmp(before, s_shown, sizeof(before)) == 0);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void The_ringing_buttons_stop_and_snooze(void)
+{
+    ui_open_now(&BUTTON);
+    s_clicks = 0;
+    const int stops = ui_sim_asked.ringing_stops, snoozes = ui_sim_asked.ringing_snoozes;
+
+    ui_RingingScreen_show(&AN_ALARM);
+    wait(100);
+    TAP(180, 160);  /* So soon, the tap was meant for what was there */
+    CHECK(ui_sim_asked.ringing_snoozes == snoozes);
+    wait(600);
+    TAP(180, 160);
+    CHECK(ui_sim_asked.ringing_snoozes == snoozes + 1 && ui_sim_asked.ringing_stops == stops);
+    TAP(180, 258);
+    CHECK(ui_sim_asked.ringing_stops == stops + 1);
+    CHECK(ui_is_open(&ui_RingingScreen));  /* Only what rings no more closes it */
+
+    ui_RingingScreen_show(&A_TIMER);
+    wait(700);
+    TAP(180, 216);
+    CHECK(ui_sim_asked.ringing_stops == stops + 2 && ui_sim_asked.ringing_snoozes == snoozes + 1);
+
+    /* An alarm joins: a finger that was on the timer's button presses nothing */
+    s_finger.point.x = 180;
+    s_finger.point.y = 170;
+    s_finger.state = LV_INDEV_STATE_PRESSED;
+    wait(100);
+    const ui_ringing_t both = { .alarm = true, .timer = true, .hour = 6, .minute = 30, .timer_seconds = 600 };
+    ui_RingingScreen_show(&both);
+    wait(700);
+    lift();
+    wait(100);
+    CHECK(ui_sim_asked.ringing_stops == stops + 2 && ui_sim_asked.ringing_snoozes == snoozes + 1);
+
+    ui_RingingScreen_show(&NOTHING);
+    wait(100);
+    CHECK(s_clicks == 0 && ui_is_open(&BUTTON));
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void Nothing_opens_over_the_ringing_screen(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_RingingScreen_show(&AN_ALARM);
+    lv_obj_t * ringing = lv_obj_get_child(lv_layer_top(), -1);
+    open_message(&QUESTION);
+    CHECK(lv_obj_get_child(lv_layer_top(), -1) == ringing);
+    ui_open(&ui_Screensaver);
+    CHECK(lv_obj_get_child(lv_layer_top(), -1) == ringing);
+    ui_open(&ui_QuickSettingsScreen);
+    wait(700);
+    CHECK(lv_obj_get_child(lv_layer_top(), -1) == ringing);
+    ui_open(&ui_ClockScreen);
+    wait(700);
+    CHECK(lv_obj_get_child(lv_layer_top(), -1) == ringing && ui_is_open(&ui_ClockScreen));
+
+    /* A tap where the message has a button is for the ringing screen */
+    const int stops = ui_sim_asked.ringing_stops;
+    TAP_NO();
+    CHECK(ui_sim_asked.ringing_stops == stops + 1 && ui_is_open(&ui_MessageDialog));
+
+    /* What came meanwhile is there afterwards */
+    ui_close_screensaver();
+    CHECK(ui_is_open(&ui_MessageDialog));
+    ui_RingingScreen_show(&NOTHING);
+    wait(700);
+    TAP_NO();
+    CHECK(!ui_is_open(&ui_MessageDialog) && ui_is_open(&ui_ClockScreen));
+    ui_open_now(&ui_WelcomeScreen);
+}
+
 /* The heap holds it over whatever can be open. An LVGL assert ends the test if not */
 static void The_screensaver_fits_over_every_screen(void)
 {
@@ -4127,6 +4712,10 @@ static void The_screensaver_fits_over_every_screen(void)
         ui_open(&ui_Screensaver);
         wait(100);
         CHECK(ui_is_open(&ui_Screensaver));
+        ui_RingingScreen_show(&AN_ALARM);  /* And the ringing screen over all of that */
+        wait(100);
+        CHECK(ui_is_open(&ui_RingingScreen));
+        ui_RingingScreen_show(&NOTHING);
         ui_close_screensaver();
         ui_close_message();
         ui_back();
@@ -4395,6 +4984,7 @@ static const char * const STATIONS[] = { "Groove Salad", "Radio Paradise", "Swis
 static void open_stations(int count, bool wifi)
 {
     ui_open_now(&ui_WelcomeScreen);
+    ui_screen_forget_history();  /* Or now playing may be in it, and opening it goes back to it */
     ui_open_now(&ui_RadioStationsScreen);
     ui_RadioStationsScreen_set(STATIONS, count, wifi);
     wait(100);
@@ -5466,6 +6056,15 @@ int main(void)
     RUN(The_date_is_set_with_pickers_and_has_only_days_that_exist);
     RUN(An_unknown_clock_is_asked_for_the_date_and_the_time);
     RUN(The_clock_page_leads_to_the_time_zone_and_switches_to_24_hours);
+    RUN(Quick_timers_start_at_once);
+    RUN(A_custom_timer_is_asked_for_and_remembered);
+    RUN(A_custom_timer_is_from_5_seconds_to_24_hours);
+    RUN(The_running_timer_pauses_resumes_and_cancels);
+    RUN(The_running_timer_moves_smoothly);
+    RUN(A_timer_goes_on_behind_other_screens_and_its_mark_leads_back);
+    RUN(A_timer_that_rang_can_run_again);
+    RUN(The_timer_mark_is_there_with_the_radio_too);
+    RUN(A_timer_rings_over_the_radio);
     RUN(A_tap_ticks_and_unticks_a_line);
     RUN(Holding_a_line_changes_its_text_or_deletes_it);
     RUN(The_keyboard_button_adds_a_line);
@@ -5491,6 +6090,9 @@ int main(void)
     RUN(The_touch_that_wakes_the_screensaver_does_nothing_else);
     RUN(A_swipe_on_the_screensaver_does_nothing);
     RUN(A_message_stays_above_the_screensaver);
+    RUN(The_ringing_screen_covers_everything_and_leaves_it_as_it_was);
+    RUN(The_ringing_buttons_stop_and_snooze);
+    RUN(Nothing_opens_over_the_ringing_screen);
     RUN(The_screensaver_fits_over_every_screen);
     RUN(Fonts_have_accented_letters);
     RUN(Images_are_not_copied);

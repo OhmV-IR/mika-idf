@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <vector>
 
+#include "AlarmService.h"
 #include "DisplayService.h"
 #include "Display_ST77916.h"
 #include "Events.h"
@@ -68,6 +69,14 @@ void ui_event_wifi_forget(const char* name, bool password) {
     s_forget_question = Message_Ask("Forget network?", text, "Forget");
 }
 
+void ui_event_ringing_stop(void) {
+    Ringing_Stop();
+}
+
+void ui_event_ringing_snooze(void) {
+    Ringing_Snooze();
+}
+
 static void Answer(const MessageAnswer& answer) {
     if (s_forget_question == 0 || answer.question != s_forget_question) {
         return;  // Somebody else's question
@@ -130,6 +139,7 @@ static void Show_Settings() {
     ui_TimezoneScreen_refresh();                  // Also for the choice and the zone that was found
     ui_SoundSettingsScreen_set_tone(SETTING_BASS.Get(), SETTING_MID.Get(), SETTING_TREBLE.Get());
     ui_SoundSettingsScreen_set_volume_limit(SETTING_VOLUME_LIMIT.Get());
+    ui_TimerSetScreen_set_custom(SETTING_TIMER_CUSTOM.Get());
 }
 
 // Only while the screen is open, because listing them sorts
@@ -255,9 +265,13 @@ static void OnEvent(const Event& event) {
         StationList_Answer(event.answer);
     }
 
-    // The player takes the double press, and InputService the long one
-    if (event.type == EVENT_BUTTON && event.button.kind == PRESS_SINGLE) {
-        ui_AppMenu_button();
+    // Any press ends what rings. Otherwise the player takes the double press, and InputService the long one
+    if (event.type == EVENT_BUTTON) {
+        if (event.button.ringing) {
+            Ringing_Snooze();
+        } else if (event.button.kind == PRESS_SINGLE) {
+            ui_AppMenu_button();
+        }
     }
 
     // Log the battery once a minute, to follow it without a screen
@@ -332,6 +346,36 @@ static void Update_Light() {
     }
 }
 
+// Shows the ringing screen while something rings. Not done when EVENT_ALARM arrives, because a full inbox may have
+// dropped it. Only a change opens or closes it, so that a tool can show it by name for a picture
+static void Update_Ringing() {
+    static AlarmEvent shown = {};
+    static bool shown_hour_24 = false;
+    Event event;
+    AlarmEvent now = {};
+    if (Events_Latest(EVENT_ALARM, &event) && (event.alarm.alarm || event.alarm.timer)) {
+        now = event.alarm;
+        now.list = 0;  // Which alarms there are does not change what is shown
+    }
+    const bool hour_24 = SETTING_HOUR_24.Get();
+    if (now == shown && (hour_24 == shown_hour_24 || !(now.alarm || now.timer))) {
+        return;
+    }
+    shown = now;
+    shown_hour_24 = hour_24;
+
+    ui_ringing_t ringing = {};
+    ringing.alarm = now.alarm;
+    ringing.timer = now.timer;
+    ringing.hour = now.hour;
+    ringing.minute = now.minute;
+    ringing.hour_24 = hour_24;
+    if (now.timer && Events_Latest(EVENT_TIMER, &event)) {
+        ringing.timer_seconds = event.timer.seconds;
+    }
+    ui_RingingScreen_show(&ringing);
+}
+
 // The screensaver covers what is open when the display dims, and goes when it wakes. Only a change does either, so that a
 // screen that is shown by name while dimmed, such as for a screenshot, stays in view. Also not done when EVENT_SCREEN
 // arrives, as above
@@ -403,6 +447,7 @@ void Ui_Loop() {
     }
     Show_Low_Battery();
     Update_Screensaver();
+    Update_Ringing();
     Update_Light();
     Lvgl_Loop();
     Stay_Awake_While_Typing();  // After LVGL, which opens and closes the keyboard

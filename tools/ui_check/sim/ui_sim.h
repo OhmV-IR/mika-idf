@@ -47,6 +47,7 @@ typedef struct {
     int hour_24;               /* What the 24 hour display was last set to */
     int zones, zone_region, zone_city;     /* How often a time zone was chosen, and the last one */
     int todo_adds, todo_edits, todo_ticks, todo_full; /* How often */
+    int ringing_stops, ringing_snoozes;              /* How often */
     uint32_t todo_id;     /* Of the last edit or tick */
     bool todo_ticked;     /* By the last tick */
     char todo_text[64];   /* Of the last add or edit */
@@ -57,11 +58,19 @@ typedef struct {
     uint32_t seek;
     int playlist_plays;   /* How often a playlist was chosen */
     uint32_t playlist;    /* The last one */
+    int timer_starts;         /* How often a timer was started */
+    uint32_t timer_seconds;   /* The last one */
+    int timer_custom;         /* The custom time that was last kept */
     int station_plays, station_removes; /* How often */
     int station;          /* The last one of either */
     bool station_gone;    /* Set by tests.c: no station can be played, because it was removed since */
 } ui_sim_asked_t;
 extern ui_sim_asked_t ui_sim_asked;
+
+/* The timer that scenarios.c pretends there is */
+extern ui_timer_t ui_sim_timer;     /* Counts with LVGL's clock while it runs, and is then right after ui_event_timer_now */
+extern bool ui_sim_timer_refused;   /* None can be started */
+void ui_sim_timer_set(ui_timer_state_t state, uint32_t seconds, uint32_t left_ms);
 
 /* The clock that scenarios.c pretends there is */
 extern ui_date_time_t ui_sim_clock;

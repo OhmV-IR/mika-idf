@@ -131,6 +131,7 @@ manager is described in `main/ui/ui_screen.h`.
    sets `swipe`. Swiping down opens quick settings from every screen, apart from widgets that keep drags (see below).
 4. For live values, write a function such as `ui_<Name>_set_time`, which starts with
    `if(!ui_is_open(&ui_<Name>)) return;`, and call it from `Show` in `main/impl/UiTask.cpp`.
+   Something that must move smoothly can instead ask for its value with an LVGL timer, as `TimerRunningScreen` does.
 5. A button calls a function declared in `main/ui/ui_events.h` and implemented in `main/impl`, which publishes a command
    event.
 6. If `create` starts a timer, set `destroy` and delete the timer there. Widgets are deleted for you.
@@ -321,8 +322,9 @@ BOOT is the only button firmware can read.
   The single press goes from `OnEvent` in `main/impl/UiTask.cpp` to `ui_AppMenu_button`. A screen that needs it for
   something else is handled there, not in `Show`, which also gets old events.
 - Any press wakes a dimmed or dark screen and does nothing else. So a double press then counts as a single one.
-- While something rings, a single press is to snooze an alarm, so that a sleepy press cannot switch it off for good, and
-  to stop a finished timer, in place of opening the app menu. `Ringing_Snooze` does both.
+- While something rings, any press snoozes an alarm, so that a sleepy press cannot switch it off for good, and stops a
+  finished timer, and does nothing else. `Ringing_Snooze` does both. `InputService` marks such a press with
+  `event.button.ringing`; whoever acts on presses must leave a marked one alone.
 - To add a button, add it to `Button` in `Events.h` and to `BUTTONS` in `main/impl/InputService.cpp`.
 
 **Limit:** holding BOOT while powering on enters download mode, so the device looks dead until restarted.
@@ -456,7 +458,8 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
   whole list was ticked off are kept for Epic 3. `main/include/TodoService.h` has the list and those days.
 - **Alarm:** several alarms with repeat days, stop and snooze. Uses a built-in sound, so it works without an SD card.
 - **Timer:** countdown with quick presets (1, 5, 10, 25 minutes) and custom time, pause and cancel. It keeps running
-  while other screens are open and shares the alarm's ringing screen.
+  while other screens are open and shares the alarm's ringing screen. A mark on now playing leads back to it. For at least
+  10 minutes after it rang, that mark and `TimerRunningScreen` offer to run it again.
 - **Limits:** alarms and timers cannot ring when the slide switch is off or the battery is flat.
 
 `main/include/AlarmService.h` describes how screens set alarms and the timer, and stop or snooze what rings.
@@ -470,6 +473,9 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 - The timer and a snooze are lost at a restart.
 - Ringing beeps quietly at first and louder over 30 seconds, at least at volume 50 also while muted, unless the volume
   limit is lower. Music and radio wait, and go on afterwards.
+- `RingingScreen` covers everything while something rings, also a message, and leaves what it covers as it was. It has
+  Snooze and Stop for an alarm and Stop for the timer; when both ring, the alarm's two buttons with the title "Alarm and
+  timer". The screen is as bright as the brightness setting. `Update_Ringing` in `UiTask.cpp` opens and closes it.
 
 ### Screensaver
 
@@ -478,8 +484,8 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 - It is `ui_Screensaver`, which covers what was open without closing it, so waking shows that as it was, also a list's
   scroll position. A message stays above it. `UiTask.cpp` opens it when the display dims and closes it when it wakes.
 - It does not appear while the screen is kept awake with `Display_KeepAwake`. An open keyboard does that, for up to 15
-  minutes, and so does a file that arrives by upload. A ringing alarm or timer must do it too, with `AWAKE_RINGING`, and
-  call `Display_Wake`. One that is already there when a hold starts stays until something wakes the screen.
+  minutes, and so does a file that arrives by upload. A ringing alarm or timer does it too, with `AWAKE_RINGING`, and
+  calls `Display_Wake`. One that is already there when a hold starts stays until something wakes the screen.
 
 ## Epic 3: Secondary features
 
