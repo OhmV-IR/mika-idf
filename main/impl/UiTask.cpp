@@ -9,6 +9,7 @@
 #include "Events.h"
 #include "LVGL_Driver.h"
 #include "LibraryService.h"
+#include "MailboxService.h"
 #include "Messages.h"
 #include "NowPlaying.h"
 #include "Settings.h"
@@ -21,7 +22,7 @@
 
 // List every event the screens show
 static EventInbox s_inbox("UI", {EVENT_ANSWER, EVENT_BATTERY, EVENT_BUTTON, EVENT_CLOCK, EVENT_CLOCK_CHANGE,
-                                 EVENT_COVER, EVENT_LIBRARY, EVENT_MESSAGE, EVENT_PLAYER, EVENT_SETTING,
+                                 EVENT_COVER, EVENT_LIBRARY, EVENT_MAILBOX, EVENT_MESSAGE, EVENT_PLAYER, EVENT_SETTING,
                                  EVENT_STORAGE, EVENT_TODO, EVENT_WIFI, EVENT_WIFI_LIST});
 
 // The open question about forgetting a network. 0 if there is none
@@ -129,6 +130,7 @@ static void Show_Settings() {
     ui_TimezoneScreen_refresh();                  // Also for the choice and the zone that was found
     ui_SoundSettingsScreen_set_tone(SETTING_BASS.Get(), SETTING_MID.Get(), SETTING_TREBLE.Get());
     ui_SoundSettingsScreen_set_volume_limit(SETTING_VOLUME_LIMIT.Get());
+    ui_MessagesSettingsScreen_set(SETTING_MESSAGES.Get(), SETTING_ASK_MOOD.Get(), SETTING_BEDTIME.Get(), hour_24);
 }
 
 // Only while the screen is open, because listing them sorts
@@ -161,6 +163,24 @@ static void Show_Todos() {
         shown[count++] = {todo.id, todo.text.c_str(), todo.ticked};
     }
     ui_ToDoScreen_set(shown, count);
+}
+
+static_assert(UI_MAILS_MAX == MOST_MAILS, "The screen must take every message");
+
+static void Show_Mailbox() {
+    const int unread = Mailbox_Unread();
+    ui_NowPlayingScreen_set_unread(unread);
+    ui_AppMenu_set_unread(unread);
+    if (!ui_is_open(&ui_MessagesScreen)) {  // The texts are copied to be read
+        return;
+    }
+    const std::vector<MailboxItem> items = Mailbox_Get();
+    ui_mail_t shown[UI_MAILS_MAX];
+    int count = 0;
+    for (const MailboxItem& item : items) {
+        shown[count++] = {item.id, item.text.c_str(), item.unread, item.colours};
+    }
+    ui_MessagesScreen_set(shown, count);
 }
 
 // Passes a value to the screens that show it. Also called with the newest event of each type when a
@@ -197,6 +217,9 @@ static void Show(const Event& event) {
             break;
         case EVENT_TODO:
             Show_Todos();
+            break;
+        case EVENT_MAILBOX:
+            Show_Mailbox();
             break;
         case EVENT_WIFI:
             Show_Wifi(event.wifi);

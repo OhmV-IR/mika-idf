@@ -41,6 +41,7 @@ enum EventType : uint8_t {
     EVENT_TIMER,        // Event::timer, when the timer changes, and every second while it runs. See AlarmService.h
     EVENT_ALARM_WORK,   // No payload. Only for the alarm service
     EVENT_TODO,       // The to-do list changed: Todo_Get has the new one. See TodoService.h
+    EVENT_MAILBOX,    // The messages of the device changed, or the colours are unlocked now. See MailboxService.h
     EVENT_TYPE_COUNT
 };
 

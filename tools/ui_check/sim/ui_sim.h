@@ -57,8 +57,14 @@ typedef struct {
     uint32_t seek;
     int playlist_plays;   /* How often a playlist was chosen */
     uint32_t playlist;    /* The last one */
+    int messages_read;    /* How often */
+    int mood_clears;      /* How often */
+    int messages, ask_mood, bedtime; /* What they were last set to. tests.c sets these to -1 first */
 } ui_sim_asked_t;
 extern ui_sim_asked_t ui_sim_asked;
+
+/* Shows on MessagesSettingsScreen what scenarios.c keeps as its settings */
+void ui_sim_show_messages_settings(bool hour_24);
 
 /* The clock that scenarios.c pretends there is */
 extern ui_date_time_t ui_sim_clock;

@@ -101,6 +101,14 @@ void ui_event_todo_edit(uint32_t id, const char * text);
 void ui_event_todo_tick(uint32_t id, bool ticked);
 void ui_event_todo_full(void);
 
+/* MessagesScreen and MessagesSettingsScreen. The first is for when the user sees messages that were unread. The bedtime is
+ * in minutes since midnight. clear_moods asks the user, and erases every mood after a yes. */
+void ui_event_messages_read(void);
+void ui_event_set_messages(bool on);
+void ui_event_set_ask_mood(bool on);
+void ui_event_set_bedtime(int minute);
+void ui_event_clear_moods(void);
+
 /* The controls of NowPlayingScreen, which steer the music. In NowPlaying.cpp. */
 typedef enum { UI_REPEAT_OFF, UI_REPEAT_ALL, UI_REPEAT_ONE } ui_repeat_t;
 

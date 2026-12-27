@@ -96,6 +96,18 @@ struct ui_todo_t {
 };
 extern const ui_screen_t ui_ToDoScreen;
 void ui_ToDoScreen_set(const ui_todo_t* items, int count);
+#define UI_MAILS_MAX 10
+struct ui_mail_t {
+    uint32_t id;
+    const char* text;
+    bool unread;
+    bool colours;
+};
+extern const ui_screen_t ui_MessagesScreen;
+void ui_MessagesScreen_set(const ui_mail_t* mails, int count);
+void ui_MessagesSettingsScreen_set(bool messages, bool ask_mood, int bedtime, bool hour_24);
+void ui_NowPlayingScreen_set_unread(int count);
+void ui_AppMenu_set_unread(int count);
 void ui_DisplaySettingsScreen_set_brightness(int percent);
 void ui_DisplaySettingsScreen_set_times(int dim_after, int off_after);
 void ui_StorageScreen_set(const ui_storage_t* storage);

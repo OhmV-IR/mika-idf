@@ -10,6 +10,7 @@
 #include "InputService.h"
 #include "Messages.h"
 #include "LibraryService.h"
+#include "MailboxService.h"
 #include "PlayerService.h"
 #include "PowerService.h"
 #include "RadioService.h"
@@ -80,6 +81,7 @@ static const Service SERVICES[] = {
     {"Time zone", TimeZone_Start},  // Before the clock, so that its first time is already local
     {"Clock", Clock_Start},
     {"To-do", Todo_Start},  // Loads the list, and clears its ticks by the clock
+    {"Mailbox", Mailbox_Start},  // After the to-do list and the clock, which bring messages
     {"System", System_Start},
     {"SD card", SdCard_Start},   // Can take a few seconds
     {"Audio", Audio_Start},
