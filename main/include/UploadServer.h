@@ -11,6 +11,6 @@ bool UploadServer_Start();
 void UploadServer_Stop();
 
 // Where to open the page, such as "http://192.168.1.20". Empty without a network.
-std::string UploadServer_Address();
+std::string UploadServer_Address(bool hotspot);  // On the device's own network, or on the one that it joined
 
 uint32_t UploadServer_Random();  // A number that cannot be guessed

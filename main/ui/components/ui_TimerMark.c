@@ -23,6 +23,12 @@ void ui_format_time_left(char * text, size_t size, uint32_t ms)
     else lv_snprintf(text, size, "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
 }
 
+void ui_format_timer(char * text, size_t size, const ui_timer_t * timer)
+{
+    if(timer->end == UI_TIMER_STOPS_AFTER_SONG && timer->seconds == 0) lv_snprintf(text, size, "--:--");
+    else ui_format_time_left(text, size, timer->left_ms);
+}
+
 int ui_timer_angle(const ui_timer_t * timer)
 {
     const uint64_t whole = (uint64_t)timer->seconds * 1000;
@@ -48,7 +54,7 @@ static void update(lv_obj_t * mark)
     if(lv_arc_get_angle_end(ring) != angle) lv_arc_set_end_angle(ring, angle);
 
     char text[16];
-    ui_format_time_left(text, sizeof(text), timer.left_ms);
+    ui_format_timer(text, sizeof(text), &timer);
     lv_obj_t * time = lv_obj_get_child(mark, TIME);
     if(strcmp(lv_label_get_text(time), text) == 0) return;
     lv_label_set_text(time, text);

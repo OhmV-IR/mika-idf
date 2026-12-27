@@ -15,6 +15,7 @@
 #include "NowPlaying.h"
 #include "Settings.h"
 #include "TodoService.h"
+#include "UploadService.h"
 #include "UsbCommands.h"
 #include "WifiService.h"
 
@@ -24,7 +25,7 @@
 // List every event the screens show
 static EventInbox s_inbox("UI", {EVENT_ALARM, EVENT_ANSWER, EVENT_BATTERY, EVENT_BUTTON, EVENT_CLOCK,
                                  EVENT_CLOCK_CHANGE, EVENT_COVER, EVENT_LIBRARY, EVENT_MESSAGE, EVENT_PLAYER, EVENT_SETTING,
-                                 EVENT_STORAGE, EVENT_TODO, EVENT_WIFI, EVENT_WIFI_LIST});
+                                 EVENT_STORAGE, EVENT_TODO, EVENT_UPLOAD, EVENT_WIFI, EVENT_WIFI_LIST});
 
 // The open question about forgetting a network. 0 if there is none
 static uint32_t s_forget_question = 0;
@@ -175,6 +176,37 @@ static void Show_Todos() {
     ui_ToDoScreen_set(shown, count);
 }
 
+static ui_upload_state_t Upload_Shown(const UploadInfo& info) {
+    if (info.status.receiving) {
+        return UI_UPLOAD_RECEIVING;
+    }
+    Event player;  // It watches the card
+    if (Events_Latest(EVENT_PLAYER, &player) && player.player.card != STORAGE_CARD_READY) {
+        return player.player.card == STORAGE_CARD_NONE ? UI_UPLOAD_NO_CARD : UI_UPLOAD_UNREADABLE_CARD;
+    }
+    if (info.address.empty()) {
+        return UI_UPLOAD_STARTING;
+    }
+    return info.hotspot ? UI_UPLOAD_HOTSPOT : UI_UPLOAD_READY;
+}
+
+static void Show_Upload() {
+    if (!ui_is_open(&ui_UploadScreen)) {
+        return;
+    }
+    const UploadInfo info = Upload_Info();
+    ui_upload_t shown = {};
+    shown.state = Upload_Shown(info);
+    shown.address = info.address.c_str();
+    shown.pin = info.pin.c_str();
+    shown.network = info.network.c_str();
+    shown.password = info.password.c_str();
+    shown.file = info.file.c_str();
+    shown.percent = info.status.size > 0 ? static_cast<int>(100ULL * info.status.received / info.status.size) : 0;
+    shown.files = static_cast<int>(info.status.files);
+    ui_UploadScreen_set(&shown);
+}
+
 // Passes a value to the screens that show it. Also called with the newest event of each type when a
 // screen opens, so only call functions here that set what a screen shows. They ignore closed screens.
 static void Show(const Event& event) {
@@ -204,6 +236,7 @@ static void Show(const Event& event) {
             ui_PlaylistsScreen_set_playing(event.player.song != LIBRARY_NO_SONG ? event.player.playlist : UI_NO_PLAYLIST);
             ui_CoverFlowScreen_update_song();
             NowPlaying_Show();
+            Show_Upload();  // For the card
             break;
         case EVENT_SETTING:
             Show_Settings();
@@ -213,6 +246,9 @@ static void Show(const Event& event) {
             break;
         case EVENT_TODO:
             Show_Todos();
+            break;
+        case EVENT_UPLOAD:
+            Show_Upload();
             break;
         case EVENT_WIFI:
             Show_Wifi(event.wifi);
@@ -396,6 +432,22 @@ static void Update_Screensaver() {
     }
 }
 
+// UploadScreen closes when uploads end without it: after a while without use, or because they could not start. Not done
+// when EVENT_UPLOAD arrives, as above
+static void Close_Upload_Screen() {
+    static bool closing = false;
+    Event event = {EVENT_UPLOAD, {}};
+    const bool ended = ui_is_open(&ui_UploadScreen) && Events_Latest(EVENT_UPLOAD, &event) &&
+                       (event.upload.state == UPLOAD_OFF || event.upload.state == UPLOAD_SERVER_FAILED);
+    if (ended && !closing) {
+        if (event.upload.state == UPLOAD_SERVER_FAILED) {
+            Message_Show("Upload failed", "I could not turn on the upload page. Please try again.");
+        }
+        ui_UploadScreen_stopped();
+    }
+    closing = ended;
+}
+
 // The screen must not dim, and so the screensaver not appear, while the user types. An open keyboard counts as typing.
 // DisplayService limits that to 15 minutes, so that a forgotten one does not drain the battery
 static void Stay_Awake_While_Typing() {
@@ -452,6 +504,7 @@ void Ui_Loop() {
     Update_Screensaver();
     Update_Ringing();
     Update_Light();
+    Close_Upload_Screen();
     Lvgl_Loop();
     Stay_Awake_While_Typing();  // After LVGL, which opens and closes the keyboard
 

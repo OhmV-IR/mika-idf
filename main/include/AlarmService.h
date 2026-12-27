@@ -51,6 +51,14 @@ std::string Alarm_TimeText(int hour, int minute);
 
 // From 1 second to 24 hours, and false outside that. Replaces the timer there was
 bool Timer_Start(uint32_t seconds);
+
+// Sleep timers, which are the same timer with another end: see TimerEnd. They fade the music or the radio out over their
+// last 20 seconds, stop it, and leave the volume as it was. They do not ring, but alarms do, as loud as ever.
+// The first is for a time, as Timer_Start. The second is for the end of the song that plays, whichever that is by then:
+// false if no song plays. That one follows the song, so it cannot be paused, and it ends if the radio is played instead
+bool SleepTimer_Start(uint32_t seconds);
+bool SleepTimer_StartForSong();
+
 void Timer_Pause();
 void Timer_Resume();
 void Timer_Cancel();  // Also ends the offer to start one that rang again, which is TIMER_FINISHED
