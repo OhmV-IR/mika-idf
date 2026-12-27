@@ -38,6 +38,15 @@ void ui_event_wifi_forget(const char * name, bool password);
 void ui_event_ringing_stop(void);
 void ui_event_ringing_snooze(void);
 
+/* What AlarmListScreen asks for. In AlarmList.cpp. Every change comes back through ui_AlarmListScreen_set.
+ * hour is from 0 to 23, and days are UI_ALARM_DAY bits. A changed alarm is on. delete asks the user first, and does so
+ * after a yes. The last one is for when the user wants to add to a list that is full. */
+void ui_event_alarm_add(int hour, int minute, uint8_t days);
+void ui_event_alarm_change(uint32_t id, int hour, int minute, uint8_t days);
+void ui_event_alarm_turn(uint32_t id, bool on);
+void ui_event_alarm_delete(uint32_t id);
+void ui_event_alarm_full(void);
+
 /* The user changed a setting. In ui_events.cpp, as are the others below. */
 void ui_event_set_volume(int percent);
 void ui_event_set_muted(bool muted);

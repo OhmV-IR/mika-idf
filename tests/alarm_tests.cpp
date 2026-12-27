@@ -474,6 +474,71 @@ static void Daylight_saving_ends() {
     CHECK(snooze.Ringing());
 }
 
+static void It_says_how_long_until_the_next_one() {
+    printf("It says how long until the next alarm rings\n");
+    Rig rig;  // Tuesday, 5:00 local
+    const auto left = [&rig] { return rig.logic.UntilNext(rig.utc, rig.steady); };
+    CHECK(!left());
+    CHECK(rig.Add(9, 0, MONDAY) == ALARM_OK && left() == 6 * 24h + 4h);
+    CHECK(rig.Add(4, 59) == ALARM_OK && left() == 23h + 59min);  // Tomorrow
+    CHECK(rig.Add(5, 10) == ALARM_OK && left() == 10min);
+    rig.Pass(30s);
+    CHECK(left() == 9min + 30s);
+    const uint32_t id = rig.logic.List()[2].id;
+    CHECK(rig.logic.Turn(id, false, rig.utc) == ALARM_OK && left() == 23h + 58min + 30s);
+    CHECK(rig.logic.Turn(id, true, rig.utc) == ALARM_OK);
+
+    // While it rings, the one after it counts, and once it is snoozed its return does
+    rig.Pass(9min + 30s);
+    CHECK(rig.Ringing() && left() == 23h + 49min);
+    rig.logic.Snooze(rig.steady);
+    CHECK(left() == 9min);
+    rig.Pass(9min);
+    rig.logic.Stop();
+    CHECK(left() == 23h + 40min);
+
+    CHECK(!rig.logic.UntilNext(std::nullopt, rig.steady));  // The time of day is not known
+
+    // The night on which the clock goes forward is an hour shorter
+    Rig spring(At(2027, 3, 27, 22, 0));  // 23:00 local
+    CHECK(spring.Add(7, 0) == ALARM_OK && spring.logic.UntilNext(spring.utc, spring.steady) == 7h);
+}
+
+// The list is drawn when the clock changes, which can be just before the alarm task has seen the new time
+static void How_long_until_the_next_one_is_right_at_once() {
+    printf("How long until the next alarm is right as soon as the clock changes\n");
+    const auto stays = [](Rig& rig, seconds expected) {  // Before and after Update has seen the new time
+        const auto before = rig.logic.UntilNext(rig.utc, rig.steady);
+        const uint32_t starts = rig.logic.Starts();
+        rig.Look();
+        return before == expected && rig.logic.UntilNext(rig.utc, rig.steady) == expected && rig.logic.Starts() == starts;
+    };
+
+    // The time becomes known after three days off, at 12:00 local
+    Rig before_off;
+    CHECK(before_off.Add(7, 0, EVERY_DAY) == ALARM_OK);
+    Rig off(std::nullopt);
+    off.logic.Load(before_off.logic.Format());
+    off.utc = At(2027, 1, 8, 11, 0);
+    CHECK(stays(off, 19h));
+    CHECK(off.missed.size() == 1);  // Asking does not use up the report
+
+    // The clock is set back a day, to 6:00 local
+    Rig back(At(2027, 1, 6, 7, 0));
+    CHECK(back.Add(7, 0, EVERY_DAY) == ALARM_OK);
+    back.utc = At(2027, 1, 5, 5, 0);
+    CHECK(stays(back, 1h));
+
+    // The device is taken west, where it is 6:30 again after the alarm of 7:00 has rung
+    Rig west(At(2027, 1, 5, 5, 0));
+    CHECK(west.Add(7, 0, EVERY_DAY) == ALARM_OK);
+    west.Pass(1h + 30min);
+    west.logic.Stop();
+    s_moved = -1;
+    CHECK(stays(west, 30min));
+    s_moved = 0;
+}
+
 static void Alarms_are_kept_as_text() {
     printf("Alarms are kept as text, and damaged lines are left out\n");
     Rig rig;
@@ -903,6 +968,9 @@ static void The_service_rings_and_gives_the_sound_back() {
     CHECK(Alarm_Change(Alarm_List()[0].id, 8, 30, 127) == ALARM_OK);
     CHECK(Wait_For([] { return Fake([] { return s_file.rfind("8 30 127 1 ", 0) == 0; }); }));
     CHECK(Shown().empty());
+    uint32_t seconds = 0;
+    CHECK(Alarm_Next(&seconds) && seconds == 90 * 60);
+    CHECK(Alarm_TimeText(0, 5) == "12:05 AM" && Alarm_TimeText(12, 0) == "12:00 PM" && Alarm_TimeText(23, 59) == "11:59 PM");
 
     // A save that fails is told
     Fake([] { return s_saves_work = false; });
@@ -910,7 +978,7 @@ static void The_service_rings_and_gives_the_sound_back() {
     std::string message;
     CHECK(Wait_For([&message] { return !(message = Shown()).empty(); }));
     CHECK(message.rfind("Alarms not saved", 0) == 0);
-    CHECK(Alarm_List().empty());
+    CHECK(Alarm_List().empty() && !Alarm_Next(&seconds));
     Fake([] { return s_saves_work = true; });
 
     // A shutdown ends the ringing for good, and starts no music
@@ -1144,6 +1212,8 @@ int main(int argc, char** argv) {
         A_time_that_the_clock_shows_again();
         Daylight_saving_starts();
         Daylight_saving_ends();
+        It_says_how_long_until_the_next_one();
+    How_long_until_the_next_one_is_right_at_once();
         Alarms_are_kept_as_text();
         The_timer_counts_down();
         The_timer_and_an_alarm_at_once();

@@ -62,6 +62,28 @@ void ui_event_play_playlist(uint32_t playlist) { ui_sim_asked.playlist_plays++; 
 void ui_event_factory_reset(void) { ui_sim_asked.resets++; }
 void ui_event_ringing_stop(void) { ui_sim_asked.ringing_stops++; }
 void ui_event_ringing_snooze(void) { ui_sim_asked.ringing_snoozes++; }
+void ui_event_alarm_add(int hour, int minute, uint8_t days)
+{
+    ui_sim_asked.alarm_adds++;
+    ui_sim_asked.alarm_hour = hour;
+    ui_sim_asked.alarm_minute = minute;
+    ui_sim_asked.alarm_days = days;
+}
+void ui_event_alarm_change(uint32_t id, int hour, int minute, uint8_t days)
+{
+    ui_event_alarm_add(hour, minute, days);
+    ui_sim_asked.alarm_adds--;
+    ui_sim_asked.alarm_changes++;
+    ui_sim_asked.alarm_id = id;
+}
+void ui_event_alarm_turn(uint32_t id, bool on)
+{
+    ui_sim_asked.alarm_turns++;
+    ui_sim_asked.alarm_id = id;
+    ui_sim_asked.alarm_on = on;
+}
+void ui_event_alarm_delete(uint32_t id) { ui_sim_asked.alarm_deletes++; ui_sim_asked.alarm_id = id; }
+void ui_event_alarm_full(void) { ui_sim_asked.alarm_full++; }
 /* The clock, at the time of the Figma frames of ClockSettingsScreen */
 ui_date_time_t ui_sim_clock = { 2026, 12, 26, 14, 41 };
 bool ui_sim_clock_unknown;
@@ -1229,6 +1251,43 @@ static lv_obj_t * upload_long_name(void)
     return upload(UI_UPLOAD_RECEIVING, "", "01 - A song with quite a long name (live at the old theatre).flac");
 }
 
+/* ---- AlarmListScreen ---- */
+static lv_obj_t * alarms(int count, bool clock_known, int next_minutes)
+{
+    /* The first five are in Figma */
+    static const ui_alarm_item_t ALARMS[UI_ALARM_MAX] = {
+        { 1, { 6, 30, 0x1F }, true },  { 2, { 9, 0, 0x60 }, true },    { 3, { 13, 15, 0x15 }, false },
+        { 4, { 14, 0, 0x7F }, true },  { 5, { 22, 30, 0 }, true },     { 6, { 22, 44, 0x3F }, true },
+        { 7, { 22, 58, 0x7E }, true }, { 8, { 23, 0, 0x01 }, false },  { 9, { 23, 8, 0x40 }, true },
+        { 10, { 23, 59, 0x5F }, true },
+    };
+    lv_obj_t * screen = open(&ui_AlarmListScreen);
+    ui_AlarmListScreen_set(ALARMS, count, clock_known, next_minutes);
+    return screen;
+}
+
+static lv_obj_t * alarms_scrolled_to(int count, lv_coord_t y)
+{
+    lv_obj_t * screen = alarms(count, true, 440);
+    lv_obj_scroll_to_y(lv_obj_get_child(screen, 0), y, LV_ANIM_OFF);
+    return screen;
+}
+
+static lv_obj_t * alarms_list(void) { return alarms(3, true, 440); }
+static lv_obj_t * alarms_scrolled(void) { return alarms_scrolled_to(5, 144); }
+static lv_obj_t * alarms_empty(void) { return alarms(0, true, -1); }
+static lv_obj_t * alarms_clock_not_set(void) { return alarms(3, false, -1); }
+/* These have no frame of their own */
+static lv_obj_t * alarms_one(void) { return alarms(1, true, 6 * 24 * 60 + 23 * 60 + 59); }
+static lv_obj_t * alarms_four(void) { return alarms(4, true, -1); }
+static lv_obj_t * alarms_ten_end(void) { return alarms_scrolled_to(UI_ALARM_MAX, 464); }
+static lv_obj_t * alarms_24_hour(void)
+{
+    lv_obj_t * screen = alarms_ten_end();
+    ui_AlarmListScreen_set_24_hour(true);
+    return screen;
+}
+
 const ui_scenario_t ui_scenarios[] = {
     { "TimerSetScreen", "default", timer_set },
     { "TimerSetScreen", "music", timer_set_music },      /* Not in Figma, as the next two */
@@ -1246,6 +1305,14 @@ const ui_scenario_t ui_scenarios[] = {
     { "TimerRunningScreen", "sleep-song", timer_sleep_song },
     { "TimerRunningScreen", "full", timer_full },
     { "TimerRunningScreen", "last", timer_last },
+    { "AlarmListScreen", "list", alarms_list },
+    { "AlarmListScreen", "scrolled", alarms_scrolled },
+    { "AlarmListScreen", "empty", alarms_empty },
+    { "AlarmListScreen", "clock-not-set", alarms_clock_not_set },
+    { "AlarmListScreen", "one", alarms_one },
+    { "AlarmListScreen", "four", alarms_four },
+    { "AlarmListScreen", "ten_end", alarms_ten_end },
+    { "AlarmListScreen", "24_hour", alarms_24_hour },
     { "RingingScreen", "alarm", ringing_alarm },
     { "RingingScreen", "timer", ringing_timer },
     { "RingingScreen", "both", ringing_both },            /* Not in Figma */

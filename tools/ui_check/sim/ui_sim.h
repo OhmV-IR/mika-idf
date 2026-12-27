@@ -48,6 +48,10 @@ typedef struct {
     int zones, zone_region, zone_city;     /* How often a time zone was chosen, and the last one */
     int todo_adds, todo_edits, todo_ticks, todo_full; /* How often */
     int ringing_stops, ringing_snoozes;              /* How often */
+    int alarm_adds, alarm_changes, alarm_turns, alarm_deletes, alarm_full; /* How often */
+    uint32_t alarm_id;                     /* Of the last change, turn or delete */
+    int alarm_hour, alarm_minute, alarm_days; /* Of the last add or change */
+    bool alarm_on;                         /* By the last turn */
     uint32_t todo_id;     /* Of the last edit or tick */
     bool todo_ticked;     /* By the last tick */
     char todo_text[64];   /* Of the last add or edit */

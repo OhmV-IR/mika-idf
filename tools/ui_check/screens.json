@@ -333,6 +333,28 @@
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58752:670"
       }
+    },
+    "AlarmListScreen": {
+      "list": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58760:777"
+      },
+      "empty": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58760:799"
+      },
+      "clock-not-set": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58760:806"
+      },
+      "scrolled": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58764:842"
+      }
     }
   }
 }

@@ -25,6 +25,7 @@ extern "C" {
 /* Screens. Also add each one to SCREENS in ui.c, or to PAGES in ui_SettingsScreen.c */
 #include "screens/ui_AboutScreen.h"
 #include "screens/ui_AlarmHourScreen.h"
+#include "screens/ui_AlarmListScreen.h"
 #include "screens/ui_AlarmMinuteScreen.h"
 #include "screens/ui_AlarmRepeatScreen.h"
 #include "screens/ui_AmPmScreen.h"

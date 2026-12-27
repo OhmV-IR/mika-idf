@@ -1,5 +1,6 @@
 // Tests how the UI task joins messages, the idle timer and the touch panel, with a pretend LVGL and dialog. The real
 // dialog is tested by tools/ui_check/sim/tests.c. See CMakeLists.txt for how to run them.
+#include "AlarmList.h"
 #include "DisplayService.h"
 #include "Display_ST77916.h"
 #include "Events.h"
@@ -67,11 +68,12 @@ void ui_startup_done() { s_startups_done++; }
 void lv_refr_now(lv_disp_t*) { s_pictures += s_ui_made; }  // Only counts once there is something to draw
 void ui_ClockScreen_set_time(int, int) {}
 
-static bool s_clock_24_hour, s_alarm_24_hour, s_repeat_24_hour, s_clock_page_24_hour;
+static bool s_clock_24_hour, s_alarm_24_hour, s_repeat_24_hour, s_alarm_list_24_hour, s_clock_page_24_hour;
 static int s_zone_refreshes, s_clock_page_refreshes;
 void ui_ClockScreen_set_24_hour(bool on) { s_clock_24_hour = on; }
 void ui_AlarmHourScreen_set_24_hour(bool on) { s_alarm_24_hour = on; }
 void ui_AlarmRepeatScreen_set_24_hour(bool on) { s_repeat_24_hour = on; }
+void ui_AlarmListScreen_set_24_hour(bool on) { s_alarm_list_24_hour = on; }
 void ui_ClockSettingsScreen_set_24_hour(bool on) { s_clock_page_24_hour = on; }
 static uint32_t s_timer_custom;
 void ui_TimerSetScreen_set_custom(uint32_t seconds) { s_timer_custom = seconds; }
@@ -147,6 +149,13 @@ static ui_wifi_t s_home_wifi;
 void ui_NowPlayingScreen_set_battery(int percent) { s_home_battery = percent; }
 void ui_NowPlayingScreen_set_wifi(ui_wifi_t wifi) { s_home_wifi = wifi; }
 void NowPlaying_Show() { s_music_shows++; }
+
+// What the alarm list hears of. AlarmList.cpp has tests of its own
+static int s_alarm_shows;
+static MessageAnswer s_alarm_answer;
+void AlarmList_Show() { s_alarm_shows++; }
+void AlarmList_Answer(const MessageAnswer& answer) { s_alarm_answer = answer; }
+
 void Lvgl_Touchpad_Read(lv_indev_drv_t*, lv_indev_data_t* data) {
     data->state = s_pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
@@ -733,6 +742,7 @@ static void Times_follow_the_12_or_24_hour_setting_and_the_minute() {
     SETTING_HOUR_24.Set(true);
     Ui_Loop();
     CHECK(s_clock_24_hour && s_alarm_24_hour && s_repeat_24_hour && s_clock_page_24_hour && s_zone_refreshes == 1);
+    CHECK(s_alarm_list_24_hour);
 
     // A screen that opens gets it too
     s_clock_24_hour = s_alarm_24_hour = s_repeat_24_hour = s_clock_page_24_hour = false;
@@ -858,6 +868,29 @@ static void Publish_Alarm(bool alarm, bool timer, uint32_t list = 0) {
     Event event = {EVENT_ALARM, {}};
     event.alarm = {alarm, timer, 6, 30, list};
     Events_Publish(event);
+}
+
+static void The_alarm_list_hears_of_the_alarms_the_minute_and_the_answers() {
+    s_alarm_shows = 0;
+    ui_event_opened();  // Also before the alarm service has said anything
+    CHECK(s_alarm_shows > 0);
+    Ui_Loop();
+
+    s_alarm_shows = 0;
+    Publish_Alarm(false, false, 7);
+    Ui_Loop();
+    CHECK(s_alarm_shows == 1);
+    Event change = {EVENT_CLOCK_CHANGE, {}};  // The first time, or another minute
+    change.clock_change = {true, true, true};
+    Events_Publish(change);
+    Ui_Loop();
+    CHECK(s_alarm_shows == 2);
+
+    Event answer = {EVENT_ANSWER, {}};
+    answer.answer = {12345, true};
+    Events_Publish(answer);
+    Ui_Loop();
+    CHECK(s_alarm_answer.question == 12345 && s_alarm_answer.confirmed);
 }
 
 static void The_ringing_screen_follows_what_rings() {
@@ -1065,6 +1098,7 @@ int main() {
     RUN(The_screensaver_appears_when_idle_and_goes_on_a_touch);
     RUN(The_screensaver_does_not_appear_while_typing);
     RUN(Only_a_single_press_is_for_the_menu);
+    RUN(The_alarm_list_hears_of_the_alarms_the_minute_and_the_answers);
     RUN(The_ringing_screen_follows_what_rings);
     RUN(Any_press_while_something_rings_snoozes_and_is_not_for_the_menu);
     RUN(The_upload_screen_follows_uploads_and_the_card);

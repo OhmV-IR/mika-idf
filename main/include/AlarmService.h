@@ -25,6 +25,7 @@
 #pragma once
 #include <chrono>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "AlarmLogic.h"
@@ -41,6 +42,12 @@ AlarmResult Alarm_Change(uint32_t id, int hour, int minute, uint8_t days);
 // Turning one off also ends its ringing and snooze
 AlarmResult Alarm_Turn(uint32_t id, bool on);
 AlarmResult Alarm_Delete(uint32_t id);
+
+// How long until the next alarm rings, also a snoozed one. False if none is on or the time is unknown
+bool Alarm_Next(uint32_t* seconds);
+
+// Such as "7:05 AM", or "7:05" with the 24 hour display
+std::string Alarm_TimeText(int hour, int minute);
 
 // From 1 second to 24 hours, and false outside that. Replaces the timer there was
 bool Timer_Start(uint32_t seconds);

@@ -488,6 +488,9 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 - `RingingScreen` covers everything while something rings, also a message, and leaves what it covers as it was. It has
   Snooze and Stop for an alarm and Stop for the timer; when both ring, the alarm's two buttons with the title "Alarm and
   timer". The screen is as bright as the brightness setting. `Update_Ringing` in `UiTask.cpp` opens and closes it.
+- `AlarmListScreen`, in the app menu, shows the alarms by the time of day and how long until the next one, also a snoozed
+  one. A tap changes an alarm, which also turns it on, holding it asks whether to delete it, and its switch turns it on or
+  off. `AlarmList.cpp` gives the screen its alarms and carries out what it asks for.
 
 ### Screensaver
 
