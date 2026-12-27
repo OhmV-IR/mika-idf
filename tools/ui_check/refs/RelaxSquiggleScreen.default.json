@@ -1,0 +1,34 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Instruction",
+      "type": "text",
+      "box": [
+        23.62,
+        203.62,
+        300.38,
+        140.62
+      ]
+    },
+    {
+      "name": "Squiggle",
+      "type": "vector",
+      "box": [
+        20.25,
+        22.5,
+        291.82,
+        254.3
+      ]
+    }
+  ]
+}

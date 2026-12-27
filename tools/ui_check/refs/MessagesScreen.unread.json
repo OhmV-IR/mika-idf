@@ -1,0 +1,84 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "ScreenTitle",
+      "type": "text-path",
+      "box": [
+        97.88,
+        15.75,
+        164.25,
+        100.12
+      ]
+    },
+    {
+      "name": "Message1",
+      "type": "text",
+      "box": [
+        35.0,
+        84.0,
+        290.0,
+        108.0
+      ]
+    },
+    {
+      "name": "Message2",
+      "type": "text",
+      "box": [
+        43.88,
+        258.0,
+        273.38,
+        93.38
+      ]
+    },
+    {
+      "name": "NewMark",
+      "type": "frame",
+      "box": [
+        151.0,
+        58.0,
+        58.0,
+        22.0
+      ]
+    },
+    {
+      "name": "NewLabel",
+      "type": "text",
+      "box": [
+        151.0,
+        60.0,
+        58.0,
+        18.0
+      ]
+    },
+    {
+      "name": "ColoursButton",
+      "type": "frame",
+      "box": [
+        95.0,
+        200.0,
+        170.0,
+        44.0
+      ]
+    },
+    {
+      "name": "ColoursLabel",
+      "type": "text",
+      "box": [
+        95.0,
+        210.0,
+        170.0,
+        24.0
+      ]
+    }
+  ]
+}
