@@ -3523,6 +3523,24 @@ static void The_button_opens_the_menu_and_leaves_it_for_home(void)
     wait(600);
 }
 
+static void The_button_under_a_resting_finger_presses_nothing(void)
+{
+    open_now_playing(&SONG);
+    ui_screen_forget_history();
+    press(90, 84);  /* Where Playlists comes to be */
+    ui_AppMenu_button();
+    wait(600);
+    lift();
+    wait(600);
+    CHECK(ui_is_open(&ui_AppMenuScreen) && !ui_is_open(&ui_PlaylistsScreen));
+
+    press(180, 166);  /* Where play / pause comes to be */
+    ui_AppMenu_button();
+    wait(600);
+    lift();
+    CHECK(ui_is_open(&ui_NowPlayingScreen) && ui_sim_asked.plays == 0);
+}
+
 static void Every_menu_entry_opens_its_screen_and_swipes_back(void)
 {
     static const struct { int x, y; const ui_screen_t * screen; } ENTRY[] = {
@@ -5216,6 +5234,7 @@ int main(void)
     RUN(A_playlist_that_moves_under_a_finger_is_not_swapped_for_another);
     RUN(Many_playlists_scroll_all_the_way_and_back);
     RUN(The_button_opens_the_menu_and_leaves_it_for_home);
+    RUN(The_button_under_a_resting_finger_presses_nothing);
     RUN(Every_menu_entry_opens_its_screen_and_swipes_back);
     RUN(The_menu_has_a_second_page_when_one_is_not_enough);
     RUN(Opening_and_closing_200_times_loses_no_memory);

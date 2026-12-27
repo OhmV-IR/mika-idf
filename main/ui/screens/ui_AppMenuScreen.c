@@ -31,6 +31,7 @@ void ui_AppMenu_set_entries(const ui_menu_entry_t * entries, int count)
 void ui_AppMenu_button(void)
 {
     if(ui_is_open(&ui_MessageDialog) || ui_is_open(&ui_LowBatteryScreen)) return;
+    ui_ignore_touch();  /* Or lifting a finger would press what slides in under it */
     if(!ui_is_open(&ui_AppMenuScreen) && !ui_is_open(&ui_AppMenuPage2)) {
         ui_open_over(&ui_AppMenuScreen, &ui_NowPlayingScreen);
     }

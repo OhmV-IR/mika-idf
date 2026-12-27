@@ -49,6 +49,10 @@ void ui_open_now(const ui_screen_t * screen);
 /* Opens a screen so that going back from it leads to below, whatever was open before. Slides it in. */
 void ui_open_over(const ui_screen_t * screen, const ui_screen_t * below);
 
+/* A finger that is on the screen now presses and swipes nothing until it is lifted. For a screen change that a button
+ * makes, which can come while a finger rests on the glass. */
+void ui_ignore_touch(void);
+
 /* Closes the overlay if there is one, otherwise goes back to the previous screen, if any. */
 void ui_back(void);
 
