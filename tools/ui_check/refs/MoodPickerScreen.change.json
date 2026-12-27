@@ -1,0 +1,114 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "QuestionLine1",
+      "type": "text-path",
+      "box": [
+        86.62,
+        22.5,
+        184.5,
+        87.75
+      ]
+    },
+    {
+      "name": "QuestionLine2",
+      "type": "text",
+      "box": [
+        82.12,
+        52.88,
+        194.62,
+        57.38
+      ]
+    },
+    {
+      "name": "ChosenRing",
+      "type": "ellipse",
+      "box": [
+        143.0,
+        128.4,
+        74.0,
+        74.0
+      ]
+    },
+    {
+      "name": "SadFill",
+      "type": "ellipse",
+      "box": [
+        59.25,
+        140.65,
+        49.5,
+        49.5
+      ]
+    },
+    {
+      "name": "SadFace",
+      "type": "instance",
+      "box": [
+        57.0,
+        138.4,
+        54.0,
+        54.0
+      ]
+    },
+    {
+      "name": "NeutralFill",
+      "type": "ellipse",
+      "box": [
+        155.25,
+        140.65,
+        49.5,
+        49.5
+      ]
+    },
+    {
+      "name": "NeutralFace",
+      "type": "instance",
+      "box": [
+        153.0,
+        138.4,
+        54.0,
+        54.0
+      ]
+    },
+    {
+      "name": "HappyFill",
+      "type": "ellipse",
+      "box": [
+        251.25,
+        140.65,
+        49.5,
+        49.5
+      ]
+    },
+    {
+      "name": "HappyFace",
+      "type": "instance",
+      "box": [
+        249.0,
+        138.4,
+        54.0,
+        54.0
+      ]
+    },
+    {
+      "name": "Message",
+      "type": "text",
+      "box": [
+        40.0,
+        222.0,
+        280.0,
+        81.0
+      ]
+    }
+  ]
+}
