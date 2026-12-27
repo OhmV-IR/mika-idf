@@ -78,8 +78,7 @@ cppcheck() {
 
 # (IDF, with esp-clang) The checks are listed in .clang-tidy
 clang-tidy() {
-    # Another clang-tidy, such as the one of Linux, does not know the ESP32
-    # type -P, because this function has the name of the program
+    # Another clang-tidy, such as the one of Linux, does not know the ESP32. type -P, because this function has its name
     [[ "$(type -P clang-tidy || true)" == *esp-clang* ]] || fail "esp-clang is not installed"
     point_lock_here
     # clang-tidy only needs the compiler options of each file, so nothing is built
