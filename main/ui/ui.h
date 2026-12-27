@@ -19,6 +19,7 @@ extern "C" {
 #include "components/ui_CurvedTitle.h"
 #include "components/ui_NumberPicker.h"
 #include "components/ui_RelaxControls.h"
+#include "components/ui_Spiral.h"
 #include "components/ui_WifiSignal.h"
 #include "components/ui_SettingsList.h"
 #include "components/ui_WifiRow.h"

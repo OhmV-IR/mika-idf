@@ -1243,6 +1243,24 @@ static lv_obj_t * relax_breathe_until(uint32_t ms)
 static lv_obj_t * relax_breathe_in(void) { return relax_breathe_until(10000 + 4000 - 20); }
 static lv_obj_t * relax_breathe_out(void) { return relax_breathe_until(2 * 10000 - 20); }
 static lv_obj_t * relax_spiral(void) { return open(&ui_RelaxSpiralScreen); }
+
+/* The finger follows the spiral up to this angle, and is then lifted */
+static lv_obj_t * relax_spiral_traced(float end)
+{
+    lv_obj_t * screen = relax_active(&ui_RelaxSpiralScreen);
+    float x = 0, y = 0;
+    for(float angle = 0; angle < end;) {
+        angle = LV_MIN(ui_Spiral_ahead(angle, 30), end);
+        ui_Spiral_point(angle, &x, &y);
+        touch((int)x, (int)y, LV_INDEV_STATE_PRESSED);
+    }
+    for(int i = 0; i < 20; i++) touch((int)x, (int)y, LV_INDEV_STATE_RELEASED);
+    return screen;
+}
+
+static lv_obj_t * relax_spiral_tracing(void) { return relax_spiral_traced(10.21f); }
+static lv_obj_t * relax_spiral_done(void) { return relax_spiral_traced(UI_SPIRAL_END); }
+
 /* As it fades in. Its active phase begins once it can be seen, so keep it in the dark */
 static lv_obj_t * relax_five_things(void)
 {
@@ -1340,6 +1358,8 @@ const ui_scenario_t ui_scenarios[] = {
     { "RelaxBreatheScreen", "in", relax_breathe_in },
     { "RelaxBreatheScreen", "out", relax_breathe_out },
     { "RelaxSpiralScreen", "default", relax_spiral },
+    { "RelaxSpiralScreen", "tracing", relax_spiral_tracing },
+    { "RelaxSpiralScreen", "done", relax_spiral_done },
     { "RelaxFiveThingsScreen", "default", relax_five_things },
     { "RelaxFiveThingsScreen", "counting", relax_five_things_counting },
     { "RelaxFiveThingsScreen", "done", relax_five_things_done },
