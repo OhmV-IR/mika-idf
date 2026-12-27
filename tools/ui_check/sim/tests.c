@@ -5550,15 +5550,13 @@ static void open_five_things(void)
     ui_open_now(&ui_WelcomeScreen);
     ui_open_now(&LIST);
     ui_open_now(&ui_RelaxFiveThingsScreen);
-    wait(100);
 }
 
 static void Each_thing_fills_a_fifth_of_the_ring_and_the_fifth_moves_on(void)
 {
     open_five_things();
     CHECK(READS("Name 5 things\nyou can see") && !READS("Tap for each one"));
-    tap_at(180, 100);  /* Ends the instruction, and is not a thing */
-    wait(FADE_WAIT);
+    wait(600);  /* The text stays, so there is nothing to wait for or to tap away */
     CHECK(things_found() == 0 && READS("Name 5 things\nyou can see") && READS("Tap for each one"));
     for(int i = 1; i <= 4; i++) {
         name_a_thing(60 * i, 170);  /* Anywhere */
@@ -5585,8 +5583,7 @@ static void Each_thing_fills_a_fifth_of_the_ring_and_the_fifth_moves_on(void)
     /* Another session starts with an empty ring, also after one that was left halfway. Fast taps all count */
     for(int round = 0; round < 2; round++) {
         open_five_things();
-        tap_at(180, 100);
-        wait(FADE_WAIT);
+        wait(600);
         CHECK(things_found() == 0);
         for(int i = 0; i < 3; i++) name_a_thing(180, 100);
         wait(500);
@@ -5602,7 +5599,7 @@ static void Each_thing_fills_a_fifth_of_the_ring_and_the_fifth_moves_on(void)
 static void Finding_five_things_has_no_time_limit_and_ignores_swipes(void)
 {
     open_five_things();
-    wait(5000);  /* The instruction goes by itself */
+    wait(5000);
     CHECK(things_found() == 0 && READS("Tap for each one"));
     for(int i = 1; i <= 4; i++) {
         wait(4 * 60 * 1000 + 30 * 1000);
@@ -5626,8 +5623,7 @@ static void Leaving_five_things_loses_no_memory(void)
     lv_mem_monitor_t before = {0}, after;
     for(int i = 0; i <= 30; i++) {
         open_five_things();
-        name_a_thing(180, 100);
-        wait(i % 4 < 2 ? FADE_WAIT : 450);  /* Or while the ring appears */
+        wait(i % 4 < 2 ? 600 : 100);  /* Or while the ring appears */
         for(int t = 0; t < i % 6; t++) name_a_thing(180, 100);
         wait(TICK_MS * (i % 5));
         ui_open_now(&ui_WelcomeScreen);

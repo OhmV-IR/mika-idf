@@ -1061,11 +1061,16 @@ static lv_obj_t * relax_active(const ui_screen_t * activity)
 
 static lv_obj_t * relax_breathe(void) { return open(&ui_RelaxBreatheScreen); }
 static lv_obj_t * relax_spiral(void) { return open(&ui_RelaxSpiralScreen); }
-static lv_obj_t * relax_five_things(void) { return open(&ui_RelaxFiveThingsScreen); }
+/* As it fades in. Its active phase begins once it can be seen, so keep it in the dark */
+static lv_obj_t * relax_five_things(void)
+{
+    ui_Relax_set_dark(true);
+    return open(&ui_RelaxFiveThingsScreen);
+}
 static lv_obj_t * relax_five_things_after(int taps)
 {
     lv_obj_t * screen = relax_active(&ui_RelaxFiveThingsScreen);
-    for(int i = 0; i < taps; i++) tap(180, 100);
+    for(int i = 1; i < taps; i++) tap(180, 100);  /* relax_active did the first one */
     for(int i = 0; i < 50; i++) { lv_tick_inc(10); lv_timer_handler(); }  /* The ring fills */
     return screen;
 }

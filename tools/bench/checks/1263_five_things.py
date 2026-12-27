@@ -1,12 +1,10 @@
 from runner import check
 
-FADE = 1.2  # Seconds from the instruction to the active phase, or from one activity to the next, with room to spare
+FADE = 1.2  # Seconds until the ring is there, or from one activity to the next, with room to spare
 
 
 def name_things(board, taps):
     board.show("RelaxFiveThingsScreen")
-    board.watch(0.5)
-    board.tap(180, 100)  # Ends the instruction, and is not a thing
     board.watch(FADE)
     for _ in range(taps):
         board.tap(180, 100)
@@ -25,8 +23,6 @@ def five_things(board):
 
 def wait_a_minute(board, waits):
     board.show("RelaxFiveThingsScreen")
-    board.watch(0.5)
-    board.tap(180, 100)
     board.watch(FADE)
     board.tap(180, 100)
     if waits:

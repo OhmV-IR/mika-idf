@@ -35,7 +35,7 @@ static const uint8_t DOT[DOTS][DOTS] = {
 };
 
 /* Valid only while the screen is open */
-static lv_obj_t * s_screen, * s_text, * s_hint;  /* The hint only in the active phase */
+static lv_obj_t * s_screen, * s_text, * s_hint;  /* The hint only from start on */
 static lv_obj_t * s_parts[THINGS];
 static int s_found;
 
@@ -169,7 +169,7 @@ static void create(lv_obj_t * screen)
     lv_obj_set_size(s_text, 307, 141);
     UI_NAME(s_text, "Instruction");
 
-    /* The text stays during the active phase, so nothing fades. It waits for as long as the user needs */
+    /* The text stays, so the active phase begins at once. It waits for as long as the user needs */
     ui_Relax_begin(screen, &(ui_relax_activity_t){ .instruction = NULL, .start = start, .waits = true });
 }
 
