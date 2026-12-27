@@ -137,3 +137,16 @@ void ui_event_clear_moods(void) {
 void ui_event_mood_skip(void) {
     Mood_Skip();
 }
+
+bool ui_event_mood_choose(ui_mood_t mood) {
+    switch (mood) {
+        case UI_MOOD_SAD:
+            return Mood_Choose(MOOD_SAD);
+        case UI_MOOD_NEUTRAL:
+            return Mood_Choose(MOOD_NEUTRAL);
+        case UI_MOOD_HAPPY:
+            return Mood_Choose(MOOD_HAPPY);
+        default:
+            return false;
+    }
+}

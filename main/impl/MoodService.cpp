@@ -9,6 +9,7 @@
 #include "ClockService.h"
 #include "Events.h"
 #include "LocalDay.h"
+#include "Messages.h"
 #include "MoodLog.h"
 #include "Services.h"
 #include "Settings.h"
@@ -23,6 +24,7 @@ static MoodLog s_log;
 static bool s_loaded = false;    // Until then nobody knows if today was asked, so it does not ask
 static bool s_can_save = false;  // Not if the file could not be read, so that nothing is written over what is there
 static bool s_unsaved = false;
+static bool s_unsaved_mood = false;  // Among that is something that the user chose
 
 static void Publish() {
     Events_Publish({EVENT_MOOD, {}});
@@ -75,8 +77,48 @@ void Mood_Skip() {
     Apply([&](MoodLog& log) { return log.Skip(now); });
 }
 
+bool Mood_Choose(Mood mood) {
+    const std::optional<MoodLog::Now> now = Now();
+    if (!now) {
+        return false;
+    }
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        if (!s_loaded) {
+            return false;
+        }
+        if (!s_log.Choose(now->day, mood)) {
+            return true;  // It has this mood already
+        }
+        s_unsaved = true;
+        s_unsaved_mood = true;
+    }
+    Publish();
+    return true;
+}
+
+std::optional<Mood> Mood_Today() {
+    const std::optional<MoodLog::Now> now = Now();
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return now ? s_log.Of(now->day) : std::nullopt;
+}
+
+std::vector<MoodDay> Mood_Days() {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return s_log.Days();
+}
+
 bool Mood_HasHistory() {
-    return false;
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return !s_log.Days().empty();
+}
+
+void Mood_Clear() {
+    Apply([](MoodLog& log) {
+        const bool any = log.Clear();
+        s_unsaved_mood = s_unsaved_mood || any;
+        return any;
+    });
 }
 
 // ---- The mood task ----
@@ -84,31 +126,46 @@ bool Mood_HasHistory() {
 static void Load() {
     std::string contents;
     const StorageLoadResult result = Storage_Load(FILE_NAME, &contents);
-    std::lock_guard<std::mutex> lock(s_mutex);
-    s_can_save = result == STORAGE_NO_FILE || (result == STORAGE_LOADED && s_log.Parse(contents));
-    s_loaded = true;
-    if (!s_can_save) {
+    bool usable = result == STORAGE_NO_FILE;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        usable = usable || (result == STORAGE_LOADED && s_log.Parse(contents));
+        s_can_save = usable;
+        s_loaded = true;
+    }
+    if (!usable) {
         printf("Mood: the saved file cannot be read, so it is left as it is and nothing is saved\n");
+        Message_Show("Moods not loaded", "They are kept as they were. A mood chosen now will be gone after a restart.");
     }
 }
 
 // Saves what changed since the last save. False if that failed, and then it can be tried again
 static bool Save() {
+    static bool told = false;  // That saving fails, until it works again. A message wakes the screen
     std::string contents;
+    bool chosen = false;
     {
         std::lock_guard<std::mutex> lock(s_mutex);
         if (!s_unsaved || !s_can_save) {
             return true;
         }
         contents = s_log.Format();
+        chosen = s_unsaved_mood;
         s_unsaved = false;  // A change from now on is saved next time
+        s_unsaved_mood = false;
     }
     if (Storage_Save(FILE_NAME, contents)) {
+        told = false;
         return true;
     }
     printf("Mood: not saved, so it is tried again\n");
+    if (chosen && !told) {  // Not for which day was asked, which nobody misses
+        Message_Show("Mood not saved", "Your last change may be gone after a restart.");
+        told = true;
+    }
     std::lock_guard<std::mutex> lock(s_mutex);
     s_unsaved = true;
+    s_unsaved_mood = s_unsaved_mood || chosen;
     return false;
 }
 

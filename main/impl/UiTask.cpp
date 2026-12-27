@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <vector>
 
+#include "ClockService.h"
 #include "DisplayService.h"
 #include "Display_ST77916.h"
 #include "Events.h"
@@ -23,8 +24,8 @@
 
 // List every event the screens show
 static EventInbox s_inbox("UI", {EVENT_ANSWER, EVENT_BATTERY, EVENT_BUTTON, EVENT_CLOCK, EVENT_CLOCK_CHANGE,
-                                 EVENT_COVER, EVENT_LIBRARY, EVENT_MAILBOX, EVENT_MESSAGE, EVENT_PLAYER, EVENT_SETTING,
-                                 EVENT_STORAGE, EVENT_TODO, EVENT_WIFI, EVENT_WIFI_LIST});
+                                 EVENT_COVER, EVENT_LIBRARY, EVENT_MAILBOX, EVENT_MESSAGE, EVENT_MOOD, EVENT_PLAYER,
+                                 EVENT_SETTING, EVENT_STORAGE, EVENT_TODO, EVENT_WIFI, EVENT_WIFI_LIST});
 
 // The open question about forgetting a network. 0 if there is none
 static uint32_t s_forget_question = 0;
@@ -166,6 +167,26 @@ static void Show_Todos() {
     ui_ToDoScreen_set(shown, count);
 }
 
+static ui_mood_t Mood_Shown(std::optional<Mood> mood) {
+    if (!mood) {
+        return UI_MOOD_NONE;
+    }
+    switch (*mood) {
+        case MOOD_SAD:
+            return UI_MOOD_SAD;
+        case MOOD_NEUTRAL:
+            return UI_MOOD_NEUTRAL;
+        default:
+            return UI_MOOD_HAPPY;
+    }
+}
+
+static void Show_Mood() {
+    time_t utc = 0;
+    ui_MoodPickerScreen_set_today(Clock_Now(&utc), Mood_Shown(Mood_Today()));
+    ui_MoodIntroScreen_set_history(Mood_HasHistory());
+}
+
 static_assert(UI_MAILS_MAX == MOST_MAILS, "The screen must take every message");
 
 static void Show_Mailbox() {
@@ -195,6 +216,7 @@ static void Show(const Event& event) {
             // These show times without seconds, so once a minute is enough
             ui_TimezoneScreen_refresh();
             ui_ClockSettingsScreen_refresh();
+            Show_Mood();  // The date can be known now, or it can be another day
             break;
         case EVENT_BATTERY:
             ui_AboutScreen_set_battery(event.battery.percent);
@@ -209,6 +231,9 @@ static void Show(const Event& event) {
             ui_PlaylistsScreen_set_playing(event.player.song != LIBRARY_NO_SONG ? event.player.playlist : UI_NO_PLAYLIST);
             ui_CoverFlowScreen_update_song();
             NowPlaying_Show();
+            break;
+        case EVENT_MOOD:
+            Show_Mood();
             break;
         case EVENT_SETTING:
             Show_Settings();
@@ -243,7 +268,7 @@ void ui_event_opened(void) {
     ui_AboutScreen_set_version(esp_app_get_description()->version);
     Show_Settings();
     NowPlaying_Show();  // Also before the player and the library have said anything
-    ui_MoodIntroScreen_set_history(Mood_HasHistory());
+    Show_Mood();  // Also if neither the mood service nor the clock has said anything
     Event event;
     if (!Events_Latest(EVENT_WIFI, &event)) {
         ui_QuickSettingsScreen_set_wifi(UI_QUICK_WIFI_DISCONNECTED);  // The Wi-Fi service did not start, or not yet

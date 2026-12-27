@@ -3,7 +3,9 @@
  * tests only, everything else uses MoodService.h.
  *
  * Only the last day that was asked or skipped is kept, and any other day may ask, also an earlier one: after a clock that
- * was far ahead is put right, it asks as usual.
+ * was far ahead is put right, it asks as usual. A day that has a mood is not asked.
+ *
+ * Each day of local time has at most one mood, and choosing again replaces it. The last MOST_MOODS days with one are kept.
  *
  * Uses only standard C++, so tests/ can run it on a PC.
  */
@@ -11,6 +13,9 @@
 #include <chrono>
 #include <optional>
 #include <string>
+#include <vector>
+
+#include "MoodService.h"
 
 class MoodLog {
     public:
@@ -32,10 +37,17 @@ class MoodLog {
         // save
         bool Skip(const std::optional<Now>& now);
 
+        // The mood of today. True if that is new, and there is something new to save
+        bool Choose(Day today, Mood mood);
+        std::optional<Mood> Of(Day day) const;
+        const std::vector<MoodDay>& Days() const { return days; }  // Oldest first
+        bool Clear();  // Every mood, but not which day was asked. True if there was any
+
         std::string Format() const;
         // Replaces everything. False, and nothing changes, if this is not a saved log, such as one from newer firmware
         bool Parse(const std::string& contents);
 
     private:
-        std::optional<Day> asked;  // The last day that was asked or skipped
+        std::optional<Day> asked;   // The last day that was asked or skipped
+        std::vector<MoodDay> days;  // Oldest first
 };
