@@ -66,25 +66,13 @@ static void Save(const std::string& alarms) {
     }
 }
 
-// Such as 7:05 AM, or 7:05 with the 24 hour display
-static std::string Time_Text(const Alarm& alarm) {
-    char text[16];
-    if (SETTING_HOUR_24.Get()) {
-        snprintf(text, sizeof(text), "%d:%02d", alarm.hour, alarm.minute);
-    } else {
-        snprintf(text, sizeof(text), "%d:%02d %s", alarm.hour % 12 == 0 ? 12 : alarm.hour % 12, alarm.minute,
-                 alarm.hour < 12 ? "AM" : "PM");
-    }
-    return text;
-}
-
 static void Report_Missed(const std::vector<Alarm>& missed) {
     if (missed.empty()) {
         return;
     }
     std::string times;
     for (const Alarm& alarm : missed) {
-        times += (times.empty() ? "" : ", ") + Time_Text(alarm);
+        times += (times.empty() ? "" : ", ") + Alarm_TimeText(alarm.hour, alarm.minute);
     }
     printf("Alarms: missed %s\n", times.c_str());
     if (missed.size() == 1) {
@@ -248,6 +236,27 @@ AlarmResult Alarm_Turn(uint32_t id, bool on) {
 
 AlarmResult Alarm_Delete(uint32_t id) {
     return With_Alarms([id](AlarmLogic& logic) { return logic.Remove(id); });
+}
+
+bool Alarm_Next(uint32_t* seconds) {
+    const std::optional<time_t> utc = Time_Of_Day();
+    std::lock_guard<std::mutex> lock(s_mutex);
+    const std::optional<std::chrono::seconds> left = s_logic.UntilNext(utc, steady_clock::now());
+    if (!utc || !left) {
+        return false;
+    }
+    *seconds = static_cast<uint32_t>(left->count());
+    return true;
+}
+
+std::string Alarm_TimeText(int hour, int minute) {
+    char text[32];
+    if (SETTING_HOUR_24.Get()) {
+        snprintf(text, sizeof(text), "%d:%02d", hour, minute);
+    } else {
+        snprintf(text, sizeof(text), "%d:%02d %s", hour % 12 == 0 ? 12 : hour % 12, minute, hour < 12 ? "AM" : "PM");
+    }
+    return text;
 }
 
 bool Timer_Start(uint32_t seconds) {

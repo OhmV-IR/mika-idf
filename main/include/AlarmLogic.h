@@ -57,6 +57,9 @@ class AlarmLogic {
         AlarmResult Remove(uint32_t id);
         std::vector<Alarm> List() const;
 
+        // How long until the next alarm rings, or nothing if none is on. A snoozed one counts too
+        std::optional<std::chrono::seconds> UntilNext(std::optional<time_t> utc, Time now) const;
+
         // False for 0 seconds or more than TIMER_LONGEST_SECONDS. Replaces the timer there was
         bool StartTimer(uint32_t seconds, Time now);
         void PauseTimer(Time now);

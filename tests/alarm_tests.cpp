@@ -473,6 +473,36 @@ static void Daylight_saving_ends() {
     CHECK(snooze.Ringing());
 }
 
+static void It_says_how_long_until_the_next_one() {
+    printf("It says how long until the next alarm rings\n");
+    Rig rig;  // Tuesday, 5:00 local
+    const auto left = [&rig] { return rig.logic.UntilNext(rig.utc, rig.steady); };
+    CHECK(!left());
+    CHECK(rig.Add(9, 0, MONDAY) == ALARM_OK && left() == 6 * 24h + 4h);
+    CHECK(rig.Add(4, 59) == ALARM_OK && left() == 23h + 59min);  // Tomorrow
+    CHECK(rig.Add(5, 10) == ALARM_OK && left() == 10min);
+    rig.Pass(30s);
+    CHECK(left() == 9min + 30s);
+    const uint32_t id = rig.logic.List()[2].id;
+    CHECK(rig.logic.Turn(id, false, rig.utc) == ALARM_OK && left() == 23h + 58min + 30s);
+    CHECK(rig.logic.Turn(id, true, rig.utc) == ALARM_OK);
+
+    // While it rings, the one after it counts, and once it is snoozed its return does
+    rig.Pass(9min + 30s);
+    CHECK(rig.Ringing() && left() == 23h + 49min);
+    rig.logic.Snooze(rig.steady);
+    CHECK(left() == 9min);
+    rig.Pass(9min);
+    rig.logic.Stop();
+    CHECK(left() == 23h + 40min);
+
+    CHECK(!rig.logic.UntilNext(std::nullopt, rig.steady));  // The time of day is not known
+
+    // The night on which the clock goes forward is an hour shorter
+    Rig spring(At(2027, 3, 27, 22, 0));  // 23:00 local
+    CHECK(spring.Add(7, 0) == ALARM_OK && spring.logic.UntilNext(spring.utc, spring.steady) == 7h);
+}
+
 static void Alarms_are_kept_as_text() {
     printf("Alarms are kept as text, and damaged lines are left out\n");
     Rig rig;
@@ -799,6 +829,9 @@ static void The_service_rings_and_gives_the_sound_back() {
     CHECK(Alarm_Change(Alarm_List()[0].id, 8, 30, 127) == ALARM_OK);
     CHECK(Wait_For([] { return Fake([] { return s_file.rfind("8 30 127 1 ", 0) == 0; }); }));
     CHECK(Shown().empty());
+    uint32_t seconds = 0;
+    CHECK(Alarm_Next(&seconds) && seconds == 90 * 60);
+    CHECK(Alarm_TimeText(0, 5) == "12:05 AM" && Alarm_TimeText(12, 0) == "12:00 PM" && Alarm_TimeText(23, 59) == "11:59 PM");
 
     // A save that fails is told
     Fake([] { return s_saves_work = false; });
@@ -806,7 +839,7 @@ static void The_service_rings_and_gives_the_sound_back() {
     std::string message;
     CHECK(Wait_For([&message] { return !(message = Shown()).empty(); }));
     CHECK(message.rfind("Alarms not saved", 0) == 0);
-    CHECK(Alarm_List().empty());
+    CHECK(Alarm_List().empty() && !Alarm_Next(&seconds));
     Fake([] { return s_saves_work = true; });
 
     // A shutdown ends the ringing for good, and starts no music
@@ -879,6 +912,7 @@ int main(int argc, char** argv) {
         A_time_that_the_clock_shows_again();
         Daylight_saving_starts();
         Daylight_saving_ends();
+        It_says_how_long_until_the_next_one();
         Alarms_are_kept_as_text();
         The_timer_counts_down();
         The_timer_and_an_alarm_at_once();

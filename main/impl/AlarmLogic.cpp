@@ -142,6 +142,23 @@ std::vector<Alarm> AlarmLogic::List() const {
     return list;
 }
 
+std::optional<std::chrono::seconds> AlarmLogic::UntilNext(std::optional<time_t> utc, Time now) const {
+    std::optional<std::chrono::seconds> soonest;
+    const auto count = [&soonest](std::chrono::seconds left) {
+        left = std::max(left, std::chrono::seconds(0));
+        soonest = soonest ? std::min(*soonest, left) : left;
+    };
+    for (const Entry& entry : alarms) {
+        if (entry.snoozed) {
+            count(std::chrono::ceil<std::chrono::seconds>(entry.until - now));
+        }
+        if (utc && entry.enabled) {
+            count(std::chrono::seconds(Next(entry, entry.since) - *utc));
+        }
+    }
+    return soonest;
+}
+
 bool AlarmLogic::StartTimer(uint32_t seconds, Time now) {
     if (seconds == 0 || seconds > TIMER_LONGEST_SECONDS) {
         return false;

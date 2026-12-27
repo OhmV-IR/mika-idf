@@ -24,6 +24,7 @@ static const ui_screen_t * const SCREENS[] = {
     &ui_TimezoneCitiesScreen,
     &ui_WifiStatusScreen,
     &ui_AlarmRepeatScreen,
+    &ui_AlarmListScreen,
     &ui_AmPmScreen,
     &ui_DateYearScreen,
     &ui_DateMonthScreen,

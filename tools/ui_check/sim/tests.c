@@ -3547,7 +3547,8 @@ static void Every_menu_entry_opens_its_screen_and_swipes_back(void)
         {90, 84, &ui_PlaylistsScreen},
         {180, 84, &ui_CoverFlowScreen},
         {270, 84, &ui_ToDoScreen},
-        {90, 174, &ui_SettingsScreen},
+        {90, 174, &ui_AlarmListScreen},
+        {180, 174, &ui_SettingsScreen},
     };
     ui_AppMenu_button();
     wait(600);
@@ -3593,7 +3594,7 @@ static void The_menu_has_a_second_page_when_one_is_not_enough(void)
     ui_AppMenu_set_entries(NULL, 0);
     ui_AppMenu_button();
     wait(600);
-    SWIPE_LEFT();  /* Four features fit on one page */
+    SWIPE_LEFT();  /* The features that exist fit on one page */
     wait(600);
     CHECK(ui_is_open(&ui_AppMenuScreen));
     ui_AppMenu_button();
@@ -4240,6 +4241,255 @@ static void Wifi_changes_look_like_opening(void)
             CHECK(memcmp(fresh, s_shown, sizeof(fresh)) == 0);
         }
     }
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* ---- AlarmListScreen ---- */
+#define ALARM_Y(row)      (100 + 64 * (row))  /* The middle of a row, while the list is not scrolled */
+#define TAP_ALARM(row)    tap_at(110, ALARM_Y(row))
+#define TAP_SWITCH(row)   tap_at(268, ALARM_Y(row))
+#define TAP_ADD_ALARM()   tap_at(180, 276)    /* Also "Add alarm" below three alarms */
+#define ALARM_SCROLL()    lv_obj_get_scroll_y(lv_obj_get_child(lv_scr_act(), 0))
+
+/* Alarm i has the number 100 + i, and is at 6:0i, once. Those with an even number are on */
+static ui_alarm_item_t s_items[UI_ALARM_MAX];
+
+static void set_alarms(int count)
+{
+    for(int i = 0; i < count; i++) {
+        s_items[i] = (ui_alarm_item_t){ .id = (uint32_t)(100 + i), .at = { .hour = 6, .minute = i }, .on = i % 2 == 0 };
+    }
+    ui_AlarmListScreen_set(s_items, count, true, 440);
+    wait(50);
+}
+
+static void open_alarm_list(int count)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_AlarmListScreen);
+    set_alarms(count);
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+}
+
+static void hold_at(int x, int y)
+{
+    press(x, y);
+    wait(600);
+    lift();
+}
+
+static void An_alarm_is_added_with_its_time_and_days(void)
+{
+    open_alarm_list(0);
+    CHECK(READS("No alarms yet."));
+    for(int count = 0; count <= 3; count += 3) {
+        open_alarm_list(count);
+        TAP_ADD_ALARM();
+        CHECK(ui_is_open(&ui_AlarmHourScreen));
+        tap(240, 185);  /* From 7 to 8 */
+        wait(1000);
+        tap_the_box();
+        CHECK(ui_is_open(&ui_AlarmMinuteScreen));
+        tap(240, 185);
+        wait(1000);
+        tap_the_box();
+        CHECK(ui_is_open(&ui_AlarmRepeatScreen) && ticked_days() == 0 && ui_sim_asked.alarm_adds == 0);
+        TAP_PM();
+        TAP_DAY(6);
+        TAP_DONE();
+        wait(500);
+        CHECK(ui_is_open(&ui_AlarmListScreen) && ui_sim_asked.alarm_adds == 1 && ui_sim_asked.alarm_changes == 0);
+        CHECK(ui_sim_asked.alarm_hour == 20 && ui_sim_asked.alarm_minute == 1 && ui_sim_asked.alarm_days == 0x40);
+        SWIPE_RIGHT();  /* The steps are gone */
+        CHECK(ui_is_open(&ui_WelcomeScreen));
+    }
+
+    /* Going back out of the steps adds nothing */
+    open_alarm_list(0);
+    TAP_ADD_ALARM();
+    swipe(80, 80, 280, 80);
+    CHECK(ui_is_open(&ui_AlarmListScreen) && ui_sim_asked.alarm_adds == 0);
+}
+
+static void A_tap_on_an_alarm_changes_it(void)
+{
+    open_alarm_list(3);
+    s_items[1].at = (ui_alarm_t){ .hour = 21, .minute = 15, .days = 0x03 };
+    ui_AlarmListScreen_set(s_items, 3, true, 440);
+    TAP_ALARM(1);
+    CHECK(ui_is_open(&ui_AlarmHourScreen));
+    tap_the_box();
+    CHECK(strcmp(time_at_the_top(), "9:15") == 0);
+    tap_the_box();
+    CHECK(strcmp(chosen_half(), "PM") == 0 && ticked_days() == 0x03);
+    TAP_DAY(0);
+    TAP_DONE();
+    wait(500);
+    CHECK(ui_is_open(&ui_AlarmListScreen) && ui_sim_asked.alarm_changes == 1 && ui_sim_asked.alarm_adds == 0);
+    CHECK(ui_sim_asked.alarm_id == 101 && ui_sim_asked.alarm_hour == 21 && ui_sim_asked.alarm_minute == 15 &&
+          ui_sim_asked.alarm_days == 0x02);
+    CHECK(ui_sim_asked.alarm_turns == 0 && ui_sim_asked.alarm_deletes == 0);
+}
+
+/* It takes touches in the last 96 px of the row, over its full height */
+static void The_switch_turns_an_alarm_on_or_off(void)
+{
+    open_alarm_list(3);
+    TAP_SWITCH(0);
+    CHECK(ui_sim_asked.alarm_turns == 1 && ui_sim_asked.alarm_id == 100 && !ui_sim_asked.alarm_on);
+    TAP_SWITCH(1);
+    CHECK(ui_sim_asked.alarm_turns == 2 && ui_sim_asked.alarm_id == 101 && ui_sim_asked.alarm_on);
+    static const lv_point_t CORNERS[] = {{222, 74}, {313, 74}, {222, 125}, {313, 125}};
+    for(int i = 0; i < 4; i++) tap_at(CORNERS[i].x, CORNERS[i].y);
+    CHECK(ui_sim_asked.alarm_turns == 6 && ui_is_open(&ui_AlarmListScreen));
+    tap_at(217, 100);  /* Beside it */
+    CHECK(ui_sim_asked.alarm_turns == 6 && ui_is_open(&ui_AlarmHourScreen));
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void Holding_an_alarm_asks_to_delete_it(void)
+{
+    open_alarm_list(3);
+    hold_at(110, ALARM_Y(2));
+    CHECK(ui_sim_asked.alarm_deletes == 1 && ui_sim_asked.alarm_id == 102);
+    hold_at(268, ALARM_Y(1));  /* Also on the switch, which stays as it is */
+    CHECK(ui_sim_asked.alarm_deletes == 2 && ui_sim_asked.alarm_id == 101);
+    CHECK(ui_sim_asked.alarm_turns == 0 && ui_is_open(&ui_AlarmListScreen));
+    set_alarms(2);
+    CHECK(lv_obj_get_child_cnt(lv_obj_get_child(lv_scr_act(), 0)) == 4 + 2);
+    set_alarms(0);
+    CHECK(READS("No alarms yet."));
+}
+
+static void An_unknown_clock_is_explained_and_leads_to_the_clock_settings(void)
+{
+    open_alarm_list(2);
+    ui_AlarmListScreen_set(s_items, 2, false, -1);
+    CHECK(READS("The clock is not\nset, so alarms\ncannot ring.") && !READS("Add alarm"));
+    tap_at(180, 256);
+    CHECK(ui_is_open(&ui_ClockSettingsScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_AlarmListScreen));
+
+    /* The time arrives under a finger on the button, where the switch of the third alarm comes to be */
+    ui_AlarmListScreen_set(s_items, 2, false, -1);
+    wait(100);
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    press(260, 245);
+    set_alarms(3);
+    lift();
+    CHECK(READS("Next in 7 h 20 min"));
+    CHECK(ui_sim_asked.alarm_turns == 0 && ui_is_open(&ui_AlarmListScreen));
+}
+
+static void The_time_until_the_next_alarm_is_in_words(void)
+{
+    static const struct { int minutes; const char * text; } CASES[] = {
+        {-1, "No alarm is on"},           {1, "Next in 1 min"},           {59, "Next in 59 min"},
+        {60, "Next in 1 h"},              {61, "Next in 1 h 1 min"},      {1439, "Next in 23 h 59 min"},
+        {1440, "Next in 1 day"},          {1500, "Next in 1 day 1 h"},    {2880, "Next in 2 days"},
+        {10079, "Next in 6 days 23 h"},
+    };
+    open_alarm_list(1);
+    for(size_t i = 0; i < sizeof(CASES) / sizeof(CASES[0]); i++) {
+        ui_AlarmListScreen_set(s_items, 1, true, CASES[i].minutes);
+        CHECK(READS(CASES[i].text));
+    }
+}
+
+static void A_long_alarm_list_scrolls_by_whole_rows(void)
+{
+    const int end = 16 + 7 * 64;
+    open_alarm_list(UI_ALARM_MAX);
+    swipe(110, 280, 110, 150);
+    wait(1000);
+    const int scrolled = ALARM_SCROLL();
+    CHECK(scrolled > 0 && scrolled % 64 == 16);
+    CHECK(ui_is_open(&ui_AlarmListScreen) && ui_sim_asked.alarm_deletes == 0);
+    set_alarms(UI_ALARM_MAX);  /* A change leaves the list where it is */
+    CHECK(ALARM_SCROLL() == scrolled);
+    tap_at(268, 84);  /* The switch of the row at the top */
+    CHECK(ui_sim_asked.alarm_turns == 1 && ui_sim_asked.alarm_id == (uint32_t)(100 + scrolled / 64));
+
+    for(int i = 0; i < 8; i++) swipe(110, 280, 110, 100);
+    wait(1000);
+    CHECK(ALARM_SCROLL() == end);
+    tap_at(180, 280);  /* "Add alarm", with no room for another */
+    CHECK(ui_sim_asked.alarm_full == 1 && ui_is_open(&ui_AlarmListScreen));
+
+    set_alarms(5);  /* And never past its end */
+    CHECK(ALARM_SCROLL() == 16 + 2 * 64);
+    for(int i = 0; i < 3; i++) swipe(110, 100, 110, 280);
+    wait(1000);
+    CHECK(ALARM_SCROLL() == 0);
+
+    open_alarm_list(3);  /* A list that fits leaves a pull down to quick settings */
+    swipe(110, 100, 110, 290);
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_sim_asked.alarm_turns == 0);
+    ui_back();
+    wait(500);
+}
+
+static void The_alarm_list_comes_back_to_the_same_place(void)
+{
+    /* The list comes with the screen, as ui_event_opened() brings it */
+    open_alarm_list(UI_ALARM_MAX);
+    for(int i = 0; i < 2; i++) swipe(110, 280, 110, 150);
+    wait(1000);
+    const int scrolled = ALARM_SCROLL();
+    CHECK(scrolled > 64);
+    tap_at(110, 84);
+    CHECK(ui_is_open(&ui_AlarmHourScreen));
+    swipe(80, 80, 280, 80);
+    CHECK(ui_is_open(&ui_AlarmListScreen));
+    set_alarms(UI_ALARM_MAX);
+    CHECK(ALARM_SCROLL() == scrolled);
+
+    /* What was changed is brought into view, wherever it now is */
+    tap_at(110, 84);
+    tap_the_box();
+    tap_the_box();
+    TAP_DONE();
+    wait(500);
+    CHECK(ui_sim_asked.alarm_changes == 1);
+    for(int i = 0; i < UI_ALARM_MAX; i++) s_items[i].at.minute = 30 + i;
+    s_items[0].at = (ui_alarm_t){ .hour = 6, .minute = ui_sim_asked.alarm_minute };
+    ui_AlarmListScreen_set(s_items, UI_ALARM_MAX, true, 440);
+    CHECK(ALARM_SCROLL() == 16);
+    ui_AlarmListScreen_set(s_items, UI_ALARM_MAX, true, 439);  /* Once */
+    CHECK(ALARM_SCROLL() == 16);
+
+    open_alarm_list(UI_ALARM_MAX);  /* Opened anew, it starts at the top */
+    CHECK(ALARM_SCROLL() == 0);
+}
+
+static void The_longest_alarm_list_fits_in_memory(void)
+{
+    open_alarm_list(UI_ALARM_MAX);
+    lv_mem_monitor_t before, after;
+    lv_mem_monitor(&before);
+    for(int i = 0; i < 20; i++) {
+        set_alarms(i % 2 ? 3 : 0);
+        ui_AlarmListScreen_set(s_items, UI_ALARM_MAX, i % 3 != 0, 440);
+        set_alarms(UI_ALARM_MAX);
+    }
+    lv_mem_monitor(&after);
+    CHECK(after.used_cnt == before.used_cnt);
+
+    open_message(&QUESTION);
+    ui_open(&ui_QuickSettingsScreen);
+    ui_open(&ui_Screensaver);
+    ui_RingingScreen_show(&(ui_ringing_t){ .alarm = true, .hour = 6, .minute = 30 });
+    wait(500);
+    lv_mem_monitor(&after);
+    printf("  10 alarms and all that can cover them leave %.1f KB of %.0f free\n", after.free_size / 1024.0,
+           after.total_size / 1024.0);
+    CHECK(after.free_size > 4096);
+    ui_RingingScreen_show(&(ui_ringing_t){ 0 });
+    ui_close_screensaver();
+    ui_close_message();
+    ui_back();
+    wait(500);
     ui_open_now(&ui_WelcomeScreen);
 }
 
@@ -5305,6 +5555,15 @@ int main(void)
     RUN(Every_mix_of_days_can_be_chosen);
     RUN(The_alarm_hour_has_24_hours);
     RUN(The_24_hour_display_has_no_AM_or_PM);
+    RUN(An_alarm_is_added_with_its_time_and_days);
+    RUN(A_tap_on_an_alarm_changes_it);
+    RUN(The_switch_turns_an_alarm_on_or_off);
+    RUN(Holding_an_alarm_asks_to_delete_it);
+    RUN(An_unknown_clock_is_explained_and_leads_to_the_clock_settings);
+    RUN(The_time_until_the_next_alarm_is_in_words);
+    RUN(A_long_alarm_list_scrolls_by_whole_rows);
+    RUN(The_alarm_list_comes_back_to_the_same_place);
+    RUN(The_longest_alarm_list_fits_in_memory);
     RUN(The_time_is_set_with_pickers_and_AM_or_PM);
     RUN(The_date_is_set_with_pickers_and_has_only_days_that_exist);
     RUN(An_unknown_clock_is_asked_for_the_date_and_the_time);

@@ -239,6 +239,13 @@ add_test(NAME alarm_unreadable_tests COMMAND alarm_tests unreadable)
 set_tests_properties(alarm_tests alarm_restart_tests alarm_restart_24_hour_tests alarm_unreadable_tests
     PROPERTIES TIMEOUT 120)
 
+# What AlarmListScreen shows and asks for, with a pretend alarm service, clock, messages and screen
+add_executable(alarm_list_tests alarm_list_tests.cpp "${MAIN}/impl/AlarmList.cpp")
+target_include_directories(alarm_list_tests PRIVATE "${MAIN}/include" fakes)
+target_compile_options(alarm_list_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>)
+add_test(NAME alarm_list_tests COMMAND alarm_list_tests)
+set_tests_properties(alarm_list_tests PROPERTIES TIMEOUT 60)
+
 # The calculations behind jumping in a file, which Audio.cpp uses
 add_executable(audio_seek_tests audio_seek_tests.cpp)
 target_include_directories(audio_seek_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../components/ESP32-audioI2S/src")

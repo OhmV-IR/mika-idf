@@ -1,4 +1,4 @@
-// Stands in for LVGL and main/ui in ui_task_tests.cpp: only what UiTask.cpp uses
+// Stands in for LVGL and main/ui for the tests: only what UiTask.cpp, NowPlaying.cpp and AlarmList.cpp use
 #pragma once
 #include <cstdint>
 
@@ -70,6 +70,7 @@ void ui_ClockScreen_set_time(int hour, int minute);
 void ui_ClockScreen_set_24_hour(bool on);
 void ui_AlarmHourScreen_set_24_hour(bool on);
 void ui_AlarmRepeatScreen_set_24_hour(bool on);
+void ui_AlarmListScreen_set_24_hour(bool on);
 void ui_ClockSettingsScreen_set_24_hour(bool on);
 void ui_ClockSettingsScreen_refresh();
 void ui_TimezoneScreen_refresh();
@@ -143,6 +144,24 @@ struct ui_playlist_t {
 extern const ui_screen_t ui_PlaylistsScreen;
 void ui_PlaylistsScreen_set(const ui_playlist_t* playlists, uint32_t count, bool scanning);
 void ui_PlaylistsScreen_set_playing(uint32_t playlist);
+
+#define UI_ALARM_MAX 10
+struct ui_alarm_t {
+    int hour, minute;
+    uint8_t days;
+};
+struct ui_alarm_item_t {
+    uint32_t id;
+    ui_alarm_t at;
+    bool on;
+};
+extern const ui_screen_t ui_AlarmListScreen;
+void ui_AlarmListScreen_set(const ui_alarm_item_t* alarms, int count, bool clock_known, int next_minutes);
+void ui_event_alarm_add(int hour, int minute, uint8_t days);
+void ui_event_alarm_change(uint32_t id, int hour, int minute, uint8_t days);
+void ui_event_alarm_turn(uint32_t id, bool on);
+void ui_event_alarm_delete(uint32_t id);
+void ui_event_alarm_full();
 
 struct ui_ringing_t {
     bool alarm, timer;

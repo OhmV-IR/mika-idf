@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <vector>
 
+#include "AlarmList.h"
 #include "AlarmService.h"
 #include "DisplayService.h"
 #include "Display_ST77916.h"
@@ -21,8 +22,8 @@
 #include "ui.h"  // LVGL UI (main/ui)
 
 // List every event the screens show
-static EventInbox s_inbox("UI", {EVENT_ANSWER, EVENT_BATTERY, EVENT_BUTTON, EVENT_CLOCK, EVENT_CLOCK_CHANGE,
-                                 EVENT_COVER, EVENT_LIBRARY, EVENT_MESSAGE, EVENT_PLAYER, EVENT_SETTING,
+static EventInbox s_inbox("UI", {EVENT_ALARM, EVENT_ANSWER, EVENT_BATTERY, EVENT_BUTTON, EVENT_CLOCK,
+                                 EVENT_CLOCK_CHANGE, EVENT_COVER, EVENT_LIBRARY, EVENT_MESSAGE, EVENT_PLAYER, EVENT_SETTING,
                                  EVENT_STORAGE, EVENT_TODO, EVENT_WIFI, EVENT_WIFI_LIST});
 
 // The open question about forgetting a network. 0 if there is none
@@ -134,6 +135,7 @@ static void Show_Settings() {
     ui_ClockScreen_set_24_hour(hour_24);
     ui_AlarmHourScreen_set_24_hour(hour_24);
     ui_AlarmRepeatScreen_set_24_hour(hour_24);
+    ui_AlarmListScreen_set_24_hour(hour_24);
     ui_ClockSettingsScreen_set_24_hour(hour_24);  // Also for the time zone on it
     ui_TimezoneScreen_refresh();                  // Also for the choice and the zone that was found
     ui_SoundSettingsScreen_set_tone(SETTING_BASS.Get(), SETTING_MID.Get(), SETTING_TREBLE.Get());
@@ -183,6 +185,10 @@ static void Show(const Event& event) {
             // These show times without seconds, so once a minute is enough
             ui_TimezoneScreen_refresh();
             ui_ClockSettingsScreen_refresh();
+            AlarmList_Show();
+            break;
+        case EVENT_ALARM:
+            AlarmList_Show();
             break;
         case EVENT_BATTERY:
             ui_AboutScreen_set_battery(event.battery.percent);
@@ -235,6 +241,9 @@ void ui_event_opened(void) {
     if (!Events_Latest(EVENT_LIBRARY, &event)) {
         Show_Playlists();  // The same for the library
     }
+    if (!Events_Latest(EVENT_ALARM, &event)) {
+        AlarmList_Show();  // And for the alarms
+    }
     for (int type = 0; type < EVENT_TYPE_COUNT; type++) {
         if (Events_Latest((EventType)type, &event)) {
             Show(event);
@@ -255,6 +264,7 @@ static void OnEvent(const Event& event) {
 
     if (event.type == EVENT_ANSWER) {
         Answer(event.answer);
+        AlarmList_Answer(event.answer);
     }
 
     // Any press ends what rings. Otherwise the player takes the double press, and InputService the long one
