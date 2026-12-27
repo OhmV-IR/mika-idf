@@ -9,7 +9,8 @@ static lv_obj_t * add_button(lv_obj_t * controls, lv_coord_t x, const lv_img_dsc
 {
     lv_obj_t * button = lv_obj_create(controls);
     lv_obj_remove_style_all(button);
-    lv_obj_clear_flag(button, LV_OBJ_FLAG_SCROLLABLE);
+    /* Without PRESS_LOCK, a line that begins on a button and leaves it does not click it, but goes to the activity */
+    lv_obj_clear_flag(button, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_PRESS_LOCK);
     lv_obj_set_style_radius(button, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(button, ui_colors.accent_mid, 0);
     lv_obj_set_style_bg_color(button, ui_colors.accent, LV_STATE_PRESSED);
