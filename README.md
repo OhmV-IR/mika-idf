@@ -32,8 +32,27 @@ These run on your PC, without flashing. They need CMake 3.25 or later and a C++ 
     cd tests
     cmake --workflow --preset test
 
+### What CI checks
+GitHub Actions and Jenkins check every push, both through `tools/ci/ci.sh`, so they check the same things. To run one of the checks yourself on Linux, or in WSL:
+
+    bash tools/ci/ci.sh unit-tests
+
+| Check | What fails it |
+|---|---|
+| `firmware` | The build, a GCC warning about our code, or licence notices that are out of date |
+| `test-firmware` | The same build and warnings, with every development option on (`sdkconfig.bench` and the `*-test` files) |
+| `clang-tidy`, `cppcheck` | Any finding |
+| `unit-tests` | A test in `tests/` |
+| `ui-check` | A screen that differs from its Figma frame, a broken swipe or a leak |
+| `bench-selftest` | The board check tool, tried with a pretended board |
+| `fonts` | LVGL fonts that are out of date |
+
+`firmware`, `test-firmware` and `clang-tidy` need the environment of ESP-IDF. The top of `ci.sh` says how to run them. The board checks in `tools/bench/checks` need the board, so CI does not run them.
+
+The build machine of Jenkins needs ESP-IDF v5.5.6 (installed with `eim`, with `esp-clang`), CMake 3.25 or later, Ninja, g++, 32-bit GCC (`gcc-multilib`), Python 3.12 or later with `venv`, Node.js, and cppcheck 1.5.3 as the command `cppcheck-1.5.3`.
+
 ### How to check for leaks and warnings
-GitHub checks every push with cppcheck, clang-tidy and GCC's own warnings. Any finding in `main` or our `components` fails the check. The libraries `cbor` and `ESP32-audioI2S` are not checked.
+Any finding of cppcheck, clang-tidy or GCC in `main` or our `components` fails CI. The libraries `cbor` and `ESP32-audioI2S` are not checked.
 
 cppcheck takes a second to run on your PC. After `pip install cppcheck==1.5.3`:
 
