@@ -134,6 +134,9 @@ manager is described in `main/ui/ui_screen.h`.
 5. A button calls a function declared in `main/ui/ui_events.h` and implemented in `main/impl`, which publishes a command
    event.
 6. If `create` starts a timer, set `destroy` and delete the timer there. Widgets are deleted for you.
+7. A feature that the user opens goes in the app menu: add one line to `ENTRIES` in
+   `main/ui/screens/ui_AppMenuScreen.c`, with its name, the Figma layer's name, its icon and its screen. The icons of all
+   planned features are there, and the order is that of the design. Every screen needs a way back.
 
 Things to know:
 
@@ -177,8 +180,8 @@ Things to know:
    `SCREENS` too. Screens that open from the page, such as a list of networks, do go there.
 3. If it shows settings, fill them in from `Show_Settings` in `main/impl/UiTask.cpp`.
 
-Nothing opens the settings in normal firmware until there is an app menu, which calls `ui_open(&ui_SettingsScreen)`.
-`sdkconfig.settings-test` builds firmware that starts with a button for it.
+The app menu opens the settings. `sdkconfig.settings-test` builds firmware that starts with a button for them, and shows
+what is stored in flash.
 
 **Licences.** Settings show the licence of every font and library under About. After adding or updating one, build the
 firmware and run `python main/ui/licences/make_licences.py`. It says so if a library in the firmware has no entry yet.
@@ -315,8 +318,8 @@ BOOT is the only button firmware can read.
 | Long | Screen on / off |
 
 - Each press is an `EVENT_BUTTON`. The long press already works, and so does the double press, which the player takes.
-  A screen that reacts to the single press handles the event itself in `OnEvent`, not in `Show`, which also gets old
-  events.
+  The single press goes from `OnEvent` in `main/impl/UiTask.cpp` to `ui_AppMenu_button`. A screen that needs it for
+  something else is handled there, not in `Show`, which also gets old events.
 - Any press wakes a dimmed or dark screen and does nothing else. So a double press then counts as a single one.
 - While something rings, a single press is to snooze an alarm, so that a sleepy press cannot switch it off for good, and
   to stop a finished timer, in place of opening the app menu. `Ringing_Snooze` does both.
@@ -442,7 +445,8 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 
 ### App menu, to-do, alarm, timer, clock
 
-- **App menu:** list or grid of features, opened by the button.
+- **App menu:** a grid of the features that exist, nine to a page, opened by the button. The button again, or a swipe
+  right on the first page, returns to now playing. Music plays on.
 - **To-do:** daily checklist of up to 20 items of 40 characters, edited with the on-screen keyboard. A tap ticks an item,
   holding it changes its text, and clearing the text deletes it. Ticks clear at local midnight, or at the next start if
   the device was off, and never while the time is unknown; a date that moves back clears nothing. The days on which the

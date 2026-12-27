@@ -227,7 +227,7 @@ static void switch_screen(const ui_screen_t * type, slide_t slide, bool animate)
 }
 
 /* A finger that is on the screen now must not press or swipe something that only just appeared under it */
-static void ignore_touch(void)
+void ui_ignore_touch(void)
 {
     for(lv_indev_t * indev = lv_indev_get_next(NULL); indev; indev = lv_indev_get_next(indev)) lv_indev_wait_release(indev);
 }
@@ -236,7 +236,7 @@ static void open_overlay(const ui_screen_t * type, bool animate)
 {
     finish_slide();
     if(!s_screen.root || s_overlay.type == type) return;
-    ignore_touch();
+    ui_ignore_touch();
     destroy(&s_overlay);
     animate = animate && take_picture(0, s_screen.root);
     create(&s_overlay, type, lv_layer_top());
@@ -248,7 +248,7 @@ static void close_overlay(bool animate)
     finish_slide();
     if(!s_overlay.root) return;
     animate = animate && take_picture(0, s_screen.root) && take_picture(1, s_overlay.root);
-    ignore_touch();
+    ui_ignore_touch();
     destroy(&s_overlay);
     if(animate) start_slide(SLIDE_OVERLAY_OUT);
 }
@@ -258,14 +258,14 @@ static void close_overlay(bool animate)
 static void open_message(const ui_screen_t * type)
 {
     if(!s_screen.root || s_message.root) return;
-    ignore_touch();
+    ui_ignore_touch();
     create(&s_message, type, lv_layer_top());
 }
 
 void ui_close_message(void)
 {
     if(!s_message.root) return;
-    ignore_touch();
+    ui_ignore_touch();
     destroy(&s_message);
 }
 
@@ -273,7 +273,7 @@ void ui_close_message(void)
 static void open_screensaver(const ui_screen_t * type)
 {
     if(!s_screen.root || s_screensaver.root) return;
-    ignore_touch();
+    ui_ignore_touch();
     create(&s_screensaver, type, lv_layer_top());
     if(s_message.root) lv_obj_move_to_index(s_screensaver.root, (int32_t)lv_obj_get_index(s_message.root));
 }
@@ -281,7 +281,7 @@ static void open_screensaver(const ui_screen_t * type)
 void ui_close_screensaver(void)
 {
     if(!s_screensaver.root) return;
-    ignore_touch();
+    ui_ignore_touch();
     destroy(&s_screensaver);
 }
 
@@ -329,6 +329,14 @@ void ui_open(const ui_screen_t * screen)
 void ui_open_now(const ui_screen_t * screen)
 {
     open(screen, false);
+}
+
+void ui_open_over(const ui_screen_t * screen, const ui_screen_t * below)
+{
+    if(!s_screen.root) return;
+    s_history[0] = below;
+    s_history_count = 1;
+    switch_screen(screen, SLIDE_FORWARD, true);
 }
 
 void ui_back(void)

@@ -3,9 +3,8 @@
 
 #include "../ui_screen.h"
 
-/* Opens the settings, which normal firmware cannot do before it has an app menu, and shows whether anything is stored in
- * flash, to see that a factory reset erased it. Opens at startup when CONFIG_UI_SETTINGS_TEST is on. Otherwise it is not
- * in the firmware. */
+/* Opens the settings, and shows whether anything is stored in flash, to see that a factory reset erased it. Opens at
+ * startup when CONFIG_UI_SETTINGS_TEST is on. Otherwise it is not in the firmware. */
 #if defined(UI_SIM) || CONFIG_UI_SETTINGS_TEST
 
 #ifdef __cplusplus

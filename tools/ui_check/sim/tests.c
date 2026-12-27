@@ -3482,6 +3482,124 @@ static bool open_and_close(int times, const ui_screen_t * extra)
     return passed;
 }
 
+/* ---- AppMenuScreen ---- */
+static void The_button_opens_the_menu_and_leaves_it_for_home(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_screen_forget_history();
+    ui_AppMenu_button();
+    wait(600);
+    CHECK(ui_is_open(&ui_AppMenuScreen));
+    ui_AppMenu_button();
+    wait(600);
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+
+    /* Also over an overlay, which it closes to show the menu below it */
+    ui_AppMenu_button();
+    wait(600);
+    SWIPE_DOWN();
+    CHECK(ui_is_open(&ui_QuickSettingsScreen));
+    ui_AppMenu_button();
+    wait(600);
+    CHECK(ui_is_open(&ui_AppMenuScreen) && !ui_is_open(&ui_QuickSettingsScreen));
+
+    /* From a screen deep in the history, leaving the menu still goes home */
+    ui_open_now(&ui_ToDoScreen);
+    ui_AppMenu_button();
+    wait(600);
+    CHECK(ui_is_open(&ui_AppMenuScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+    SWIPE_RIGHT();  /* Nothing to go back to */
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+
+    /* Not under a message, which must be answered first */
+    ui_MessageDialog_open(&QUESTION);
+    ui_AppMenu_button();
+    wait(600);
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+    ui_MessageDialog_close();
+    wait(600);
+}
+
+static void The_button_under_a_resting_finger_presses_nothing(void)
+{
+    open_now_playing(&SONG);
+    ui_screen_forget_history();
+    press(90, 84);  /* Where Playlists comes to be */
+    ui_AppMenu_button();
+    wait(600);
+    lift();
+    wait(600);
+    CHECK(ui_is_open(&ui_AppMenuScreen) && !ui_is_open(&ui_PlaylistsScreen));
+
+    press(180, 166);  /* Where play / pause comes to be */
+    ui_AppMenu_button();
+    wait(600);
+    lift();
+    CHECK(ui_is_open(&ui_NowPlayingScreen) && ui_sim_asked.plays == 0);
+}
+
+static void Every_menu_entry_opens_its_screen_and_swipes_back(void)
+{
+    static const struct { int x, y; const ui_screen_t * screen; } ENTRY[] = {
+        {90, 84, &ui_PlaylistsScreen},
+        {180, 84, &ui_CoverFlowScreen},
+        {270, 84, &ui_ToDoScreen},
+        {90, 174, &ui_SettingsScreen},
+    };
+    ui_AppMenu_button();
+    wait(600);
+    for(size_t i = 0; i < sizeof(ENTRY) / sizeof(ENTRY[0]); i++) {
+        TAP(ENTRY[i].x, ENTRY[i].y);
+        wait(600);
+        CHECK(ui_is_open(ENTRY[i].screen));
+        swipe(80, 60, 280, 60);  /* Above what keeps drags on CoverFlowScreen */
+        wait(600);
+        CHECK(ui_is_open(&ui_AppMenuScreen));
+    }
+    ui_AppMenu_button();
+    wait(600);
+}
+
+static void The_menu_has_a_second_page_when_one_is_not_enough(void)
+{
+    static ui_menu_entry_t entries[10];
+    for(int i = 0; i < 10; i++) {
+        entries[i] = (ui_menu_entry_t){"Clock", "ClockEntry", &ui_img_menu_alarm, &ui_ClockScreen};
+    }
+    ui_AppMenu_set_entries(entries, 10);
+    ui_AppMenu_button();
+    wait(600);
+    SWIPE_LEFT();
+    wait(600);
+    CHECK(ui_is_open(&ui_AppMenuPage2));
+    TAP(90, 84);  /* The tenth */
+    wait(600);
+    CHECK(ui_is_open(&ui_ClockScreen));
+    SWIPE_RIGHT();
+    wait(600);
+    CHECK(ui_is_open(&ui_AppMenuPage2));
+    SWIPE_RIGHT();
+    wait(600);
+    CHECK(ui_is_open(&ui_AppMenuScreen));
+    SWIPE_LEFT();
+    wait(600);
+    ui_AppMenu_button();  /* Also leaves it from the second page */
+    wait(600);
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+
+    ui_AppMenu_set_entries(NULL, 0);
+    ui_AppMenu_button();
+    wait(600);
+    SWIPE_LEFT();  /* Four features fit on one page */
+    wait(600);
+    CHECK(ui_is_open(&ui_AppMenuScreen));
+    ui_AppMenu_button();
+    wait(600);
+}
+
 static void Opening_and_closing_200_times_loses_no_memory(void)
 {
     CHECK(open_and_close(200, NULL));
@@ -5115,6 +5233,10 @@ int main(void)
     RUN(An_emptied_list_under_a_finger_plays_nothing);
     RUN(A_playlist_that_moves_under_a_finger_is_not_swapped_for_another);
     RUN(Many_playlists_scroll_all_the_way_and_back);
+    RUN(The_button_opens_the_menu_and_leaves_it_for_home);
+    RUN(The_button_under_a_resting_finger_presses_nothing);
+    RUN(Every_menu_entry_opens_its_screen_and_swipes_back);
+    RUN(The_menu_has_a_second_page_when_one_is_not_enough);
     RUN(Opening_and_closing_200_times_loses_no_memory);
     RUN(Only_one_screen_and_overlay_ever_existed);
     RUN(Only_leaks_count_as_leaks);  /* Last, because it leaks */
