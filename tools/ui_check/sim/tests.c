@@ -5227,11 +5227,13 @@ static void The_relax_instruction_fades_after_4_seconds_or_a_tap(void)
         end_session();
     }
 
-    /* An activity can keep all it shows */
+    /* An activity can keep all it shows. Then nothing has to go first, so the first tap counts */
     s_relax.no_instruction = true;
     start_session(2, true);
-    wait(4500);
-    CHECK(s_relax.starts == 1 && !lv_obj_has_flag(s_relax.instruction, LV_OBJ_FLAG_HIDDEN));
+    CHECK(s_relax.starts == 1 && s_relax.touches == 0);
+    tap_at(100, 100);
+    CHECK(s_relax.starts == 1 && s_relax.touches == 1);
+    CHECK(!lv_obj_has_flag(s_relax.instruction, LV_OBJ_FLAG_HIDDEN));
     s_relax.no_instruction = false;
 
     /* A finger that has been down since the instruction touches nothing below it */
@@ -5260,6 +5262,12 @@ static void The_relax_controls_work_above_an_activity_that_keeps_all_drags(void)
     CHECK(ui_is_open(&RELAX[1]));
     tap_at(180, 180);
     wait(FADE_WAIT);
+    /* A line that begins on a button clicks nothing, and the activity gets the rest of it */
+    press(152, 312);
+    slide_slowly(60, 200);
+    lift();
+    wait(500);
+    CHECK(ui_is_open(&RELAX[1]) && s_relax.touches == 1 && s_relax.moves > 1);
     TAP_LEAVE();
     wait(500);
     CHECK(ui_is_open(&LIST) && !ui_Relax_is_running());
@@ -5471,6 +5479,20 @@ static void A_resting_finger_presses_nothing_on_a_screen_that_replaces_another(v
     wait(FADE_WAIT);
     press(100, 100);
     ui_Relax_finish(false);
+    wait(FADE_WAIT);
+    lift();
+    wait(1000);
+    CHECK(ui_is_open(&RELAX[1]) && s_relax.starts == 0);
+    end_session();
+
+    /* And neither does one that comes down while the next one still fades in */
+    start_session(2, true);
+    tap_at(180, 180);
+    wait(FADE_WAIT);
+    ui_Relax_finish(false);
+    wait(400);
+    press(100, 100);
+    CHECK(lv_scr_act() != s_relax.area->parent);
     wait(FADE_WAIT);
     lift();
     wait(1000);
