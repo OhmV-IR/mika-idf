@@ -301,6 +301,23 @@
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58773:871"
       }
+    },
+    "RelaxBreatheScreen": {
+      "default": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "129:253"
+      },
+      "in": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58775:976"
+      },
+      "out": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58775:991"
+      }
     }
   }
 }

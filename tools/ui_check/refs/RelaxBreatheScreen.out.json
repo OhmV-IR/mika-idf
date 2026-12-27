@@ -1,0 +1,84 @@
+{
+  "layers": [
+    {
+      "name": "Waves",
+      "type": "frame",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Wave1",
+      "type": "vector",
+      "box": [
+        -20.0,
+        78.0,
+        400.0,
+        342.0
+      ]
+    },
+    {
+      "name": "Wave2",
+      "type": "vector",
+      "box": [
+        -20.0,
+        150.0,
+        400.0,
+        270.0
+      ]
+    },
+    {
+      "name": "Wave3",
+      "type": "vector",
+      "box": [
+        -20.0,
+        224.0,
+        400.0,
+        196.0
+      ]
+    },
+    {
+      "name": "Wave4",
+      "type": "vector",
+      "box": [
+        -20.0,
+        297.0,
+        400.0,
+        123.0
+      ]
+    },
+    {
+      "name": "Instruction",
+      "type": "text",
+      "box": [
+        60.0,
+        24.0,
+        240.0,
+        41.0
+      ]
+    },
+    {
+      "name": "BreathCount",
+      "type": "text",
+      "box": [
+        130.0,
+        66.0,
+        100.0,
+        20.0
+      ]
+    },
+    {
+      "name": "RelaxControls",
+      "type": "instance",
+      "box": [
+        130.0,
+        290.0,
+        100.0,
+        44.0
+      ]
+    }
+  ]
+}

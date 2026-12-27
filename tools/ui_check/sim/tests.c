@@ -5495,6 +5495,101 @@ static void Relax_sessions_lose_no_memory(void)
     CHECK(after.used_cnt == before.used_cnt);
 }
 
+/* ---- RelaxBreatheScreen ---- */
+
+/* A visible label that starts so. NULL if there is none */
+static lv_obj_t * label_starting(const char * start)
+{
+    for(uint32_t i = 0; i < lv_obj_get_child_cnt(lv_scr_act()); i++) {
+        lv_obj_t * const child = lv_obj_get_child(lv_scr_act(), (int32_t)i);
+        if(!lv_obj_check_type(child, &lv_label_class) || lv_obj_has_flag(child, LV_OBJ_FLAG_HIDDEN)) continue;
+        if(strncmp(lv_label_get_text(child), start, strlen(start)) == 0) return child;
+    }
+    return NULL;
+}
+
+static bool waves_are_at(const float tops[4])
+{
+    for(int i = 0; i < 4; i++) {
+        if(LV_ABS(ui_RelaxBreatheScreen_edge(i, 20) - 20 - tops[i]) > 0.1f) return false;
+    }
+    return true;
+}
+
+static void Breathing_goes_4_seconds_in_and_6_out_5_times(void)
+{
+    static const float FULL[] = {-12, 60, 134, 207}, EMPTY[] = {78, 150, 224, 297};  /* As in Figma */
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_RelaxBreatheScreen);
+    wait(100);
+    const float rest = ui_RelaxBreatheScreen_edge(3, 180);
+    wait(3000);
+    CHECK(ui_RelaxBreatheScreen_edge(3, 180) == rest && label_starting("Breathe in\nand out"));
+    while(!label_starting("1 of 5")) wait(TICK_MS);
+    CHECK(LV_ABS(ui_RelaxBreatheScreen_edge(3, 180) - rest) < 1);  /* The first breath starts from there */
+
+    for(int breath = 1; breath <= 5; breath++) {
+        for(int out = 0; out < 2; out++) {
+            char count[8];
+            lv_snprintf(count, sizeof(count), "%d of 5", breath);
+            const uint32_t start = lv_tick_get();
+            float before[4];
+            for(int i = 0; i < 4; i++) before[i] = ui_RelaxBreatheScreen_edge(i, 180);
+            while(ui_is_open(&ui_RelaxBreatheScreen) && label_starting(out ? "Breathe out" : "Breathe in")) {
+                CHECK(label_starting(count));
+                for(int i = 0; i < 4; i++) {
+                    /* Up while breathing in and down while breathing out, never by a jump */
+                    const float now = ui_RelaxBreatheScreen_edge(i, 180), moved = out ? now - before[i] : before[i] - now;
+                    CHECK(moved >= 0 && moved < 1.5f);
+                    before[i] = now;
+                }
+                wait(TICK_MS);
+                /* In the last moment it has turned, or will be gone. It is slow there, so this is close enough */
+                if(lv_tick_elaps(start) == (out ? 5940 : 3940)) CHECK(waves_are_at(out ? EMPTY : FULL));
+            }
+            const uint32_t took = lv_tick_elaps(start);
+            CHECK(took >= (out ? 5940 : 3940) && took <= (out ? 6060 : 4060));
+        }
+    }
+    CHECK(ui_is_open(&ui_RelaxSpiralScreen));  /* It ended with the last breath out */
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+/* Each frame only draws what moved. Together that must look the same as when everything is drawn */
+static void Breathing_leaves_no_traces_of_where_the_waves_were(void)
+{
+    static lv_color_t shown[H][W];
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_RelaxBreatheScreen);
+    tap_at(180, 180);
+    wait(1000);
+    for(int i = 0; i < 40; i++) {
+        wait(330);
+        lv_refr_now(NULL);
+        memcpy(shown, s_shown, sizeof(shown));
+        lv_obj_invalidate(lv_scr_act());
+        lv_refr_now(NULL);
+        CHECK(memcmp(shown, s_shown, sizeof(shown)) == 0);
+    }
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void Breathing_goes_on_where_it_was_after_an_alarm(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_RelaxBreatheScreen);
+    tap_at(180, 180);
+    wait(3000);
+    ui_open(&ALARM);
+    const float before = ui_RelaxBreatheScreen_edge(3, 180);
+    wait(60 * 1000);
+    CHECK(ui_RelaxBreatheScreen_edge(3, 180) == before && label_starting("1 of 5"));
+    ui_back();
+    wait(1000);
+    CHECK(ui_RelaxBreatheScreen_edge(3, 180) < before && label_starting("1 of 5"));
+    ui_open_now(&ui_WelcomeScreen);
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -5667,6 +5762,9 @@ int main(void)
     RUN(Replacing_a_screen_fades_and_is_forgotten_by_back);
     RUN(A_resting_finger_presses_nothing_on_a_screen_that_replaces_another);
     RUN(Relax_sessions_lose_no_memory);
+    RUN(Breathing_goes_4_seconds_in_and_6_out_5_times);
+    RUN(Breathing_leaves_no_traces_of_where_the_waves_were);
+    RUN(Breathing_goes_on_where_it_was_after_an_alarm);
     RUN(Opening_and_closing_200_times_loses_no_memory);
     RUN(Only_one_screen_and_overlay_ever_existed);
     RUN(Only_leaks_count_as_leaks);  /* Last, because it leaks */
