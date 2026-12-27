@@ -521,7 +521,9 @@ static void Carry_Out(const Command& command) {
             Pause();
             break;
         case Command::PAUSE_ALL:
-            Stop_Radio();
+            if (!Stop_Radio()) {
+                Radio_Stop();  // Or it would come back by itself after the test of an address
+            }
             Pause();
             break;
         case Command::TOGGLE:

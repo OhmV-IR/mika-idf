@@ -123,6 +123,8 @@ static void Pause_Music() {
 
 // ---- The sleep timer ----
 
+static constexpr std::chrono::milliseconds FADE_ALLOWANCE(1500);  // How much too late it may be silent
+
 static uint32_t Song_Left(const PlayerEvent& player) {
     return player.seconds > player.position ? player.seconds - player.position : 0;
 }
@@ -162,6 +164,7 @@ static void Fade_Music(const TimerEvent& timer, std::chrono::milliseconds left, 
                        bool radio_on) {
     static bool fading = false;
     static std::chrono::milliseconds last_left = {};
+    static steady_clock::time_point silent = {};  // When the fade will be
     const steady_clock::time_point now = steady_clock::now();
     if (s_silent_at && player.state != PLAYER_PLAYING && !radio_on) {
         s_silent_at = std::min(*s_silent_at, now + SILENT_AFTER);
@@ -173,9 +176,12 @@ static void Fade_Music(const TimerEvent& timer, std::chrono::milliseconds left, 
     const bool last_part = timer.state == TIMER_RUNNING && left <= SLEEP_FADE_FOR &&
                            (timer.end == TIMER_STOPS_MUSIC ||
                             (timer.end == TIMER_STOPS_AFTER_SONG && timer.seconds > 0 && player.state == PLAYER_PLAYING));
-    // Again from the start if there is more left than before, such as after a jump back in the song
-    if (last_part && (!fading || left > last_left + std::chrono::seconds(1))) {
+    // Again from the start after a jump in the song. The position is in whole seconds. One that only stands still for a
+    // moment, as the card is slow, is no reason: the music would be loud again
+    const bool jumped = left > last_left + std::chrono::seconds(1) || now + left < silent - FADE_ALLOWANCE;
+    if (last_part && (!fading || jumped)) {
         AudioFile_FadeOut(left);
+        silent = now + left;
         fading = true;
     } else if (fading && !last_part && !s_silent_at) {
         AudioFile_EndFade();

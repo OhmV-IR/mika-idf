@@ -1114,8 +1114,8 @@ int main(int argc, char** argv) {
         Test_Saves_While_Playing();
         Test_Other_Sound();
         Test_Button();
-    Test_Stop_After_Song();
-    Test_Pause_All();
+        Test_Stop_After_Song();
+        Test_Pause_All();
         Test_Card();
         Test_Card_In_Use();
         Test_Commands();

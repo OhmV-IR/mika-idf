@@ -1047,6 +1047,11 @@ static void The_service_stops_the_music_for_sleep() {
     CHECK(Wait_For(Fades));
     Fake([] { return s_position = 183; });
     CHECK(Wait_For([] { return Fake([] { return s_fade == 17s; }); }));
+    Fake([] { return s_position = 195; });  // Forward, so it ends sooner
+    CHECK(Wait_For([] { return Fake([] { return s_fade == 5s; }); }));
+    const int fades = Fake([] { return s_fades; });
+    std::this_thread::sleep_for(2s);  // The card is slow, so the song stands still. It gets no louder
+    CHECK(Fake([] { return s_fades; }) == fades && Fades());
     Fake([] { return s_player = PLAYER_PAUSED; });  // By the user, who then hears it as before
     CHECK(Wait_For([] { return !Fades(); }));
     CHECK(Timer_Status().state == TIMER_RUNNING && Player_StopsAfterSong());
