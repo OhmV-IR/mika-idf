@@ -74,6 +74,7 @@ void ui_AlarmListScreen_set_24_hour(bool on);
 void ui_ClockSettingsScreen_set_24_hour(bool on);
 void ui_ClockSettingsScreen_refresh();
 void ui_TimezoneScreen_refresh();
+void ui_TimerSetScreen_set_custom(uint32_t seconds);
 void ui_CoverFlowScreen_update_albums(bool scanning);
 void ui_CoverFlowScreen_update_covers();
 void ui_CoverFlowScreen_update_song();

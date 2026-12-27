@@ -187,6 +187,8 @@ ADAPTED = {
         "celt.cpp", "celt.h", "silk.cpp", "silk.h", "opus_decoder.cpp", "opus_decoder.h")], "Opus decoder"),
     **dict.fromkeys(["ESP32-audioI2S/src/vorbis_decoder/" + name for name in ("vorbis_decoder.cpp", "vorbis_decoder.h")],
                     "Vorbis decoder"),
+    # Written for this repository, under the licence of the library it is part of, which its start says
+    "ESP32-audioI2S/src/mika_seek.h": "ESP32-audioI2S",
 }
 FROM_ELSEWHERE = re.compile(
     r"copyright|licen[cs]e|\b(adapted|ported|derived|based o[nm]|taken from|copied from|source code from)\b", re.I)

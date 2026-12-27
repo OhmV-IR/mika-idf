@@ -13,6 +13,7 @@ static const ui_menu_entry_t ENTRIES[] = {
     {"Cover flow", "CoverFlowEntry", &ui_img_menu_cover_flow, &ui_CoverFlowScreen},
     {"To-do", "ToDoEntry", &ui_img_menu_todo, &ui_ToDoScreen},
     {"Alarm", "AlarmEntry", &ui_img_menu_alarm, &ui_AlarmListScreen},
+    {"Timer", "TimerEntry", &ui_img_menu_timer, &ui_TimerSetScreen},
     {"Settings", "SettingsEntry", &ui_img_menu_settings, &ui_SettingsScreen},
 };
 #define ENTRY_COUNT ((int)(sizeof(ENTRIES) / sizeof(ENTRIES[0])))

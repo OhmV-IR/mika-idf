@@ -284,9 +284,13 @@ void Timer_Cancel() {
     });
 }
 
-TimerEvent Timer_Status() {
+TimerEvent Timer_Status(std::chrono::milliseconds* left) {
     std::lock_guard<std::mutex> lock(s_mutex);
-    return s_logic.Timer(steady_clock::now());
+    const steady_clock::time_point now = steady_clock::now();
+    if (left) {
+        *left = std::chrono::ceil<std::chrono::milliseconds>(s_logic.TimerLeft(now));
+    }
+    return s_logic.Timer(now);
 }
 
 void Ringing_Stop() {

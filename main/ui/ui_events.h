@@ -115,6 +115,31 @@ void ui_event_todo_edit(uint32_t id, const char * text);
 void ui_event_todo_tick(uint32_t id, bool ticked);
 void ui_event_todo_full(void);
 
+/* TimerSetScreen. A new timer replaces the one there was. False if it could not be started. The custom time is the one
+ * to offer next time, and active is true while a timer runs or is paused. */
+bool ui_event_timer_start(uint32_t seconds);
+void ui_event_set_timer_custom(int seconds);
+bool ui_event_timer_active(void);
+
+/* The timer, for TimerRunningScreen and the mark on other screens, which ask often. It counts whatever is open. */
+typedef enum {
+    UI_TIMER_NONE,
+    UI_TIMER_RUNNING,
+    UI_TIMER_PAUSED,
+    UI_TIMER_FINISHED,  /* It rings, or rang in the last minutes, and can be started again */
+} ui_timer_state_t;
+
+typedef struct {
+    ui_timer_state_t state;
+    uint32_t seconds;  /* How long it was set to */
+    uint32_t left_ms;
+} ui_timer_t;
+
+void ui_event_timer_now(ui_timer_t * timer);
+void ui_event_timer_pause(void);
+void ui_event_timer_resume(void);
+void ui_event_timer_cancel(void);  /* Also forgets one that finished */
+
 /* The controls of NowPlayingScreen, which steer the music. In NowPlaying.cpp. */
 typedef enum { UI_REPEAT_OFF, UI_REPEAT_ALL, UI_REPEAT_ONE } ui_repeat_t;
 

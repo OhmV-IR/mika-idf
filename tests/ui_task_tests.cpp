@@ -74,6 +74,8 @@ void ui_AlarmHourScreen_set_24_hour(bool on) { s_alarm_24_hour = on; }
 void ui_AlarmRepeatScreen_set_24_hour(bool on) { s_repeat_24_hour = on; }
 void ui_AlarmListScreen_set_24_hour(bool on) { s_alarm_list_24_hour = on; }
 void ui_ClockSettingsScreen_set_24_hour(bool on) { s_clock_page_24_hour = on; }
+static uint32_t s_timer_custom;
+void ui_TimerSetScreen_set_custom(uint32_t seconds) { s_timer_custom = seconds; }
 void ui_TimezoneScreen_refresh() { s_zone_refreshes++; }
 void ui_ClockSettingsScreen_refresh() { s_clock_page_refreshes++; }
 static int s_album_updates, s_cover_updates, s_song_updates;
@@ -744,6 +746,14 @@ static void Times_follow_the_12_or_24_hour_setting_and_the_minute() {
     CHECK(!s_clock_24_hour && !s_alarm_24_hour && !s_repeat_24_hour && !s_clock_page_24_hour);
 }
 
+static void The_timer_screen_gets_the_last_custom_time() {
+    ui_event_opened();
+    CHECK(s_timer_custom == 15 * 60);
+    SETTING_TIMER_CUSTOM.Set(4679);
+    Ui_Loop();
+    CHECK(s_timer_custom == 4679);
+}
+
 // With the shortest times: dimmed after 5 seconds and off after 10
 static void A_question_does_not_keep_the_screen_on() {
     SETTING_DIM_AFTER.Set(5);
@@ -935,6 +945,7 @@ int main() {
     RUN(The_playlists_screen_shows_the_library_and_the_one_in_use);
     RUN(A_screen_that_opens_shows_the_present_values);
     RUN(Times_follow_the_12_or_24_hour_setting_and_the_minute);
+    RUN(The_timer_screen_gets_the_last_custom_time);
     RUN(The_to_do_screen_shows_the_list_and_its_changes);
     RUN(The_home_screen_follows_the_music_the_battery_and_the_connection);
     RUN(The_cover_flow_hears_of_the_library_covers_and_player);

@@ -203,6 +203,52 @@ void ui_event_todo_tick(uint32_t id, bool ticked)
     ui_sim_asked.todo_ticked = ticked;
 }
 void ui_event_todo_full(void) { ui_sim_asked.todo_full++; }
+bool ui_sim_timer_refused;
+ui_timer_t ui_sim_timer;
+static uint32_t s_timer_seen;  /* When left_ms of a running timer was right */
+void ui_sim_timer_set(ui_timer_state_t state, uint32_t seconds, uint32_t left_ms)
+{
+    ui_sim_timer = (ui_timer_t){ .state = state, .seconds = seconds, .left_ms = left_ms };
+    s_timer_seen = lv_tick_get();
+}
+void ui_event_timer_now(ui_timer_t * timer)
+{
+    if(ui_sim_timer.state == UI_TIMER_RUNNING) {
+        const uint32_t passed = LV_MIN(lv_tick_elaps(s_timer_seen), ui_sim_timer.left_ms);
+        ui_sim_timer_set(ui_sim_timer.left_ms == passed ? UI_TIMER_FINISHED : UI_TIMER_RUNNING, ui_sim_timer.seconds,
+                         ui_sim_timer.left_ms - passed);
+    }
+    *timer = ui_sim_timer;
+}
+bool ui_event_timer_start(uint32_t seconds)
+{
+    ui_sim_asked.timer_starts++;
+    ui_sim_asked.timer_seconds = seconds;
+    if(!ui_sim_timer_refused) ui_sim_timer_set(UI_TIMER_RUNNING, seconds, seconds * 1000);
+    return !ui_sim_timer_refused;
+}
+void ui_event_timer_pause(void)
+{
+    ui_timer_t now;
+    ui_event_timer_now(&now);
+    if(now.state == UI_TIMER_RUNNING) ui_sim_timer.state = UI_TIMER_PAUSED;
+}
+void ui_event_timer_resume(void)
+{
+    if(ui_sim_timer.state == UI_TIMER_PAUSED) ui_sim_timer_set(UI_TIMER_RUNNING, ui_sim_timer.seconds, ui_sim_timer.left_ms);
+}
+void ui_event_timer_cancel(void) { ui_sim_timer_set(UI_TIMER_NONE, 0, 0); }
+void ui_event_set_timer_custom(int seconds)
+{
+    ui_sim_asked.timer_custom = seconds;
+    ui_TimerSetScreen_set_custom((uint32_t)seconds);  /* As main/impl does, by way of the setting */
+}
+bool ui_event_timer_active(void)
+{
+    ui_timer_t now;
+    ui_event_timer_now(&now);
+    return now.state == UI_TIMER_RUNNING || now.state == UI_TIMER_PAUSED;
+}
 void ui_event_play_pause(void) { ui_sim_asked.plays++; }
 void ui_event_previous(void) { ui_sim_asked.previous++; }
 void ui_event_next(void) { ui_sim_asked.nexts++; }
@@ -341,6 +387,23 @@ static lv_obj_t * now_playing_without(ui_music_t music)
 {
     const ui_now_playing_t now = { .music = music };
     return now_playing(now, 60, UI_QUICK_WIFI_FAILED);
+}
+
+/* With the mark of a timer: beside the cover, and above the title of a problem */
+static lv_obj_t * now_playing_timer(void)
+{
+    ui_sim_timer_set(UI_TIMER_RUNNING, 600, 384 * 1000);
+    return now_playing_playing();
+}
+static lv_obj_t * now_playing_long_timer(void)
+{
+    ui_sim_timer_set(UI_TIMER_PAUSED, 86399, 86399 * 1000);
+    return now_playing_long();
+}
+static lv_obj_t * now_playing_no_card_timer(void)
+{
+    ui_sim_timer_set(UI_TIMER_RUNNING, 600, 384 * 1000);
+    return now_playing_without(UI_MUSIC_NO_CARD);
 }
 
 static lv_obj_t * now_playing_no_card(void) { return now_playing_without(UI_MUSIC_NO_CARD); }
@@ -1070,6 +1133,37 @@ static lv_obj_t * wifi_list_most(void)
     return screen;
 }
 
+/* ---- The timer ----
+ * The steps of a custom time are not in Figma. step is 0 for the hours, 1 for the minutes, 2 for the seconds */
+static lv_obj_t * timer_set(void) { return open(&ui_TimerSetScreen); }
+
+static lv_obj_t * timer_custom(uint32_t seconds, int step)
+{
+    ui_init();
+    ui_TimerCustom_open(seconds, NULL);
+    if(step > 0) ui_TimerHoursScreen.swipe(LV_DIR_LEFT);
+    if(step > 1) ui_TimerMinutesScreen.swipe(LV_DIR_LEFT);
+    return finish_sliding();
+}
+
+static lv_obj_t * timer_hours_default(void) { return timer_custom(15 * 60, 0); }
+static lv_obj_t * timer_hours_longest(void) { return timer_custom(24 * 60 * 60, 0); }
+static lv_obj_t * timer_minutes_default(void) { return timer_custom(15 * 60, 1); }
+static lv_obj_t * timer_seconds_default(void) { return timer_custom(15 * 60, 2); }
+static lv_obj_t * timer_seconds_shortest(void) { return timer_custom(5, 2); }
+
+static lv_obj_t * timer_shown(ui_timer_state_t state, uint32_t seconds, uint32_t left)
+{
+    ui_sim_timer_set(state, seconds, left * 1000);
+    return open(&ui_TimerRunningScreen);
+}
+
+static lv_obj_t * timer_running(void) { return timer_shown(UI_TIMER_RUNNING, 600, 384); }
+static lv_obj_t * timer_paused(void) { return timer_shown(UI_TIMER_PAUSED, 600, 384); }
+static lv_obj_t * timer_finished(void) { return timer_shown(UI_TIMER_FINISHED, 600, 0); }
+static lv_obj_t * timer_full(void) { return timer_shown(UI_TIMER_RUNNING, 86399, 86399); }
+static lv_obj_t * timer_last(void) { return timer_shown(UI_TIMER_RUNNING, 5400, 5); }
+
 static lv_obj_t * ringing(bool alarm, bool timer)
 {
     lv_obj_t * screen = open(&EMPTY);
@@ -1127,6 +1221,17 @@ static lv_obj_t * alarms_24_hour(void)
 }
 
 const ui_scenario_t ui_scenarios[] = {
+    { "TimerSetScreen", "default", timer_set },
+    { "TimerHoursScreen", "default", timer_hours_default },
+    { "TimerHoursScreen", "longest", timer_hours_longest },
+    { "TimerMinutesScreen", "default", timer_minutes_default },
+    { "TimerSecondsScreen", "default", timer_seconds_default },
+    { "TimerSecondsScreen", "shortest", timer_seconds_shortest },
+    { "TimerRunningScreen", "running", timer_running },
+    { "TimerRunningScreen", "paused", timer_paused },
+    { "TimerRunningScreen", "finished", timer_finished },  /* Not in Figma, as the next two */
+    { "TimerRunningScreen", "full", timer_full },
+    { "TimerRunningScreen", "last", timer_last },
     { "AlarmListScreen", "list", alarms_list },
     { "AlarmListScreen", "scrolled", alarms_scrolled },
     { "AlarmListScreen", "empty", alarms_empty },
@@ -1160,6 +1265,9 @@ const ui_scenario_t ui_scenarios[] = {
     { "NowPlayingScreen", "unreadable-card", now_playing_unreadable },
     { "NowPlayingScreen", "searching", now_playing_searching },
     { "NowPlayingScreen", "no-songs", now_playing_no_songs },
+    { "NowPlayingScreen", "timer", now_playing_timer },
+    { "NowPlayingScreen", "timer-long-texts", now_playing_long_timer },
+    { "NowPlayingScreen", "timer-no-card", now_playing_no_card_timer },
     { "CoverFlowScreen", "default", cover_flow_default },
     { "CoverFlowScreen", "loading", cover_flow_loading },
     { "CoverFlowScreen", "first", cover_flow_first },

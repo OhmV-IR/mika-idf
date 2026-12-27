@@ -131,6 +131,7 @@ manager is described in `main/ui/ui_screen.h`.
    sets `swipe`. Swiping down opens quick settings from every screen, apart from widgets that keep drags (see below).
 4. For live values, write a function such as `ui_<Name>_set_time`, which starts with
    `if(!ui_is_open(&ui_<Name>)) return;`, and call it from `Show` in `main/impl/UiTask.cpp`.
+   Something that must move smoothly can instead ask for its value with an LVGL timer, as `TimerRunningScreen` does.
 5. A button calls a function declared in `main/ui/ui_events.h` and implemented in `main/impl`, which publishes a command
    event.
 6. If `create` starts a timer, set `destroy` and delete the timer there. Widgets are deleted for you.
@@ -454,7 +455,8 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
   whole list was ticked off are kept for Epic 3. `main/include/TodoService.h` has the list and those days.
 - **Alarm:** several alarms with repeat days, stop and snooze. Uses a built-in sound, so it works without an SD card.
 - **Timer:** countdown with quick presets (1, 5, 10, 25 minutes) and custom time, pause and cancel. It keeps running
-  while other screens are open and shares the alarm's ringing screen.
+  while other screens are open and shares the alarm's ringing screen. A mark on now playing leads back to it. For at least
+  10 minutes after it rang, that mark and `TimerRunningScreen` offer to run it again.
 - **Limits:** alarms and timers cannot ring when the slide switch is off or the battery is flat.
 
 `main/include/AlarmService.h` describes how screens set alarms and the timer, and stop or snooze what rings.
