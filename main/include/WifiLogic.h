@@ -88,8 +88,8 @@ class WifiLogic {
         Time joined_at = {};
 
         WifiNetwork hotspot;                   // To make when nothing can be joined. No name if that is not wanted
-        bool hotspot_next = false;             // The search for something to join was in vain
         Time hotspot_retry = Time::max();      // When to try again to turn it off
+        bool hotspot_next = false;             // The search for something to join was in vain
 
         bool scan_wanted = false;
         bool scanning = false;
