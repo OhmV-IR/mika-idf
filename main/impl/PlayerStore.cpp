@@ -4,6 +4,8 @@
 
 #include "nvs.h"
 
+#include "Services.h"
+
 // A namespace of its own. The factory reset erases all of NVS, so this too. NVS is set up by the settings
 static const char* const NAMESPACE = "player";
 static const char* const SONG_KEY = "song";          // The list, a line break and the song, so that they match
@@ -12,15 +14,18 @@ static const char* const POSITION_KEY = "position";
 // Opened each time, because a failed write can make the settings close all of NVS and open it again
 template <typename Work>
 static esp_err_t With_Store(nvs_open_mode_t mode, Work work) {
-    nvs_handle_t handle = 0;
-    esp_err_t result = nvs_open(NAMESPACE, mode, &handle);
-    if (result == ESP_OK) {
-        result = work(handle);
-        if (result == ESP_OK && mode == NVS_READWRITE) {
-            result = nvs_commit(handle);
+    esp_err_t result = ESP_FAIL;
+    Service_UseFlash([&] {
+        nvs_handle_t handle = 0;
+        result = nvs_open(NAMESPACE, mode, &handle);
+        if (result == ESP_OK) {
+            result = work(handle);
+            if (result == ESP_OK && mode == NVS_READWRITE) {
+                result = nvs_commit(handle);
+            }
+            nvs_close(handle);
         }
-        nvs_close(handle);
-    }
+    });
     if (result != ESP_OK && result != ESP_ERR_NVS_NOT_FOUND) {
         printf("Player: could not %s where it was (%s)\n", mode == NVS_READWRITE ? "save" : "read", esp_err_to_name(result));
     }

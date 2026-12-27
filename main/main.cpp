@@ -71,6 +71,7 @@ static bool SdCard_Start()
 // Started in this order. See "Adding a service" in docs/feature-design.md
 static const Service SERVICES[] = {
     {"Board", Board_Start},      // The I2C bus and IO expander, used by most of the others
+    {"Flash", Service_StartFlashTask},  // Before the services that save something
     {"Storage", Storage_Start},  // Before the services that load their data from it
     {"Settings", Settings_Start},  // Before the services that use them
     {"UI", Ui_Start},  // Draws WelcomeScreen, so before the backlight and before anything slow

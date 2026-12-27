@@ -54,6 +54,10 @@ bool Service_StartTask(const char*, void (*run)(), uint32_t, unsigned) {
     return s_tasks_start;
 }
 
+bool Service_StartTaskInPsram(const char* name, void (*run)(), uint32_t stack_bytes, unsigned priority) {
+    return Service_StartTask(name, run, stack_bytes, priority);
+}
+
 static std::atomic<int> s_level = 1;
 static bool s_pin_works = true;
 static gpio_config_t s_pin = {};

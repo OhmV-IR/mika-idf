@@ -202,8 +202,7 @@ static void Alarm_Run() {
 }
 
 bool Alarm_Start() {
-    // 8192 bytes, to save
-    return Service_StartTask("Alarms", Alarm_Run, 8192);
+    return Service_StartTaskInPsram("Alarms", Alarm_Run, 8192);
 }
 
 // ---- For other tasks ----
