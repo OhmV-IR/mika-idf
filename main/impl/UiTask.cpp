@@ -11,6 +11,7 @@
 #include "LibraryService.h"
 #include "MailboxService.h"
 #include "Messages.h"
+#include "MoodService.h"
 #include "NowPlaying.h"
 #include "Settings.h"
 #include "TodoService.h"
@@ -242,6 +243,7 @@ void ui_event_opened(void) {
     ui_AboutScreen_set_version(esp_app_get_description()->version);
     Show_Settings();
     NowPlaying_Show();  // Also before the player and the library have said anything
+    ui_MoodIntroScreen_set_history(Mood_HasHistory());
     Event event;
     if (!Events_Latest(EVENT_WIFI, &event)) {
         ui_QuickSettingsScreen_set_wifi(UI_QUICK_WIFI_DISCONNECTED);  // The Wi-Fi service did not start, or not yet
@@ -350,6 +352,19 @@ static void Update_Light() {
     ui_MessagesScreen_set_awake(event.screen == SCREEN_ACTIVE);
 }
 
+// Asks for a mood when the screen woke, if it is time to. Not while the user looks at moods already. If that is the
+// question itself, such as one that was left open yesterday, it stays as it is and counts as asked
+static void Ask_Mood() {
+    if (ui_is_open(&ui_MoodPickerScreen) || ui_is_open(&ui_MoodChartScreen)) {
+        return;
+    }
+    const bool busy =
+        ui_is_open(&ui_KeyboardScreen) || ui_is_open(&ui_MessageDialog) || ui_is_open(&ui_LowBatteryScreen);
+    if (Mood_Ask(busy) && !ui_is_open(&ui_MoodIntroScreen)) {
+        ui_open(&ui_MoodAskedScreen);
+    }
+}
+
 // The screensaver covers what is open when the display dims, and goes when it wakes. Only a change does either, so that a
 // screen that is shown by name while dimmed, such as for a screenshot, stays in view. Also not done when EVENT_SCREEN
 // arrives, as above
@@ -362,6 +377,7 @@ static void Update_Screensaver() {
     seen = event.screen;
     if (seen == SCREEN_ACTIVE) {
         ui_close_screensaver();
+        Ask_Mood();
     } else if (seen == SCREEN_DIMMED) {
         ui_open(&ui_Screensaver);
     }

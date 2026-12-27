@@ -183,8 +183,8 @@ static void Step() {
         starts = s_logic.Starts();
     }
     Report_Missed(missed);
+    Publish(list, alarm, timer);  // Before the screen wakes, so that what reacts to that knows that something rings
     Ring(alarm.alarm || alarm.timer, starts);
-    Publish(list, alarm, timer);
     Save(alarms);  // Last, because it takes a moment
 }
 

@@ -3550,7 +3550,8 @@ static void Every_menu_entry_opens_its_screen_and_swipes_back(void)
         {180, 84, &ui_CoverFlowScreen},
         {270, 84, &ui_ToDoScreen},
         {90, 174, &ui_SettingsScreen},
-        {180, 174, &ui_MessagesScreen},
+        {180, 174, &ui_MoodIntroScreen},
+        {270, 174, &ui_MessagesScreen},
     };
     ui_AppMenu_button();
     wait(600);
@@ -3646,11 +3647,11 @@ static void Unread_messages_show_at_home_and_in_the_menu(void)
     ui_AppMenu_set_unread(1);  /* The menu is closed */
     ui_AppMenu_button();
     wait(600);
-    const lv_color_t plain = s_shown[42][205];
+    const lv_color_t plain = s_shown[42][295];
     ui_AppMenu_set_unread(10);
     wait(100);
-    CHECK(s_shown[132][205].full == ui_colors.text_blue.full && s_shown[42][205].full == plain.full);
-    TAP(205, 140);  /* The number is part of the entry */
+    CHECK(s_shown[132][295].full == ui_colors.text_blue.full && s_shown[42][295].full == plain.full);
+    TAP(295, 140);  /* The number is part of the entry */
     CHECK(ui_is_open(&ui_MessagesScreen));
     ui_AppMenu_set_unread(1);
     SWIPE_RIGHT();
@@ -3658,7 +3659,7 @@ static void Unread_messages_show_at_home_and_in_the_menu(void)
     ui_AppMenu_set_unread(1);
     ui_AppMenu_set_unread(0);
     wait(100);
-    CHECK(s_shown[132][205].full != ui_colors.text_blue.full);
+    CHECK(s_shown[132][295].full != ui_colors.text_blue.full);
     ui_AppMenu_button();
     wait(600);
 }
@@ -3854,6 +3855,82 @@ static void The_messages_page_changes_its_settings(void)
     ui_event_set_bedtime(20 * 60 + 30);
     ui_sim_show_messages_settings(false);
     ui_AlarmHourScreen_set_24_hour(false);
+}
+
+/* ---- MoodIntroScreen ---- */
+static void The_mood_question_starts_and_is_put_off(void)
+{
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_sim_asked.mood_skips = 0;
+
+    /* A tap just after it appeared was meant for what was there before */
+    ui_open_now(&ui_MoodAskedScreen);
+    wait(100);
+    TAP(180, 272);
+    CHECK(ui_is_open(&ui_MoodAskedScreen) && ui_sim_asked.mood_skips == 0);
+    wait(600);
+    TAP(180, 272);  /* Not today */
+    wait(600);
+    CHECK(ui_is_open(&ui_NowPlayingScreen) && ui_sim_asked.mood_skips == 1);
+
+    /* So does a swipe right, and no other swipe */
+    ui_open(&ui_MoodAskedScreen);
+    wait(1000);
+    SWIPE_LEFT();
+    CHECK(ui_is_open(&ui_MoodAskedScreen) && ui_sim_asked.mood_skips == 1);
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_NowPlayingScreen) && ui_sim_asked.mood_skips == 2);
+
+    /* A tap on the button's edge is still for the button, and one anywhere else starts */
+    ui_open(&ui_MoodAskedScreen);
+    wait(1000);
+    TAP(180, 298);
+    wait(600);
+    CHECK(ui_is_open(&ui_NowPlayingScreen) && ui_sim_asked.mood_skips == 3);
+    static const int START_Y[] = {320, 180, 70};
+    for(size_t i = 0; i < sizeof(START_Y) / sizeof(START_Y[0]); i++) {
+        ui_open(&ui_MoodAskedScreen);
+        wait(1000);
+        TAP(180, START_Y[i]);
+        wait(600);
+        CHECK(ui_is_open(&ui_MoodPickerScreen));
+        SWIPE_RIGHT();
+        CHECK(ui_is_open(&ui_MoodAskedScreen));
+        SWIPE_RIGHT();
+        CHECK(ui_is_open(&ui_NowPlayingScreen));
+    }
+}
+
+static void The_mood_intro_leads_to_the_chart_once_there_is_one(void)
+{
+    ui_sim_asked.mood_skips = 0;
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_MoodIntroScreen_set_history(true);  /* Does nothing while it is closed */
+
+    ui_open(&ui_MoodIntroScreen);
+    wait(600);
+    TAP(180, 272);  /* No button there */
+    wait(600);
+    CHECK(ui_is_open(&ui_MoodPickerScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_MoodIntroScreen));
+
+    ui_MoodIntroScreen_set_history(true);
+    ui_MoodIntroScreen_set_history(true);
+    TAP(180, 272);
+    wait(600);
+    CHECK(ui_is_open(&ui_MoodChartScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_MoodIntroScreen));
+
+    ui_MoodIntroScreen_set_history(true);
+    ui_MoodIntroScreen_set_history(false);  /* The moods were cleared */
+    TAP(180, 272);
+    wait(600);
+    CHECK(ui_is_open(&ui_MoodPickerScreen));
+    SWIPE_RIGHT();
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_NowPlayingScreen) && ui_sim_asked.mood_skips == 0);  /* The user opened it, so nothing is put off */
 }
 
 static void Opening_and_closing_200_times_loses_no_memory(void)
@@ -5493,6 +5570,8 @@ int main(void)
     RUN(The_button_under_a_resting_finger_presses_nothing);
     RUN(Every_menu_entry_opens_its_screen_and_swipes_back);
     RUN(The_menu_has_a_second_page_when_one_is_not_enough);
+    RUN(The_mood_question_starts_and_is_put_off);
+    RUN(The_mood_intro_leads_to_the_chart_once_there_is_one);
     RUN(Unread_messages_show_at_home_and_in_the_menu);
     RUN(New_messages_keep_their_mark_until_the_screen_closes);
     RUN(A_message_is_read_once_it_can_be_seen);

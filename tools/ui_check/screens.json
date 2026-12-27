@@ -314,6 +314,23 @@
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58774:1055"
       }
+    },
+    "MoodIntroScreen": {
+      "default": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "129:263"
+      },
+      "asked": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58773:878"
+      },
+      "from-menu": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58773:886"
+      }
     }
   }
 }
