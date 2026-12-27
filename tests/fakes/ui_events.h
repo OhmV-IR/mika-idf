@@ -40,6 +40,9 @@ void ui_event_todo_add(const char* text);
 void ui_event_todo_edit(uint32_t id, const char* text);
 void ui_event_todo_tick(uint32_t id, bool ticked);
 void ui_event_todo_full(void);
+bool ui_event_timer_start(uint32_t seconds);
+void ui_event_set_timer_custom(int seconds);
+bool ui_event_timer_active(void);
 
 #define UI_ALBUM_COVER_SLOTS 8
 int ui_event_albums(void);

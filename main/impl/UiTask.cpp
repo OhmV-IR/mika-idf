@@ -129,6 +129,7 @@ static void Show_Settings() {
     ui_TimezoneScreen_refresh();                  // Also for the choice and the zone that was found
     ui_SoundSettingsScreen_set_tone(SETTING_BASS.Get(), SETTING_MID.Get(), SETTING_TREBLE.Get());
     ui_SoundSettingsScreen_set_volume_limit(SETTING_VOLUME_LIMIT.Get());
+    ui_TimerSetScreen_set_custom(SETTING_TIMER_CUSTOM.Get());
 }
 
 // Only while the screen is open, because listing them sorts

@@ -3482,6 +3482,158 @@ static bool open_and_close(int times, const ui_screen_t * extra)
     return passed;
 }
 
+/* ---- The timer ---- */
+/* TimerSetScreen as the menu would leave it: with home to go back to */
+static void open_timer(uint32_t custom)
+{
+    memset(&ui_sim_asked, 0, sizeof(ui_sim_asked));
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_screen_forget_history();
+    ui_TimerSetScreen_set_custom(custom);
+    ui_open(&ui_TimerSetScreen);
+    wait(500);
+    CHECK(ui_is_open(&ui_TimerSetScreen));
+}
+
+#define TAP_CUSTOM() tap_at(180, 254)
+
+/* The time at the top of the screens that ask for a custom one. The first label, as on the date screens */
+static bool timer_at_the_top(const char * time)
+{
+    return strcmp(lv_label_get_text(lv_obj_get_child(lv_obj_get_child(lv_scr_act(), 0), 0)), time) == 0;
+}
+
+static void Quick_timers_start_at_once(void)
+{
+    static const struct { int x, y; uint32_t seconds; } PRESETS[] = {
+        { 113, 114, 60 }, { 247, 114, 300 }, { 113, 182, 600 }, { 247, 182, 1500 },
+    };
+    for(size_t i = 0; i < sizeof(PRESETS) / sizeof(PRESETS[0]); i++) {
+        open_timer(900);
+        tap_at(PRESETS[i].x, PRESETS[i].y);
+        CHECK(ui_sim_asked.timer_starts == 1 && ui_sim_asked.timer_seconds == PRESETS[i].seconds);
+        CHECK(ui_is_open(&ui_NowPlayingScreen));
+        CHECK(ui_sim_asked.timer_custom == 0);  /* Not a custom time */
+    }
+
+    open_timer(900);
+    swipe(60, 114, 300, 114);  /* Back, from on top of the buttons */
+    CHECK(ui_is_open(&ui_NowPlayingScreen) && ui_sim_asked.timer_starts == 0);
+
+    /* One that cannot be started leaves the screen */
+    ui_sim_timer_refused = true;
+    open_timer(900);
+    tap_at(113, 114);
+    CHECK(ui_sim_asked.timer_starts == 1 && ui_is_open(&ui_TimerSetScreen));
+    ui_sim_timer_refused = false;
+
+    /* Until there is a screen for the running timer, this one opens during a timer too, and stays */
+    ui_sim_timer_active = true;
+    open_timer(900);
+    wait(500);
+    CHECK(ui_is_open(&ui_TimerSetScreen));
+    ui_open(&ui_NowPlayingScreen);  /* Left before LVGL ran: nothing may still be on its way for the closed screen */
+    ui_open_now(&ui_TimerSetScreen);
+    ui_open_now(&ui_NowPlayingScreen);
+    wait(500);
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+    ui_sim_timer_active = false;
+}
+
+static void A_custom_timer_is_asked_for_and_remembered(void)
+{
+    open_timer(900);
+    TAP_CUSTOM();
+    CHECK(ui_is_open(&ui_TimerHoursScreen) && timer_at_the_top("0:15:00"));
+    tap(245, 185);  /* 1 hour */
+    wait(1000);
+    tap_the_box();
+    CHECK(ui_is_open(&ui_TimerMinutesScreen));
+    tap(300, 185);  /* 2 more minutes */
+    wait(1000);
+    swipe(280, 80, 80, 80);  /* On, from above the numbers */
+    CHECK(ui_is_open(&ui_TimerSecondsScreen));
+    tap(115, 185);  /* The second before 0 */
+    wait(1000);
+    CHECK(timer_at_the_top("1:17:59") && ui_sim_asked.timer_starts == 0);
+
+    /* Each step keeps its number when going back and on again */
+    swipe(80, 60, 280, 60);
+    CHECK(ui_is_open(&ui_TimerMinutesScreen) && timer_at_the_top("1:17:59"));
+    swipe(80, 60, 280, 60);
+    CHECK(ui_is_open(&ui_TimerHoursScreen) && timer_at_the_top("1:17:59"));
+    tap_the_box();
+    tap_the_box();
+    tap_the_box();
+    CHECK(ui_sim_asked.timer_starts == 1 && ui_sim_asked.timer_seconds == 3600 + 17 * 60 + 59);
+    CHECK(ui_sim_asked.timer_custom == 3600 + 17 * 60 + 59 && ui_is_open(&ui_NowPlayingScreen));
+
+    /* It is offered next time, and going back keeps nothing */
+    ui_open(&ui_TimerSetScreen);
+    wait(500);
+    TAP_CUSTOM();
+    CHECK(timer_at_the_top("1:17:59"));
+    tap(245, 185);
+    wait(1000);
+    swipe(80, 60, 280, 60);
+    CHECK(ui_is_open(&ui_TimerSetScreen));
+    TAP_CUSTOM();
+    CHECK(timer_at_the_top("1:17:59") && ui_sim_asked.timer_starts == 1);
+}
+
+static void A_custom_timer_is_from_5_seconds_to_24_hours(void)
+{
+    /* The seconds of less than a minute start at 5, after which comes 5 again */
+    open_timer(5);
+    TAP_CUSTOM();
+    tap_the_box();
+    tap_the_box();
+    CHECK(timer_at_the_top("0:00:05"));
+    tap(115, 185);
+    wait(1000);
+    CHECK(timer_at_the_top("0:00:59"));
+    tap(245, 185);
+    wait(1000);
+    CHECK(timer_at_the_top("0:00:05"));
+    tap_the_box();
+    CHECK(ui_sim_asked.timer_seconds == 5);
+
+    /* Also after taking the last minute away */
+    open_timer(62);
+    TAP_CUSTOM();
+    tap_the_box();
+    tap(115, 185);  /* No minutes */
+    wait(1000);
+    tap_the_box();
+    CHECK(timer_at_the_top("0:00:05"));
+    tap_the_box();
+    CHECK(ui_sim_asked.timer_seconds == 5);
+
+    /* 24 hours is the end: there are no minutes and seconds to ask for */
+    open_timer(24 * 60 * 60 - 1);
+    TAP_CUSTOM();
+    CHECK(timer_at_the_top("23:59:59"));
+    tap(245, 185);
+    wait(1000);
+    CHECK(timer_at_the_top("24:00:00"));
+    tap_the_box();
+    CHECK(ui_sim_asked.timer_starts == 1 && ui_sim_asked.timer_seconds == 24 * 60 * 60);
+    CHECK(ui_is_open(&ui_NowPlayingScreen));
+
+    /* And after it come 0 hours again, with the minutes and seconds as they were */
+    ui_open(&ui_TimerSetScreen);
+    wait(500);
+    TAP_CUSTOM();
+    CHECK(timer_at_the_top("24:00:00"));
+    tap(245, 185);
+    wait(1000);
+    CHECK(timer_at_the_top("0:00:00"));
+    tap_the_box();
+    tap_the_box();
+    CHECK(ui_is_open(&ui_TimerSecondsScreen) && timer_at_the_top("0:00:05"));
+}
+
 /* ---- AppMenuScreen ---- */
 static void The_button_opens_the_menu_and_leaves_it_for_home(void)
 {
@@ -3547,7 +3699,8 @@ static void Every_menu_entry_opens_its_screen_and_swipes_back(void)
         {90, 84, &ui_PlaylistsScreen},
         {180, 84, &ui_CoverFlowScreen},
         {270, 84, &ui_ToDoScreen},
-        {90, 174, &ui_SettingsScreen},
+        {90, 174, &ui_TimerSetScreen},
+        {180, 174, &ui_SettingsScreen},
     };
     ui_AppMenu_button();
     wait(600);
@@ -5199,6 +5352,9 @@ int main(void)
     RUN(The_date_is_set_with_pickers_and_has_only_days_that_exist);
     RUN(An_unknown_clock_is_asked_for_the_date_and_the_time);
     RUN(The_clock_page_leads_to_the_time_zone_and_switches_to_24_hours);
+    RUN(Quick_timers_start_at_once);
+    RUN(A_custom_timer_is_asked_for_and_remembered);
+    RUN(A_custom_timer_is_from_5_seconds_to_24_hours);
     RUN(A_tap_ticks_and_unticks_a_line);
     RUN(Holding_a_line_changes_its_text_or_deletes_it);
     RUN(The_keyboard_button_adds_a_line);
