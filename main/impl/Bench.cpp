@@ -51,6 +51,7 @@ static const KnownSetting SETTINGS[] = {
     Known<SETTING_DIM_AFTER>("dim_after"),
     Known<SETTING_OFF_AFTER>("off_after"),
     Known<SETTING_HOUR_24>("hour_24"),
+    Known<SETTING_TIMER_CUSTOM>("timer_custom"),
 };
 
 static FakeTouch s_touch;
@@ -340,6 +341,10 @@ static std::string Describe(const Event& event) {
         case EVENT_STORAGE:
             return Bench_Format("storage card=%d internal=%d", event.storage.card, event.storage.internal_ready);
 #endif
+        case EVENT_TIMER: {
+            static const char* const TIMER[] = {"idle", "running", "paused", "ringing"};
+            return Bench_Format("timer %s %" PRIu32 " %" PRIu32, TIMER[event.timer.state], event.timer.seconds, event.timer.left);
+        }
         default:
             return "";
     }
@@ -347,7 +352,7 @@ static std::string Describe(const Event& event) {
 
 void Bench_SendEvents() {
     static EventInbox inbox("Bench", {EVENT_BATTERY, EVENT_CLOCK, EVENT_SETTING, EVENT_SCREEN, EVENT_MESSAGE, EVENT_ANSWER,
-                                      EVENT_WIFI, EVENT_WIFI_LIST, EVENT_CLOCK_CHANGE,
+                                      EVENT_WIFI, EVENT_WIFI_LIST, EVENT_CLOCK_CHANGE, EVENT_TIMER,
 #if __has_include("InputService.h")
                                       EVENT_BUTTON,
 #endif

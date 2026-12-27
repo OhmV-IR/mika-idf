@@ -281,6 +281,13 @@
         "nodeId": "58757:720"
       }
     },
+    "TimerSetScreen": {
+      "default": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58753:644"
+      }
+    },
     "RingingScreen": {
       "alarm": {
         "ignore": [],

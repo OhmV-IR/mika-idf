@@ -181,6 +181,19 @@ void ui_event_todo_tick(uint32_t id, bool ticked)
     ui_sim_asked.todo_ticked = ticked;
 }
 void ui_event_todo_full(void) { ui_sim_asked.todo_full++; }
+bool ui_sim_timer_active, ui_sim_timer_refused;
+bool ui_event_timer_start(uint32_t seconds)
+{
+    ui_sim_asked.timer_starts++;
+    ui_sim_asked.timer_seconds = seconds;
+    return !ui_sim_timer_refused;
+}
+void ui_event_set_timer_custom(int seconds)
+{
+    ui_sim_asked.timer_custom = seconds;
+    ui_TimerSetScreen_set_custom((uint32_t)seconds);  /* As main/impl does, by way of the setting */
+}
+bool ui_event_timer_active(void) { return ui_sim_timer_active; }
 void ui_event_play_pause(void) { ui_sim_asked.plays++; }
 void ui_event_previous(void) { ui_sim_asked.previous++; }
 void ui_event_next(void) { ui_sim_asked.nexts++; }
@@ -1048,6 +1061,25 @@ static lv_obj_t * wifi_list_most(void)
     return screen;
 }
 
+/* ---- The timer ----
+ * Only TimerSetScreen is in Figma. step is 0 for the hours, 1 for the minutes, 2 for the seconds */
+static lv_obj_t * timer_set(void) { return open(&ui_TimerSetScreen); }
+
+static lv_obj_t * timer_custom(uint32_t seconds, int step)
+{
+    ui_init();
+    ui_TimerCustom_open(seconds, NULL);
+    if(step > 0) ui_TimerHoursScreen.swipe(LV_DIR_LEFT);
+    if(step > 1) ui_TimerMinutesScreen.swipe(LV_DIR_LEFT);
+    return finish_sliding();
+}
+
+static lv_obj_t * timer_hours_default(void) { return timer_custom(15 * 60, 0); }
+static lv_obj_t * timer_hours_longest(void) { return timer_custom(24 * 60 * 60, 0); }
+static lv_obj_t * timer_minutes_default(void) { return timer_custom(15 * 60, 1); }
+static lv_obj_t * timer_seconds_default(void) { return timer_custom(15 * 60, 2); }
+static lv_obj_t * timer_seconds_shortest(void) { return timer_custom(5, 2); }
+
 static lv_obj_t * ringing(bool alarm, bool timer)
 {
     lv_obj_t * screen = open(&EMPTY);
@@ -1068,6 +1100,12 @@ static lv_obj_t * ringing_over_most(void)
 }
 
 const ui_scenario_t ui_scenarios[] = {
+    { "TimerSetScreen", "default", timer_set },
+    { "TimerHoursScreen", "default", timer_hours_default },
+    { "TimerHoursScreen", "longest", timer_hours_longest },
+    { "TimerMinutesScreen", "default", timer_minutes_default },
+    { "TimerSecondsScreen", "default", timer_seconds_default },
+    { "TimerSecondsScreen", "shortest", timer_seconds_shortest },
     { "RingingScreen", "alarm", ringing_alarm },
     { "RingingScreen", "timer", ringing_timer },
     { "RingingScreen", "both", ringing_both },            /* Not in Figma */

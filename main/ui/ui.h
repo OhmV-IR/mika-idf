@@ -45,6 +45,8 @@ extern "C" {
 #include "screens/ui_SettingsTestScreen.h"
 #include "screens/ui_SoundSettingsScreen.h"
 #include "screens/ui_StorageScreen.h"
+#include "screens/ui_TimerCustomScreens.h"
+#include "screens/ui_TimerSetScreen.h"
 #include "screens/ui_TimezoneScreen.h"
 #include "screens/ui_ToDoScreen.h"
 #include "screens/ui_WelcomeScreen.h"
