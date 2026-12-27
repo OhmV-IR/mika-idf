@@ -1066,6 +1066,13 @@ static lv_obj_t * relax_colors(void) { return open(&ui_RelaxColorsScreen); }
 static lv_obj_t * relax_numbers(void) { return open(&ui_RelaxNumbersScreen); }
 static lv_obj_t * relax_squiggle(void) { return open(&ui_RelaxSquiggleScreen); }
 
+static lv_obj_t * relax_squiggle_following(void)
+{
+    lv_obj_t * screen = relax_active(&ui_RelaxSquiggleScreen);
+    for(int i = 0; i < 1471; i++) { lv_tick_inc(10); lv_timer_handler(); }  /* Where the dot is in Figma */
+    return screen;
+}
+
 /* Only the controls, on the empty active phase of a screen that no list has. The reference is
  * RelaxNumbersScreen:finding with the numbers painted in the background colour */
 static void create_only_controls(lv_obj_t * screen) { ui_Relax_begin(screen, &(ui_relax_activity_t){ .waits = true }); }
@@ -1092,6 +1099,7 @@ const ui_scenario_t ui_scenarios[] = {
     { "RelaxColorsScreen", "prompt", relax_colors },
     { "RelaxNumbersScreen", "default", relax_numbers },
     { "RelaxSquiggleScreen", "default", relax_squiggle },
+    { "RelaxSquiggleScreen", "following", relax_squiggle_following },
     { "RelaxControls", "default", relax_controls },
     { "RelaxEndScreen", "default", relax_end },
     { "WelcomeScreen", "default", welcome },

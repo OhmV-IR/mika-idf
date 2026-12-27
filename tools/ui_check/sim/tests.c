@@ -3606,7 +3606,7 @@ static void Opening_and_closing_200_times_loses_no_memory(void)
 {
     CHECK(open_and_close(200, NULL));
     for(int i = 0; i < UI_CURVED_TITLE_TEST_COUNT; i++) CHECK(open_and_close(200, &ui_CurvedTitleTestScreens[i]));
-    CHECK(ui_CurvedTitle_drawings == 0);
+    CHECK(ui_CurvedTitle_drawings == 0 && ui_RelaxSquiggle_maps == 0);
 }
 
 /* Like a new screen would be. It doesn't leak, but leaves the free memory in more pieces */
@@ -5495,6 +5495,129 @@ static void Relax_sessions_lose_no_memory(void)
     CHECK(after.used_cnt == before.used_cnt);
 }
 
+/* ---- Follow the squiggle ---- */
+static lv_obj_t * find_dot(void)
+{
+    for(uint32_t i = 0; i < lv_obj_get_child_cnt(lv_scr_act()); i++) {
+        lv_obj_t * child = lv_obj_get_child(lv_scr_act(), (int32_t)i);
+        if(lv_obj_get_width(child) == 22 && lv_obj_get_height(child) == 22) return child;
+    }
+    return NULL;
+}
+
+static bool dot_is_at(int x, int y)
+{
+    lv_obj_t * dot = find_dot();
+    return dot && LV_ABS(dot->coords.x1 + 11 - x) <= 2 && LV_ABS(dot->coords.y1 + 11 - y) <= 2;
+}
+
+/* Ends the instruction, and returns as soon as the dot is there */
+static void wait_for_the_dot(void)
+{
+    press(180, 180);
+    lift();
+    for(int t = 0; t < 1000 && !find_dot(); t += TICK_MS) wait(TICK_MS);
+}
+
+/* From LIST, as the only activity */
+static void open_squiggle(void)
+{
+    static const ui_screen_t * const ONLY[] = { &ui_RelaxSquiggleScreen };
+    ui_Relax_set_activities(ONLY, 1);
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&LIST);
+    ui_open_now(&ui_RelaxStartScreen);
+    tap_at(180, 180);
+    wait(FADE_WAIT);
+    CHECK(ui_is_open(&ui_RelaxSquiggleScreen) && !find_dot());  /* The instruction */
+    wait_for_the_dot();
+}
+
+static void The_dot_follows_the_squiggle_once_and_then_the_activity_ends(void)
+{
+    open_squiggle();
+    CHECK(dot_is_at(21, 167));  /* The left end */
+    int x = 21, y = 167, furthest = 0;
+    float gone = 0, half = 0;
+    for(int t = 0; t < 40 * 1000 - 100; t += 100) {
+        wait(100);
+        CHECK(find_dot());
+        const int new_x = find_dot()->coords.x1 + 11, new_y = find_dot()->coords.y1 + 11;
+        const int dx = new_x - x, dy = new_y - y;
+        furthest = LV_MAX(furthest, dx * dx + dy * dy);
+        gone += sqrtf((float)(dx * dx + dy * dy));
+        if(t == 20 * 1000) half = gone;
+        x = new_x;
+        y = new_y;
+    }
+    CHECK(furthest <= 8 * 8);  /* 5 px, and what rounding adds: slowly, and never a jump */
+    CHECK(half > gone * 0.48f && half < gone * 0.52f);
+    CHECK(gone > 1950 && gone < 2150);
+    CHECK(x > 300 && LV_ABS(y - 162) <= 2 && ui_Relax_is_running());  /* Almost at the right end */
+    wait(200);
+    CHECK(dot_is_at(312, 162) || ui_is_open(&ui_RelaxEndScreen));
+    wait(FADE_WAIT);
+    CHECK(ui_is_open(&ui_RelaxEndScreen) && ui_RelaxSquiggle_maps == 0);
+
+    /* Again starts at the beginning */
+    tap_at(113, 276);
+    wait(FADE_WAIT);
+    wait_for_the_dot();
+    CHECK(dot_is_at(21, 167));
+    end_session();
+    CHECK(ui_RelaxSquiggle_maps == 0);
+}
+
+static void The_dot_stands_still_while_it_is_covered(void)
+{
+    open_squiggle();
+    wait(10 * 1000);
+    ui_open(&ui_QuickSettingsScreen);
+    wait(600);
+    const lv_area_t before = find_dot()->coords;
+    wait(60 * 1000);
+    CHECK(_lv_area_is_equal(&find_dot()->coords, &before));
+    ui_back();
+    wait(1000);
+    CHECK(!_lv_area_is_equal(&find_dot()->coords, &before) && ui_Relax_is_running());
+    end_session();
+}
+
+/* Only the part around the dot is drawn again. That must give the same picture as drawing everything, also after a
+ * moment in which the UI task had no time and the dot has to jump */
+static void Nothing_of_the_trail_is_left_out_or_behind(void)
+{
+    static lv_color_t shown[H][W];
+    open_squiggle();
+    for(int i = 0; i < 13; i++) {
+        wait(2000);
+        lv_tick_inc(1000);
+        lv_timer_handler();
+        s_light = UI_LIGHT_OFF;  /* The dot stands still */
+        wait(100);
+        memcpy(shown, s_shown, sizeof(shown));
+        lv_obj_invalidate(lv_scr_act());
+        wait(100);
+        CHECK(memcmp(shown, s_shown, sizeof(shown)) == 0);
+        s_light = UI_LIGHT_ON;
+    }
+    CHECK(count_pixels(ui_colors.text_blue) > 2000);
+    end_session();
+}
+
+static void The_squiggle_without_memory_still_has_its_dot(void)
+{
+    ui_RelaxSquiggle_no_memory = true;
+    open_squiggle();
+    CHECK(ui_RelaxSquiggle_maps == 0 && dot_is_at(21, 167));
+    wait(20 * 1000);
+    CHECK(find_dot() && !dot_is_at(21, 167));
+    wait(21 * 1000);
+    CHECK(ui_is_open(&ui_RelaxEndScreen));
+    ui_RelaxSquiggle_no_memory = false;
+    end_session();
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -5667,6 +5790,10 @@ int main(void)
     RUN(Replacing_a_screen_fades_and_is_forgotten_by_back);
     RUN(A_resting_finger_presses_nothing_on_a_screen_that_replaces_another);
     RUN(Relax_sessions_lose_no_memory);
+    RUN(The_dot_follows_the_squiggle_once_and_then_the_activity_ends);
+    RUN(The_dot_stands_still_while_it_is_covered);
+    RUN(Nothing_of_the_trail_is_left_out_or_behind);
+    RUN(The_squiggle_without_memory_still_has_its_dot);
     RUN(Opening_and_closing_200_times_loses_no_memory);
     RUN(Only_one_screen_and_overlay_ever_existed);
     RUN(Only_leaks_count_as_leaks);  /* Last, because it leaks */
