@@ -1,8 +1,10 @@
 #include "CalendarService.h"
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
+#include <cstdlib>
 #include <mutex>
 #include <new>
 
@@ -22,6 +24,9 @@ using std::chrono::steady_clock;
 static constexpr AskMinutes LATE_AFTER{45};
 static constexpr AskMinutes FORGET_AFTER{24 * 60};
 
+// If the clock jumps by more, such as when the date is corrected by hand, other events are the next ones
+static constexpr int64_t JUMP = 60 * 60;
+
 // The task looks this often if there is internet, as that of the weather does
 static constexpr std::chrono::milliseconds LOOK_EVERY(ASK_MINUTE_MS / 20);
 
@@ -31,10 +36,12 @@ static std::condition_variable s_wake;
 static bool s_woken = false;
 static AskSchedule s_schedule;
 static bool s_watched = false;
-static uint32_t s_link_number = 0;  // A new one whenever the link changes. What another one gave is not used
+static std::atomic<uint32_t> s_link_number = 0;  // A new one whenever the link changes. What another one gave is not used
 
 static bool s_read = false;  // The events are those of the calendar
 static steady_clock::time_point s_read_at;
+static time_t s_read_utc = 0;     // The clock and the zone then. What was kept depends on both
+static std::string s_read_zone;
 static PsramVector<CalendarEvent> s_events;
 static bool s_bad_link = false;
 
@@ -137,11 +144,15 @@ class Zones final : public CalendarZones {
 };
 }  // namespace
 
-static CalendarAnswer Read_Calendar(const std::string& link, time_t now, PsramVector<CalendarEvent>* events) {
+// `number` is that of the link. Once there is another one, the rest is not waited for
+static CalendarAnswer Read_Calendar(const std::string& link, uint32_t number, time_t now, PsramVector<CalendarEvent>* events) {
     Zones zones;
     CalendarReader reader(now, zones);
     bool full = false;
     const CalendarAnswer answer = CalendarDriver_Read(link, [&](std::string_view piece) {
+        if (number != s_link_number) {
+            return false;
+        }
         try {
             return reader.Take(piece);
         } catch (const std::bad_alloc&) {
@@ -164,6 +175,12 @@ static CalendarAnswer Read_Calendar(const std::string& link, time_t now, PsramVe
     return reader.NoCalendar() ? CALENDAR_ANSWER_REFUSED : CALENDAR_ANSWER_NONE;  // Or it is not complete
 }
 
+// With the lock held
+static bool Is_Time_Changed(time_t now, const std::string& zone) {
+    const auto passed = std::chrono::duration_cast<std::chrono::seconds>(steady_clock::now() - s_read_at).count();
+    return s_read && (std::abs(static_cast<int64_t>(now) - s_read_utc - passed) > JUMP || zone != s_read_zone);
+}
+
 static void Ask() {
     static std::string s_joined;  // The network, or empty without internet. Only for this task
     WifiStatus wifi = {};
@@ -176,6 +193,7 @@ static void Ask() {
     if (link.empty() || !Clock_Now(&now)) {
         return;  // Without the time, nobody knows which event is next. It comes soon after connecting
     }
+    const std::string zone = TimeZone_Get().zone;
     uint32_t number = 0;
     {
         std::lock_guard<std::mutex> lock(s_mutex);
@@ -185,6 +203,9 @@ static void Ask() {
                 s_schedule.AskNow(steady_clock::now());
             }
         }
+        if (Is_Time_Changed(now, zone) && !s_schedule.Failed()) {
+            s_schedule.AskNow(steady_clock::now());
+        }
         if (steady_clock::now() < s_schedule.Due()) {
             return;
         }
@@ -193,8 +214,9 @@ static void Ask() {
     if (link != SETTING_CALENDAR_LINK.Get()) {
         return;  // It changed in between. The new one is read at the next look
     }
+    const auto started = steady_clock::now();
     PsramVector<CalendarEvent> events;
-    const CalendarAnswer answer = Read_Calendar(link, now, &events);
+    const CalendarAnswer answer = Read_Calendar(link, number, now, &events);
     if (answer == CALENDAR_ANSWER_NONE && (!Wifi_Now(&wifi) || wifi.state != WIFI_CONNECTED)) {
         return;  // The connection was lost meanwhile. It is asked as soon as it is back
     }
@@ -207,6 +229,8 @@ static void Ask() {
     if (answer == CALENDAR_ANSWER_ALL) {
         s_read = true;
         s_read_at = steady_clock::now();
+        s_read_utc = now + std::chrono::duration_cast<std::chrono::seconds>(s_read_at - started).count();
+        s_read_zone = zone;
         s_events.swap(events);
         printf("Calendar: read, %u events in the next days\n", static_cast<unsigned>(s_events.size()));
     } else if (s_bad_link) {

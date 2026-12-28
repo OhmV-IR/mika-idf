@@ -8,6 +8,7 @@
 #include <memory>
 #include <new>
 
+#include "CalendarLogic.h"
 #include "HttpsTurn.h"
 #include "PsramAllocator.h"
 #include "esp_crt_bundle.h"
@@ -37,9 +38,11 @@ static bool Is_Good(const char* url) {
 
 static esp_err_t On_Event(esp_http_client_event_t* event) {
     if (event->event_id == HTTP_EVENT_ON_HEADER && strcasecmp(event->header_key, "Location") == 0) {
+        auto* const location = static_cast<PsramString*>(event->user_data);
         try {
-            *static_cast<PsramString*>(event->user_data) = event->header_value;
-        } catch (const std::bad_alloc&) {  // Then it is as if there was none
+            *location = event->header_value;
+        } catch (const std::bad_alloc&) {
+            location->clear();  // As if there was none
         }
     }
     return ESP_OK;
@@ -90,6 +93,7 @@ CalendarAnswer CalendarDriver_Read(const std::string& link, const std::function<
     if (client == nullptr) {
         return CALENDAR_ANSWER_NONE;
     }
+    std::string host = Calendar_HostOf(link);
     for (int redirects = 0; redirects <= MOST_REDIRECTS; redirects++) {
         location.clear();
         if (esp_http_client_open(client.get(), 0) != ESP_OK || esp_http_client_fetch_headers(client.get()) < 0) {
@@ -105,10 +109,14 @@ CalendarAnswer CalendarDriver_Read(const std::string& link, const std::function<
             return status >= 400 && status < 500 && status != 408 && status != 429 ? CALENDAR_ANSWER_REFUSED
                                                                                    : CALENDAR_ANSWER_NONE;
         }
+        if (location.starts_with('/') && !location.starts_with("//")) {
+            location.insert(0, "https://" + host);  // Another place on the same server
+        }
         if (!Is_Good(location.c_str())) {
             printf("Calendar: led to an address that cannot be used\n");
             return CALENDAR_ANSWER_REFUSED;
         }
+        host = Calendar_HostOf(std::string(location));
         esp_http_client_close(client.get());
         if (esp_http_client_set_url(client.get(), location.c_str()) != ESP_OK) {
             return CALENDAR_ANSWER_NONE;

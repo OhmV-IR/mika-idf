@@ -762,7 +762,7 @@ function editCalendar(saved) {
 // Shows what the speaker has, and looks again while it is reading
 async function loadCalendar() {
   const mine = ++calendarNumber;
-  for (let tries = 0; tries < 120 && mine === calendarNumber && pin && tab === 'calendar'; tries++) {
+  for (let tries = 0; tries < 180 && mine === calendarNumber && pin && tab === 'calendar'; tries++) {
     let data;
     try {
       data = await api('calendar');
@@ -772,6 +772,7 @@ async function loadCalendar() {
       return calendarSay(error.message, true);
     }
     if (mine !== calendarNumber) return;
+    calendarSay('');
     if (data.state === 'none') return editCalendar(false);
     byId('calendar-form').hidden = true;
     byId('calendar-saved').hidden = false;
@@ -779,7 +780,7 @@ async function loadCalendar() {
     byId('calendar-state').textContent = calendarState(data);
     byId('calendar-state').className = data.state === 'bad-link' ? 'bad' : '';
     if (data.state !== 'reading') return;
-    await new Promise(resolve => setTimeout(resolve, 1000));
+    await new Promise(resolve => setTimeout(resolve, tries < 60 ? 1000 : 3000));  // A large calendar takes minutes
   }
 }
 

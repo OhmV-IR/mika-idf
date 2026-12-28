@@ -126,6 +126,7 @@ static const std::string LINK = "https://calendar.example.com/ical/private-0123/
 static std::string s_calendar;  // What it gives
 static CalendarAnswer s_answer = CALENDAR_ANSWER_ALL;
 static std::vector<std::string> s_asked;   // Every link
+static std::atomic<int> s_pieces = 0;
 static std::function<void()> s_meanwhile;  // Happens while the next request is under way
 
 CalendarAnswer CalendarDriver_Read(const std::string& link, const std::function<bool(std::string_view)>& take) {
@@ -144,6 +145,7 @@ CalendarAnswer CalendarDriver_Read(const std::string& link, const std::function<
     }
     if (answer == CALENDAR_ANSWER_ALL) {
         for (size_t i = 0; i < text.size(); i += 100) {
+            s_pieces++;
             if (!take(std::string_view(text).substr(i, 100))) {
                 return CALENDAR_ANSWER_REFUSED;
             }
@@ -491,6 +493,38 @@ static void A_large_calendar_needs_little_memory() {
     CHECK(g_psram_bytes == before);
 }
 
+// Every limit is reached, with the longest lines and lists that there can be
+static void The_strangest_calendar_needs_little_memory() {
+    const size_t before = g_psram_bytes;
+    size_t most = 0;
+    Zones zones;
+    CalendarReader reader(NOW, zones);
+    const auto take = [&](const std::string& text) {
+        reader.Take(text);
+        most = std::max<size_t>(most, g_psram_bytes - before);
+    };
+    const std::string junk(40000, 'x');
+    std::string dates;
+    for (int i = 0; i < 2000; i++) {
+        dates += "20270311T100000,";
+    }
+    take("BEGIN:VCALENDAR\r\n");
+    for (int zone = 0; zone < 100; zone++) {
+        take("BEGIN:VTIMEZONE\r\nTZID:Z" + std::to_string(zone) + junk + "\r\n");
+        for (int i = 0; i < 100; i++) {
+            take("BEGIN:STANDARD\r\nDTSTART:16010101T000000\r\nRRULE:FREQ=YEARLY;UNTIL=" + junk + "\r\nRDATE:" + dates +
+                 "\r\nEND:STANDARD\r\n");
+        }
+        take("END:VTIMEZONE\r\n");
+    }
+    for (int i = 0; i < 2000; i++) {
+        take("BEGIN:VEVENT\r\nUID:" + std::to_string(i) + "\r\nSUMMARY:" + junk + "\r\nDTSTART:20270311T100000Z\r\nRECURRENCE-ID:20270311T1000" +
+             std::to_string(10 + i % 50) + "\r\nRRULE:" + junk + "\r\nRDATE:" + dates + "\r\nEXDATE:" + dates + "\r\nEND:VEVENT\r\n");
+    }
+    printf("  It took %.0f KB\n", static_cast<double>(most) / 1024);
+    CHECK(most < 400 * 1024);
+}
+
 // ---- The link ----
 
 static void Links_are_checked() {
@@ -710,6 +744,39 @@ static void What_an_old_link_gave_is_not_shown() {
     CHECK(Is_Stored(""));
 }
 
+// The user corrects the date by hand, or flies away. Without a zone in the calendar, a time is that of the device
+static void Another_time_or_zone_reads_it_again() {
+    Answer(CALENDAR_ANSWER_ALL, Calendar(One("DTSTART:20270311T100000\r\nDURATION:PT1H\r\n", "Tea")));
+    s_now = NOW - 60 * 86400;
+    CHECK(Calendar_SetLink(LINK) == nullptr);
+    CHECK(Wait_Until([] { return Shown().state == UI_CALENDAR_READY; }));
+    CHECK(Shown().show == UI_EVENT_NOTHING_TODAY && !Shown().has_then);
+    const auto start = steady_clock::now();
+    s_now = NOW;
+    CHECK(Wait_Until([] { return Shown().has_then; }) && Shown().then.hour == 10);
+    CHECK(TimeZone_Set("Europe/Paris"));
+    CHECK(Shown().then.hour == 16);
+    CHECK(Wait_Until([] { return Shown().then.hour == 10; }));
+    CHECK(steady_clock::now() - start < 250ms);  // Not only when it is due, 300 ms after it was read
+    CHECK(TimeZone_Set("America/New_York"));
+    const int asked = Asked();
+    CHECK(Wait_Until([asked] { return Asked() > asked; }));
+    std::this_thread::sleep_for(100ms);
+    CHECK(Asked() == asked + 1);  // Once is enough
+}
+
+static void Another_link_does_not_wait_for_the_rest_of_the_first() {
+    Answer(CALENDAR_ANSWER_ALL, Sample("google.ics"));
+    s_pieces = 0;
+    {
+        std::lock_guard<std::mutex> lock(s_fake_mutex);
+        s_meanwhile = [] { Calendar_RemoveLink(); };
+    }
+    CHECK(Wait_Until([] { return s_pieces > 0; }));
+    std::this_thread::sleep_for(20ms);
+    CHECK(s_pieces == 1 && Shown().state == UI_CALENDAR_NOT_SET_UP);
+}
+
 static void Too_little_memory_is_no_disaster() {
     Answer(CALENDAR_ANSWER_ALL, Sample("google.ics"));
     g_psram_limit = g_psram_bytes + 200;
@@ -749,6 +816,7 @@ int main(int argc, char** argv) {
         RUN(Events_repeat);
         RUN(Single_times_are_changed_or_cancelled);
         RUN(A_large_calendar_needs_little_memory);
+        RUN(The_strangest_calendar_needs_little_memory);
     } else {
         CHECK(Settings_Start());
         CHECK(TimeZone_Set("America/New_York"));
@@ -758,6 +826,8 @@ int main(int argc, char** argv) {
         RUN(Without_an_answer_the_events_get_old);
         RUN(A_link_that_stops_working_takes_the_events_along);
         RUN(What_an_old_link_gave_is_not_shown);
+        RUN(Another_time_or_zone_reads_it_again);
+        RUN(Another_link_does_not_wait_for_the_rest_of_the_first);
         RUN(Too_little_memory_is_no_disaster);
         RUN(The_next_event_is_shown_until_it_ends);
         RUN(Whole_days_give_way_to_times);

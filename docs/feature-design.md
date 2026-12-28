@@ -712,8 +712,8 @@ If the device is ever sold, or shows advertisements, another service or a paid p
 - If the server does not know the link any more, or gives something else than a calendar, the events are gone at once and the
   screen asks for a new link. The old one is still tried, at least every 30 minutes, because a server can be wrong.
 - **Large calendars:** a link gives the whole calendar each time, also years of it. It is read in pieces of 1 KB and only
-  the soonest 128 events of the next 14 days are kept, in about 70 KB of PSRAM at the most. One of 56 MB was read that way on
-  the PC. On the device it gives up after 32 MB or 4 minutes. The request takes the same internal memory as one for the
+  the soonest 128 events of the next 14 days are kept. One of 56 MB was read that way on the PC, with 70 KB of PSRAM. Even a
+  file that is made to take much stays below 400 KB. On the device it gives up after 32 MB or 4 minutes. The request takes the same internal memory as one for the
   weather, and the two take turns.
 - **Understood:** repeating events by day, week, month and year, also with single ones that were moved, changed or cancelled,
   events for whole days, and all time zones that the firmware or the calendar itself describes, also with the names that

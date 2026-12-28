@@ -7144,8 +7144,8 @@ static void The_clock_and_the_screensaver_show_the_next_event(void)
     clock_shows(15, 42);
     const uint32_t parts = lv_obj_get_child_cnt(lv_scr_act());
     ui_ClockScreen_set_event(&ui_sim_calendar);
+    wait(100);  /* A label only knows whether its text fits once it was laid out */
     CHECK(lv_obj_get_child_cnt(lv_scr_act()) == parts + 1 && is_line_shown(lv_scr_act(), "2:30 PM", "Physics lab"));
-    wait(100);
     s_sent = 0;
     ui_ClockScreen_set_event(&ui_sim_calendar);  /* The same: nothing is drawn */
     wait(100);
@@ -7165,6 +7165,7 @@ static void The_clock_and_the_screensaver_show_the_next_event(void)
     ui_sim_calendar.show = UI_EVENT_NEXT;
     ui_sim_calendar.hour_24 = true;
     ui_ClockScreen_set_event(&ui_sim_calendar);
+    wait(100);
     CHECK(is_line_shown(cover, "14:30", "Physics lab") && is_line_shown(lv_scr_act(), "14:30", "Physics lab"));
     ui_sim_calendar.state = UI_CALENDAR_NO_WIFI;
     ui_ClockScreen_set_event(&ui_sim_calendar);

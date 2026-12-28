@@ -3,7 +3,7 @@
  * keeps the events of the next two weeks.
  *
  * A calendar can have years of events, so it is never in memory as a whole: it is read piece by piece, and what does not
- * matter is forgotten at once. All of it takes no more than about 100 KB of PSRAM, however long the calendar is.
+ * matter is forgotten at once. All of it takes about 70 KB of PSRAM, and less than 400 KB for the strangest calendar.
  *
  *     CalendarReader reader(now, zones);
  *     while (there is more) reader.Take(piece);
@@ -164,6 +164,7 @@ class CalendarReader {
         PsramVector<OwnZone> own_zones;
         PsramVector<Found> found;
         PsramVector<Change> changes;
+        size_t observance_count = 0, zone_date_count = 0;  // Of all zones
         uint32_t work = 0;  // So that a strange calendar cannot keep the processor busy for long
         uint32_t not_supported = 0;
 };

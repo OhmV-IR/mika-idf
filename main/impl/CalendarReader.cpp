@@ -20,7 +20,10 @@ static constexpr int64_t LONGEST_PAST = 40 * DAY;
 
 static constexpr size_t LONGEST_LINE = 32 * 1024;  // Only pictures and lists of thousands of days are longer
 static constexpr size_t MOST_ZONES = 48;
-static constexpr size_t MOST_OBSERVANCES = 16;
+static constexpr size_t MOST_OBSERVANCES = 256;  // Of all zones together
+static constexpr size_t MOST_ZONE_DATES = 1024;  // Also
+static constexpr size_t LONGEST_ZONE_NAME = 256;
+static constexpr size_t LONGEST_RULE = 1024;
 static constexpr size_t MOST_DATES = 512;  // Of one event, near the time that matters
 static constexpr size_t MOST_CHANGES = 1024;
 static constexpr uint32_t MOST_WORK = 200000;  // Days, weeks, months or years looked at, for all events together
@@ -261,6 +264,9 @@ static bool Parse_List(std::string_view text, int most, PsramVector<T>* numbers)
 }
 
 std::optional<CalendarRule> Calendar_ParseRule(std::string_view text) {
+    if (text.size() > LONGEST_RULE) {
+        return std::nullopt;
+    }
     CalendarRule rule;
     bool has_every = false;
     const bool good = Each(text, ';', [&](std::string_view part) {
@@ -290,7 +296,7 @@ std::optional<CalendarRule> Calendar_ParseRule(std::string_view text) {
             return Parse_Number(value, &rule.count) && rule.count > 0;
         }
         if (Same(name, "until")) {
-            rule.until.assign(value.data(), value.size());
+            rule.until = value;
             return true;
         }
         if (Same(name, "wkst")) {
@@ -710,7 +716,7 @@ void CalendarReader::Event_Property(const Property& property) {
     } else if (Same(property.name, "duration")) {
         draft.duration = Parse_Duration(property.value);
     } else if (Same(property.name, "rrule")) {
-        draft.rule.assign(property.value.data(), property.value.size());
+        draft.rule = property.value;
     } else if (Same(property.name, "rdate")) {
         Keep_Dates(property, &draft.also);
     } else if (Same(property.name, "exdate")) {
@@ -719,7 +725,7 @@ void CalendarReader::Event_Property(const Property& property) {
         const std::optional<Moment> moment = Parse_Moment(property.value, property.zone);
         draft.original = moment ? Key(*moment) : INT64_MIN;
     } else if (Same(property.name, "summary")) {
-        draft.name.assign(property.value.data(), std::min<size_t>(property.value.size(), 1024));
+        draft.name = property.value.substr(0, 1024);
     } else if (Same(property.name, "status")) {
         draft.cancelled = Same(property.value, "cancelled");
     } else if (Same(property.name, "uid")) {
@@ -741,7 +747,8 @@ void CalendarReader::Observance_Property(const Property& property) {
     } else if (Same(property.name, "rdate")) {
         Each(property.value, ',', [&](std::string_view text) {
             int64_t wall = 0;
-            if (Parse_Wall(text, &wall, &date_only, &utc) && observance.dates.size() < MOST_DATES) {
+            if (Parse_Wall(text, &wall, &date_only, &utc) && zone_date_count < MOST_ZONE_DATES) {
+                zone_date_count++;
                 observance.dates.push_back(wall);
             }
             return true;
@@ -763,7 +770,8 @@ void CalendarReader::Begin(std::string_view what) {
         part = ZONE;
         own_zones.emplace_back();
     } else if (inside == ZONE && (Same(what, "standard") || Same(what, "daylight")) &&
-               own_zones.back().observances.size() < MOST_OBSERVANCES) {
+               observance_count < MOST_OBSERVANCES) {
+        observance_count++;
         part = OBSERVANCE;
         own_zones.back().observances.emplace_back();
     }
@@ -798,7 +806,7 @@ void CalendarReader::Read(const Property& property) {
         } else if (part == OBSERVANCE) {
             Observance_Property(property);
         } else if (part == ZONE && Same(property.name, "tzid")) {
-            own_zones.back().name.assign(property.value.data(), property.value.size());
+            own_zones.back().name = property.value.substr(0, LONGEST_ZONE_NAME);
         }
     }
 }
