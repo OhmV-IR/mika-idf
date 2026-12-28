@@ -6,6 +6,7 @@
 #include "RTC_PCF85063.h"
 #include "Services.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -251,26 +252,52 @@ static void A_power_cut_while_writing_leaves_no_wrong_time() {
 
 static EventInbox s_inbox("test", {EVENT_CLOCK, EVENT_CLOCK_CHANGE});
 
-struct Seen {
-    std::vector<struct tm> clock;
-    std::vector<ClockChange> changes;
+struct SeenChange : ClockChange {
+    time_t told = 0;  // The local time in the EVENT_CLOCK that came with it, as At() gives it
+    steady_clock::time_point arrived = {};
 };
 
-// The events that arrive in this time
+struct Seen {
+    std::vector<time_t> clock;  // Local times, as At() gives them
+    std::vector<SeenChange> changes;
+
+    void Add(const Event& event) {
+        if (event.type == EVENT_CLOCK) {
+            const struct tm& t = event.clock;
+            clock.push_back(At(t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec));
+        } else {
+            changes.push_back({event.clock_change, clock.empty() ? 0 : clock.back(), steady_clock::now()});
+        }
+    }
+};
+
+// The events that arrive in this time. Do not use it to wait for one: the clock task may be writing the chip, and then
+// tells of a change up to a second later
 static Seen Watch(milliseconds time) {
     Seen seen;
     Event event;
     const auto end = steady_clock::now() + time;
     while (steady_clock::now() < end) {
-        if (!s_inbox.Receive(&event, 5)) {
-            continue;
-        }
-        if (event.type == EVENT_CLOCK) {
-            seen.clock.push_back(event.clock);
-        } else {
-            seen.changes.push_back(event.clock_change);
+        if (s_inbox.Receive(&event, 5)) {
+            seen.Add(event);
         }
     }
+    return seen;
+}
+
+// The events until this many changes have arrived, and a moment longer to notice one too many. Gives up after 10 s
+static Seen Watch_Changes(size_t count) {
+    Seen seen;
+    Event event;
+    const auto end = steady_clock::now() + 10s;
+    while (seen.changes.size() < count && steady_clock::now() < end) {
+        if (s_inbox.Receive(&event, 5)) {
+            seen.Add(event);
+        }
+    }
+    const Seen more = Watch(200ms);
+    seen.clock.insert(seen.clock.end(), more.clock.begin(), more.clock.end());
+    seen.changes.insert(seen.changes.end(), more.changes.begin(), more.changes.end());
     return seen;
 }
 
@@ -278,8 +305,10 @@ static bool Is(const ClockChange& change, bool jumped, bool minute, bool day) {
     return change.jumped == jumped && change.minute == minute && change.day == day;
 }
 
-static bool Is(const struct tm& clock, int hour, int minute, int second) {
-    return clock.tm_hour == hour && clock.tm_min == minute && clock.tm_sec == second;
+// Whether this is a jump that told this time, or the time that it was by then
+static bool Is_Jump_To(const SeenChange& change, time_t utc) {
+    time_t now = 0;
+    return change.jumped && change.told >= utc && Clock_Now(&now) && change.told <= now;
 }
 
 // How far the chip is ahead of this time, found by waiting for its next second. Leaves out whole seconds if it is not set
@@ -324,9 +353,9 @@ static void It_asks_the_internet_after_connecting() {
     Watch(2200ms);
     CHECK(s_asked == 1);  // Once. After that the driver asks regularly
     Set_Wifi(WIFI_CONNECTING);
-    Watch(1100ms);
+    Watch(2200ms);
     Set_Wifi(WIFI_CONNECTED);
-    Watch(1100ms);
+    Watch(2200ms);
     CHECK(s_asked == 2);
 }
 
@@ -337,11 +366,16 @@ static void An_answer_counts_at_once() {
 
     s_answer.load()(seconds(At(2027, 3, 4, 5, 6, 10)) + 300ms);
     CHECK(Clock_Now(&utc) && utc == At(2027, 3, 4, 5, 6, 10));
-    const Seen seen = Watch(200ms);
-    CHECK(seen.clock.size() == 1 && Is(seen.clock[0], 5, 6, 10) && seen.clock[0].tm_mday == 4 && seen.clock[0].tm_wday == 4);
-    CHECK(seen.changes.size() == 1 && Is(seen.changes[0], true, true, true));
-    const Seen later = Watch(2000ms);
-    CHECK(later.clock.size() == 2 && Is(later.clock[0], 5, 6, 11) && Is(later.clock[1], 5, 6, 12) && later.changes.empty());
+    Seen seen = Watch_Changes(1);
+    CHECK(seen.changes.size() == 1 && Is(seen.changes[0], true, true, true) &&
+          Is_Jump_To(seen.changes[0], At(2027, 3, 4, 5, 6, 10)));
+    // From then on, every second once
+    const Seen later = Watch(2500ms);
+    CHECK(later.clock.size() >= 2 && later.changes.empty());
+    seen.clock.insert(seen.clock.end(), later.clock.begin(), later.clock.end());
+    for (size_t i = 1; i < seen.clock.size(); i++) {
+        CHECK(seen.clock[i] == seen.clock[i - 1] + 1);
+    }
 }
 
 static void The_chip_gets_the_time_once_it_answers() {
@@ -391,44 +425,63 @@ static void Setting_it_by_hand_is_a_jump() {
     CHECK(Clock_Set(At(2027, 7, 8, 9, 10, 57)));
     time_t utc = 0;
     CHECK(Clock_Now(&utc) && utc == At(2027, 7, 8, 9, 10, 57));
-    const Seen seen = Watch(200ms);
-    CHECK(seen.clock.size() == 1 && seen.changes.size() == 1 && Is(seen.changes[0], true, true, true));
+    const Seen seen = Watch_Changes(1);
+    CHECK(seen.changes.size() == 1 && Is(seen.changes[0], true, true, true) &&
+          Is_Jump_To(seen.changes[0], At(2027, 7, 8, 9, 10, 57)));
     Watch(2000ms);  // It is in the chip a second later
     CHECK(PCF85063_Read_Time(&utc) == RTC_OK && utc >= At(2027, 7, 8, 9, 10, 58) && utc <= At(2027, 7, 8, 9, 11, 1));
 
     // Back within the same minute: a jump, but not another minute
     Watch(1000ms);
     CHECK(Clock_Set(At(2027, 7, 8, 9, 11, 30)));
-    CHECK(Watch(200ms).changes.size() == 1);
+    CHECK(Watch_Changes(1).changes.size() == 1);
     CHECK(Clock_Set(At(2027, 7, 8, 9, 11, 10)));
-    const Seen back = Watch(200ms);
-    CHECK(back.clock.size() == 1 && Is(back.clock[0], 9, 11, 10));
-    CHECK(back.changes.size() == 1 && Is(back.changes[0], true, false, false));
+    const Seen back = Watch_Changes(1);
+    CHECK(back.changes.size() == 1 && Is(back.changes[0], true, false, false) &&
+          Is_Jump_To(back.changes[0], At(2027, 7, 8, 9, 11, 10)));
 
     // Until the internet answers
     s_answer.load()(seconds(At(2027, 7, 8, 9, 20, 5)));
     CHECK(Clock_Now(&utc) && utc == At(2027, 7, 8, 9, 20, 5));
-    const Seen synced = Watch(200ms);
+    const Seen synced = Watch_Changes(1);
     CHECK(synced.changes.size() == 1 && Is(synced.changes[0], true, true, false));
+}
+
+// When the clock task is not writing the chip. The PC may be busy, so once out of five times is enough
+static void A_jump_does_not_wait_for_the_next_second() {
+    auto fastest = steady_clock::duration::max();
+    for (int i = 0; i < 5 && fastest > 500ms; i++) {
+        Watch(2500ms);  // The time of before is in the chip then
+        const auto end = steady_clock::now() + 5s;
+        while (Watch(5ms).clock.empty() && steady_clock::now() < end) {
+        }
+        const auto start = steady_clock::now();  // Just after a second began, so the next one is far away
+        CHECK(Clock_Set(At(2027, 7, 8, 12, i)));
+        const Seen seen = Watch_Changes(1);
+        CHECK(seen.changes.size() == 1 && seen.changes[0].jumped);
+        if (!seen.changes.empty()) {
+            fastest = std::min(fastest, seen.changes[0].arrived - start);
+        }
+    }
+    CHECK(fastest <= 500ms);
 }
 
 static void The_minute_and_the_day_change() {
     CHECK(Clock_Set(At(2027, 7, 8, 9, 59, 58)));
-    Watch(500ms);
-    Seen seen = Watch(3000ms);
-    CHECK(seen.clock.size() == 3 && seen.changes.size() == 1 && Is(seen.changes[0], false, true, false));
+    Seen seen = Watch_Changes(2);
+    CHECK(seen.changes.size() == 2 && seen.changes[0].jumped && Is(seen.changes[1], false, true, false) &&
+          seen.changes[1].told == At(2027, 7, 8, 10));
 
     CHECK(Clock_Set(At(2027, 12, 31, 23, 59, 58)));
-    Watch(500ms);
-    seen = Watch(3000ms);
-    CHECK(seen.clock.size() == 3 && Is(seen.clock[1], 0, 0, 0) && seen.clock[1].tm_year == 128);
-    CHECK(seen.changes.size() == 1 && Is(seen.changes[0], false, true, true));
+    seen = Watch_Changes(2);
+    CHECK(seen.changes.size() == 2 && seen.changes[0].jumped && Is(seen.changes[1], false, true, true) &&
+          seen.changes[1].told == At(2028, 1, 1));
 }
 
 static void The_day_is_that_of_the_zone() {
     // 22:59:58 in UTC is 23:59:58 an hour to the east
     CHECK(Clock_Set(At(2027, 7, 8, 22, 59, 58)));
-    Watch(200ms);
+    Watch_Changes(1);
     s_zone = 3600;
     Seen seen = Watch(3300ms);
     CHECK(!seen.changes.empty());
@@ -442,11 +495,11 @@ static void The_day_is_that_of_the_zone() {
 
     // The user chooses another zone: another day, but not a jump
     s_zone = -3600;
-    seen = Watch(1300ms);
+    seen = Watch_Changes(1);
     CHECK(seen.changes.size() == 1 && Is(seen.changes[0], false, true, true));
-    CHECK(!seen.clock.empty() && seen.clock.back().tm_mday == 8 && seen.clock.back().tm_hour == 22);
+    CHECK(!seen.clock.empty() && seen.clock.back() >= At(2027, 7, 8, 22) && seen.clock.back() < At(2027, 7, 8, 23));
     s_zone = 0;
-    Watch(1300ms);
+    Watch_Changes(1);
 }
 
 // Whether the chip says that its time was set with no zone
@@ -469,10 +522,9 @@ static void A_time_set_with_no_zone_waits_for_one() {
     Clock_GiveZone(five_hours_behind);
     time_t utc = 0;
     CHECK(calls == 1 && Clock_Now(&utc) && utc >= At(2027, 10, 1, 19, 41, 2) && utc <= At(2027, 10, 1, 19, 41, 3));
-    // The clock task may be writing the chip, and then tells of the jump after that, within a second
-    const Seen seen = Watch(1500ms);
+    const Seen seen = Watch_Changes(1);
     CHECK(seen.changes.size() == 1 && seen.changes[0].jumped);
-    Watch(1000ms);
+    Watch(2000ms);
     CHECK(!Chip_Has_No_Zone());
     CHECK(PCF85063_Read_Time(&utc) == RTC_OK && utc >= At(2027, 10, 1, 19, 41, 3) && utc <= At(2027, 10, 1, 19, 41, 6));
     Clock_GiveZone(five_hours_behind);
@@ -500,10 +552,11 @@ static void A_time_set_with_no_zone_waits_for_one() {
 static void After_A_Restart_With_No_Zone() {
     CHECK(PCF85063_Write_Time(At(2027, 8, 9, 10, 11, 12), true));
     CHECK(Clock_Start());
-    Watch(1800ms);
+    Watch_Changes(1);
     Clock_GiveZone([](time_t wall) { return wall + 3600; });
     time_t utc = 0;
     CHECK(Clock_Now(&utc) && utc >= At(2027, 8, 9, 11, 11, 13) && utc <= At(2027, 8, 9, 11, 11, 16));
+    Watch_Changes(1);
     Watch(2000ms);
     CHECK(!Chip_Has_No_Zone());
 }
@@ -513,7 +566,7 @@ static int After_A_Restart() {
     CHECK(PCF85063_Write_Time(utc));
     const microseconds system = seconds(utc) + 1s - microseconds(RTC_FIRST_SECOND_US) - Steady();
     CHECK(Clock_Start());
-    const Seen seen = Watch(1800ms);
+    const Seen seen = Watch_Changes(1);
     CHECK(seen.changes.size() >= 1 && Is(seen.changes[0], true, true, true));
     const microseconds off = ClockDriver_Get() - Steady() - system;
     printf("  the time is %.1f ms ahead of the chip\n", (double)off.count() / 1000);
@@ -546,6 +599,7 @@ int main(int argc, char** argv) {
         RUN(The_chip_gets_the_time_once_it_answers);
         RUN(Small_errors_are_corrected_gradually);
         RUN(Setting_it_by_hand_is_a_jump);
+        RUN(A_jump_does_not_wait_for_the_next_second);
         RUN(The_minute_and_the_day_change);
         RUN(The_day_is_that_of_the_zone);
         RUN(A_time_set_with_no_zone_waits_for_one);

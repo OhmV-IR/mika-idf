@@ -18,13 +18,6 @@ idf() {
     python "${IDF_PATH:?is not set, see the top of this file}/tools/idf.py" "$@"
 }
 
-# The lock file stores local components as absolute paths from the PC that wrote it. If the path isn't valid here, the
-# component manager ignores the whole lock file and picks the newest versions of every dependency.
-point_lock_here() {
-    sed -i -E "s|path: .*[\\/]components[\\/]([^\\/[:space:]]+)|path: $REPO/components/\1|" dependencies.lock
-    grep 'path: ' dependencies.lock
-}
-
 # Fails if generating these files again changed them, or made new ones
 unchanged() {
     local changed
@@ -35,21 +28,23 @@ unchanged() {
     fi
 }
 
-# build <build folder> [idf.py options]. Fails on GCC's warnings about our own code, not libraries.
+# build <build folder> [idf.py options]. Fails on GCC's warnings about our own code, not libraries. Also fails if it did not
+# use the versions in dependencies.lock. With a copy of a library in components/, that file gets an absolute path, and the
+# component manager then ignores its versions in every other folder.
 build() {
     local folder=$1
     shift
     mkdir -p "$folder"
     idf -B "$folder" "$@" build 2>&1 | tee "$folder/ci-build.log"
+    unchanged dependencies.lock
     if grep -E "$REPO/(main|components)/[^ ]*: .*warning: " "$folder/ci-build.log" |
-        grep -vE '/components/(cbor|ESP32-audioI2S)/' | sort -u; then
+        grep -v '/components/ESP32-audioI2S/' | sort -u; then
         fail "GCC warned about the code above"
     fi
 }
 
 # (IDF) The firmware, without warnings, and the licence notices that are made from its map
 firmware() {
-    point_lock_here
     build build
     python main/ui/licences/make_licences.py
     unchanged main/ui/licences
@@ -57,7 +52,6 @@ firmware() {
 
 # (IDF) Firmware with every development option on, to compile the code that the normal firmware leaves out
 test-firmware() {
-    point_lock_here
     local defaults="sdkconfig;sdkconfig.bench;sdkconfig.audio-test;sdkconfig.curved-title-test"
     defaults+=";sdkconfig.keyboard-test;sdkconfig.settings-test"
     rm -f build-all-options/sdkconfig # Or changes to the files it is made of would be ignored
@@ -72,7 +66,7 @@ cppcheck() {
     type -P "${run[0]}" >/dev/null || fail "${run[0]} is not installed"
     command "${run[@]}" --platform=unix32 --enable=warning,performance,portability --check-level=exhaustive \
         --inline-suppr --suppress=missingInclude --quiet --error-exitcode=1 -j "$(nproc)" \
-        -i components/cbor -i components/ESP32-audioI2S -i main/ui/fonts -i main/ui/images \
+        -i components/ESP32-audioI2S -i main/ui/fonts -i main/ui/images \
         main components
 }
 
@@ -80,11 +74,10 @@ cppcheck() {
 clang-tidy() {
     # Another clang-tidy, such as the one of Linux, does not know the ESP32. type -P, because this function has its name
     [[ "$(type -P clang-tidy || true)" == *esp-clang* ]] || fail "esp-clang is not installed"
-    point_lock_here
     # clang-tidy only needs the compiler options of each file, so nothing is built
     idf -B build-clang -D IDF_TOOLCHAIN=clang reconfigure
     run-clang-tidy -quiet -p build-clang -header-filter="^$REPO/(main|components)/" \
-        "^$REPO/(main|components/(?!cbor/|ESP32-audioI2S/))(?!.*/(fonts|images)/)"
+        "^$REPO/(main|components/(?!ESP32-audioI2S/))(?!.*/(fonts|images)/)"
 }
 
 # The tests in tests/. The results are also in tests/build/junit.xml

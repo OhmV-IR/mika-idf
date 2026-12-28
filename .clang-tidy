@@ -25,7 +25,7 @@ Checks: >
 WarningsAsErrors: '*'
 
 # Libraries and generated files. The workflow sets which headers to include.
-ExcludeHeaderFilterRegex: 'components/(cbor|ESP32-audioI2S)/|/ui/(fonts|images)/'
+ExcludeHeaderFilterRegex: 'components/ESP32-audioI2S/|/ui/(fonts|images)/'
 
 # ESP-IDF passes -Werror and some options only GCC knows. Each would be a compile error in every file,
 # and clang-analyzer silently skips files that have one.
