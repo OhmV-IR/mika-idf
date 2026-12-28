@@ -1,0 +1,26 @@
+# The original ESP32, the only one that can send music over Bluetooth
+CONFIG_IDF_TARGET="esp32"
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+CONFIG_FREERTOS_HZ=1000
+
+# Bluetooth Classic only, with A2DP to send music
+CONFIG_BT_ENABLED=y
+CONFIG_BT_BLUEDROID_ENABLED=y
+CONFIG_BT_CLASSIC_ENABLED=y
+CONFIG_BT_BLE_ENABLED=n
+CONFIG_BT_A2DP_ENABLE=y
+CONFIG_BTDM_CTRL_MODE_BR_EDR_ONLY=y
+
+# The Bluetooth stack on one core, and the sound from Mika on the other
+CONFIG_BTDM_CTRL_PINNED_TO_CORE_0=y
+CONFIG_BT_BLUEDROID_PINNED_TO_CORE_0=y
+
+# Keeps receiving while flash is written, such as when a pairing is saved
+CONFIG_I2S_ISR_IRAM_SAFE=y
+
+# If the firmware hangs, the chip restarts, and connects to the headphones again
+CONFIG_ESP_TASK_WDT_PANIC=y
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=6144

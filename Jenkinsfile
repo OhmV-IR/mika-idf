@@ -33,6 +33,13 @@ pipeline {
 						archiveArtifacts artifacts: 'build/*.bin, build/*.map', fingerprint: true
 					}
 				}
+				stage("Build Bluetooth chip firmware") {
+					agent { label 'linux && x64' }
+					steps {
+						idfCheck("bluetooth-firmware")
+						archiveArtifacts artifacts: 'bluetooth/build/*.bin, bluetooth/build/*.map', fingerprint: true
+					}
+				}
 				stage("Build with development options") {
 					agent { label 'linux && x64' }
 					steps {

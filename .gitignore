@@ -21,6 +21,9 @@ tools/ui_check/.venv/
 tools/ui_check/out/
 build-bench/
 build-all-options/
+bluetooth/sdkconfig
+bluetooth/sdkconfig.old
+bluetooth/dependencies.lock
 tools/bench/.venv/
 tools/bench/out/
 .claude/*
