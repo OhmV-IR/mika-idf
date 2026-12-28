@@ -154,7 +154,9 @@ static void on_timer(lv_timer_t * timer)
 {
     LV_UNUSED(timer);
     if(s_stopped) {
-        if(!ui_has_overlay()) ui_back();  /* It would close that instead */
+        if(ui_has_overlay()) return;  /* It would close that instead */
+        ui_ignore_touch();            /* Or a finger that rests on the glass would press what comes in under it */
+        ui_back();
     }
     else if(s_state == UI_HEADPHONES_CONNECTING) {
         color_symbol(lv_tick_elaps(s_since) / BLINK_MS % 2 ? ui_colors.icon : ui_colors.accent);

@@ -191,7 +191,7 @@ Things to know:
    `main/ui/components/ui_SettingsList.h`, which has the title, the rows, the slider and the scrolling of the design. For
    a list of hundreds of rows, use `ui_SettingsList_add_details`, whose rows take little of LVGL's heap.
 2. Include its header in `main/ui/ui.h`, and add one line to `PAGES`: its label, the row's name in Figma, its icon and the
-   screen. The order is Wi-Fi, Display, Sound, Clock, Messages, Storage, About. Do not add it to
+   screen. The order is Wi-Fi, Bluetooth, Display, Sound, Clock, Messages, Storage, About. Do not add it to
    `SCREENS` too. Screens that open from the page, such as a list of networks, do go there.
 3. If it shows settings, fill them in from `Show_Settings` in `main/impl/UiTask.cpp`.
 

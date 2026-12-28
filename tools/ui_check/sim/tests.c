@@ -8357,6 +8357,7 @@ static void The_list_is_complete_while_a_swipe_leads_back_to_it(void)
     ui_sim_opened = tell_the_headphones;
     press(80, 180);
     for(int x = 100; x <= 280; x += 20) drag_to(x, 180);
+    wait(500);  /* It has slid in, and the finger is still down */
     CHECK(ui_is_open(&ui_BluetoothDevicesScreen) && bluetooth_rows() == 4 && !READS("Turn it on to use\nwireless headphones."));
     lift();
     wait(500);
@@ -8367,6 +8368,28 @@ static void The_list_is_complete_while_a_swipe_leads_back_to_it(void)
     ui_open_now(&ui_BluetoothDevicesScreen);
     wait(200);
     CHECK(READS("Turn it on to use\nwireless headphones."));
+}
+
+static void A_finger_that_rests_when_a_screen_goes_back_presses_nothing(void)
+{
+    static void (* const STOPPED[])(void) = { ui_BluetoothStatusScreen_stopped, ui_BluetoothAddScreen_stopped };
+    for(int screen = 0; screen < 2; screen++) {
+        for(int y = 84; y <= 212; y += 64) {  /* On the switch, and on both headphones */
+            if(screen == 0) open_headphones(UI_HEADPHONES_CONNECTED, 50);
+            else open_add();
+            ui_sim_opened = tell_the_headphones;
+            memset(&ui_sim_bluetooth, 0, sizeof(ui_sim_bluetooth));
+            press(110, y);
+            STOPPED[screen]();
+            wait(1000);
+            CHECK(ui_is_open(&ui_BluetoothDevicesScreen));
+            lift();
+            wait(300);
+            CHECK(ui_is_open(&ui_BluetoothDevicesScreen) && bluetooth_rows() == 4);
+            CHECK(ui_sim_bluetooth.connects == 0 && ui_sim_bluetooth.turns == 0);
+            ui_sim_opened = NULL;
+        }
+    }
 }
 
 static void Headphones_that_were_gone_meanwhile_are_not_gone_back_to(void)
@@ -10713,6 +10736,7 @@ int main(void)
     RUN(The_headphones_can_be_cancelled_retried_and_disconnected);
     RUN(The_headphones_screen_goes_back_when_they_are_gone);
     RUN(The_list_is_complete_while_a_swipe_leads_back_to_it);
+    RUN(A_finger_that_rests_when_a_screen_goes_back_presses_nothing);
     RUN(Headphones_that_were_gone_meanwhile_are_not_gone_back_to);
     RUN(Headphones_changes_look_like_opening);
     RUN(The_home_screen_marks_headphones);
