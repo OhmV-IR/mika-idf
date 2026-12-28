@@ -237,8 +237,7 @@ def check_map():
 def check_components():
     for path in sorted(COMPONENTS.rglob("*")):
         name = path.relative_to(COMPONENTS).as_posix()
-        # cbor is not in the firmware
-        if path.suffix not in (".c", ".cpp", ".h", ".hpp") or name.startswith("cbor/") or "/examples/" in name or name in ADAPTED:
+        if path.suffix not in (".c", ".cpp", ".h", ".hpp") or "/examples/" in name or name in ADAPTED:
             continue
         start = "\n".join(read(path).split("\n")[:40])
         if FROM_ELSEWHERE.search(start):

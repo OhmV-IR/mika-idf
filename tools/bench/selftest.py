@@ -545,15 +545,13 @@ def test_listening():
 
 def test_a_build_leaves_no_changes():
     with tempfile.TemporaryDirectory() as folder:
-        lock = Path(folder) / "dependencies.lock"
-        before = b"    source:\r\n      path: C:\\Users\\x\\mika\\components\\cbor\r\n      type: local\r\n"
-        lock.write_bytes(before)
-        with contextlib.suppress(KeyError), firmware.unchanged(lock):
-            firmware.point_lock_here(lock, Path(r"D:\here"))
-            here = os.sep.encode().join([rb"D:\here", b"components", b"cbor"])
-            assert lock.read_bytes() == before.replace(rb"C:\Users\x\mika\components\cbor", here)
+        file = Path(folder) / "sdkconfig"
+        before = b"CONFIG_A=y\r\nCONFIG_B=y\r\n"
+        file.write_bytes(before)
+        with contextlib.suppress(KeyError), firmware.unchanged(file):
+            file.write_bytes(b"CONFIG_A=y\n")
             raise KeyError
-        assert lock.read_bytes() == before
+        assert file.read_bytes() == before
 
 
 def test_git_bash_is_hidden_from_the_build():
