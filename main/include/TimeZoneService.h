@@ -67,3 +67,4 @@ void TimeZone_SetAutomatic();
 // How many seconds local time in a zone is ahead of UTC at a moment, to show the time there. TZ stays as it is. 0 for a
 // zone that the firmware does not know.
 int32_t TimeZone_SecondsAhead(const std::string& zone, time_t utc);
+bool TimeZone_Knows(const std::string& zone);

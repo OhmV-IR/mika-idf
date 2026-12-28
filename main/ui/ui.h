@@ -34,6 +34,7 @@ extern "C" {
 #include "screens/ui_AlarmRepeatScreen.h"
 #include "screens/ui_AmPmScreen.h"
 #include "screens/ui_AppMenuScreen.h"
+#include "screens/ui_CalendarScreen.h"
 #include "screens/ui_ClockScreen.h"
 #include "screens/ui_ClockSettingsScreen.h"
 #include "screens/ui_ColorPickerScreen.h"
@@ -122,6 +123,7 @@ LV_IMG_DECLARE(ui_img_forget);
 LV_IMG_DECLARE(ui_img_hide);
 LV_IMG_DECLARE(ui_img_keyboard);
 LV_IMG_DECLARE(ui_img_menu_alarm);
+LV_IMG_DECLARE(ui_img_menu_calendar);
 LV_IMG_DECLARE(ui_img_menu_colours);
 LV_IMG_DECLARE(ui_img_menu_cover_flow);
 LV_IMG_DECLARE(ui_img_menu_messages);

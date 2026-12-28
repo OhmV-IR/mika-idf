@@ -45,6 +45,9 @@ lv_obj_t * ui_add_text(lv_obj_t * parent, lv_style_t * style, const char * text,
 /* A length of time, such as "10 min", "1 h 30 min" or "45 s" */
 void ui_format_duration(char * text, size_t size, uint32_t seconds);
 
+/* A time of day, such as "7:41 PM", or "19:41" with the 24-hour display */
+void ui_format_time(char * text, size_t size, int hour, int minute, bool hour_24);
+
 /**
  * For a screen that has nothing to list: a message in the middle, with a line break where Figma has one, and a button
  * below it. y is that of the Figma layer. They get the names "Message", "MainButton" and "MainLabel". The texts are not

@@ -17,6 +17,12 @@ lv_obj_t * ui_add_text(lv_obj_t * parent, lv_style_t * style, const char * text,
     return label;
 }
 
+void ui_format_time(char * text, size_t size, int hour, int minute, bool hour_24)
+{
+    if(hour_24) lv_snprintf(text, size, "%d:%02d", hour, minute);
+    else lv_snprintf(text, size, "%d:%02d %s", hour % 12 ? hour % 12 : 12, minute, hour < 12 ? "AM" : "PM");
+}
+
 void ui_format_duration(char * text, size_t size, uint32_t seconds)
 {
     static const char * const UNITS[] = {"h", "min", "s"};

@@ -2,8 +2,17 @@
 
 #include <string.h>
 
-static lv_obj_t * s_time;              /* On ClockScreen. Valid only while it is open */
-static lv_obj_t * s_screensaver_time;  /* The same on the screensaver, which can cover ClockScreen itself */
+#define LINE_X      74
+#define LINE_WIDTH  195
+
+typedef struct {
+    lv_obj_t * time;
+    lv_obj_t * line, * when, * name;  /* The next event. NULL without one */
+    char shown[96];                   /* Its whole name. The label can end in dots */
+} clock_face_t;
+
+static clock_face_t s_clock;        /* On ClockScreen. Valid only while it is open */
+static clock_face_t s_screensaver;  /* The same on the screensaver, which can cover ClockScreen itself */
 static bool s_24_hour;
 
 static lv_obj_t * add_mascot(lv_obj_t * screen, const lv_img_dsc_t * image, int x, int y)
@@ -14,8 +23,28 @@ static lv_obj_t * add_mascot(lv_obj_t * screen, const lv_img_dsc_t * image, int 
     return mascot;
 }
 
-/* Returns the label with the time */
-static lv_obj_t * add_clock(lv_obj_t * screen)
+/* Figma 58799:1405: the time in blue and the name in black, together in the middle */
+static void add_line(clock_face_t * clock)
+{
+    clock->line = lv_obj_create(lv_obj_get_parent(clock->time));
+    lv_obj_remove_style_all(clock->line);
+    lv_obj_clear_flag(clock->line, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_pos(clock->line, LINE_X, 69);
+    lv_obj_set_size(clock->line, LINE_WIDTH, 21);
+    UI_NAME(clock->line, "NextEvent");
+
+    clock->when = lv_label_create(clock->line);
+    lv_obj_add_style(clock->when, &ui_style_text_label, 0);
+    lv_label_set_text_static(clock->when, "");
+    clock->name = lv_label_create(clock->line);
+    lv_obj_add_style(clock->name, &ui_style_text_label, 0);
+    lv_obj_add_style(clock->name, &ui_style_text_black, 0);
+    lv_label_set_long_mode(clock->name, LV_LABEL_LONG_DOT);
+    lv_label_set_text_static(clock->name, "");
+    clock->shown[0] = '\0';
+}
+
+static void add_clock(lv_obj_t * screen, clock_face_t * clock)
 {
     UI_NAME(screen, "Background");
 
@@ -42,17 +71,18 @@ static lv_obj_t * add_clock(lv_obj_t * screen)
     UI_NAME(mascots[3], "Mascot4");
     UI_NAME(mascots[4], "Mascot5");
     LV_UNUSED(mascots);
-    return time;
+    clock->time = time;
+    clock->line = NULL;
 }
 
 static void create(lv_obj_t * screen)
 {
-    s_time = add_clock(screen);
+    add_clock(screen, &s_clock);
 }
 
 static void create_screensaver(lv_obj_t * screen)
 {
-    s_screensaver_time = add_clock(screen);
+    add_clock(screen, &s_screensaver);
 }
 
 static void show_time(lv_obj_t * label, const char * text)
@@ -70,8 +100,49 @@ void ui_ClockScreen_set_time(int hour, int minute)
     char text[16];
     if(!s_24_hour) hour = hour % 12 ? hour % 12 : 12;
     lv_snprintf(text, sizeof(text), "%d:%02d", hour, minute);
-    if(ui_is_open(&ui_ClockScreen)) show_time(s_time, text);
-    if(ui_is_open(&ui_Screensaver)) show_time(s_screensaver_time, text);
+    if(ui_is_open(&ui_ClockScreen)) show_time(s_clock.time, text);
+    if(ui_is_open(&ui_Screensaver)) show_time(s_screensaver.time, text);
+}
+
+static lv_coord_t width_of(const char * text)
+{
+    return lv_txt_get_width(text, (uint32_t)strlen(text), &ui_font_mogra_17, 0, LV_TEXT_FLAG_NONE);
+}
+
+/* The name gets the room that the time leaves. This is called every second, so it only draws what is new */
+static void show_event(clock_face_t * clock, const char * when, const char * name)
+{
+    if(name == NULL) {
+        if(clock->line) lv_obj_del(clock->line);
+        clock->line = NULL;
+        return;
+    }
+    if(clock->line == NULL) add_line(clock);
+    if(strcmp(when, lv_label_get_text(clock->when)) == 0 && strcmp(name, clock->shown) == 0) return;
+    lv_snprintf(clock->shown, sizeof(clock->shown), "%s", name);
+
+    const lv_coord_t gap = width_of("  ");
+    const lv_coord_t when_width = width_of(when);
+    const lv_coord_t name_width = LV_MIN(width_of(name), LINE_WIDTH - when_width - gap);
+    const lv_coord_t left = (lv_coord_t)((LINE_WIDTH - when_width - gap - name_width) / 2);
+    lv_label_set_text(clock->when, when);
+    lv_obj_set_pos(clock->when, left, 0);
+    lv_label_set_text(clock->name, name);
+    lv_obj_set_pos(clock->name, (lv_coord_t)(left + when_width + gap), 0);
+    lv_obj_set_size(clock->name, name_width, ui_font_mogra_17.line_height);
+}
+
+void ui_ClockScreen_set_event(const ui_calendar_t * calendar)
+{
+    char when[16] = "";
+    const char * name = calendar->name;
+    if(calendar->state != UI_CALENDAR_READY || calendar->show == UI_EVENT_NOTHING_TODAY) name = NULL;
+    else if(calendar->show == UI_EVENT_NEXT) {
+        ui_format_time(when, sizeof(when), calendar->start.hour, calendar->start.minute, calendar->hour_24);
+    }
+    else lv_snprintf(when, sizeof(when), "%s", calendar->show == UI_EVENT_NOW ? "Now" : "All day");
+    if(ui_is_open(&ui_ClockScreen)) show_event(&s_clock, when, name);
+    if(ui_is_open(&ui_Screensaver)) show_event(&s_screensaver, when, name);
 }
 
 const ui_screen_t ui_ClockScreen = {

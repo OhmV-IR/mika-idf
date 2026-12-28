@@ -4836,6 +4836,7 @@ static void Every_menu_entry_opens_its_screen_and_swipes_back(void)
         {270, 84, &ui_RelaxStartScreen},
         {90, 174, &ui_ColorPickerScreen},
         {180, 174, &ui_WeatherScreen},
+        {270, 174, &ui_CalendarScreen},
     };
     ui_AppMenu_button();
     wait(600);
@@ -6976,6 +6977,201 @@ static void The_station_list_stays_where_it_was_when_it_changes(void)
     TAP_ROW(0);
     CHECK(ui_sim_asked.station == 10);
     open_stations(6, true);
+}
+
+/* ---- CalendarScreen ---- */
+static void open_calendar(ui_calendar_state_t state)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_screen_forget_history();
+    ui_sim_calendar_reset();
+    ui_sim_calendar.state = state;
+    ui_open_now(&ui_CalendarScreen);
+    wait(100);
+}
+
+static void leave_calendar(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    wait(100);
+    ui_sim_calendar_reset();
+}
+
+static void The_calendar_is_watched_and_follows_changes(void)
+{
+    open_calendar(UI_CALENDAR_LOADING);
+    CHECK(ui_sim_calendar_watched && READS("Calendar") && READS("Reading your\ncalendar..."));
+    ui_sim_calendar.state = UI_CALENDAR_READY;
+    wait(600);
+    CHECK(READS("Today") && READS("2:30 PM") && READS("Physics lab") && READS("In 25 minutes") && READS("Do not\nbe late!"));
+
+    /* Nothing is drawn again while nothing changes, also with a name that ends in dots */
+    s_sent = 0;
+    wait(3000);
+    CHECK(s_sent == 0);
+    lv_snprintf(ui_sim_calendar.name, sizeof(ui_sim_calendar.name), "A meeting with a name that is much too long for the two "
+                "lines there are for it");
+    wait(600);
+    s_sent = 0;
+    wait(3000);
+    CHECK(s_sent == 0);
+    ui_sim_calendar.minutes = 24;
+    wait(600);
+    CHECK(READS("In 24 minutes") && s_sent > 0 && s_sent < W * 40);
+
+    /* It begins, and then the next one is there */
+    ui_sim_calendar.show = UI_EVENT_NOW;
+    ui_sim_calendar.minutes = 90;
+    ui_sim_calendar.has_then = true;
+    ui_sim_calendar.then = (ui_date_time_t){ 2026, 12, 28, 16, 0 };
+    lv_snprintf(ui_sim_calendar.name, sizeof(ui_sim_calendar.name), "Physics lab");
+    lv_snprintf(ui_sim_calendar.then_name, sizeof(ui_sim_calendar.then_name), "Tea");
+    wait(600);
+    CHECK(READS("Now") && READS("2:30 - 4:00") && READS("1 hour 30 min left") && READS("Then 4:00 PM, Tea"));
+    CHECK(READS("Shh, it\nhas begun!") && !READS("Today"));
+
+    /* 24 hours */
+    ui_sim_calendar.hour_24 = true;
+    wait(600);
+    CHECK(READS("14:30 - 16:00") && READS("Then 16:00, Tea"));
+
+    ui_sim_calendar.state = UI_CALENDAR_NOT_SET_UP;  /* The link was removed on the upload page */
+    wait(600);
+    CHECK(READS("Add your\ncalendar from the\nupload page.") && !READS("Physics lab"));
+    leave_calendar();
+    CHECK(!ui_sim_calendar_watched);
+}
+
+static void What_is_said_about_an_event_fits_its_time(void)
+{
+    static const struct { ui_event_show_t show; uint32_t minutes; int more; const char * when, * words; } EVENT[] = {
+        { UI_EVENT_NEXT, 1, 0, "In 1 minute", "Do not\nbe late!" },
+        { UI_EVENT_NEXT, 60, 0, "In 1 hour", "Do not\nbe late!" },
+        { UI_EVENT_NEXT, 61, 0, "In 1 hour 1 min", "Plenty\nof time!" },
+        { UI_EVENT_NEXT, 23 * 60 + 59, 0, "In 23 hours 59 min", "Plenty\nof time!" },
+        { UI_EVENT_NOW, 1, 0, "1 minute left", "Shh, it\nhas begun!" },
+        { UI_EVENT_WHOLE_DAY, 0, 0, "Nothing else today", "All day\nlong? :O" },
+        { UI_EVENT_WHOLE_DAY, 0, 2, "And 2 more all day", "All day\nlong? :O" },
+    };
+    open_calendar(UI_CALENDAR_READY);
+    for(size_t i = 0; i < sizeof(EVENT) / sizeof(EVENT[0]); i++) {
+        ui_sim_calendar.show = EVENT[i].show;
+        ui_sim_calendar.minutes = EVENT[i].minutes;
+        ui_sim_calendar.more_whole_days = EVENT[i].more;
+        wait(600);
+        CHECK(READS(EVENT[i].when) && READS(EVENT[i].words));
+    }
+
+    /* How old it is only matters once it is late */
+    ui_sim_calendar.age_minutes = 44;
+    wait(600);
+    CHECK(!READS("From 44 minutes ago"));
+    ui_sim_calendar.late = true;
+    wait(600);
+    CHECK(READS("From 44 minutes ago") && READS("I got no\nanswer. :("));
+    ui_sim_calendar.connected = false;
+    ui_sim_calendar.age_minutes = 119;
+    wait(600);
+    CHECK(READS("From 1 hour ago, no Wi-Fi") && READS("I cannot\nlook. :("));
+    leave_calendar();
+}
+
+static void The_next_day_with_an_event_is_told(void)
+{
+    static const struct { int days, weekday, month, day; bool whole_day, hour_24; const char * when; } LATER[] = {
+        { 1, 2, 12, 29, false, false, "Tomorrow, 9:00 AM" },
+        { 2, 3, 12, 30, true, false, "Wednesday, all day" },
+        { 6, 0, 1, 3, false, true, "Sunday, 9:00" },
+        { 7, 1, 1, 4, false, false, "Jan 4, 9:00 AM" },  /* Not "Monday", because today is one */
+        { 13, 0, 1, 10, true, false, "Jan 10, all day" },
+    };
+    open_calendar(UI_CALENDAR_READY);
+    ui_sim_calendar.show = UI_EVENT_NOTHING_TODAY;
+    wait(600);
+    CHECK(READS("Calendar") && READS("Nothing left today") && READS("Nor in the next 14 days") && READS("Nap time!\n:D"));
+    ui_sim_calendar.has_then = true;
+    lv_snprintf(ui_sim_calendar.then_name, sizeof(ui_sim_calendar.then_name), "Dentist");
+    for(size_t i = 0; i < sizeof(LATER) / sizeof(LATER[0]); i++) {
+        ui_sim_calendar.then_days = LATER[i].days;
+        ui_sim_calendar.then_weekday = LATER[i].weekday;
+        ui_sim_calendar.then = (ui_date_time_t){ 2026, LATER[i].month, LATER[i].day, 9, 0 };
+        ui_sim_calendar.then_whole_day = LATER[i].whole_day;
+        ui_sim_calendar.hour_24 = LATER[i].hour_24;
+        wait(600);
+        CHECK(READS("Next: Dentist") && READS(LATER[i].when));
+    }
+    leave_calendar();
+}
+
+static void A_calendar_without_events_says_what_to_do(void)
+{
+    open_calendar(UI_CALENDAR_NO_ANSWER);
+    CHECK(READS("I got no answer.\nI will try again\nin a minute."));
+    open_calendar(UI_CALENDAR_NO_WIFI);
+    tap_at(180, 272);
+    CHECK(ui_is_open(&ui_WifiListScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_CalendarScreen));
+    open_calendar(UI_CALENDAR_BAD_LINK);
+    CHECK(READS("That link does not\nwork. Add it again."));
+    tap_at(180, 276);
+    CHECK(ui_is_open(&ui_UploadScreen));
+    open_calendar(UI_CALENDAR_NOT_SET_UP);
+    tap_at(180, 276);
+    CHECK(ui_is_open(&ui_UploadScreen));
+
+    /* The events come while a finger is on the button, and nothing is pressed */
+    open_calendar(UI_CALENDAR_BAD_LINK);
+    press(180, 276);
+    ui_sim_calendar.state = UI_CALENDAR_READY;
+    wait(1000);
+    lift();
+    CHECK(ui_is_open(&ui_CalendarScreen) && READS("Physics lab"));
+    leave_calendar();
+}
+
+static bool is_line_shown(lv_obj_t * clock, const char * when, const char * name)
+{
+    lv_obj_t * line = lv_obj_get_child(clock, -1);
+    return lv_obj_get_child_cnt(line) == 2 && strcmp(lv_label_get_text(lv_obj_get_child(line, 0)), when) == 0 &&
+           strcmp(lv_label_get_text(lv_obj_get_child(line, 1)), name) == 0;
+}
+
+static void The_clock_and_the_screensaver_show_the_next_event(void)
+{
+    ui_sim_calendar_reset();
+    ui_ClockScreen_set_event(&ui_sim_calendar);  /* Closed, so nothing happens */
+    clock_shows(15, 42);
+    const uint32_t parts = lv_obj_get_child_cnt(lv_scr_act());
+    ui_ClockScreen_set_event(&ui_sim_calendar);
+    wait(100);  /* A label only knows whether its text fits once it was laid out */
+    CHECK(lv_obj_get_child_cnt(lv_scr_act()) == parts + 1 && is_line_shown(lv_scr_act(), "2:30 PM", "Physics lab"));
+    s_sent = 0;
+    ui_ClockScreen_set_event(&ui_sim_calendar);  /* The same: nothing is drawn */
+    wait(100);
+    CHECK(s_sent == 0);
+    ui_sim_calendar.show = UI_EVENT_NOW;
+    ui_ClockScreen_set_event(&ui_sim_calendar);
+    CHECK(is_line_shown(lv_scr_act(), "Now", "Physics lab"));
+    ui_sim_calendar.show = UI_EVENT_WHOLE_DAY;
+    ui_ClockScreen_set_event(&ui_sim_calendar);
+    CHECK(is_line_shown(lv_scr_act(), "All day", "Physics lab"));
+    ui_sim_calendar.show = UI_EVENT_NOTHING_TODAY;
+    ui_ClockScreen_set_event(&ui_sim_calendar);
+    CHECK(lv_obj_get_child_cnt(lv_scr_act()) == parts);
+
+    ui_open(&ui_Screensaver);
+    lv_obj_t * cover = lv_obj_get_child(lv_layer_top(), 0);
+    ui_sim_calendar.show = UI_EVENT_NEXT;
+    ui_sim_calendar.hour_24 = true;
+    ui_ClockScreen_set_event(&ui_sim_calendar);
+    wait(100);
+    CHECK(is_line_shown(cover, "14:30", "Physics lab") && is_line_shown(lv_scr_act(), "14:30", "Physics lab"));
+    ui_sim_calendar.state = UI_CALENDAR_NO_WIFI;
+    ui_ClockScreen_set_event(&ui_sim_calendar);
+    CHECK(lv_obj_get_child_cnt(cover) == parts && lv_obj_get_child_cnt(lv_scr_act()) == parts);
+    ui_close_screensaver();
+    leave_calendar();
 }
 
 /* ---- WeatherScreen, and the screens that it leads to ---- */
@@ -10037,6 +10233,11 @@ int main(void)
     RUN(Without_wifi_or_stations_it_says_what_to_do);
     RUN(Without_stations_it_leads_to_the_upload_page_and_back);
     RUN(The_station_list_stays_where_it_was_when_it_changes);
+    RUN(The_calendar_is_watched_and_follows_changes);
+    RUN(What_is_said_about_an_event_fits_its_time);
+    RUN(The_next_day_with_an_event_is_told);
+    RUN(A_calendar_without_events_says_what_to_do);
+    RUN(The_clock_and_the_screensaver_show_the_next_event);
     RUN(The_weather_is_watched_and_follows_changes);
     RUN(The_age_of_the_weather_is_told);
     RUN(A_weather_without_an_answer_says_what_to_do);
