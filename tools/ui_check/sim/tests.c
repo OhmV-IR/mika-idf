@@ -8304,6 +8304,14 @@ static void The_headphones_can_be_cancelled_retried_and_disconnected(void)
         CHECK(ui_sim_bluetooth.disconnects == 1 && ui_is_open(&ui_BluetoothDevicesScreen));
 
         open_headphones(FAILED[i].state, -1);
+        press(210, 276);
+        lift();
+        ui_BluetoothStatusScreen_set(UI_HEADPHONES_CONNECTED, "Sony", 80);  /* At once, and it is on Disconnect now */
+        press(210, 276);
+        lift();
+        CHECK(ui_sim_bluetooth.disconnects == 0 && ui_is_open(&ui_BluetoothStatusScreen) && READS("Connected"));
+
+        open_headphones(FAILED[i].state, -1);
         TAP(113, 276);  /* Nothing is left to stop */
         CHECK(ui_sim_bluetooth.disconnects == 0 && ui_is_open(&ui_BluetoothDevicesScreen));
     }
@@ -8329,6 +8337,54 @@ static void The_headphones_screen_goes_back_when_they_are_gone(void)
     open_headphones(UI_HEADPHONES_CONNECTED, 50);
     wait(1000);
     CHECK(ui_is_open(&ui_BluetoothStatusScreen));
+
+    open_headphones(UI_HEADPHONES_CONNECTING, -1);  /* Nothing ever tells how it went */
+    wait(85000);
+    CHECK(ui_is_open(&ui_BluetoothStatusScreen));
+    wait(10000);
+    CHECK(ui_is_open(&ui_BluetoothDevicesScreen));
+}
+
+static void tell_the_headphones(void)
+{
+    ui_BluetoothDevicesScreen_set(UI_BLUETOOTH_ON, KNOWN, 2);
+}
+
+/* The new screen slides in below the finger, but nothing of it was there to be touched */
+static void The_list_is_complete_while_a_swipe_leads_back_to_it(void)
+{
+    open_headphones(UI_HEADPHONES_CONNECTED, 50);
+    ui_sim_opened = tell_the_headphones;
+    press(80, 180);
+    for(int x = 100; x <= 280; x += 20) drag_to(x, 180);
+    CHECK(ui_is_open(&ui_BluetoothDevicesScreen) && bluetooth_rows() == 4 && !READS("Turn it on to use\nwireless headphones."));
+    lift();
+    wait(500);
+    CHECK(ui_is_open(&ui_BluetoothDevicesScreen) && bluetooth_rows() == 4);
+    ui_sim_opened = NULL;
+
+    ui_open_now(&ui_WelcomeScreen);  /* It shows something even if it is told nothing */
+    ui_open_now(&ui_BluetoothDevicesScreen);
+    wait(200);
+    CHECK(READS("Turn it on to use\nwireless headphones."));
+}
+
+static void Headphones_that_were_gone_meanwhile_are_not_gone_back_to(void)
+{
+    open_headphones(UI_HEADPHONES_CONNECTED, 50);
+    SWIPE_DOWN();
+    TAP(180, 311);
+    CHECK(ui_is_open(&ui_WifiListScreen));
+    ui_BluetoothStatusScreen_stopped();
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_BluetoothDevicesScreen));
+
+    open_headphones(UI_HEADPHONES_CONNECTED, 50);  /* But those that are still there are */
+    SWIPE_DOWN();
+    TAP(180, 311);
+    ui_BluetoothStatusScreen_set(UI_HEADPHONES_CONNECTED, "Sony", 40);
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_BluetoothStatusScreen) && READS("Battery 40%"));
 }
 
 /* The widgets are moved, not made again, so every change must leave nothing of the state before */
@@ -10656,6 +10712,8 @@ int main(void)
     RUN(Found_headphones_do_not_appear_under_a_finger);
     RUN(The_headphones_can_be_cancelled_retried_and_disconnected);
     RUN(The_headphones_screen_goes_back_when_they_are_gone);
+    RUN(The_list_is_complete_while_a_swipe_leads_back_to_it);
+    RUN(Headphones_that_were_gone_meanwhile_are_not_gone_back_to);
     RUN(Headphones_changes_look_like_opening);
     RUN(The_home_screen_marks_headphones);
     RUN(Use_phone_sets_up_while_its_screen_is_open);

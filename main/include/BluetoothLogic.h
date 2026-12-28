@@ -69,6 +69,8 @@ class BluetoothLogic {
         void Go(Phase new_phase, Time new_deadline = Time::max());
         void No_Answer(Time now);
         void Forget_Everything();
+        void Start_Again();
+        void Carried_Out(const LinkCommand& command);
         void Queue(LinkCommandType type, const BluetoothAddress& address = {}, uint8_t value = 0);
         void Received_Status(const LinkStatus& status, Time now);
         void Received_Device(const LinkDevice& device);
@@ -93,6 +95,7 @@ class BluetoothLogic {
             Time send_at = {};
         };
         std::deque<Waiting> commands;  // The first is sent until the chip confirms it
+        std::optional<BluetoothAddress> connects_next;  // Once it has left the headphones that it is connected to
         uint8_t last_number = 0;
         bool told_playing = false;
         Time alive_at = {};

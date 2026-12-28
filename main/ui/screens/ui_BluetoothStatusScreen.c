@@ -5,6 +5,8 @@
 #define BLINK_MS      600  /* How long the symbol is pale, and then dark, while connecting */
 #define TOO_EARLY_MS  500  /* After Retry, Cancel is where a second tap or a missed touch read would press it */
 #define BATTERY_LOW   20   /* Percent */
+#define LONGEST_MS    90000  /* Leaving other headphones, pairing and giving up take less. If it is lost how it went, the
+                              * screen does not wait forever */
 
 /* One for each ui_headphones_state_t */
 static const char * const FAILURES[] = {
@@ -136,6 +138,7 @@ static void on_cancel(lv_event_t * e)
 static void on_disconnect(lv_event_t * e)
 {
     LV_UNUSED(e);
+    if(lv_tick_elaps(s_retried) < TOO_EARLY_MS) return;
     ui_event_headphones_disconnect();
     ui_back();
 }
@@ -155,6 +158,7 @@ static void on_timer(lv_timer_t * timer)
     }
     else if(s_state == UI_HEADPHONES_CONNECTING) {
         color_symbol(lv_tick_elaps(s_since) / BLINK_MS % 2 ? ui_colors.icon : ui_colors.accent);
+        if(lv_tick_elaps(s_since) > LONGEST_MS) s_stopped = true;
     }
 }
 
@@ -257,6 +261,7 @@ void ui_BluetoothStatusScreen_stopped(void)
 {
     /* The timer goes back, because this may be called while the screen manager is busy opening a screen */
     if(ui_is_open(&ui_BluetoothStatusScreen)) s_stopped = true;
+    else ui_forget(&ui_BluetoothStatusScreen);
 }
 
 const ui_screen_t ui_BluetoothStatusScreen = {

@@ -185,6 +185,8 @@ void ui_event_headphones_retry(void) {
     ui_headphones_t again = s_chosen.headphones;
     again.connecting = again.connected = false;
     ui_event_headphones_connect(&again);
+    // They may have connected by themselves while the button was pressed. Then there is no more news to wait for
+    HeadphonesList_Show(Bluetooth_Status());
 }
 
 void ui_event_headphones_disconnect(void) {

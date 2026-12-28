@@ -382,6 +382,32 @@ static void Test_Restarts() {
     CHECK(both.State() == BLUETOOTH_CONNECTED);
 }
 
+// The screens wait for an answer to what the user asked for
+static void Test_Asking_During_A_Restart() {
+    printf("The chip restarts by itself, and is asked something before it is back\n");
+    Both both;
+    both.chip.saved = {{BLUE, "Blue"}, {RED, "Red"}};
+    both.chip.radio.on = {9};  // None of them
+    both.Wait(70s);
+    CHECK(both.State() == BLUETOOTH_READY);
+    both.chip.Restart(both.now);
+    both.Wait(100ms);
+    both.chip.radio.on = RED;
+    both.mika.Ask(LINK_CONNECT, RED);
+    both.Wait(3s);
+    CHECK(both.State() == BLUETOOTH_CONNECTED && both.mika.Chip().address == RED && both.turns == 1);
+
+    both.chip.Restart(both.now);
+    both.Wait(100ms);
+    both.mika.Ask(LINK_FORGET, BLUE);
+    both.mika.Ask(LINK_SCAN, {}, 1);
+    both.Wait(3s);
+    CHECK(both.mika.Status().scanning && both.chip.saved.size() == 1);
+    both.mika.Ask(LINK_SCAN, {}, 0);
+    both.Wait(200ms);
+    CHECK(!both.mika.Status().scanning);
+}
+
 static void Test_Other_Firmware() {
     printf("The chip has firmware for another protocol\n");
     Both both;
@@ -657,6 +683,7 @@ int main() {
     Test_Failure();
     Test_Volume();
     Test_Restarts();
+    Test_Asking_During_A_Restart();
     Test_Other_Firmware();
     Test_Bad_Wires();
     Test_Forget_All();

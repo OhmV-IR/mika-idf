@@ -33,7 +33,10 @@ static std::string With_Number(const char* what, const Address& address) {
     return std::string(what) + " " + std::to_string(address[0]);
 }
 
+static BluetoothStatus s_bluetooth;
+
 std::vector<BluetoothHeadphones> Bluetooth_List() { return s_devices; }
+BluetoothStatus Bluetooth_Status() { return s_bluetooth; }
 void Bluetooth_Scan(bool on) { s_asked.push_back(on ? "scan" : "no scan"); }
 void Bluetooth_Connect(const Address& address) { s_asked.push_back(With_Number("connect", address)); }
 void Bluetooth_Disconnect() { s_asked.push_back("disconnect"); }
@@ -99,7 +102,8 @@ void ui_NowPlayingScreen_set_headphones(bool on) { s_has_mark = on; }
 
 static void Tell(BluetoothState state, BluetoothFailure failure = BLUETOOTH_NO_FAILURE, bool scanning = false,
                  int battery = BATTERY_UNKNOWN) {
-    HeadphonesList_Show({state, failure, scanning, static_cast<int8_t>(battery), 0});
+    s_bluetooth = {state, failure, scanning, static_cast<int8_t>(battery), 0};
+    HeadphonesList_Show(s_bluetooth);
 }
 
 static void Set_Current(const Address* address) {
@@ -253,6 +257,18 @@ static void A_failure_is_told_but_not_an_old_one() {
     CHECK(s_status == UI_HEADPHONES_NO_MUSIC && s_status_stops == 0);
 }
 
+static void They_connect_by_themselves_while_Retry_is_pressed() {
+    const ui_headphones_t sony = Row(SONY);
+    ui_event_headphones_connect(&sony);
+    Tell(BLUETOOTH_READY);
+    Tell(BLUETOOTH_READY, BLUETOOTH_NOT_FOUND);
+    CHECK(s_status == UI_HEADPHONES_NOT_FOUND);
+    Set_Current(&SONY);
+    Tell(BLUETOOTH_CONNECTED, BLUETOOTH_NO_FAILURE, false, 70);
+    ui_event_headphones_retry();  // Nothing changes any more, so nothing else would tell
+    CHECK(s_status == UI_HEADPHONES_CONNECTED && s_battery == 70 && s_status_stops == 0);
+}
+
 static void Changing_to_other_headphones() {
     Set_Current(&SONY);
     s_devices_open = true;
@@ -336,6 +352,7 @@ int main() {
     RUN(Only_what_this_scan_found_is_shown);
     RUN(Connecting_is_followed_until_it_works);
     RUN(A_failure_is_told_but_not_an_old_one);
+    RUN(They_connect_by_themselves_while_Retry_is_pressed);
     RUN(Changing_to_other_headphones);
     RUN(Connected_ones_open_without_connecting_again);
     RUN(The_status_ends_when_Bluetooth_does);

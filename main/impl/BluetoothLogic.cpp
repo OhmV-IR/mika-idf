@@ -47,6 +47,7 @@ void BluetoothLogic::Forget_Everything() {
         list++;
     }
     commands.clear();
+    connects_next.reset();
     last_number = 0;
     told_playing = false;
     alive_at = {};
@@ -71,13 +72,47 @@ void BluetoothLogic::No_Answer(Time now) {
     }
 }
 
+// It restarted by itself, and knows nothing of what it was told. What the user asked for is asked again, because a screen
+// waits for the answer
+void BluetoothLogic::Start_Again() {
+    const std::deque<Waiting> before = std::exchange(commands, {});
+    const std::optional<BluetoothAddress> next = connects_next;
+    const uint8_t number = last_number;
+    Forget_Everything();
+    last_number = number;  // It may have received one of those already since then
+    if (next.has_value()) {
+        Queue(LINK_CONNECT, *next);
+    }
+    for (const Waiting& waiting : before) {
+        if (waiting.command.type != LINK_VOLUME && waiting.command.type != LINK_FORGET_ALL) {
+            commands.push_back({waiting.command});  // Update asks for those two again itself
+        }
+    }
+}
+
+void BluetoothLogic::Carried_Out(const LinkCommand& command) {
+    switch (command.type) {
+        case LINK_FORGET_ALL:
+            forget_all = false;
+            forget_queued = false;
+            connects_next.reset();
+            break;
+        case LINK_CONNECT:
+            connects_next = command.address;
+            break;
+        case LINK_DISCONNECT:
+            connects_next.reset();
+            break;
+        default:
+            break;
+    }
+}
+
 // ---- What it says ----
 
 void BluetoothLogic::Received_Status(const LinkStatus& status, Time now) {
     if (has_status && status.boot != chip.boot) {
-        const Phase before = phase;
-        Forget_Everything();  // It restarted by itself, and knows nothing of what it was told
-        phase = before;
+        Start_Again();
     }
     if (has_status && status.volume_turns != chip.volume_turns && status.volume != LINK_UNKNOWN) {
         turned_volume = told_volume = To_Percent(status.volume);
@@ -92,11 +127,11 @@ void BluetoothLogic::Received_Status(const LinkStatus& status, Time now) {
     no_answers = 0;
     heard_at = now;
     if (!commands.empty() && chip.command == commands.front().command.number) {
-        if (commands.front().command.type == LINK_FORGET_ALL) {
-            forget_all = false;
-            forget_queued = false;
-        }
+        Carried_Out(commands.front().command);
         commands.pop_front();
+    }
+    if (chip.failure != LINK_NO_FAILURE || (chip.state != LINK_IDLE && chip.address == connects_next)) {
+        connects_next.reset();
     }
     // Commands that the chip has not carried out yet, such as another try, make its last failure an old one
     const bool asked_again = std::any_of(commands.begin(), commands.end(), [](const Waiting& waiting) {

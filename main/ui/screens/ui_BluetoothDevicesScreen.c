@@ -37,6 +37,7 @@ static void open_lists(lv_obj_t * screen, lv_timer_cb_t on_timer)
     s_headphones = lv_mem_alloc(sizeof(*s_headphones));
     LV_ASSERT_MALLOC(s_headphones);
     lv_memset_00(s_headphones, sizeof(*s_headphones));
+    s_list = s_last_row = NULL;
     s_waiting = false;
     s_timer = lv_timer_create(on_timer, 100, NULL);
 }
@@ -115,6 +116,7 @@ static void show_rows(const ui_details_t * type, bool with_bins)
 
 /* ---- BluetoothDevicesScreen ---- */
 static ui_bluetooth_t s_state, s_newest_state;
+static bool s_empty;            /* Nothing is shown yet, so there is nothing under a finger either */
 static bool s_left_by_row;      /* A row was tapped, and the list has not moved since */
 static lv_coord_t s_come_back;  /* Where the list was when the screen closed for that */
 
@@ -180,10 +182,10 @@ static void show_known(void)
 
 static void catch_up(void)
 {
-    if(!s_waiting || ui_is_touched()) return;
-    if(s_state != s_newest_state) show_state();
+    if(!s_waiting || (ui_is_touched() && !s_empty)) return;
+    if(s_empty || s_state != s_newest_state) show_state();
     else if(s_list && s_last_row && !ui_SettingsList_is_calm(s_list)) return;
-    s_waiting = false;
+    s_waiting = s_empty = false;
     if(s_list) show_known();
 }
 
@@ -198,7 +200,8 @@ static void create(lv_obj_t * screen)
     open_lists(screen, on_timer);
     s_left_by_row = false;
     s_newest_state = UI_BLUETOOTH_OFF;
-    show_state();
+    take(NULL, 0);
+    s_empty = true;  /* ui_event_opened() follows at once, and tells what there really is */
 }
 
 static void destroy(void)

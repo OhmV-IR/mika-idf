@@ -29,7 +29,8 @@ typedef enum {
  * Unlike most setters, it also remembers this while the screen is closed. */
 void ui_BluetoothStatusScreen_set(ui_headphones_state_t state, const char * name, int battery);
 
-/* They are not connected any more, or Bluetooth is off. The screen goes back. */
+/* They are not connected any more, or Bluetooth is off. The screen goes back. If another one is
+ * open now, that does not lead back to it any more. */
 void ui_BluetoothStatusScreen_stopped(void);
 
 extern const ui_screen_t ui_BluetoothStatusScreen;

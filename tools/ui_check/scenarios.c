@@ -23,7 +23,11 @@
 
 ui_sim_asked_t ui_sim_asked;
 
-void ui_event_opened(void) {}
+void (*ui_sim_opened)(void);
+void ui_event_opened(void)
+{
+    if(ui_sim_opened) ui_sim_opened();
+}
 int ui_sim_wifi_cancels, ui_sim_wifi_retries;
 bool ui_sim_wifi_forgotten;
 void ui_event_wifi_cancel(void) { ui_sim_wifi_cancels++; }
