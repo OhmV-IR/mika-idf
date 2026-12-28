@@ -4,6 +4,7 @@
 #include <chrono>
 
 #include "AlarmService.h"
+#include "AudioService.h"
 #include "Events.h"
 #include "Messages.h"
 #include "LibraryService.h"
@@ -47,7 +48,7 @@ bool ui_event_wifi_join_saved(const char* name) {
 }
 
 void ui_event_set_volume(int percent) {
-    SETTING_VOLUME.Set(percent);
+    Audio_VolumeSetting().Set(percent);
 }
 
 void ui_event_set_muted(bool muted) {

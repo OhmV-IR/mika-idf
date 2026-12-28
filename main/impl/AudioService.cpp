@@ -1,5 +1,7 @@
 #include "AudioService.h"
 
+#include <algorithm>
+#include <atomic>
 #include <mutex>
 #include <optional>
 #include <utility>
@@ -19,7 +21,17 @@ namespace {
 class Speaker final : public AudioOutput {
     public:
         bool IsMono() override { return true; }  // Only the left channel is wired to the amplifier
-        bool SetSampleRate(uint32_t hz) override { return Speaker_SetSampleRate(hz); }
+        bool SetSampleRate(uint32_t hz) override {
+            return Speaker_SendTo(SPEAKER_AMPLIFIER) && Speaker_SetSampleRate(hz);
+        }
+        bool Write(const int32_t* samples, size_t frames) override { return Speaker_Write(samples, frames); }
+};
+
+// Headphones on the added Bluetooth chip, which gets what otherwise the speaker's DAC would
+class Headphones final : public AudioOutput {
+    public:
+        bool IsMono() override { return false; }
+        bool SetSampleRate(uint32_t hz) override { return Speaker_SendTo(SPEAKER_HEADER) && Speaker_SetSampleRate(hz); }
         bool Write(const int32_t* samples, size_t frames) override { return Speaker_Write(samples, frames); }
 };
 }  // namespace
@@ -27,6 +39,9 @@ class Speaker final : public AudioOutput {
 static_assert(AudioEngine::BLOCK_FRAMES == SPEAKER_BUFFER_FRAMES, "Whole buffers are the most efficient");
 
 static Speaker s_speaker;
+static Headphones s_headphones;
+static std::atomic<AudioHeadphones> s_connected = AUDIO_NO_HEADPHONES;
+static std::atomic<bool> s_plays_on_headphones = false;
 static AudioEngine s_engine(s_speaker);  // Used by the audio task only
 static TestSound s_test_sound;
 
@@ -100,6 +115,46 @@ void Audio_StopIf(const AudioSource& source) {
     Wake_Task();
 }
 
+void Audio_SetHeadphones(AudioHeadphones headphones) {
+    s_connected = headphones;
+}
+
+bool Audio_HasHeadphones() {
+    return s_connected != AUDIO_NO_HEADPHONES;
+}
+
+bool Audio_PlaysOnHeadphones() {
+    return s_plays_on_headphones;
+}
+
+IntSetting& Audio_VolumeSetting() {
+    return Audio_HasHeadphones() ? SETTING_HEADPHONES_VOLUME : SETTING_VOLUME;
+}
+
+int Audio_HeadphonesVolume() {
+    return std::min(SETTING_HEADPHONES_VOLUME.Get(), SETTING_VOLUME_LIMIT.Get());
+}
+
+static void Set_Volumes() {
+    const bool muted = SETTING_MUTED.Get();
+    const int limit = SETTING_VOLUME_LIMIT.Get();
+    // The volume limit is the ceiling: nothing that is played goes above it, and it is never above the speaker's safe
+    // maximum, because Audio_Gain is not
+    s_engine.SetGain(Audio_Gain(SETTING_VOLUME.Get(), muted), Audio_Gain(limit, false));
+    switch (s_connected.load()) {
+        case AUDIO_NO_HEADPHONES:
+            s_engine.SetHeadphones(nullptr, 0, 0);
+            break;
+        case AUDIO_HEADPHONES:
+            s_engine.SetHeadphones(&s_headphones, Audio_HeadphonesGain(Audio_HeadphonesVolume(), muted),
+                                   Audio_HeadphonesGain(limit, false));
+            break;
+        case AUDIO_HEADPHONES_WITH_VOLUME:  // They turn it down themselves, which sounds better than doing it here
+            s_engine.SetHeadphones(&s_headphones, muted ? 0.0f : 1.0f, 1);
+            break;
+    }
+}
+
 static void Audio_Run() {
     bool busy = false;
     while (true) {
@@ -113,12 +168,10 @@ static void Audio_Run() {
         if (request.has_value()) {
             s_engine.Play(*request);
         }
-        // The volume limit is the ceiling: nothing that is played goes above it, and it is never above the speaker's
-        // safe maximum, because Audio_Gain is not
-        s_engine.SetGain(Audio_Gain(SETTING_VOLUME.Get(), SETTING_MUTED.Get()),
-                         Audio_Gain(SETTING_VOLUME_LIMIT.Get(), false));
+        Set_Volumes();
         s_engine.SetTone(SETTING_BASS.Get(), SETTING_MID.Get(), SETTING_TREBLE.Get());
         busy = s_engine.Process();  // Waits for the speaker, so this loop runs once for each block
+        s_plays_on_headphones = busy && s_engine.PlaysOnHeadphones();
     }
 }
 

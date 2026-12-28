@@ -4,6 +4,7 @@
 #include "AlarmService.h"
 #include "AudioService.h"
 #include "AudioTest.h"
+#include "BluetoothService.h"
 #include "ClockService.h"
 #include "CoverService.h"
 #include "DisplayService.h"
@@ -96,6 +97,7 @@ static const Service SERVICES[] = {
     {"Radio", Radio_Start},
     {"Player", Player_Start},
     {"Alarms", Alarm_Start},     // After the clock and the sound that it uses
+    {"Bluetooth", Bluetooth_Start},  // After the player, which its buttons use. Looks whether there is a chip
 #if CONFIG_USB_COMMANDS
     {"USB commands", UsbCommands_Start},
 #endif

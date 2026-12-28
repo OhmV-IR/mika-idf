@@ -2,6 +2,7 @@
 
 #include <atomic>
 
+#include "BluetoothService.h"
 #include "Events.h"
 #include "Messages.h"
 #include "SD_Card.h"
@@ -83,6 +84,9 @@ static void Erase_Everything() {
 
 static void Factory_Reset() {
     printf("Factory reset\n");
+    if (!Bluetooth_ForgetAll()) {  // Kept by another chip, so it needs one that works
+        Message_Show("Headphones not erased", "The Bluetooth chip did not answer. It may still know your headphones.");
+    }
     Wifi_ForgetAll();  // Before the settings, or a network that is being joined could be saved after they were erased
     Erase_Everything();
     Wifi_ForgetAll();  // The device goes on, so forget one that was joined in the meantime

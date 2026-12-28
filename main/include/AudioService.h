@@ -1,8 +1,8 @@
 /**
  * Plays sound. One thing plays at a time: starting another fades out the first, and the newest request wins.
  *
- * To change the volume, only Set SETTING_VOLUME or SETTING_MUTED. The audio task applies it at once, without clicks, also
- * while a slider moves. The same goes for the tone (SETTING_BASS, SETTING_MID and SETTING_TREBLE) and the volume limit
+ * To change the volume, only Set SETTING_MUTED or the setting of Audio_VolumeSetting. The audio task applies it at once,
+ * without clicks, also while a slider moves. The same goes for the tone (SETTING_BASS, SETTING_MID and SETTING_TREBLE) and the volume limit
  * (SETTING_VOLUME_LIMIT). The volume has an upper limit to protect the speaker, see LIMIT_DB in AudioEngine.cpp, which
  * neither the volume limit nor the tone can raise.
  *
@@ -13,6 +13,8 @@
  */
 #pragma once
 #include "AudioEngine.h"
+
+class IntSetting;
 
 // Starts the speaker. If it fails, the user is told, and everything else keeps working.
 bool Audio_Start();
@@ -40,3 +42,26 @@ bool Audio_PlayAgain(AudioSource& source);
 
 // Fades out and stops, only if this source was asked for last.
 void Audio_StopIf(const AudioSource& source);
+
+// ---- Headphones ----
+
+enum AudioHeadphones : uint8_t {
+    AUDIO_NO_HEADPHONES,
+    AUDIO_HEADPHONES,
+    AUDIO_HEADPHONES_WITH_VOLUME,  // They turn the sound down themselves, to Audio_HeadphonesVolume
+};
+
+// Sends the sound to the Bluetooth chip, or back to the speaker. What plays goes on there, so pause it first if it must not
+// be heard. Alarms and the timer always play from the speaker, see AudioSource::OnlyOnSpeaker. For BluetoothService.cpp.
+void Audio_SetHeadphones(AudioHeadphones headphones);
+
+bool Audio_HasHeadphones();
+
+// Something plays on the headphones now
+bool Audio_PlaysOnHeadphones();
+
+// The volume of where the sound goes: SETTING_VOLUME for the speaker, or SETTING_HEADPHONES_VOLUME
+IntSetting& Audio_VolumeSetting();
+
+// SETTING_HEADPHONES_VOLUME, but at most the volume limit
+int Audio_HeadphonesVolume();

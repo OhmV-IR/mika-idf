@@ -45,6 +45,9 @@ static int s_failures = 0;
 
 // ---- What the UI task and the display service need ----
 
+static bool s_headphones = false;
+IntSetting& Audio_VolumeSetting() { return s_headphones ? SETTING_HEADPHONES_VOLUME : SETTING_VOLUME; }
+
 bool SettingsStore_Open() { return true; }
 bool SettingsStore_Read(const char*, int32_t*) { return false; }
 bool SettingsStore_Read(const char*, std::string*) { return false; }
@@ -733,6 +736,16 @@ static void Quick_settings_shows_the_settings_and_the_connection() {
     SETTING_BRIGHTNESS.Set(60);
     Ui_Loop();
     CHECK(s_volume == 30 && s_muted && s_brightness == 60);
+
+    // The slider is that of the headphones while they are connected
+    s_headphones = true;
+    Events_Publish({EVENT_BLUETOOTH, {}});
+    Ui_Loop();
+    CHECK(s_volume == SETTING_HEADPHONES_VOLUME.Get() && s_volume != 30);
+    s_headphones = false;
+    Events_Publish({EVENT_BLUETOOTH, {}});
+    Ui_Loop();
+    CHECK(s_volume == 30);
     SETTING_VOLUME_LIMIT.Set(80);
     SETTING_BASS.Set(2);
     SETTING_MID.Set(-1);

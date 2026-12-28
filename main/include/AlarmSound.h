@@ -1,7 +1,7 @@
 /**
  * The sound of an alarm or the timer: groups of four beeps, which start quietly and get louder over half a minute. It goes
- * on until it is stopped, and plays also while the volume is turned down or muted. It is calculated, so it needs no SD
- * card.
+ * on until it is stopped, and plays also while the volume is turned down or muted, and from the speaker also while headphones
+ * are connected. It is calculated, so it needs no SD card.
  */
 #pragma once
 #include <atomic>
@@ -24,6 +24,7 @@ class AlarmSound final : public AudioSource {
         size_t Read(int32_t* samples, size_t frames) override;
         bool Finished() override { return false; }
         int MinimumVolume() override { return LEAST_VOLUME; }
+        bool OnlyOnSpeaker() override { return true; }
 
     private:
         std::atomic<bool> fresh = true;

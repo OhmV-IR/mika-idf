@@ -126,7 +126,13 @@ inline IntSetting SETTING_BRIGHTNESS("brightness", 100, 5, 100);  // Percent. Be
 inline IntSetting SETTING_DIM_AFTER("dim_after", 20, 5, 600);
 inline IntSetting SETTING_OFF_AFTER("off_after", 300, 10, 3600);
 
-// The loudest the volume goes, in the same percent. 100 is the speaker's safe maximum, which nothing goes beyond
+// Bluetooth headphones: whether the added chip is on, and their volume in percent, apart from that of the speaker. See
+// BluetoothService.h
+inline BoolSetting SETTING_BLUETOOTH("bluetooth", false);
+inline IntSetting SETTING_HEADPHONES_VOLUME("phones_volume", 40, 0, 100);
+
+// The loudest the volume goes, in the same percent, also on headphones. 100 is the speaker's safe maximum, which nothing
+// goes beyond
 inline IntSetting SETTING_VOLUME_LIMIT("vol_limit", 100, 20, 100);
 
 // The tone controls, in decibels. 0 leaves the sound as it is. The defaults are what the reset button goes back to

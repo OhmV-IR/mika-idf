@@ -94,7 +94,8 @@ Touch also uses INT = GPIO4 and RST = EXIO1.
 | EXIO2 | LCD reset |
 | EXIO3 | microSD D3 |
 | EXIO4 | RTC interrupt (input, active low) |
-| EXIO5 to EXIO8 | Free, on the 28-pin header. Inputs until used: call `Mode_EXIO` |
+| EXIO5, EXIO6, EXIO8 | Free, on the 28-pin header. Inputs until used: call `Mode_EXIO` |
+| EXIO7 | Turns the added Bluetooth chip on, see below |
 
 The expander's own INT line appears to be pulled up and not connected to the ESP32: the 0R
 link to GPIO0 is marked NC *(derived)*. RTC alarms therefore need polling over I2C and cannot
@@ -130,6 +131,9 @@ share one full-duplex bus.
 On V1 the amplifier's gain is 2 x (R40 + part of R42) / (R39 + rest of R42), with R39 = 15K, R40 = 1K and R42 = 10K
 adjustable, so from 0.08 to 1.47. The DAC gives up to 2.1 V RMS. The amplifier runs directly from USB or the battery.
 `LIMIT_DB` in `main/impl/AudioEngine.cpp` uses these to protect the speaker.
+
+With the added Bluetooth chip, the same sound can go to the header instead: clock on GPIO1, word select on GPIO6 and data on
+GPIO7. While it does, GPIO47 stays low, so the speaker is silent. A second I2S stream would need 23 KB more internal memory.
 
 ### Power and battery
 
@@ -185,7 +189,8 @@ primary cell such as a CR1220 would be charged. Without a battery the clock rese
 
 ### Free pins for add-ons
 
-- **Free:** GPIO1, GPIO6, GPIO7, GPIO9, GPIO12, GPIO13, EXIO5 to EXIO8
+- **Free:** GPIO9, EXIO5, EXIO6, EXIO8
+- **For the added Bluetooth chip:** GPIO1, GPIO6, GPIO7, GPIO12, GPIO13, EXIO7. [Its wiring](../bluetooth/README.md)
 - **Free with care:** GPIO3 (strapping pin)
 - **Only after removing a 0R resistor:** GPIO4 (touch INT), GPIO8 (battery ADC)
 - **Reusable at a cost:** GPIO43/44 (UART), GPIO19/20 (USB; every flash then needs download mode)

@@ -48,7 +48,7 @@ void ui_event_alarm_delete(uint32_t id);
 void ui_event_alarm_full(void);
 
 /* The user changed a setting. In ui_events.cpp, as are the others below. */
-void ui_event_set_volume(int percent);
+void ui_event_set_volume(int percent);  // Of the speaker or the headphones, whichever plays
 void ui_event_set_muted(bool muted);
 void ui_event_set_brightness(int percent);
 void ui_event_set_dim_after(int seconds);

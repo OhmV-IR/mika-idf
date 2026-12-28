@@ -44,6 +44,8 @@ enum EventType : uint8_t {
     EVENT_TODO,       // The to-do list changed: Todo_Get has the new one. See TodoService.h
     EVENT_MOOD,       // What is remembered about moods changed. See MoodService.h
     EVENT_MAILBOX,    // The messages of the device changed, or the colours are unlocked now. See MailboxService.h
+    EVENT_BLUETOOTH,       // Event::bluetooth, when headphones connect or anything else about them changes. See BluetoothService.h
+    EVENT_BLUETOOTH_WORK,  // No payload. Only for the Bluetooth service
     EVENT_TYPE_COUNT
 };
 
@@ -203,6 +205,33 @@ struct SetupStatus {
     bool operator==(const SetupStatus&) const = default;
 };
 
+enum BluetoothState : uint8_t {
+    BLUETOOTH_MISSING,   // This board has no Bluetooth chip, or it was not looked for yet. Then nothing shows Bluetooth
+    BLUETOOTH_OFF,
+    BLUETOOTH_STARTING,
+    BLUETOOTH_READY,     // No headphones are connected
+    BLUETOOTH_CONNECTING,
+    BLUETOOTH_CONNECTED,  // The sound goes to them
+    BLUETOOTH_BROKEN,     // The chip does not answer any more. It is tried again now and then
+    BLUETOOTH_OTHER_FIRMWARE,  // The chip's firmware does not fit this one, so it must be updated
+};
+
+enum BluetoothFailure : uint8_t {
+    BLUETOOTH_NO_FAILURE,
+    BLUETOOTH_NOT_FOUND,   // The headphones did not answer: off, too far away, or connected to something else
+    BLUETOOTH_NOT_PAIRED,  // They refused
+    BLUETOOTH_NO_MUSIC,    // They answered, but do not take music
+};
+
+struct BluetoothStatus {
+    BluetoothState state;
+    BluetoothFailure failure;  // Why the last Bluetooth_Connect failed. Until the next one or a scan
+    bool scanning;
+    int8_t battery;            // Of the connected headphones, in percent. BATTERY_UNKNOWN if they do not tell
+    uint32_t list;             // A new number each time that Bluetooth_List changes
+    bool operator==(const BluetoothStatus&) const = default;
+};
+
 struct LowBattery {
     uint32_t number;     // A new one each time, so that the screen shows each warning once
     uint8_t percent;
@@ -233,6 +262,7 @@ struct Event {
         PlayerEvent player;
         AlarmEvent alarm;
         TimerEvent timer;
+        BluetoothStatus bluetooth;
     };
 };
 // Every inbox holds many events, in internal memory, and the newest of each type is kept there too. So with 4 bytes more in

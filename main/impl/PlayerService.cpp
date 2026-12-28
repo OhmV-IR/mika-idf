@@ -35,7 +35,7 @@ static constexpr size_t MOST_COMMANDS = 16;
 namespace {
 
 struct Command {
-    enum Type : uint8_t { PLAY, PLAY_NEXT, RESUME, PAUSE, PAUSE_ALL, TOGGLE, NEXT, PREVIOUS, SEEK } type = TOGGLE;
+    enum Type : uint8_t { PLAY, PLAY_NEXT, RESUME, PAUSE, PAUSE_ALL, TOGGLE, TOGGLE_ALL, NEXT, PREVIOUS, SEEK } type = TOGGLE;
     uint32_t first = 0;   // The playlist, song or seconds
     uint32_t second = 0;  // The song of PLAY
 };
@@ -506,6 +506,8 @@ static void Play_Next(uint32_t song) {
     }
 }
 
+static void Toggle_All();
+
 static void Carry_Out(const Command& command) {
     switch (command.type) {
         case Command::PLAY:
@@ -533,6 +535,9 @@ static void Carry_Out(const Command& command) {
                 Resume();
             }
             break;
+        case Command::TOGGLE_ALL:
+            Toggle_All();
+            break;
         case Command::NEXT:
             Next();
             break;
@@ -546,7 +551,7 @@ static void Carry_Out(const Command& command) {
 }
 
 // The button plays and pauses the music, unless the radio is what plays
-static void Double_Press() {
+static void Toggle_All() {
     if (Stop_Radio()) {
         return;
     }
@@ -679,7 +684,7 @@ static void Player_Run() {
         }
         if (received) {
             if (event.type == EVENT_BUTTON && event.button.kind == PRESS_DOUBLE && !event.button.ringing) {
-                Double_Press();
+                Toggle_All();
             } else if (event.type == EVENT_LIBRARY) {
                 Restore();
             }
@@ -694,8 +699,9 @@ static void Player_Run() {
                 command = s_commands.front();
                 s_commands.pop_front();
             }
-            if (command.type != Command::PAUSE_ALL) {  // The sleep timer may end after the button stopped the radio
-                s_radio_paused = false;                // The user has turned to the music
+            // The sleep timer may end after the button stopped the radio
+            if (command.type != Command::PAUSE_ALL && command.type != Command::TOGGLE_ALL) {
+                s_radio_paused = false;  // The user has turned to the music
             }
             Carry_Out(command);
         }
@@ -771,6 +777,10 @@ bool Player_StopsAfterSong() {
 
 void Player_Toggle() {
     Send({Command::TOGGLE});
+}
+
+void Player_ToggleAll() {
+    Send({Command::TOGGLE_ALL});
 }
 
 void Player_Next() {

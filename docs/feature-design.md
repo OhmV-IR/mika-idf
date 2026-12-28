@@ -64,6 +64,7 @@ Services do the work and publish events; screens show state and send commands. O
 | Settings | Saved preferences, written a few seconds after the last change |
 | Mailbox | The messages that the device leaves, and the days in a row that the to-do list was finished |
 | Weather | The weather now, and the place that it is for |
+| Bluetooth | The added Bluetooth chip: pairing, connecting, and moving the sound to headphones and back |
 | System | How full the storage is, and the factory reset |
 
 **Adding a service.** Clock (`main/impl/ClockService.cpp`) is the shortest example.
@@ -113,9 +114,10 @@ time. Sources go through `AudioEngine`, which mixes them to mono, applies the vo
   the alarm's `AlarmSound.cpp` do. One that must be heard also while muted says how loud with `MinimumVolume`.
 - **Web radio** is `main/include/RadioService.h`. Its stream and the files share one decoder, in `AudioFile.cpp`.
   Playing anything else stops the radio, and starting the radio stops what else plays.
-- **A new output**, such as Bluetooth, is an `AudioOutput`. If its `IsMono` returns false, it gets both channels. The one
-  for the speaker is in `AudioService.cpp`, which must then also choose between them.
-- The volume is `SETTING_VOLUME`, with `SETTING_MUTED` to mute. Its upper limit is `LIMIT_DB` in `AudioEngine.cpp`.
+- **Outputs** are an `AudioOutput`: the speaker, and Bluetooth headphones while they are connected. Both are in
+  `AudioService.cpp`. A source that must be heard without wearing headphones, such as an alarm, says so with `OnlyOnSpeaker`.
+- The volume is `SETTING_VOLUME`, or `SETTING_HEADPHONES_VOLUME` for headphones, with `SETTING_MUTED` to mute both.
+  `Audio_VolumeSetting` is the one of where the sound goes now. Its upper limit is `LIMIT_DB` in `AudioEngine.cpp`.
 - The sound settings page has `SETTING_BASS`, `SETTING_MID` and `SETTING_TREBLE` (-6 to 6 dB, split at 300 and 3000 Hz)
   and `SETTING_VOLUME_LIMIT`, where the volume stops. The engine applies them to every source. Nothing goes above the
   limit, which is never above `LIMIT_DB`. So that a changed tone cannot clip, it turns the whole sound down as far as
@@ -760,7 +762,7 @@ firmware project. It must be the *original* ESP32: the S2, S3, C3 and C6 version
 |---|---|
 | ESP32 development board | For the prototype. It has its own USB port and pins, so no adapter board is needed |
 | ESP32 module, such as ESP32-WROOM-32E | For the finished device. It has solder pads, so it needs a small adapter board |
-| 2x14 socket, 1.27 mm pitch | Fits the board's 28-pin header |
+| 2x14 connector, 1.27 mm pitch | Fits the board's 28-pin header. On Waveshare's photo of the V1 board that is a socket, which needs a connector with pins. Look at yours before buying |
 | Pull-down resistor and power capacitors | Resistor keeps the ESP32 off at startup; follow its datasheet for capacitors |
 
 Leave its programming pins reachable, because its firmware is flashed separately from the main board.
@@ -780,6 +782,8 @@ Leave its programming pins reachable, because its firmware is flashed separately
 - Receives audio over I2S and streams it to the headphones.
 - Takes simple serial commands from the main board (scan, pair, connect, volume, choose mode) and reports status.
 
+Its firmware is in `bluetooth/`, with a [guide to the wiring, flashing and messages](../bluetooth/README.md).
+
 **Prototype first**, before any case or adapter design. It should prove that music plays without dropouts while Wi-Fi
 is on, that pairing works from the main board, and whether real headphones report their battery level.
 
@@ -790,7 +794,6 @@ is on, that pairing works from the main board, and whether real headphones repor
   (`ESP_HF_UNAT_RESPONSE_EVT`), which the prototype must confirm.
 - Headphone battery works only with headphones that report it.
 - Two radios in a small case may interfere, so test the ESP32's position before designing the case.
-- Turn mono mixing off when playing to headphones.
 
 ### USB power sensing and charging screen
 
