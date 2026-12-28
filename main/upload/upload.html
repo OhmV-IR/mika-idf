@@ -6,7 +6,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>Music and radio</title>
+<title>Music, radio and calendar</title>
 <style>
   :root { --text: #1d1d1f; --soft: #435998; --back: #fff; --line: #d9dbe3; --bad: #b3261e; --button: #eef0f7; }
   @media (prefers-color-scheme: dark) {
@@ -29,6 +29,9 @@
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .note { color: var(--soft); font-size: 14px; }
   .bad { color: var(--bad); }
+  .warning { border: 2px solid var(--bad); border-radius: 14px; padding: 12px 14px; margin: 14px 0; }
+  .warning p { margin: 0; }
+  .warning p + p { margin-top: 6px; font-size: 14px; }
   ul { list-style: none; margin: 0; padding: 0; }
   li { border-bottom: 1px solid var(--line); padding: 8px 0; display: flex; gap: 8px; align-items: center; }
   .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -55,7 +58,7 @@
 </head>
 <body>
 <main>
-  <h1>Music and radio</h1>
+  <h1>Music, radio and calendar</h1>
 
   <form id="login" hidden>
     <p>Enter the PIN that the speaker shows.</p>
@@ -69,6 +72,7 @@
   <nav id="tabs" class="row" aria-label="Section" hidden>
     <button type="button" id="music-tab">Music</button>
     <button type="button" id="radio-tab">Radio stations</button>
+    <button type="button" id="calendar-tab">Calendar</button>
   </nav>
 
   <section id="card" hidden>
@@ -102,6 +106,38 @@
     </div>
     <p class="note">The speaker tests a new address before saving it. This stops all its sound. The radio comes back
       afterwards; anything else stays stopped.</p>
+  </section>
+
+  <section id="calendar" hidden>
+    <p id="calendar-message" role="status"></p>
+    <div id="calendar-saved" hidden>
+      <ul><li><div class="name"><span id="calendar-server"></span><small id="calendar-state"></small></div></li></ul>
+      <div class="row" style="margin-top: 12px">
+        <button type="button" id="calendar-change">Change link</button>
+        <button type="button" id="calendar-remove">Remove</button>
+      </div>
+      <p class="note">The speaker reads it again about every 30 minutes.</p>
+      <p class="note"><strong>Anyone who has this link can read your calendar.</strong> If someone else got it, removing it
+        here is not enough. In Google Calendar, reset the secret address. In Outlook, unpublish the calendar.</p>
+    </div>
+    <form id="calendar-form" hidden>
+      <p>The speaker can show your next event. Give it your calendar’s private link, and no sign-in is needed.</p>
+      <div class="warning">
+        <p class="bad"><strong>Anyone who has this link can read your calendar.</strong></p>
+        <p>Keep it like a password. It goes to the speaker unencrypted, so only add it on Wi-Fi that you trust.</p>
+      </div>
+      <label>Private calendar link<input type="text" id="calendar-link" inputmode="url" autocomplete="off"
+             autocapitalize="off" spellcheck="false" placeholder="https://"></label>
+      <div class="row" style="margin-top: 12px">
+        <button id="calendar-save">Save link</button>
+        <button type="button" id="calendar-cancel" hidden>Cancel</button>
+      </div>
+      <h2>Where to find it</h2>
+      <p class="note"><strong>Google Calendar</strong>, on a computer: Settings, the name of your calendar, Integrate
+        calendar, “Secret address in iCal format”.</p>
+      <p class="note"><strong>Outlook</strong>, on the web: Settings, Calendar, Shared calendars, publish your calendar,
+        then copy the ICS link.</p>
+    </form>
   </section>
 
   <dialog id="station">
@@ -174,6 +210,8 @@ function showPage() {
   byId('tabs').hidden = false;
   byId('card').hidden = tab !== 'music';
   byId('radio').hidden = tab !== 'radio';
+  byId('calendar').hidden = tab !== 'calendar';
+  byId('calendar-tab').setAttribute('aria-pressed', tab === 'calendar');
   byId('music-tab').setAttribute('aria-pressed', tab === 'music');
   byId('radio-tab').setAttribute('aria-pressed', tab === 'radio');
 }
@@ -183,6 +221,8 @@ function askForPin(why) {
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close('cancel');
   byId('tabs').hidden = true;
   byId('radio').hidden = true;
+  byId('calendar').hidden = true;
+  byId('calendar-link').value = '';
   byId('card').hidden = true;
   byId('login').hidden = false;
   byId('login-error').textContent = why || '';
@@ -691,6 +731,95 @@ byId('import').addEventListener('change', async event => {
   });
 });
 
+// ---- The calendar ----
+
+let calendarNumber = 0;  // Counts up with every look, so that an older one stops
+
+function calendarSay(text, bad) {
+  byId('calendar-message').textContent = text;
+  byId('calendar-message').className = bad ? 'bad' : 'note';
+}
+
+function calendarState({state, minutes}) {
+  const hidden = 'The rest of the link is hidden. ';
+  switch (state) {
+    case 'read':
+      return hidden + (minutes < 1 ? 'Read just now.' : minutes < 60 ? 'Read ' + minutes + (minutes === 1 ? ' minute' : ' minutes') + ' ago.'
+          : 'Read ' + Math.floor(minutes / 60) + (minutes < 120 ? ' hour ago.' : ' hours ago.'));
+    case 'no-wifi': return hidden + 'The speaker will read it once it has internet.';
+    case 'bad-link': return 'This link does not work. Copy it again, and change it here.';
+    case 'no-answer': return hidden + 'The calendar did not answer. The speaker will try again.';
+    default: return hidden + 'Reading it…';
+  }
+}
+
+function editCalendar(saved) {
+  byId('calendar-saved').hidden = true;
+  byId('calendar-form').hidden = false;
+  byId('calendar-cancel').hidden = !saved;
+}
+
+// Shows what the speaker has, and looks again while it is reading
+async function loadCalendar() {
+  const mine = ++calendarNumber;
+  for (let tries = 0; tries < 120 && mine === calendarNumber && pin && tab === 'calendar'; tries++) {
+    let data;
+    try {
+      data = await api('calendar');
+    } catch (error) {
+      if (mine !== calendarNumber) return;
+      if (isPinError(error)) return askForPin(error.message);
+      return calendarSay(error.message, true);
+    }
+    if (mine !== calendarNumber) return;
+    if (data.state === 'none') return editCalendar(false);
+    byId('calendar-form').hidden = true;
+    byId('calendar-saved').hidden = false;
+    byId('calendar-server').textContent = data.server;
+    byId('calendar-state').textContent = calendarState(data);
+    byId('calendar-state').className = data.state === 'bad-link' ? 'bad' : '';
+    if (data.state !== 'reading') return;
+    await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+}
+
+async function changeCalendar(request, ...values) {
+  calendarNumber++;
+  calendarSay('');
+  byId('calendar-save').disabled = true;
+  try {
+    await api(request, ...values);
+    byId('calendar-link').value = '';  // It is not shown again, here neither
+    await loadCalendar();
+  } catch (error) {
+    if (isPinError(error)) askForPin(error.message);
+    else calendarSay(error.message, true);
+  } finally {
+    byId('calendar-save').disabled = false;
+  }
+}
+
+byId('calendar-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const link = byId('calendar-link').value.trim();
+  if (!link) return calendarSay('Paste the private link of your calendar.', true);
+  changeCalendar('calendar-save', link);
+});
+byId('calendar-change').addEventListener('click', () => {
+  calendarNumber++;
+  calendarSay('');
+  editCalendar(true);
+  byId('calendar-link').focus();
+});
+byId('calendar-cancel').addEventListener('click', () => {
+  byId('calendar-link').value = '';
+  calendarSay('');
+  loadCalendar();
+});
+byId('calendar-remove').addEventListener('click', async () => {
+  if (await ask('Remove the calendar from the speaker?', 'Remove')) changeCalendar('calendar-remove');
+});
+
 byId('music-tab').addEventListener('click', () => {
   tab = 'music';
   showPage();
@@ -699,6 +828,11 @@ byId('radio-tab').addEventListener('click', () => {
   tab = 'radio';
   showPage();
   if (!working) loadStations();
+});
+byId('calendar-tab').addEventListener('click', () => {
+  tab = 'calendar';
+  showPage();
+  loadCalendar();
 });
 
 window.addEventListener('beforeunload', event => {
@@ -710,8 +844,10 @@ byId('login').addEventListener('submit', event => {
   setPin(byId('pin').value.trim());
   say('');
   radioSay('');
+  calendarSay('');
   open('/').then(() => {
     if (pin && tab === 'radio') loadStations();
+    if (pin && tab === 'calendar') loadCalendar();
   });
 });
 

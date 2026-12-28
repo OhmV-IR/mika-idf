@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstdio>
 
+#include "HttpsTurn.h"
 #include "esp_crt_bundle.h"
 #include "esp_heap_caps.h"
 #include "esp_http_client.h"
@@ -17,6 +18,7 @@ static constexpr size_t MOST = 256 * 1024;  // The answer about large cities has
 static constexpr size_t LEAST_INTERNAL = 8 * 1024;
 
 bool WeatherDriver_Get(const char* url, PsramString* answer) {
+    const std::lock_guard<std::mutex> turn(g_https_turn);
     if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) < LEAST_INTERNAL) {
         printf("Weather: too little internal memory to ask now\n");
         return false;

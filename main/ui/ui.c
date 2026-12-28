@@ -53,6 +53,7 @@ static const ui_screen_t * const SCREENS[] = {
     &ui_MoodChartScreen,
     &ui_MessagesScreen,
     &ui_ColorPickerScreen,
+    &ui_CalendarScreen,
     &ui_WeatherScreen,
     &ui_WeatherSettingsScreen,
     &ui_WeatherPlaceScreen,

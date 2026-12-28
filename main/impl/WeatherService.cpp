@@ -7,6 +7,7 @@
 #include <mutex>
 #include <optional>
 
+#include "AskSchedule.h"
 #include "Events.h"
 #include "Services.h"
 #include "Settings.h"
@@ -16,19 +17,19 @@
 using std::chrono::steady_clock;
 
 // How old a report can be until it is late, and until it says nothing about the weather now
-static constexpr WeatherMinutes LATE_AFTER{45};
-static constexpr WeatherMinutes FORGET_AFTER{24 * 60};
-static constexpr WeatherMinutes FIND_PLACE_AGAIN{24 * 60};
+static constexpr AskMinutes LATE_AFTER{45};
+static constexpr AskMinutes FORGET_AFTER{24 * 60};
+static constexpr AskMinutes FIND_PLACE_AGAIN{24 * 60};
 
 // The task looks this often if there is internet. An EventInbox would tell it at once, but takes about 1 KB of internal
 // memory, and nobody notices these seconds
-static constexpr std::chrono::milliseconds LOOK_EVERY(WEATHER_MINUTE_MS / 20);
+static constexpr std::chrono::milliseconds LOOK_EVERY(ASK_MINUTE_MS / 20);
 
 // Held while using anything below. Never held while asking a service, so the UI task never waits for that
 static std::mutex s_mutex;
 static std::condition_variable s_wake;
 static bool s_woken = false;
-static WeatherSchedule s_schedule;
+static AskSchedule s_schedule;
 static bool s_watched = false;
 
 static std::optional<WeatherPlace> s_found;  // From the internet connection
@@ -92,7 +93,7 @@ WeatherInfo Weather_Get() {
     if (s_report && age < FORGET_AFTER) {
         info.state = WEATHER_READY;
         info.report = *s_report;
-        info.age_minutes = static_cast<uint32_t>(std::chrono::floor<WeatherMinutes>(age).count());
+        info.age_minutes = static_cast<uint32_t>(std::chrono::floor<AskMinutes>(age).count());
         info.late = age >= LATE_AFTER;
     } else if (!info.connected) {
         // While it joins a network, it may soon be there

@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "CalendarService.h"
 #include "CardUse.h"
 #include "RadioService.h"
 #include "UploadCard.h"
@@ -394,11 +395,43 @@ static WebReply Save_Stations(std::string_view text) {
     }
 }
 
+// ---- The calendar ----
+
+// Its link is secret, so only the server in it is told
+static WebReply Calendar() {
+    static constexpr const char* STATES[] = {"none", "reading", "read", "no-wifi", "bad-link", "no-answer"};
+    const CalendarInfo info = Calendar_Get();
+    WebReply reply;
+    reply.body = "{\"state\":";
+    Json_AppendText(&reply.body, STATES[info.state]);
+    reply.body += ",\"server\":";
+    Json_AppendText(&reply.body, Calendar_Host());
+    reply.body += ",\"minutes\":";
+    Json_AppendNumber(&reply.body, info.age_minutes);
+    reply.body += '}';
+    return reply;
+}
+
+static WebReply Save_Calendar(std::string_view link) {
+    const char* const problem = Calendar_SetLink(link);
+    return problem == nullptr ? WebReply{} : Web_Error(400, problem);
+}
+
 // ----
 
 static WebReply Command(std::string_view path, std::string_view text) {
     if (path == "/api/stations") {
         return text.empty() ? Stations() : Web_Error(400, "The request is not complete.");
+    }
+    if (path == "/api/calendar") {
+        return text.empty() ? Calendar() : Web_Error(400, "The request is not complete.");
+    }
+    if (path == "/api/calendar-remove") {
+        if (!text.empty()) {
+            return Web_Error(400, "The request is not complete.");
+        }
+        Calendar_RemoveLink();
+        return {};
     }
     if (path == "/api/stations-save") {
         return Save_Stations(text);
@@ -413,6 +446,9 @@ static WebReply Command(std::string_view path, std::string_view text) {
     }
     if (path == "/api/station-tested") {
         return Tested(lines[0]);
+    }
+    if (path == "/api/calendar-save") {
+        return Save_Calendar(lines[0]);
     }
     if (path == "/api/list") {
         return List(lines[0]);

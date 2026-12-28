@@ -958,6 +958,39 @@ static void Needs_the_pin() {
 
 // ---- Radio stations ----
 
+static void Keeps_the_calendar_link_secret() {
+    Fresh();
+    const std::string link = "https://calendar.example.com/ical/me%40example.com/private-0123/basic.ics";
+    for (const char* request : {"calendar", "calendar-save", "calendar-remove"}) {
+        CHECK(Post(request, "", "000000").status == 401);
+    }
+    Fresh();
+    // It needs no SD card
+    s_there = false;
+    CHECK(Has(Post("calendar", ""), "{\"state\":\"none\",\"server\":\"\",\"minutes\":0}"));
+
+    WebReply reply = Post("calendar-save", link + "\n");
+    CHECK(reply.status == 200 && reply.body == "{}");
+    reply = Post("calendar", "");
+    CHECK(Has(reply, "{\"state\":\"reading\",\"server\":\"calendar.example.com\",\"minutes\":0}"));
+    Post("calendar", "");
+    reply = Post("calendar", "");
+    CHECK(Has(reply, "\"read\"") && !Has(reply, "private") && !Has(reply, "ical"));
+
+    // A link that cannot work is refused without repeating it, and the one before stays
+    for (const char* bad : {"not a link private\n", "http://calendar.example.com/private.ics\n", "\n"}) {
+        reply = Post("calendar-save", bad);
+        CHECK(reply.status == 400 && !Has(reply, "private.ics"));
+    }
+    CHECK(Post("calendar-save", link).status == 400);  // Cut off
+    CHECK(Post("calendar-save", link + "\n" + link + "\n").status == 400);
+    CHECK(Has(Post("calendar", ""), "\"read\""));
+
+    CHECK(Post("calendar-remove", "x\n").status == 400);
+    CHECK(Post("calendar-remove", "").status == 200);
+    CHECK(Has(Post("calendar", ""), "\"none\""));
+}
+
 static void Manages_radio_stations() {
     Fresh();
     const std::vector<RadioStation> before = Radio_Stations();
@@ -1352,6 +1385,7 @@ int main(int argc, char**) {
         {"Survives_requests_that_make_no_sense", Survives_requests_that_make_no_sense},
         {"Needs_the_pin", Needs_the_pin},
         {"Manages_radio_stations", Manages_radio_stations},
+        {"Keeps_the_calendar_link_secret", Keeps_the_calendar_link_secret},
         {"Turns_on_and_off", Turns_on_and_off},  // Before the next one, which needs the service started
         {"Tells_progress_and_the_library", Tells_progress_and_the_library},
         {"The_hotspot_ends_with_uploads", The_hotspot_ends_with_uploads},

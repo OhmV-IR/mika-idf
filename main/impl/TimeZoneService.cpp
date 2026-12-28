@@ -187,6 +187,10 @@ static int64_t Read_Change(const char*& at, int year) {
     return std::chrono::duration_cast<std::chrono::seconds>(date.time_since_epoch()).count() + time;
 }
 
+bool TimeZone_Knows(const std::string& name) {
+    return Find(name) != nullptr;
+}
+
 int32_t TimeZone_SecondsAhead(const std::string& name, time_t utc) {
     const TimeZoneName* const zone = Find(name);
     if (zone == nullptr) {

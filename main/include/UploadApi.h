@@ -20,6 +20,13 @@
  *   /api/stations-save  the new list  {}, one line per station: name, a tab, address. New addresses must have passed
  *                                     the test
  *
+ * And for the calendar, see CalendarService.h. Its link is secret: it can be sent, but never comes back.
+ *
+ *   /api/calendar         (nothing)  {"state": "none", "reading", "read", "no-wifi", "bad-link" or "no-answer",
+ *                                    "server": such as "calendar.google.com", "minutes": since it was read}
+ *   /api/calendar-save    link       {}, after which the page asks for the state
+ *   /api/calendar-remove  (nothing)  {}
+ *
  * Call everything from one task at a time. Uses only standard C++, so tests/ can run it on a PC.
  */
 #pragma once

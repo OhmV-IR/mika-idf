@@ -23,6 +23,7 @@ static const ui_menu_entry_t ENTRIES[] = {
     {"Relax", "RelaxEntry", &ui_img_menu_relax, &ui_RelaxStartScreen},
     {"Colours", "ColoursEntry", &ui_img_menu_colours, &ui_ColorPickerScreen},
     {"Weather", "WeatherEntry", &ui_img_menu_weather, &ui_WeatherScreen},
+    {"Calendar", "CalendarEntry", &ui_img_menu_calendar, &ui_CalendarScreen},
 };
 #define ENTRY_COUNT ((int)(sizeof(ENTRIES) / sizeof(ENTRIES[0])))
 _Static_assert(sizeof(ENTRIES) / sizeof(ENTRIES[0]) <= PER_PAGE * PAGES, "Another page is needed");

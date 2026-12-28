@@ -321,6 +321,49 @@ int ui_event_city_count(void);
 bool ui_event_city(int i, ui_city_t * city);
 bool ui_event_city_choose(int i);
 
+/* ---- The next event of the calendar, for CalendarScreen and the clock. In ui_calendar.cpp ---- */
+typedef enum {
+    UI_CALENDAR_LOADING,
+    UI_CALENDAR_READY,
+    UI_CALENDAR_NOT_SET_UP,
+    UI_CALENDAR_NO_WIFI,
+    UI_CALENDAR_BAD_LINK,
+    UI_CALENDAR_NO_ANSWER,
+} ui_calendar_state_t;
+
+typedef enum {
+    UI_EVENT_NEXT,           /* The next one today */
+    UI_EVENT_NOW,            /* It has begun */
+    UI_EVENT_WHOLE_DAY,      /* Today, without a time */
+    UI_EVENT_NOTHING_TODAY,  /* No other is left today */
+} ui_event_show_t;
+
+typedef struct {
+    ui_calendar_state_t state;
+    /* The rest only if it is UI_CALENDAR_READY */
+    ui_event_show_t show;
+    bool hour_24;
+    char name[96];             /* Not with UI_EVENT_NOTHING_TODAY */
+    ui_date_time_t start, end; /* With UI_EVENT_NEXT and UI_EVENT_NOW, in local time */
+    uint32_t minutes;          /* Until it starts, or with UI_EVENT_NOW until it ends. At least 1 */
+    int more_whole_days;       /* With UI_EVENT_WHOLE_DAY, how many others today has */
+    /* After UI_EVENT_NOW the next one today, and with UI_EVENT_NOTHING_TODAY the next one at all */
+    bool has_then;
+    char then_name[96];
+    ui_date_time_t then;
+    bool then_whole_day;
+    int then_days;             /* From today. 1 is tomorrow */
+    int then_weekday;          /* 0 is Sunday */
+    int days_ahead;            /* How many days are known */
+    uint32_t age_minutes;
+    bool late;                 /* It should have been read again by now */
+    bool connected;            /* To the internet */
+} ui_calendar_t;
+
+/* What the calendar has now. The screen asks often, because the time goes on. */
+void ui_event_calendar_now(ui_calendar_t * calendar);
+void ui_event_calendar_watch(bool watching);  /* CalendarScreen opened or closed */
+
 /* Example: void ui_event_play_pause(lv_event_t * e); */
 
 #ifdef __cplusplus

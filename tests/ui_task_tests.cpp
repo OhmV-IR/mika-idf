@@ -77,6 +77,15 @@ void ui_init() { s_ui_made = true; }
 void ui_startup_done() { s_startups_done++; }
 void lv_refr_now(lv_disp_t*) { s_pictures += s_ui_made; }  // Only counts once there is something to draw
 void ui_ClockScreen_set_time(int, int) {}
+const ui_screen_t ui_ClockScreen = {"ClockScreen"};
+static bool s_clock_open;
+static int s_calendar_asked;
+static const char* s_event_shown;
+void ui_event_calendar_now(ui_calendar_t* calendar) {
+    s_calendar_asked++;
+    calendar->name = "Lecture";
+}
+void ui_ClockScreen_set_event(const ui_calendar_t* calendar) { s_event_shown = calendar->name; }
 
 static bool s_clock_24_hour, s_alarm_24_hour, s_repeat_24_hour, s_alarm_list_24_hour, s_clock_page_24_hour;
 static int s_zone_refreshes, s_clock_page_refreshes;
@@ -401,7 +410,7 @@ bool ui_is_open(const ui_screen_t* screen) {
            (screen == &ui_PlaylistsScreen && s_playlists_open) || (screen == &ui_WifiListScreen && s_list_open) ||
            (screen == &ui_ToDoScreen && s_todo_open) || (screen == &ui_Screensaver && s_screensaver) ||
            (screen == &ui_KeyboardScreen && s_keyboard) || (screen == &ui_UploadScreen && s_upload_open) ||
-           (screen == &ui_PhoneSetupScreen && s_setup_open) ||
+           (screen == &ui_PhoneSetupScreen && s_setup_open) || (screen == &ui_ClockScreen && s_clock_open) ||
            (screen == &ui_MessagesScreen && s_mails_open) || (s_mood_open != nullptr && screen == s_mood_open);
 }
 bool ui_LowBatteryScreen_open(int percent, bool shutting_down, void (*closed)()) {
@@ -1004,6 +1013,22 @@ static void Times_follow_the_12_or_24_hour_setting_and_the_minute() {
     CHECK(!s_clock_24_hour && !s_alarm_24_hour && !s_repeat_24_hour && !s_clock_page_24_hour);
 }
 
+// Reading it copies names, so nobody asks while no clock is there
+static void The_clock_shows_the_next_event() {
+    Events_Publish({EVENT_CLOCK, {}});
+    Ui_Loop();
+    CHECK(s_calendar_asked == 0 && s_event_shown == nullptr);
+    s_clock_open = true;
+    ui_event_opened();
+    Ui_Loop();
+    CHECK(s_calendar_asked >= 1 && std::string(s_event_shown) == "Lecture");  // At once, not a second later
+    const int before = s_calendar_asked;
+    Events_Publish({EVENT_CLOCK, {}});
+    Ui_Loop();
+    CHECK(s_calendar_asked == before + 1);
+    s_clock_open = false;
+}
+
 static void The_timer_screen_gets_the_last_custom_time() {
     ui_event_opened();
     CHECK(s_timer_custom == 15 * 60);
@@ -1552,6 +1577,7 @@ int main() {
     RUN(The_library_screen_hears_of_the_library_and_the_player);
     RUN(A_screen_that_opens_shows_the_present_values);
     RUN(Times_follow_the_12_or_24_hour_setting_and_the_minute);
+    RUN(The_clock_shows_the_next_event);
     RUN(The_timer_screen_gets_the_last_custom_time);
     RUN(The_to_do_screen_shows_the_list_and_its_changes);
     RUN(Messages_and_how_many_are_unread_are_shown);
