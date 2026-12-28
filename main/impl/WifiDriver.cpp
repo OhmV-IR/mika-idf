@@ -136,14 +136,14 @@ void WifiDriver_Disconnect() {
 
 // ---- The device's own network ----
 
-bool WifiDriver_StartHotspot(const WifiNetwork& network) {
+bool WifiDriver_StartHotspot(const WifiNetwork& network, uint8_t most_devices) {
     wifi_config_t config = {};
     config.ap.ssid_len = static_cast<uint8_t>(std::min(network.name.size(), sizeof(config.ap.ssid)));
     memcpy(config.ap.ssid, network.name.data(), config.ap.ssid_len);
     memcpy(config.ap.password, network.password.data(), std::min(network.password.size(), sizeof(config.ap.password)));
     config.ap.authmode = WIFI_AUTH_WPA2_PSK;
     config.ap.pmf_cfg.capable = true;
-    config.ap.max_connection = 2;  // A phone and a computer. Each takes memory
+    config.ap.max_connection = most_devices;  // Each takes memory
     // The part that joins networks stays on, so that going back changes nothing for it. ESP-IDF only takes the
     // configuration once the mode is set
     return Check(esp_wifi_set_mode(WIFI_MODE_APSTA), "turn the hotspot on") &&

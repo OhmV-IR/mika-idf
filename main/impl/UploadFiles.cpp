@@ -449,7 +449,7 @@ static bool Finish_Move(const PsramString& complete, const PsramString& destinat
 }
 
 // Writes what arrives into the file
-static UploadResult Fill(int file, uint64_t size, bool cover, UploadSource& source) {
+static UploadResult Fill(int file, uint64_t size, bool cover, WebSource& source) {
     PsramVector<uint8_t> chunk(UPLOAD_CHUNK);
     for (uint64_t written = 0; written < size;) {
         const size_t wanted = static_cast<size_t>(std::min<uint64_t>(chunk.size(), size - written));
@@ -473,7 +473,7 @@ static UploadResult Fill(int file, uint64_t size, bool cover, UploadSource& sour
     return UPLOAD_OK;
 }
 
-UploadResult UploadFiles_Receive(std::string_view folder, std::string_view name, uint64_t size, UploadSource& source) {
+UploadResult UploadFiles_Receive(std::string_view folder, std::string_view name, uint64_t size, WebSource& source) {
     PsramString path;
     UploadResult result = Check(folder, name, size, &path);
     if (result != UPLOAD_OK) {

@@ -80,6 +80,19 @@ extern const ui_screen_t ui_UploadScreen;
 void ui_UploadScreen_set(const ui_upload_t* upload);
 void ui_UploadScreen_stopped();
 
+enum ui_setup_state_t { UI_SETUP_STARTING, UI_SETUP_WAITING, UI_SETUP_PHONE, UI_SETUP_JOINING, UI_SETUP_FAILED };
+struct ui_setup_t {
+    ui_setup_state_t state;
+    ui_wifi_state_t failure;
+    const char* network;
+    const char* password;
+    const char* address;
+    const char* chosen;
+};
+extern const ui_screen_t ui_PhoneSetupScreen;
+void ui_PhoneSetupScreen_set(const ui_setup_t* setup);
+void ui_PhoneSetupScreen_ended(bool joined);
+
 extern const ui_screen_t ui_MessageDialog;
 void ui_init();
 void ui_startup_done();

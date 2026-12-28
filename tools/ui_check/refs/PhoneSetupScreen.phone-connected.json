@@ -1,0 +1,54 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Title",
+      "type": "text",
+      "box": [
+        60.0,
+        40.0,
+        240.0,
+        34.0
+      ]
+    },
+    {
+      "name": "Mascot",
+      "type": "rounded-rectangle",
+      "box": [
+        62.0,
+        88.0,
+        75.38,
+        166.5
+      ]
+    },
+    {
+      "name": "Message",
+      "type": "text",
+      "box": [
+        152.0,
+        122.0,
+        170.0,
+        81.0
+      ]
+    },
+    {
+      "name": "Address",
+      "type": "text",
+      "box": [
+        40.0,
+        268.0,
+        280.0,
+        20.0
+      ]
+    }
+  ]
+}

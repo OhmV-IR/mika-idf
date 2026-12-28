@@ -1,0 +1,74 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Title",
+      "type": "text",
+      "box": [
+        50.0,
+        72.0,
+        260.0,
+        34.0
+      ]
+    },
+    {
+      "name": "Mascot",
+      "type": "rounded-rectangle",
+      "box": [
+        72.0,
+        105.0,
+        90.0,
+        101.25
+      ]
+    },
+    {
+      "name": "WifiSymbol",
+      "type": "instance",
+      "box": [
+        188.0,
+        102.0,
+        108.0,
+        108.0
+      ]
+    },
+    {
+      "name": "FailedMark",
+      "type": "frame",
+      "box": [
+        262.0,
+        158.0,
+        36.0,
+        36.0
+      ]
+    },
+    {
+      "name": "NetworkName",
+      "type": "text",
+      "box": [
+        40.0,
+        206.0,
+        280.0,
+        27.0
+      ]
+    },
+    {
+      "name": "Message",
+      "type": "text",
+      "box": [
+        40.0,
+        234.0,
+        280.0,
+        27.0
+      ]
+    }
+  ]
+}

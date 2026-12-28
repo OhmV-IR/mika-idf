@@ -1,0 +1,54 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Title",
+      "type": "text",
+      "box": [
+        80.0,
+        24.0,
+        200.0,
+        27.0
+      ]
+    },
+    {
+      "name": "QrCode",
+      "type": "frame",
+      "box": [
+        95.0,
+        55.0,
+        169.0,
+        169.0
+      ]
+    },
+    {
+      "name": "NetworkName",
+      "type": "text",
+      "box": [
+        40.0,
+        232.0,
+        280.0,
+        23.0
+      ]
+    },
+    {
+      "name": "NetworkPassword",
+      "type": "text",
+      "box": [
+        40.0,
+        257.0,
+        280.0,
+        20.0
+      ]
+    }
+  ]
+}

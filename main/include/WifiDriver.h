@@ -18,7 +18,8 @@ bool WifiDriver_Connect(const WifiNetwork& network);
 void WifiDriver_Disconnect();  // Leads to UNLINKED
 
 // Makes a network of the device's own, with a password. If it returns false, a part of it may be there, so stop it.
-bool WifiDriver_StartHotspot(const WifiNetwork& network);
+// Other networks can be found and joined meanwhile, and then it moves to the channel of the one that is joined.
+bool WifiDriver_StartHotspot(const WifiNetwork& network, uint8_t most_devices);
 bool WifiDriver_StopHotspot();  // Also if it is not there. False if it may still be
 
 // Leads to CHECKED with this number, unless a newer check replaces it. Can take a minute.

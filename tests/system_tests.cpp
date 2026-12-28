@@ -262,7 +262,7 @@ void WifiDriver_Disconnect() {
     s_radio.next = NOWHERE;
     Report(WifiWork::UNLINKED, 8);
 }
-bool WifiDriver_StartHotspot(const WifiNetwork&) { return true; }
+bool WifiDriver_StartHotspot(const WifiNetwork&, uint8_t) { return true; }
 bool WifiDriver_StopHotspot() { return true; }
 void WifiDriver_CheckInternet(uint32_t check) {
     std::lock_guard<std::mutex> lock(s_radio.mutex);
@@ -674,6 +674,17 @@ static void The_upload_screen_turns_uploads_on_and_off() {
     CHECK(s_upload_asked == "on;off;");
 }
 
+// The same for the setup from a phone, see setup_tests.cpp
+static std::string s_setup_asked;
+void Setup_TurnOn() { s_setup_asked += "on;"; }
+void Setup_TurnOff() { s_setup_asked += "off;"; }
+
+static void The_phone_setup_screen_turns_it_on_and_off() {
+    ui_event_setup_on();
+    ui_event_setup_off();
+    CHECK(s_setup_asked == "on;off;");
+}
+
 static void Screens_change_the_to_do_list() {
     ui_event_todo_add("Walk Benji");
     ui_event_todo_edit(3, "");
@@ -915,6 +926,7 @@ int main(int argc, char** argv) {
     RUN(Screens_show_and_steer_the_timer);
     RUN(Screens_start_the_sleep_timer);
     RUN(The_upload_screen_turns_uploads_on_and_off);
+    RUN(The_phone_setup_screen_turns_it_on_and_off);
     RUN(Not_today_and_the_faces_reach_the_mood_service);
     RUN(Screens_change_the_messages);
     RUN(Screens_change_the_colours);
