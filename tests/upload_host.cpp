@@ -147,7 +147,7 @@ TagsResult UploadCard_CheckSong(const char* path, uint32_t size, AudioFormat for
 
 namespace {
 
-struct Body : UploadSource {
+struct Body : WebSource {
     Socket socket = 0;
     std::string start;  // What came along with the headers
     uint64_t left = 0;
@@ -260,7 +260,7 @@ static void Serve(Socket socket) {
     body.left = std::strtoull(Header(headers, "Content-Length").c_str(), nullptr, 10);
     body.upload = path == "/api/upload";
     const std::string pin = Header(headers, "X-Pin");
-    const UploadReply reply = UploadApi_Handle({path, pin.empty() ? nullptr : pin.c_str(), body.left, &body});
+    const WebReply reply = UploadApi_Handle({path, pin.empty() ? nullptr : pin.c_str(), body.left, &body});
     printf("%s -> %d%s\n", path.c_str(), reply.status, reply.close ? ", closed" : "");
     if (body.drop_at == 0) {
         Send(socket, reply.status, "application/json", std::string_view(reply.body.data(), reply.body.size()));

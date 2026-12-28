@@ -77,6 +77,8 @@ void ui_event_timer_resume(void);
 void ui_event_timer_cancel(void);
 void ui_event_upload_on(void);
 void ui_event_upload_off(void);
+void ui_event_setup_on(void);
+void ui_event_setup_off(void);
 
 void ui_event_mood_skip(void);
 typedef enum { UI_MOOD_NONE, UI_MOOD_SAD, UI_MOOD_NEUTRAL, UI_MOOD_HAPPY } ui_mood_t;

@@ -261,6 +261,26 @@ and `MALLOC_CAP_SPIRAM`.
 - **Limits:** 2.4 GHz only (iPhone hotspots need "Maximize Compatibility"). No hotel-style login pages or company
   networks that need a username. Typing on a 1.85" keyboard needs an early usability test.
 
+### Wi-Fi setup from a phone
+
+- "Use phone", the first row of `WifiListScreen`, opens `PhoneSetupScreen`. The device makes its own network and shows a
+  QR code for it. A phone that scans the code joins, and the page to choose a network and type its password opens by
+  itself. No app is needed. If the page does not open, the screen shows the address to type.
+- The page opens by itself because the device answers every name that the phone looks up with its own address, and sends
+  every other page to its own. Phones look for such a page when they join a network.
+- The device's network stays on while the device joins the chosen one, so the page can tell that a password was wrong and
+  ask again. It ends once the network let the device in, when the screen closes, and after 5 minutes without use. The
+  internet is checked after that, as for any network. While it is on, the device is on no other network.
+- **Who can see the password:** the page is plain HTTP, because browsers trust no certificate that the device could have.
+  The radio between the phone and the device is encrypted (WPA2) with a password that is new each time and only on the
+  screen, and one phone can join. So the password can only be read by somebody who saw the screen and also recorded the
+  radio nearby at that moment. The page never shows a saved password or which networks are saved.
+- `main/include/SetupService.h` is for screens. `setup on` in the test commands does the same without the screen.
+- To try the page on a PC, with pretended networks: see `tests/setup_host.cpp`.
+- **Limits:** the device and the phone share one channel, so the phone may lose the device's network for a moment while it
+  joins a network on another channel. The page waits for it, and says to look at the screen if it does not come back.
+  A network whose name is not UTF-8 text can only be joined on the device.
+
 ### Clock
 
 - Syncs with `pool.ntp.org` after connecting and then every hour, and stores UTC in the RTC chip, which sets the system
@@ -532,7 +552,7 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 | Calendar | Needs access to an online calendar. A private calendar link is far simpler than an account sign-in |
 | Spotify, AirPlay | See below |
 | Phone app over Bluetooth LE | A separate app project. Remote control only; files stay on Wi-Fi, because Bluetooth LE takes 1 to 2 minutes per song |
-| Wi-Fi setup by QR code | Uses Espressif's ready-made phone apps |
+| Wi-Fi setup from a phone | A page in the phone's browser, no app: see "Wi-Fi setup from a phone" above |
 | Wireless firmware updates | **Low priority.** The flash layout already has two update slots |
 
 ### Mood

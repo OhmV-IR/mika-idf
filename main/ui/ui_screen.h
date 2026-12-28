@@ -63,6 +63,9 @@ void ui_replace(const ui_screen_t * screen);
  * makes, which can come while a finger rests on the glass. Does nothing while RingingScreen covers what changes. */
 void ui_ignore_touch(void);
 
+/* The same, also on RingingScreen. Use this and not lv_indev_wait_release, which leaves a list scrolling. */
+void ui_drop_touch(void);
+
 /* Going back no longer leads to this screen, if it was open before the present one. For the steps of something that is
  * finished, such as a question that was answered. */
 void ui_forget(const ui_screen_t * screen);

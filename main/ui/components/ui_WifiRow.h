@@ -30,6 +30,9 @@ typedef struct {
 /* Adds an empty row to a list of ui_SettingsList.h. tapped gets LV_EVENT_CLICKED. */
 lv_obj_t * ui_WifiRow_create(lv_obj_t * list, lv_event_cb_t tapped, void * user_data);
 
+/* A row that is no network: "Use phone", to set up Wi-Fi from a phone. Figma: UsePhoneRow 58793:1168 */
+lv_obj_t * ui_WifiRow_create_phone(lv_obj_t * list, lv_event_cb_t tapped);
+
 /* Shows a network in a row, which may have shown another. network is kept, not copied: the row draws from it, so call
  * this again when it changes. forget gets LV_EVENT_CLICKED with user_data when the bin is
  * tapped, which takes touches in the last 56 x 56 px of the row. */

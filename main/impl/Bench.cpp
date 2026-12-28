@@ -26,6 +26,7 @@
 #include "Settings.h"
 #include "TimeZoneService.h"
 #include "Touch_CST816.h"
+#include "SetupService.h"
 #include "UploadService.h"
 #include "UsbCommands.h"
 #include "WeatherService.h"
@@ -397,6 +398,21 @@ static BenchAnswer Upload(const BenchWords& words) {
                                info.pin.empty() ? "-" : info.pin.c_str(), info.address.empty() ? "-" : info.address.c_str())};
 }
 
+// setup on, setup off, or setup: how it is. The password is only good until the setup is turned off
+static BenchAnswer Setup(const BenchWords& words) {
+    static const char* const STATE[] = {"off", "starting", "waiting", "phone", "joining", "failed", "joined", "broken"};
+    if (words.size() == 2 && words[1] == "on") {
+        Setup_TurnOn();
+    } else if (words.size() == 2 && words[1] == "off") {
+        Setup_TurnOff();
+    } else if (words.size() != 1) {
+        return {false, "setup, setup on, or setup off"};
+    }
+    const SetupInfo info = Setup_Info();
+    return {true, Bench_Format("state=%s network=%s password=%s address=%s", STATE[info.status.state], info.network.c_str(),
+                               info.password.c_str(), info.address.c_str())};
+}
+
 // ---- The radio ----
 
 static const char* const RADIO[] = {"stopped", "connecting", "playing", "failed"};  // By RadioState
@@ -572,6 +588,7 @@ static struct {
     {"timer", 1, 1, Timer},            // timer <seconds>: starts the timer. timer 0: cancels it
     {"sleep", 1, 1, Sleep},            // sleep <seconds>: starts a timer that stops the music. sleep song: after the song
     {"alarm", 2, 2, Alarm_Command},    // alarm <hour> <minute>: rings once
+    {"setup", 0, 1, Setup},            // setup on, setup off, or setup: how it is, with the password
     {"upload", 0, 1, Upload},          // upload on, upload off, or upload: how it is, with the PIN and the address
     {"radio", 0, 0, Radio},            // What the radio does, and how many stations there are
     {"crash", 0, 0, Crash},

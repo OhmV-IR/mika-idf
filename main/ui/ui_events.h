@@ -163,6 +163,10 @@ void ui_event_timer_cancel(void);  /* Also forgets one that finished */
 void ui_event_upload_on(void);
 void ui_event_upload_off(void);
 
+/* PhoneSetupScreen opens and closes: turn the setup of Wi-Fi from a phone on and off. Off also stops joining. */
+void ui_event_setup_on(void);
+void ui_event_setup_off(void);
+
 /* MessagesScreen and MessagesSettingsScreen. The first is for when the user sees messages that were unread. The bedtime is
  * in minutes since midnight. clear_moods asks the user, and erases every mood after a yes. It is in UiTask.cpp. */
 void ui_event_messages_read(void);

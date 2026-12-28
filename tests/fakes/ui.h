@@ -17,8 +17,6 @@ struct lv_indev_t {
     lv_indev_drv_t* driver;
 };
 lv_indev_t* lv_indev_get_next(lv_indev_t* indev);
-lv_indev_t* lv_indev_get_act();
-void lv_indev_wait_release(lv_indev_t* indev);
 
 struct ui_screen_t {
     const char* name;
@@ -82,6 +80,19 @@ extern const ui_screen_t ui_UploadScreen;
 void ui_UploadScreen_set(const ui_upload_t* upload);
 void ui_UploadScreen_stopped();
 
+enum ui_setup_state_t { UI_SETUP_STARTING, UI_SETUP_WAITING, UI_SETUP_PHONE, UI_SETUP_JOINING, UI_SETUP_FAILED };
+struct ui_setup_t {
+    ui_setup_state_t state;
+    ui_wifi_state_t failure;
+    const char* network;
+    const char* password;
+    const char* address;
+    const char* chosen;
+};
+extern const ui_screen_t ui_PhoneSetupScreen;
+void ui_PhoneSetupScreen_set(const ui_setup_t* setup);
+void ui_PhoneSetupScreen_ended(bool joined);
+
 extern const ui_screen_t ui_MessageDialog;
 void ui_init();
 void ui_startup_done();
@@ -143,6 +154,7 @@ void ui_StorageScreen_set(const ui_storage_t* storage);
 void ui_MessageDialog_open(const ui_message_t* message);
 void ui_MessageDialog_set_light(ui_light_t light);
 void ui_MessageDialog_ignore_finger();
+void ui_drop_touch();
 
 extern const ui_screen_t ui_KeyboardScreen;
 extern const ui_screen_t ui_Screensaver;

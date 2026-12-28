@@ -168,7 +168,7 @@ static bool Start_Session(uint32_t session) {
 
 static void Stop_Session() {
     UploadServer_Stop();
-    Wifi_CloseHotspot();  // After the server, whose last answers may still be on their way
+    Wifi_CloseHotspot(HOTSPOT_NAME);  // After the server, whose last answers may still be on their way
     printf("Upload: off\n");
 }
 

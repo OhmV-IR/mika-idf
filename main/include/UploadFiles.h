@@ -19,6 +19,7 @@
 
 #include "LibraryFiles.h"
 #include "PsramAllocator.h"
+#include "WebRequest.h"
 
 constexpr uint64_t UPLOAD_RESERVE = 1024 * 1024;  // Left free on the card, for the library's saved list
 constexpr size_t UPLOAD_CHUNK = 16 * 1024;        // Written this much at a time, from PSRAM
@@ -40,17 +41,6 @@ enum UploadResult : uint8_t {
     UPLOAD_FAILED,        // The card could not be read or written
 };
 
-// Where the bytes of an uploaded file come from.
-class UploadSource {
-    public:
-        // Waits for up to `length` bytes and returns how many came. 0 if the connection was lost, -1 to stop.
-        virtual int Read(uint8_t* data, size_t length) = 0;
-        virtual void Trusted() {}  // Called once the request is known to have the right PIN
-
-    protected:
-        ~UploadSource() = default;
-};
-
 // The folders, music files and cover pictures in a folder such as "/" or "/Jazz", in no particular order.
 UploadResult UploadFiles_List(std::string_view folder, PsramVector<LibraryEntry>* entries);
 
@@ -68,7 +58,7 @@ UploadResult UploadFiles_Remove(std::string_view path, uint32_t* removed, uint32
 UploadResult UploadFiles_Check(std::string_view folder, std::string_view name, uint64_t size);
 
 // Adds a file of `size` bytes. Unless the result is UPLOAD_OK, nothing is added and nothing else is changed.
-UploadResult UploadFiles_Receive(std::string_view folder, std::string_view name, uint64_t size, UploadSource& source);
+UploadResult UploadFiles_Receive(std::string_view folder, std::string_view name, uint64_t size, WebSource& source);
 
 // Sees to what uploads left behind that were cut off by the power: what was still arriving is deleted, and a file that
 // was complete is moved into its folder. True if one was. Not while a file is being received.

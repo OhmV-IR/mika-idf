@@ -13,6 +13,7 @@
 #include "RadioService.h"
 #include "Settings.h"
 #include "TodoService.h"
+#include "SetupService.h"
 #include "UploadService.h"
 #include "WifiService.h"
 
@@ -109,6 +110,14 @@ void ui_event_upload_on(void) {
 
 void ui_event_upload_off(void) {
     Upload_TurnOff();
+}
+
+void ui_event_setup_on(void) {
+    Setup_TurnOn();
+}
+
+void ui_event_setup_off(void) {
+    Setup_TurnOff();
 }
 
 void ui_event_todo_add(const char* text) {

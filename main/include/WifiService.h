@@ -57,7 +57,14 @@ void Wifi_ForgetAll();
 // apart from what the user joins, which ends it until that fails. Afterwards the device looks for the saved networks again.
 // The password needs 8 to 63 characters. For the upload service only, so that whatever ends uploads also ends this.
 void Wifi_OfferHotspot(const std::string& name, const std::string& password);
-void Wifi_CloseHotspot();
+
+// For the setup service only: makes a network of the device's own at once, and leaves any other. Only one phone can join
+// it. It stays while a network is joined and after that failed, so that the phone can try again. EVENT_WIFI tells with
+// `joined` that it worked, and then it ends by itself within seconds.
+void Wifi_OpenSetup(const std::string& name, const std::string& password);
+
+// Ends the one with this name, unless something else has made another since. After Wifi_OpenSetup, this also stops joining.
+void Wifi_CloseHotspot(const std::string& name);
 
 // The results arrive as EVENT_WIFI_LIST with `scanning` false. If the scan fails, the previous results stay.
 void Wifi_Scan();

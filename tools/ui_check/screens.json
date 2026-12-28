@@ -246,7 +246,7 @@
       "list": {
         "ignore": [],
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
-        "nodeId": "58730:468"
+        "nodeId": "58790:1118"
       },
       "scanning": {
         "ignore": [],
@@ -756,6 +756,28 @@
         "ignore": [],
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58788:1293"
+      }
+    },
+    "PhoneSetupScreen": {
+      "waiting": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58790:1206"
+      },
+      "phone-connected": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58790:1215"
+      },
+      "joining": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58790:1229"
+      },
+      "failed": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58790:1241"
       }
     }
   }
