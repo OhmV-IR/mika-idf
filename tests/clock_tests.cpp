@@ -6,6 +6,7 @@
 #include "RTC_PCF85063.h"
 #include "Services.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -253,6 +254,7 @@ static EventInbox s_inbox("test", {EVENT_CLOCK, EVENT_CLOCK_CHANGE});
 
 struct SeenChange : ClockChange {
     time_t told = 0;  // The local time in the EVENT_CLOCK that came with it, as At() gives it
+    steady_clock::time_point arrived = {};
 };
 
 struct Seen {
@@ -264,7 +266,7 @@ struct Seen {
             const struct tm& t = event.clock;
             clock.push_back(At(t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec));
         } else {
-            changes.push_back({event.clock_change, clock.empty() ? 0 : clock.back()});
+            changes.push_back({event.clock_change, clock.empty() ? 0 : clock.back(), steady_clock::now()});
         }
     }
 };
@@ -445,6 +447,25 @@ static void Setting_it_by_hand_is_a_jump() {
     CHECK(synced.changes.size() == 1 && Is(synced.changes[0], true, true, false));
 }
 
+// When the clock task is not writing the chip. The PC may be busy, so once out of five times is enough
+static void A_jump_does_not_wait_for_the_next_second() {
+    auto fastest = steady_clock::duration::max();
+    for (int i = 0; i < 5 && fastest > 500ms; i++) {
+        Watch(2500ms);  // The time of before is in the chip then
+        const auto end = steady_clock::now() + 5s;
+        while (Watch(5ms).clock.empty() && steady_clock::now() < end) {
+        }
+        const auto start = steady_clock::now();  // Just after a second began, so the next one is far away
+        CHECK(Clock_Set(At(2027, 7, 8, 12, i)));
+        const Seen seen = Watch_Changes(1);
+        CHECK(seen.changes.size() == 1 && seen.changes[0].jumped);
+        if (!seen.changes.empty()) {
+            fastest = std::min(fastest, seen.changes[0].arrived - start);
+        }
+    }
+    CHECK(fastest <= 500ms);
+}
+
 static void The_minute_and_the_day_change() {
     CHECK(Clock_Set(At(2027, 7, 8, 9, 59, 58)));
     Seen seen = Watch_Changes(2);
@@ -578,6 +599,7 @@ int main(int argc, char** argv) {
         RUN(The_chip_gets_the_time_once_it_answers);
         RUN(Small_errors_are_corrected_gradually);
         RUN(Setting_it_by_hand_is_a_jump);
+        RUN(A_jump_does_not_wait_for_the_next_second);
         RUN(The_minute_and_the_day_change);
         RUN(The_day_is_that_of_the_zone);
         RUN(A_time_set_with_no_zone_waits_for_one);
