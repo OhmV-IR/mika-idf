@@ -175,8 +175,6 @@ void Lvgl_Touchpad_Read(lv_indev_drv_t*, lv_indev_data_t* data) {
     data->state = s_pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
 lv_indev_t* lv_indev_get_next(lv_indev_t* indev) { return indev == nullptr ? &s_indev : nullptr; }
-lv_indev_t* lv_indev_get_act() { return &s_indev; }
-void lv_indev_wait_release(lv_indev_t* indev) { s_waits_for_release += indev == &s_indev; }
 
 // The to-do list and its screen
 static std::vector<Todo> s_todos;
@@ -405,6 +403,7 @@ void ui_MessageDialog_open(const ui_message_t* message) {
 }
 void ui_MessageDialog_set_light(ui_light_t light) { s_light = light; }
 void ui_MessageDialog_ignore_finger() { s_ignored++; }
+void ui_drop_touch() { s_waits_for_release++; }
 void Lvgl_Loop() { s_light_in_lvgl = s_light; }
 
 static void Close(bool confirmed) {
