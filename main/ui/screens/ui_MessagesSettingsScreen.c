@@ -84,8 +84,8 @@ static void create(lv_obj_t * screen)
 #ifdef UI_SIM
     UI_NAME(list, NULL);  /* This frame has no layer for the list, unlike those of the other pages */
 #endif
-    s_messages_row = ui_SettingsList_add_switch(list, "Messages", on_messages, NULL);
-    s_mood_row = ui_SettingsList_add_switch(list, "Ask my mood", on_mood, NULL);
+    s_messages_row = ui_SettingsList_add_switch(list, NULL, "Messages", on_messages, NULL);
+    s_mood_row = ui_SettingsList_add_switch(list, NULL, "Ask my mood", on_mood, NULL);
     s_bedtime_row = ui_SettingsList_add_open(list, NULL, "Bedtime", "", on_bedtime, NULL);
     lv_obj_t * clear_moods = ui_SettingsList_add_open(list, NULL, "Clear moods", NULL, on_clear_moods, NULL);
     UI_NAME(s_messages_row, "MessagesRow");

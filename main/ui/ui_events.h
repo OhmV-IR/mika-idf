@@ -33,6 +33,31 @@ bool ui_event_wifi_join_saved(const char * name);
  * In UiTask.cpp. */
 void ui_event_wifi_forget(const char * name, bool password);
 
+/* ---- Bluetooth headphones, for BluetoothDevicesScreen, BluetoothAddScreen and BluetoothStatusScreen ----
+ * In HeadphonesList.cpp. What comes of it is shown with ui_BluetoothDevicesScreen_set, ui_BluetoothAddScreen_set and
+ * ui_BluetoothStatusScreen_set. */
+typedef struct {
+    uint8_t address[6];  /* Tells them apart */
+    char name[33];
+    bool paired;
+    bool connecting, connected;  /* Not both */
+    int8_t battery;              /* In percent. -1 while it is unknown */
+} ui_headphones_t;
+
+void ui_event_set_bluetooth(bool on);  /* In ui_events.cpp */
+
+/* Looks for headphones for about 30 seconds, or stops that. */
+void ui_event_headphones_scan(bool on);
+
+/* Before ui_open(&ui_BluetoothStatusScreen), which then shows how it goes. Pairs with them first if needed. Does nothing
+ * more if they are connected already. Retry is for the same ones again, and disconnect also ends a try to connect. */
+void ui_event_headphones_connect(const ui_headphones_t * headphones);
+void ui_event_headphones_retry(void);
+void ui_event_headphones_disconnect(void);
+
+/* Asks the user if these should be forgotten, and does so after a yes. */
+void ui_event_headphones_forget(const ui_headphones_t * headphones);
+
 /* The buttons of RingingScreen. In UiTask.cpp. Stop ends all that rings. Snooze has ringing alarms come back later, and
  * stops a ringing timer. */
 void ui_event_ringing_stop(void);

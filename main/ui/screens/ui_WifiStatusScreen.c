@@ -163,44 +163,12 @@ static void on_timer(lv_timer_t * timer)
     }
 }
 
-static lv_obj_t * add_text(lv_obj_t * parent, lv_style_t * style, lv_coord_t x, lv_coord_t y, lv_coord_t width,
-                           const lv_font_t * font)
-{
-    lv_obj_t * label = lv_label_create(parent);
-    lv_obj_add_style(label, style, 0);
-    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
-    lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
-    lv_obj_set_pos(label, x, y);
-    lv_obj_set_size(label, width, font->line_height);
-    return label;
-}
-
-static lv_obj_t * add_button(lv_obj_t * screen, lv_coord_t x, const char * text, lv_color_t color, lv_event_cb_t clicked)
-{
-    lv_obj_t * button = lv_obj_create(screen);
-    lv_obj_remove_style_all(button);
-    lv_obj_clear_flag(button, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_bg_color(button, color, 0);
-    lv_obj_set_style_bg_color(button, ui_colors.accent, LV_STATE_PRESSED);
-    lv_obj_set_style_bg_opa(button, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(button, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_pos(button, x, 252);
-    lv_obj_set_size(button, 122, 48);
-    lv_obj_add_event_cb(button, clicked, LV_EVENT_CLICKED, NULL);
-
-    lv_obj_t * label = lv_label_create(button);
-    lv_obj_add_style(label, &ui_style_text_key, 0);
-    lv_label_set_text_static(label, text);
-    lv_obj_center(label);
-    return button;
-}
-
 static void create(lv_obj_t * screen)
 {
     UI_NAME(screen, "Background");
 
     /* Figma 58730:540, 58730:552, 58730:561 */
-    s_title = add_text(screen, &ui_style_text_title, 60, 40, 240, &ui_font_mogra_28);
+    s_title = ui_add_line(screen, &ui_style_text_title, &ui_font_mogra_28, 60, 40, 240);
     UI_NAME(s_title, "Title");
 
     /* Figma 58730:541, 58730:553, 58730:562 */
@@ -220,17 +188,16 @@ static void create(lv_obj_t * screen)
     lv_obj_set_pos(s_mark, 262, 130);
 
     /* Figma 58730:547, 58730:558, 58730:569 */
-    s_network = add_text(screen, &ui_style_text_body, 40, 196, 280, &ui_font_mogra_23);
+    s_network = ui_add_line(screen, &ui_style_text_body, &ui_font_mogra_23, 40, 196, 280);
     lv_obj_add_style(s_network, &ui_style_text_black, 0);
     UI_NAME(s_network, "NetworkName");
 
     /* Figma 58730:570 */
-    s_message = add_text(screen, &ui_style_text_body, 40, 206, 280, &ui_font_mogra_23);
+    s_message = ui_add_line(screen, &ui_style_text_body, &ui_font_mogra_23, 40, 206, 280);
 
     /* Figma 58730:548, 58730:571 and 58730:573 */
-    s_cancel = add_button(screen, 119, "Cancel", ui_colors.accent_soft, on_cancel);
-    s_retry = add_button(screen, 186, "Retry", ui_colors.text_blue, on_retry);
-    lv_obj_set_style_text_color(lv_obj_get_child(s_retry, 0), ui_colors.background, 0);
+    s_cancel = ui_add_button(screen, "Cancel", 119, 252, 122, false, on_cancel);
+    s_retry = ui_add_button(screen, "Retry", 186, 252, 122, true, on_retry);
 
     s_since = lv_tick_get();
     s_retried = s_since - TOO_EARLY_MS;

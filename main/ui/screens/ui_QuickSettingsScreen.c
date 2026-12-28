@@ -1,7 +1,8 @@
 /**
  * Quick settings: the pop-up that a swipe down opens. It has the volume with mute, the brightness and a Wi-Fi shortcut.
- * A swipe up closes it, and so does a tap beside the controls. The space above the two top icons is left free for
- * Bluetooth and charging status.
+ * On a device with a Bluetooth chip also one for Bluetooth, and everything else is a little higher to make room. While
+ * headphones are connected, the volume is theirs, and has their icon.
+ * A swipe up closes it, and so does a tap beside the controls.
  */
 #include "../ui.h"
 
@@ -14,21 +15,32 @@
 #define HANDLE_HEIGHT 5
 #define BAR_GAP       4   /* Between the handle and the two bars */
 
-#define WIFI_PULSE_MS 600
+#define PULSE_MS      600
+
+/* With Bluetooth, see place() */
+#define RAISED        12  /* So much higher are the sliders and the icons above and below them */
+#define LOWERED       11  /* So much lower are the two shortcuts */
+#define ASIDE         28  /* So far are they from the middle */
 
 /* A tap outside this, which holds all the controls, closes the pop-up. One inside that misses them does nothing */
 #define CONTROLS_LEFT   70
 #define CONTROLS_RIGHT  290
-#define CONTROLS_TOP    45
-#define CONTROLS_BOTTOM 340
+#define CONTROLS_TOP    33
+#define CONTROLS_BOTTOM 350
 
 /* Valid only while the screen is open */
 static lv_obj_t * s_volume;
+static lv_obj_t * s_volume_icon;
 static lv_obj_t * s_brightness;
+static lv_obj_t * s_bright_icon;
 static lv_obj_t * s_mute;
-static lv_obj_t * s_wifi_icon;
+static lv_obj_t * s_dim_icon;
+static lv_obj_t * s_wifi_button, * s_wifi_icon;
+static lv_obj_t * s_bluetooth_button, * s_bluetooth_icon;  /* NULL without a chip */
 static ui_wifi_t s_wifi;
 static int s_volume_limit;  /* The volume slider stops here */
+
+static ui_quick_bluetooth_t s_bluetooth = UI_QUICK_BLUETOOTH_NONE;  /* Kept while the screen is closed */
 
 static void draw_bar(lv_draw_ctx_t * ctx, lv_color_t color, lv_coord_t radius,
                      lv_coord_t x1, lv_coord_t y1, lv_coord_t x2, lv_coord_t y2)
@@ -146,10 +158,19 @@ static void on_wifi(lv_event_t * e)
     ui_open(&ui_WifiListScreen);
 }
 
-/* The red cross on the Wi-Fi symbol, as WifiStatusScreen marks a failure */
-static void draw_wifi_mark(lv_event_t * e)
+static void on_bluetooth(lv_event_t * e)
 {
-    if(s_wifi != UI_QUICK_WIFI_NO_INTERNET && s_wifi != UI_QUICK_WIFI_FAILED) return;
+    LV_UNUSED(e);
+    ui_open(&ui_BluetoothDevicesScreen);
+}
+
+/* The red cross on a symbol, as WifiStatusScreen marks a failure */
+static void draw_mark(lv_event_t * e)
+{
+    const bool failed = lv_event_get_target(e) == s_wifi_icon
+                        ? s_wifi == UI_QUICK_WIFI_NO_INTERNET || s_wifi == UI_QUICK_WIFI_FAILED
+                        : s_bluetooth == UI_QUICK_BLUETOOTH_FAILED;
+    if(!failed) return;
     lv_draw_ctx_t * ctx = lv_event_get_draw_ctx(e);
     lv_area_t a;
     lv_obj_get_coords(lv_event_get_target(e), &a);
@@ -170,26 +191,93 @@ static void set_icon_opa(void * icon, int32_t opa)
     lv_obj_set_style_img_opa(icon, (lv_opa_t)opa, 0);
 }
 
-static void show_wifi(ui_wifi_t wifi)
+/* A symbol that is pale while what it stands for is off, and fades in and out while it connects */
+static void show_symbol(lv_obj_t * icon, bool pale, bool connecting)
 {
-    s_wifi = wifi;
-    const bool pale = wifi == UI_QUICK_WIFI_DISCONNECTED || wifi == UI_QUICK_WIFI_FAILED;
-    lv_obj_set_style_img_recolor(s_wifi_icon, pale ? ui_colors.accent : ui_colors.icon, 0);
-
-    lv_anim_del(s_wifi_icon, set_icon_opa);
-    set_icon_opa(s_wifi_icon, LV_OPA_COVER);
-    if(wifi == UI_QUICK_WIFI_CONNECTING) {
+    lv_obj_set_style_img_recolor(icon, pale ? ui_colors.accent : ui_colors.icon, 0);
+    lv_anim_del(icon, set_icon_opa);
+    set_icon_opa(icon, LV_OPA_COVER);
+    if(connecting) {
         lv_anim_t a;
         lv_anim_init(&a);
-        lv_anim_set_var(&a, s_wifi_icon);
+        lv_anim_set_var(&a, icon);
         lv_anim_set_exec_cb(&a, set_icon_opa);
         lv_anim_set_values(&a, LV_OPA_COVER, LV_OPA_20);
-        lv_anim_set_time(&a, WIFI_PULSE_MS);
-        lv_anim_set_playback_time(&a, WIFI_PULSE_MS);
+        lv_anim_set_time(&a, PULSE_MS);
+        lv_anim_set_playback_time(&a, PULSE_MS);
         lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
         lv_anim_start(&a);
     }
-    lv_obj_invalidate(s_wifi_icon);
+    lv_obj_invalidate(icon);
+}
+
+static void show_wifi(ui_wifi_t wifi)
+{
+    s_wifi = wifi;
+    show_symbol(s_wifi_icon, wifi == UI_QUICK_WIFI_DISCONNECTED || wifi == UI_QUICK_WIFI_FAILED,
+                wifi == UI_QUICK_WIFI_CONNECTING);
+}
+
+/* A round button with its symbol. A tap opens a list */
+static lv_obj_t * add_shortcut(lv_obj_t * screen, const lv_img_dsc_t * image, lv_event_cb_t clicked, lv_obj_t ** icon)
+{
+    lv_obj_t * button = add_round_button(screen, 0, 0, 46);
+    lv_obj_add_event_cb(button, clicked, LV_EVENT_CLICKED, NULL);
+    lv_obj_set_style_bg_opa(button, LV_OPA_COVER, 0);
+    *icon = add_icon(screen, image, 0, 0);
+    lv_obj_add_event_cb(*icon, draw_mark, LV_EVENT_DRAW_POST, NULL);
+    return button;
+}
+
+static void place_shortcut(lv_obj_t * button, lv_obj_t * icon, lv_coord_t x, lv_coord_t y)
+{
+    lv_obj_set_pos(button, x, y);
+    lv_obj_set_pos(icon, (lv_coord_t)(x + 9), (lv_coord_t)(y + 9));
+}
+
+/* Figma 36:894 without Bluetooth, and 58806:1510 with it */
+static void place(bool has_bluetooth)
+{
+    const lv_coord_t up = has_bluetooth ? RAISED : 0;
+    lv_obj_set_y(s_volume, (lv_coord_t)(SLIDER_Y - up));
+    lv_obj_set_y(s_brightness, (lv_coord_t)(SLIDER_Y - up));
+    lv_obj_set_y(s_volume_icon, (lv_coord_t)(56 - up));
+    lv_obj_set_y(s_bright_icon, (lv_coord_t)(56 - up));
+    lv_obj_set_y(s_mute, (lv_coord_t)(272 - up));
+    lv_obj_set_y(s_dim_icon, (lv_coord_t)(272 - up));
+    place_shortcut(s_wifi_button, s_wifi_icon, has_bluetooth ? 157 + ASIDE : 157, has_bluetooth ? 288 + LOWERED : 288);
+    if(has_bluetooth) place_shortcut(s_bluetooth_button, s_bluetooth_icon, 157 - ASIDE, 288 + LOWERED);
+}
+
+static void show_bluetooth(void)
+{
+    /* Figma 58806:1531 and 58806:1532 */
+    const bool has_bluetooth = s_bluetooth != UI_QUICK_BLUETOOTH_NONE;
+    if(has_bluetooth && !s_bluetooth_button) {
+        s_bluetooth_button = add_shortcut(lv_obj_get_parent(s_volume), &ui_img_bluetooth, on_bluetooth, &s_bluetooth_icon);
+        UI_NAME(s_bluetooth_button, "BluetoothButton");
+        UI_NAME(s_bluetooth_icon, "BluetoothIcon");
+    }
+    else if(!has_bluetooth && s_bluetooth_button) {
+        lv_obj_del(s_bluetooth_button);
+        lv_obj_del(s_bluetooth_icon);
+        s_bluetooth_button = s_bluetooth_icon = NULL;
+    }
+    place(has_bluetooth);
+    if(has_bluetooth) {
+        show_symbol(s_bluetooth_icon, s_bluetooth == UI_QUICK_BLUETOOTH_OFF || s_bluetooth == UI_QUICK_BLUETOOTH_FAILED,
+                    s_bluetooth == UI_QUICK_BLUETOOTH_CONNECTING);
+    }
+
+    /* Figma 58698:538 and 58806:1558 */
+    if(s_bluetooth == UI_QUICK_BLUETOOTH_CONNECTED) {
+        lv_img_set_src(s_volume_icon, &ui_img_headphones);
+        UI_NAME(s_volume_icon, "HeadphonesIcon");
+    }
+    else {
+        lv_img_set_src(s_volume_icon, &ui_img_volume_up);
+        UI_NAME(s_volume_icon, "VolumeIcon");
+    }
 }
 
 static void create(lv_obj_t * screen)
@@ -205,13 +293,10 @@ static void create(lv_obj_t * screen)
     s_brightness = add_slider(screen, 215, 5, 100, 53, on_brightness);
     UI_NAME(s_brightness, "BrightnessSlider");
 
-    /* Figma 58698:538 and 36:925 */
-    lv_obj_t * volume_icon = add_icon(screen, &ui_img_volume_up, 106, 56);
-    UI_NAME(volume_icon, "VolumeIcon");
-    LV_UNUSED(volume_icon);
-    lv_obj_t * bright_icon = add_icon(screen, &ui_img_brightness, 226, 56);
-    UI_NAME(bright_icon, "BrightIcon");
-    LV_UNUSED(bright_icon);
+    /* Figma 36:925. show_bluetooth() names the other one */
+    s_volume_icon = add_icon(screen, &ui_img_volume_up, 106, 56);
+    s_bright_icon = add_icon(screen, &ui_img_brightness, 226, 56);
+    UI_NAME(s_bright_icon, "BrightIcon");
 
     /* Figma 58698:540. While muted, it has a round background 45 px across */
     s_mute = add_round_button(screen, 106, 272, 27);
@@ -224,19 +309,17 @@ static void create(lv_obj_t * screen)
     UI_NAME(s_mute, "MuteButton");
 
     /* Figma 36:983 */
-    lv_obj_t * dim_icon = add_icon(screen, &ui_img_bedtime, 226, 272);
-    UI_NAME(dim_icon, "DimIcon");
-    LV_UNUSED(dim_icon);
+    s_dim_icon = add_icon(screen, &ui_img_bedtime, 226, 272);
+    UI_NAME(s_dim_icon, "DimIcon");
 
-    /* Figma 41:3173 and 36:949. A tap opens the list of networks */
-    lv_obj_t * wifi_button = add_round_button(screen, 157, 288, 46);
-    lv_obj_add_event_cb(wifi_button, on_wifi, LV_EVENT_CLICKED, NULL);
-    lv_obj_set_style_bg_opa(wifi_button, LV_OPA_COVER, 0);
-    UI_NAME(wifi_button, "WifiButton");
-    s_wifi_icon = add_icon(screen, &ui_img_quick_wifi, 166, 297);
-    lv_obj_add_event_cb(s_wifi_icon, draw_wifi_mark, LV_EVENT_DRAW_POST, NULL);
+    /* Figma 41:3173 and 36:949 */
+    s_wifi_button = add_shortcut(screen, &ui_img_quick_wifi, on_wifi, &s_wifi_icon);
+    UI_NAME(s_wifi_button, "WifiButton");
     UI_NAME(s_wifi_icon, "WifiIcon");
     s_wifi = UI_QUICK_WIFI_CONNECTED;
+
+    s_bluetooth_button = s_bluetooth_icon = NULL;
+    show_bluetooth();
 }
 
 void ui_QuickSettingsScreen_set_volume(int percent, bool muted)
@@ -263,6 +346,13 @@ void ui_QuickSettingsScreen_set_wifi(ui_wifi_t wifi)
 {
     if(!ui_is_open(&ui_QuickSettingsScreen) || wifi == s_wifi) return;  /* The same again would restart the fading */
     show_wifi(wifi);
+}
+
+void ui_QuickSettingsScreen_set_bluetooth(ui_quick_bluetooth_t bluetooth)
+{
+    if(bluetooth == s_bluetooth) return;  /* The same again would restart the fading */
+    s_bluetooth = bluetooth;
+    if(ui_is_open(&ui_QuickSettingsScreen)) show_bluetooth();
 }
 
 const ui_screen_t ui_QuickSettingsScreen = {

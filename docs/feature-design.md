@@ -27,7 +27,7 @@ Board details and pins are in [hardware.md](hardware.md). Screens are listed in 
 | Speaker | Stereo mixed down to mono |
 | Navigation | Now playing is home. Swipe down for quick settings. The button opens the app menu |
 | Playlists | A playlist is a folder on the SD card |
-| Quick settings | A small pop-up: volume and brightness first. Bluetooth and charging status join when supported |
+| Quick settings | A small pop-up: volume, brightness and Wi-Fi, and Bluetooth on a device with the added chip. Charging status joins when supported |
 | Button | Single press: app menu. Double: play / pause. Long: screen on / off |
 | Battery % | A rough figure in Epic 2. The charging screen stays in Epic 4 |
 | User data format | LittleFS, because the slide switch can cut power in the middle of a save |
@@ -822,7 +822,9 @@ Leave its programming pins reachable, because its firmware is flashed separately
 - Receives audio over I2S and streams it to the headphones.
 - Takes simple serial commands from the main board (scan, pair, connect, volume, choose mode) and reports status.
 
-Its firmware is in `bluetooth/`, with a [guide to the wiring, flashing and messages](../bluetooth/README.md).
+Its firmware is in `bluetooth/`, with a [guide to the wiring, flashing and messages](../bluetooth/README.md). On the
+screen, everything about it is hidden until the chip has answered once. Then settings and quick settings lead to
+`BluetoothDevicesScreen`. `main/impl/HeadphonesList.cpp` tells its screens what the Bluetooth service says.
 
 **Prototype first**, before any case or adapter design. It should prove that music plays without dropouts while Wi-Fi
 is on, that pairing works from the main board, and whether real headphones report their battery level.

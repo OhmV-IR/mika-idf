@@ -2314,6 +2314,7 @@ static lv_obj_t * settings_list(void)
 static void Every_settings_row_opens_its_page_wherever_it_is_tapped(void)
 {
     static const int X[] = { 60, 180, 300 };
+    ui_SettingsScreen_set_bluetooth(true);  /* Or one of them is not there */
     ui_open_now(&ui_WelcomeScreen);
     ui_open(&ui_SettingsScreen);
     wait(500);
@@ -2338,6 +2339,7 @@ static void Every_settings_row_opens_its_page_wherever_it_is_tapped(void)
     CHECK(ui_is_open(&ui_SettingsScreen));
     SWIPE_RIGHT();
     CHECK(ui_is_open(&ui_WelcomeScreen));
+    ui_SettingsScreen_set_bluetooth(false);
 }
 
 /* Leaving a page while it still slides in, by a swipe, or because something else opens */
@@ -3999,6 +4001,36 @@ static void Every_state_of_a_screen_follows_the_colour(void)
         CHECK(has_no_original_colour("PhoneSetupScreen"));
         if(state == UI_SETUP_WAITING) CHECK(count_pixels(lv_color_white()) > 3000 && count_pixels(lv_color_black()) > 2000);
     }
+
+    static const ui_headphones_t HEADPHONES[] = {
+        { .address = {1}, .name = "Sony", .paired = true, .connected = true, .battery = 80 },
+        { .address = {2}, .name = "New", .battery = -1 },
+    };
+    for(int state = UI_BLUETOOTH_OFF; state <= UI_BLUETOOTH_OTHER_FIRMWARE; state++) {
+        open_recoloured(&ui_BluetoothDevicesScreen);
+        ui_BluetoothDevicesScreen_set((ui_bluetooth_t)state, HEADPHONES, 1);
+        wait(200);
+        CHECK(has_no_original_colour("BluetoothDevicesScreen"));
+    }
+    for(int count = 0; count <= 2; count++) {
+        open_recoloured(&ui_BluetoothAddScreen);
+        ui_BluetoothAddScreen_set(HEADPHONES, count, count == 1);
+        wait(200);
+        CHECK(has_no_original_colour("BluetoothAddScreen"));
+    }
+    for(int state = UI_HEADPHONES_CONNECTING; state <= UI_HEADPHONES_NO_MUSIC; state++) {
+        ui_BluetoothStatusScreen_set((ui_headphones_state_t)state, "Sony", 80);
+        open_recoloured(&ui_BluetoothStatusScreen);
+        wait(200);
+        CHECK(has_no_original_colour("BluetoothStatusScreen"));
+    }
+    for(int state = UI_QUICK_BLUETOOTH_OFF; state <= UI_QUICK_BLUETOOTH_FAILED; state++) {
+        ui_QuickSettingsScreen_set_bluetooth((ui_quick_bluetooth_t)state);
+        open_recoloured(&ui_QuickSettingsScreen);
+        wait(200);
+        CHECK(has_no_original_colour("QuickSettingsScreen with Bluetooth"));
+    }
+    ui_QuickSettingsScreen_set_bluetooth(UI_QUICK_BLUETOOTH_NONE);
 
     static const ui_alarm_item_t ALARMS[] = { { 1, { 6, 30, 0x1F }, true }, { 2, { 9, 0, 0 }, false } };
     for(int count = 0; count <= 2; count++) {
@@ -7929,6 +7961,432 @@ static void Wifi_list_opens_from_quick_settings_and_settings(void)
     CHECK(ui_is_open(&ui_WifiListScreen) && !ui_has_overlay() && network_row("Cafe"));
 }
 
+/* ---- Bluetooth headphones ----
+ * address, name, paired, connecting, connected, battery */
+static const ui_headphones_t KNOWN[] = {
+    {{1}, "Sony",  true, false, true,  80},
+    {{2}, "Pixel", true, false, false, -1},
+    {{3}, "Bose",  true, false, false, -1},
+    {{4}, "JBL",   true, false, false, -1},
+    {{5}, "Beats", true, false, false, -1},
+};
+static const ui_headphones_t FOUND[] = {
+    {{6}, "New",   false, false, false, -1},
+    {{7}, "Other", false, false, false, -1},
+};
+
+static void open_bluetooth(ui_bluetooth_t state, int count)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_BluetoothDevicesScreen);
+    ui_BluetoothDevicesScreen_set(state, KNOWN, count);
+    wait(100);
+    memset(&ui_sim_bluetooth, 0, sizeof(ui_sim_bluetooth));
+}
+
+/* From the list, as a user does. It has asked for one scan then */
+static void open_add(void)
+{
+    open_bluetooth(UI_BLUETOOTH_ON, 0);
+    TAP(180, 148);  /* Below the switch */
+    wait(500);
+    CHECK(ui_is_open(&ui_BluetoothAddScreen) && ui_sim_bluetooth.scans == 1);
+}
+
+/* The rows of the list that is open, with the switch and the last one */
+static int bluetooth_rows(void)
+{
+    return (int)lv_obj_get_child_cnt(lv_obj_get_child(lv_scr_act(), 0)) - 2;  /* After the title and the mascot's place */
+}
+
+static void Bluetooth_is_only_there_with_a_chip(void)
+{
+    ui_open_now(&ui_WelcomeScreen);
+    ui_SettingsScreen_set_bluetooth(false);
+    ui_open_now(&ui_SettingsScreen);
+    wait(100);
+    TAP(180, 148);  /* The second row */
+    CHECK(ui_is_open(&ui_DisplaySettingsScreen));
+    SWIPE_RIGHT();
+    ui_SettingsScreen_set_bluetooth(true);  /* The chip answers while the list is open */
+    wait(100);
+    TAP(180, 148);
+    CHECK(ui_is_open(&ui_BluetoothDevicesScreen));
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_SettingsScreen));
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_SettingsScreen);  /* And it is known when it opens */
+    wait(100);
+    TAP(180, 148);
+    CHECK(ui_is_open(&ui_BluetoothDevicesScreen));
+    ui_SettingsScreen_set_bluetooth(false);
+
+    ui_open_now(&ui_WelcomeScreen);
+    ui_QuickSettingsScreen_set_bluetooth(UI_QUICK_BLUETOOTH_NONE);
+    SWIPE_DOWN();
+    TAP(152, 322);
+    CHECK(!ui_is_open(&ui_BluetoothDevicesScreen));
+    TAP(180, 311);
+    CHECK(ui_is_open(&ui_WifiListScreen));
+
+    static const ui_quick_bluetooth_t STATES[] = {
+        UI_QUICK_BLUETOOTH_OFF, UI_QUICK_BLUETOOTH_ON, UI_QUICK_BLUETOOTH_CONNECTING, UI_QUICK_BLUETOOTH_CONNECTED,
+        UI_QUICK_BLUETOOTH_FAILED,
+    };
+    for(int i = 0; i < 5; i++) {
+        ui_open_now(&ui_WelcomeScreen);
+        ui_QuickSettingsScreen_set_bluetooth(STATES[i]);
+        SWIPE_DOWN();
+        TAP(152, 322);
+        CHECK(ui_is_open(&ui_BluetoothDevicesScreen) && !ui_has_overlay());
+        SWIPE_DOWN();
+        TAP(208, 322);
+        CHECK(ui_is_open(&ui_WifiListScreen) && !ui_has_overlay());
+    }
+    ui_QuickSettingsScreen_set_bluetooth(UI_QUICK_BLUETOOTH_NONE);
+}
+
+/* The widgets are moved while it is open, so every change must leave nothing of the state before */
+static void Quick_settings_change_with_bluetooth_as_if_opened_anew(void)
+{
+    static lv_color_t fresh[H][W];
+    static const ui_quick_bluetooth_t STATES[] = {
+        UI_QUICK_BLUETOOTH_NONE, UI_QUICK_BLUETOOTH_OFF, UI_QUICK_BLUETOOTH_CONNECTED, UI_QUICK_BLUETOOTH_FAILED,
+    };
+    for(int from = 0; from < 4; from++) {
+        for(int to = 0; to < 4; to++) {
+            ui_open_now(&ui_WelcomeScreen);
+            ui_QuickSettingsScreen_set_bluetooth(STATES[to]);
+            ui_open_now(&ui_QuickSettingsScreen);
+            wait(300);
+            memcpy(fresh, s_shown, sizeof(fresh));
+            ui_open_now(&ui_WelcomeScreen);
+            ui_QuickSettingsScreen_set_bluetooth(STATES[from]);
+            ui_open_now(&ui_QuickSettingsScreen);
+            wait(300);
+            ui_QuickSettingsScreen_set_bluetooth(UI_QUICK_BLUETOOTH_CONNECTING);
+            wait(1000);
+            ui_QuickSettingsScreen_set_bluetooth(STATES[to]);
+            wait(300);
+            CHECK(memcmp(fresh, s_shown, sizeof(fresh)) == 0);
+        }
+    }
+    ui_QuickSettingsScreen_set_bluetooth(UI_QUICK_BLUETOOTH_CONNECTED);  /* The controls work where they are now */
+    ui_sim_asked = (ui_sim_asked_t){ -1, -1, -1 };
+    swipe(120, 170, 120, 83);
+    swipe(240, 83, 240, 288);
+    swipe(120, 273, 120, 273);
+    CHECK(ui_is_open(&ui_QuickSettingsScreen));
+    CHECK(ui_sim_asked.volume > 90 && ui_sim_asked.brightness == 5 && ui_sim_asked.muted == 1);
+    ui_QuickSettingsScreen_set_bluetooth(UI_QUICK_BLUETOOTH_NONE);
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void The_bluetooth_switch_turns_it_on_and_off(void)
+{
+    open_bluetooth(UI_BLUETOOTH_OFF, 0);
+    CHECK(READS("Turn it on to use\nwireless headphones."));
+    TAP(268, 84);
+    CHECK(ui_sim_bluetooth.turns == 1 && ui_sim_bluetooth.on);
+    CHECK(READS("Turn it on to use\nwireless headphones."));  /* Until the chip is on its way */
+    ui_BluetoothDevicesScreen_set(UI_BLUETOOTH_STARTING, NULL, 0);
+    wait(150);
+    CHECK(READS("Starting..."));
+    ui_BluetoothDevicesScreen_set(UI_BLUETOOTH_ON, KNOWN, 2);
+    wait(150);
+    CHECK(!READS("Starting...") && READS("Add headphones") && bluetooth_rows() == 4);
+    TAP(100, 84);
+    CHECK(ui_sim_bluetooth.turns == 2 && !ui_sim_bluetooth.on);
+    ui_BluetoothDevicesScreen_set(UI_BLUETOOTH_OFF, NULL, 0);
+    wait(150);  /* At once, without waiting for the list to be left alone */
+    CHECK(READS("Turn it on to use\nwireless headphones."));
+
+    static const struct { ui_bluetooth_t state; const char * text; } BAD[] = {
+        {UI_BLUETOOTH_BROKEN, "The Bluetooth chip\ndoes not answer."},
+        {UI_BLUETOOTH_OTHER_FIRMWARE, "The Bluetooth chip\nneeds new firmware."},
+        {UI_BLUETOOTH_STARTING, "Starting..."},
+    };
+    for(int i = 0; i < 3; i++) {
+        open_bluetooth(BAD[i].state, 0);
+        CHECK(READS(BAD[i].text));
+        TAP(268, 84);  /* It can be turned off all the same */
+        CHECK(ui_sim_bluetooth.turns == 1 && !ui_sim_bluetooth.on);
+    }
+}
+
+static void Tapping_headphones_connects_them(void)
+{
+    open_bluetooth(UI_BLUETOOTH_ON, 2);
+    TAP(150, ROW_Y(2));
+    CHECK(ui_is_open(&ui_BluetoothStatusScreen) && READS("Connecting...") && READS("Pixel"));
+    CHECK(ui_sim_bluetooth.connects == 1 && ui_sim_bluetooth.last.address[0] == 2);
+    wait(600);
+    SWIPE_RIGHT();  /* It goes on connecting */
+    CHECK(ui_is_open(&ui_BluetoothDevicesScreen) && ui_sim_bluetooth.disconnects == 0);
+
+    open_bluetooth(UI_BLUETOOTH_ON, 2);
+    TAP(150, ROW_Y(1));
+    CHECK(ui_is_open(&ui_BluetoothStatusScreen) && READS("Connected") && READS("Sony") && READS("Battery 80%"));
+
+    /* The bin asks, and does nothing else. It takes the last 56 x 56 of the row */
+    open_bluetooth(UI_BLUETOOTH_ON, 2);
+    static const lv_point_t CORNERS[] = {{262, 122}, {312, 122}, {262, 173}, {312, 173}, {288, 148}};
+    for(int i = 0; i < 5; i++) TAP(CORNERS[i].x, CORNERS[i].y);
+    CHECK(ui_sim_bluetooth.forgets == 5 && ui_sim_bluetooth.last.address[0] == 1);
+    TAP(288, ROW_Y(2));
+    CHECK(ui_sim_bluetooth.forgets == 6 && ui_sim_bluetooth.last.address[0] == 2);
+    CHECK(ui_sim_bluetooth.connects == 0 && ui_is_open(&ui_BluetoothDevicesScreen));
+    TAP(254, ROW_Y(2));  /* Beside it */
+    CHECK(ui_sim_bluetooth.forgets == 6 && ui_sim_bluetooth.connects == 1);
+}
+
+static void The_headphones_do_not_change_under_a_finger(void)
+{
+    open_bluetooth(UI_BLUETOOTH_ON, 5);
+    lv_obj_t * list = lv_obj_get_child(lv_scr_act(), 0);
+    CHECK(bluetooth_rows() == 7);
+    swipe(180, 280, 180, 200);
+    const lv_coord_t scrolled = lv_obj_get_scroll_y(list);
+    CHECK(scrolled > 0 && scrolled <= 128 && scrolled % 64 == 0);  /* As far as one row less can */
+
+    wait(2000);
+    press(20, 180);
+    ui_BluetoothDevicesScreen_set(UI_BLUETOOTH_ON, KNOWN, 4);
+    wait(3000);
+    CHECK(bluetooth_rows() == 7);
+    lift();
+    CHECK(bluetooth_rows() == 7);  /* Not at once */
+    wait(1100);
+    CHECK(bluetooth_rows() == 6 && lv_obj_get_scroll_y(list) == scrolled);
+    ui_BluetoothDevicesScreen_set(UI_BLUETOOTH_ON, KNOWN, 5);
+    CHECK(bluetooth_rows() == 7 && lv_obj_get_scroll_y(list) == scrolled);
+
+    press(180, 180);  /* Also not another view */
+    ui_BluetoothDevicesScreen_set(UI_BLUETOOTH_OFF, NULL, 0);
+    wait(300);
+    CHECK(!READS("Turn it on to use\nwireless headphones."));
+    s_finger.point.x = 20;  /* So that it is no tap */
+    lift();
+    wait(200);
+    CHECK(READS("Turn it on to use\nwireless headphones.") && ui_is_open(&ui_BluetoothDevicesScreen));
+
+    /* It comes back to the same place, but starts at the top when it is opened anew */
+    open_bluetooth(UI_BLUETOOTH_ON, 5);
+    swipe(180, 280, 180, 200);
+    TAP(150, ROW_Y(2));
+    CHECK(ui_is_open(&ui_BluetoothStatusScreen));
+    wait(600);
+    SWIPE_RIGHT();
+    ui_BluetoothDevicesScreen_set(UI_BLUETOOTH_ON, KNOWN, 5);
+    wait(100);
+    CHECK(lv_obj_get_scroll_y(lv_obj_get_child(lv_scr_act(), 0)) == scrolled);
+    open_bluetooth(UI_BLUETOOTH_ON, 5);
+    CHECK(lv_obj_get_scroll_y(lv_obj_get_child(lv_scr_act(), 0)) == 0);
+}
+
+static void Adding_headphones_scans_and_pairs(void)
+{
+    open_add();
+    CHECK(READS("Looking for headphones\nin pairing mode..."));
+    ui_BluetoothAddScreen_set(FOUND, 1, true);
+    wait(100);
+    CHECK(READS("Still looking...") && bluetooth_rows() == 2);
+    TAP(180, 148);  /* That is no button */
+    CHECK(ui_is_open(&ui_BluetoothAddScreen) && ui_sim_bluetooth.connects == 0);
+    wait(1100);
+    ui_BluetoothAddScreen_set(FOUND, 2, true);
+    CHECK(READS("Still looking...") && bluetooth_rows() == 3);
+    wait(1100);
+    ui_BluetoothAddScreen_set(FOUND, 2, false);
+    CHECK(!READS("Still looking...") && READS("Scan again") && bluetooth_rows() == 3);
+    TAP(180, ROW_Y(2));
+    CHECK(ui_sim_bluetooth.scans == 2 && READS("Looking for headphones\nin pairing mode..."));
+
+    ui_BluetoothAddScreen_set(NULL, 0, false);
+    wait(100);
+    CHECK(READS("I found none.\nAre they in\npairing mode?"));
+    TAP(180, 276);
+    CHECK(ui_sim_bluetooth.scans == 3 && READS("Looking for headphones\nin pairing mode..."));
+
+    ui_BluetoothAddScreen_set(FOUND, 2, true);
+    wait(100);
+    TAP(150, ROW_Y(1));
+    wait(500);
+    CHECK(ui_sim_bluetooth.connects == 1 && ui_sim_bluetooth.last.address[0] == 7 && ui_sim_bluetooth.scan_ends == 0);
+    CHECK(ui_is_open(&ui_BluetoothStatusScreen) && READS("Other"));
+    SWIPE_RIGHT();  /* To the list, where they are now */
+    CHECK(ui_is_open(&ui_BluetoothDevicesScreen));
+
+    open_add();  /* Leaving ends the scan */
+    SWIPE_RIGHT();
+    CHECK(ui_is_open(&ui_BluetoothDevicesScreen) && ui_sim_bluetooth.scan_ends == 1);
+
+    open_add();  /* As does Bluetooth, but not while an overlay is on top, which going back would close instead */
+    ui_open(&ui_QuickSettingsScreen);
+    wait(600);
+    ui_BluetoothAddScreen_stopped();
+    wait(600);
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&ui_BluetoothAddScreen));
+    ui_back();
+    wait(1000);
+    CHECK(ui_is_open(&ui_BluetoothDevicesScreen));
+    ui_BluetoothAddScreen_stopped();  /* Too late, and not remembered for the next time */
+    open_add();
+    wait(1000);
+    CHECK(ui_is_open(&ui_BluetoothAddScreen));
+}
+
+/* What appears under a finger that is down would take its tap */
+static void Found_headphones_do_not_appear_under_a_finger(void)
+{
+    open_add();
+    press(180, ROW_Y(0));
+    ui_BluetoothAddScreen_set(FOUND, 2, true);
+    wait(1500);
+    CHECK(READS("Looking for headphones\nin pairing mode..."));
+    lift();
+    wait(200);
+    CHECK(READS("Still looking...") && ui_sim_bluetooth.connects == 0 && ui_is_open(&ui_BluetoothAddScreen));
+
+    wait(1100);
+    press(180, ROW_Y(2));  /* The message there turns into "Scan again" */
+    ui_BluetoothAddScreen_set(FOUND, 2, false);
+    wait(1500);
+    lift();
+    wait(200);
+    CHECK(ui_sim_bluetooth.scans == 1 && READS("Still looking..."));
+    wait(1100);
+    CHECK(READS("Scan again") && ui_sim_bluetooth.scans == 1);
+}
+
+static void open_headphones(ui_headphones_state_t state, int battery)
+{
+    open_bluetooth(UI_BLUETOOTH_ON, 2);
+    ui_BluetoothStatusScreen_set(state, "Sony", battery);
+    ui_open_now(&ui_BluetoothStatusScreen);
+    wait(100);
+}
+
+static void The_headphones_can_be_cancelled_retried_and_disconnected(void)
+{
+    open_headphones(UI_HEADPHONES_CONNECTING, -1);
+    TAP(180, 276);  /* Cancel */
+    CHECK(ui_sim_bluetooth.disconnects == 1 && ui_is_open(&ui_BluetoothDevicesScreen));
+
+    open_headphones(UI_HEADPHONES_CONNECTED, -1);
+    CHECK(READS("Battery unknown"));
+    ui_BluetoothStatusScreen_set(UI_HEADPHONES_CONNECTED, "Sony", 100);
+    CHECK(READS("Battery 100%"));
+    wait(10000);
+    CHECK(ui_is_open(&ui_BluetoothStatusScreen));  /* It stays, unlike that of Wi-Fi, because it can disconnect */
+    TAP(180, 278);
+    CHECK(ui_sim_bluetooth.disconnects == 1 && ui_is_open(&ui_BluetoothDevicesScreen));
+    open_headphones(UI_HEADPHONES_CONNECTED, 50);
+    SWIPE_RIGHT();
+    CHECK(ui_sim_bluetooth.disconnects == 0 && ui_is_open(&ui_BluetoothDevicesScreen));
+
+    static const struct { ui_headphones_state_t state; const char * text; } FAILED[] = {
+        {UI_HEADPHONES_NOT_FOUND, "Are they on and nearby?"},
+        {UI_HEADPHONES_NOT_PAIRED, "Is pairing mode on?"},
+        {UI_HEADPHONES_NO_MUSIC, "They cannot play music."},
+    };
+    for(int i = 0; i < 3; i++) {
+        open_headphones(FAILED[i].state, -1);
+        CHECK(READS("Can't connect") && READS(FAILED[i].text));
+        press(210, 276);
+        lift();
+        CHECK(ui_sim_bluetooth.retries == 1 && ui_is_open(&ui_BluetoothStatusScreen) && READS("Connecting..."));
+        press(210, 276);  /* A second tap in the same place, which is on Cancel now */
+        lift();
+        CHECK(ui_sim_bluetooth.disconnects == 0 && ui_is_open(&ui_BluetoothStatusScreen));
+        wait(600);
+        TAP(200, 276);
+        CHECK(ui_sim_bluetooth.disconnects == 1 && ui_is_open(&ui_BluetoothDevicesScreen));
+
+        open_headphones(FAILED[i].state, -1);
+        TAP(113, 276);  /* Nothing is left to stop */
+        CHECK(ui_sim_bluetooth.disconnects == 0 && ui_is_open(&ui_BluetoothDevicesScreen));
+    }
+}
+
+static void The_headphones_screen_goes_back_when_they_are_gone(void)
+{
+    open_headphones(UI_HEADPHONES_CONNECTED, 50);
+    ui_BluetoothStatusScreen_stopped();
+    wait(600);
+    CHECK(ui_is_open(&ui_BluetoothDevicesScreen) && ui_sim_bluetooth.disconnects == 0);
+
+    open_headphones(UI_HEADPHONES_CONNECTED, 50);
+    ui_open(&ui_QuickSettingsScreen);
+    wait(600);
+    ui_BluetoothStatusScreen_stopped();
+    wait(600);
+    CHECK(ui_is_open(&ui_QuickSettingsScreen) && ui_is_open(&ui_BluetoothStatusScreen));
+    ui_back();
+    wait(1000);
+    CHECK(ui_is_open(&ui_BluetoothDevicesScreen));
+    ui_BluetoothStatusScreen_stopped();  /* Too late, and not remembered for the next time */
+    open_headphones(UI_HEADPHONES_CONNECTED, 50);
+    wait(1000);
+    CHECK(ui_is_open(&ui_BluetoothStatusScreen));
+}
+
+/* The widgets are moved, not made again, so every change must leave nothing of the state before */
+static void Headphones_changes_look_like_opening(void)
+{
+    static lv_color_t fresh[H][W];
+    static const struct { ui_headphones_state_t state; int battery; } STATES[] = {
+        {UI_HEADPHONES_CONNECTED, 80}, {UI_HEADPHONES_CONNECTED, -1}, {UI_HEADPHONES_CONNECTED, 10},
+        {UI_HEADPHONES_NOT_FOUND, -1}, {UI_HEADPHONES_NO_MUSIC, -1}, {UI_HEADPHONES_CONNECTING, -1},
+    };
+    for(int from = 0; from < 6; from++) {
+        for(int to = 0; to < 6; to++) {
+            if(from == to) continue;
+            open_headphones(STATES[to].state, STATES[to].battery);
+            wait(200);
+            memcpy(fresh, s_shown, sizeof(fresh));
+            open_headphones(STATES[from].state, STATES[from].battery);
+            wait(700);  /* The symbol has changed its colour by now */
+            ui_BluetoothStatusScreen_set(STATES[to].state, "Sony", STATES[to].battery);
+            wait(300);
+            CHECK(memcmp(fresh, s_shown, sizeof(fresh)) == 0);
+        }
+    }
+    ui_open_now(&ui_WelcomeScreen);
+}
+
+static void The_home_screen_marks_headphones(void)
+{
+    static lv_color_t before[H][W], with[H][W];
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_NowPlayingScreen);
+    ui_NowPlayingScreen_set_battery(80);
+    wait(300);
+    memcpy(before, s_shown, sizeof(before));
+    ui_NowPlayingScreen_set_headphones(true);
+    wait(300);
+    memcpy(with, s_shown, sizeof(with));
+    CHECK(memcmp(before, with, sizeof(before)) != 0);
+    ui_open_now(&ui_WelcomeScreen);
+    ui_open_now(&ui_NowPlayingScreen);  /* It opens with it */
+    ui_NowPlayingScreen_set_battery(80);
+    wait(300);
+    CHECK(memcmp(with, s_shown, sizeof(with)) == 0);
+    /* Through the radio and back */
+    ui_NowPlayingScreen_set_radio(&(ui_radio_t){ .state = UI_RADIO_LIVE, .station = "Radio", .song = "Song" });
+    wait(100);
+    ui_NowPlayingScreen_set(&(ui_now_playing_t){ .music = UI_MUSIC_NO_CARD });
+    wait(100);
+    ui_NowPlayingScreen_set(&(ui_now_playing_t){ .music = UI_MUSIC_READY });
+    wait(300);
+    CHECK(memcmp(with, s_shown, sizeof(with)) == 0);
+    ui_NowPlayingScreen_set_headphones(false);
+    wait(300);
+    CHECK(memcmp(before, s_shown, sizeof(before)) == 0);
+    ui_open_now(&ui_WelcomeScreen);
+    ui_screen_forget_history();
+}
+
 /* ---- PhoneSetupScreen ---- */
 static void set_setup(ui_setup_state_t state, const char * chosen)
 {
@@ -10189,6 +10647,17 @@ int main(void)
     RUN(Wifi_list_comes_back_to_the_same_place);
     RUN(Wifi_list_keeps_the_saved_networks_when_there_are_too_many);
     RUN(Wifi_list_opens_from_quick_settings_and_settings);
+    RUN(Bluetooth_is_only_there_with_a_chip);
+    RUN(Quick_settings_change_with_bluetooth_as_if_opened_anew);
+    RUN(The_bluetooth_switch_turns_it_on_and_off);
+    RUN(Tapping_headphones_connects_them);
+    RUN(The_headphones_do_not_change_under_a_finger);
+    RUN(Adding_headphones_scans_and_pairs);
+    RUN(Found_headphones_do_not_appear_under_a_finger);
+    RUN(The_headphones_can_be_cancelled_retried_and_disconnected);
+    RUN(The_headphones_screen_goes_back_when_they_are_gone);
+    RUN(Headphones_changes_look_like_opening);
+    RUN(The_home_screen_marks_headphones);
     RUN(Use_phone_sets_up_while_its_screen_is_open);
     RUN(Setup_ends_in_the_right_place);
     RUN(The_alarm_days_come_after_the_minute_and_are_kept);

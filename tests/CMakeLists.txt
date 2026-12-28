@@ -270,6 +270,14 @@ target_compile_options(station_list_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/
 add_test(NAME station_list_tests COMMAND station_list_tests)
 set_tests_properties(station_list_tests PROPERTIES TIMEOUT 60)
 
+# The screens for Bluetooth headphones, with a pretend Bluetooth service, message and screens
+add_executable(headphones_list_tests headphones_list_tests.cpp "${MAIN}/impl/HeadphonesList.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(headphones_list_tests PRIVATE "${MAIN}/include" fakes fakes/library)
+target_link_libraries(headphones_list_tests PRIVATE Threads::Threads)
+target_compile_options(headphones_list_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>)
+add_test(NAME headphones_list_tests COMMAND headphones_list_tests)
+set_tests_properties(headphones_list_tests PROPERTIES TIMEOUT 60)
+
 # The albums of CoverFlowScreen, with a pretend library, covers and player
 add_executable(cover_flow_tests cover_flow_tests.cpp "${MAIN}/impl/CoverFlow.cpp")
 target_include_directories(cover_flow_tests PRIVATE "${MAIN}/include" fakes fakes/library)

@@ -3,8 +3,7 @@
 Status: work packages created in OpenProject (project `mika-idf`). Figma is the source of truth for layout; this list
 only names and describes. Epics are explained in [feature-design.md](feature-design.md).
 
-- **Drawn in Figma** (50): one LVGL ticket each.
-- **Not drawn yet** (1): one Figma ticket and one LVGL ticket each.
+- **Drawn in Figma** (51): one LVGL ticket each.
 
 ## Drawn in Figma
 
@@ -14,8 +13,8 @@ names below. The two Messages frames are one screen with two states, named `Mess
 
 | Name | Epic | Figma node | Description |
 |---|---|---|---|
-| `QuickSettingsScreen` | 1 | 134:254 | Swipe-down pop-up: volume with mute, brightness and a Wi-Fi shortcut. The space at the top is for Bluetooth and charging later |
-| `SettingsScreen` | 1 | 58716:285, 58716:338, 58774:1085 | List of settings pages: Wi-Fi, display, sound, clock, messages, storage, about. States: `top`, `scrolled`, `end`. Example pages: `display` (58716:444), `about` (58716:473). Built without a frame, from the same rows: `SoundSettingsScreen`, `StorageScreen`, `DimAfterScreen`, `TurnOffAfterScreen`, `LicencesScreen` and `LicenceScreen` |
+| `QuickSettingsScreen` | 1 | 134:254, 58806:1510, 58806:1534 | Swipe-down pop-up: volume with mute, brightness and a Wi-Fi shortcut. States with the added Bluetooth chip: `bluetooth` (also a shortcut to `BluetoothDevicesScreen`, and the rest is a little higher) and `headphones` (the volume is that of the connected headphones, and has their icon). The symbol is pale while Bluetooth is off, fades while it connects, and has a cross if the chip does not work |
+| `SettingsScreen` | 1 | 58716:285, 58716:338, 58774:1085, 58806:1627 | List of settings pages: Wi-Fi, display, sound, clock, messages, storage, about. With the added Bluetooth chip also Bluetooth, in second place: `top-with-bluetooth`. Other states: `top`, `scrolled`, `end`. Example pages: `display` (58716:444), `about` (58716:473). Built without a frame, from the same rows: `SoundSettingsScreen`, `StorageScreen`, `DimAfterScreen`, `TurnOffAfterScreen`, `LicencesScreen` and `LicenceScreen` |
 | `KeyboardScreen` | 1 | 134:251 | On-screen keyboard for Wi-Fi passwords and to-do items. Figma shows only the capitals. The prompt, typed text, lowercase, digits, symbols and show / hide button are in the code |
 | `MessageDialog` | 1 | 58713:235, 58713:244 | Shared pop-up for errors and confirmations: title, a message of up to 4 lines (about 90 characters), one or two buttons. States: `error`, `confirm` |
 | `LowBatteryScreen` | 1 | 58713:255, 58713:264 | Warning before the device shuts itself down. States: `warning`, `shutting-down` |
@@ -23,7 +22,7 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | `WifiStatusScreen` | 1 | 58730:538, 58730:550, 58730:559 | Joining a network. States: `connecting`, `connected`, `failed`. `failed` says why: "Wrong password" / "Check it and try again.", "Not found" / "Is it on and nearby?", or "No internet" / "Is the router online?". Limits: title 240 px, message one line of 280 px. After a wrong password, "Retry" asks for it again on `KeyboardScreen` |
 | `PhoneSetupScreen` | 3 | 58790:1206, 58790:1215, 58790:1229, 58790:1241 | Wi-Fi setup from a phone. States: `waiting` (the QR code joins the device's own Wi-Fi; its name and password below), `phone-connected`, `joining` (the signal moves), `failed`. `failed` says why: "Wrong password" / "Check it on your phone.", or "Not found" or "No answer" / "Try again on your phone.". Once it worked, `WifiStatusScreen` takes its place. In LVGL, `QrCode` is a real code. Built without a frame: `starting`, which looks like `joining` |
 | `WelcomeScreen` | 2 | 129:273 | Handwritten "hello" shown at startup |
-| `NowPlayingScreen` | 2 | 129:266, 58756:774, 58756:847, 58762:778 | Home. Title, album art, controls with shuffle and repeat, and progress. Drawn playing; the hidden `PlayButton` layer is for paused. Radio states: `live` (58756:774: station name, current song, or no line if the station sends none, and "Live" instead of the progress bar; no shuffle or repeat; the centre button stops), `connecting` (58756:847) and `stopped` (58762:778: the centre button plays again; no song line, waveform or "Live". Also after a failure, behind its message). The waveform and speech bubble are decoration. Built without a frame: `paused`, `nothing-playing`, `no-card`, `unreadable-card`, `searching`, `no-songs` and the small battery and Wi-Fi icons |
+| `NowPlayingScreen` | 2 | 129:266, 58756:774, 58756:847, 58762:778, 58806:1560 | Home. Title, album art, controls with shuffle and repeat, and progress. Drawn playing; the hidden `PlayButton` layer is for paused. Radio states: `live` (58756:774: station name, current song, or no line if the station sends none, and "Live" instead of the progress bar; no shuffle or repeat; the centre button stops), `connecting` (58756:847) and `stopped` (58762:778: the centre button plays again; no song line, waveform or "Live". Also after a failure, behind its message). The waveform and speech bubble are decoration. Built without a frame: `paused`, `nothing-playing`, `no-card`, `unreadable-card`, `searching`, `no-songs` and the small battery and Wi-Fi icons. `headphones` (58806:1560): `HeadphonesMark` is left of the cover, or of the picture of the station, while the sound goes to Bluetooth headphones |
 | `AppMenuScreen` | 2 | 58757:719, 58799:1358 | All features, opened by the button, as pages of 3 x 3. Swipe left for `page-2`; swipe right is back, from `page-2` to `page-1` and from `page-1` out of the menu. Only features that exist are shown, filling the places in order, so there is one page without dots while there are nine or fewer. States: `page-1` (playlists, songs, cover flow, radio, upload, to-do, alarm, timer, settings), `page-2` (the Epic 3 entries: mood, messages, relax, colours, weather, calendar; it replaces 58788:1300 and 58757:720). The examples `unread` and `theme-rose` are from before there was a weather entry. Entries are `AppMenuEntry` (58757:714), whose description gives the sizes |
 | `UploadScreen` | 2 | 58752:643, 58752:650, 58752:661, 58752:670 | Add music from a phone or computer: QR code, address and PIN. States: `ready`, `uploading` (file name, progress, files added), `hotspot` (the QR code joins the device's Wi-Fi; name, password, address and PIN), `no-card`. In LVGL, `QrCode` is a real code for the address or network. Built without a frame: `starting` (looking for Wi-Fi) and `unreadable_card` |
 | `CoverFlowScreen` | 2 | 129:259 | Swipeable album covers. An album is a folder of the card with songs. The bar shows which album is in the middle and can be dragged, and a tap on the middle cover plays it. To stay smooth, covers are not scaled as they move: the one nearest the middle is large and the others small |
@@ -65,13 +64,8 @@ names below. The two Messages frames are one screen with two states, named `Mess
 | `RelaxNumbersScreen` | 3 | 129:255, 58775:1065, 58775:1088 | Find the numbers 1 to 10. States: `default` (the instruction), `finding`, `done` |
 | `RelaxSquiggleScreen` | 3 | 129:256, 58775:1111 | Follow the squiggle with your mind. States: `default` (the instruction), `following` |
 | `RelaxEndScreen` | 3 | 58775:1125 | The end of a relax session: again, or done |
+| `BluetoothDevicesScreen` | 4 | 58806:1218, 58806:1232, 58806:1328, 58806:1340, 58806:1423, 58806:1430, 58806:1444, 58806:1463, 58806:1481 | Bluetooth headphones, on a device with the added chip. States: `off`, `list` (the paired ones; a tap connects them, or shows those that are connected), `scanning`, `found`, `none`, `connecting`, `connected`, `connected-battery-unknown` and `failed`. In LVGL these are three screens: `BluetoothDevicesScreen` (`off` and `list`), `BluetoothAddScreen` (`scanning`, `found` and `none`), which "Add headphones" opens, and `BluetoothStatusScreen` (the others). `failed` says why: "Are they on and nearby?", "Is pairing mode on?" or "They cannot play music.". The bin asks first: `MessageDialog:forget-headphones` (58806:1499). Built without a frame: "Starting...", "The Bluetooth chip does not answer." and "The Bluetooth chip needs new firmware.", laid out like `off`, and a "Scan again" row below what was found, once the scan is over |
 | `ChargingScreen` | 4 | 129:267 | Ring showing charge progress and battery % |
-
-## Not drawn yet
-
-| Name | Epic | Description |
-|---|---|---|
-| `BluetoothDevicesScreen` | 4 | Scan, pair and connect, with headphone battery |
 
 Weather and calendar (Epic 3) appear on the original quick settings design, kept as the frame
 `QuickSettingsScreen original (Epic 3)` (58698:251). It still uses Apple's fonts, so do not import it. Both got screens of
@@ -101,6 +95,8 @@ their own instead. The frame `Option QuickSettingsScreen:next-event` (58799:1406
 - Lists of alarms use `AlarmRow` (58760:776), with the states `on` and `off`.
 - Lists of songs use `SongRow` (58759:743), with the states `idle` and `playing`.
 - Lists of networks use `WifiRow` (58730:457) and `WifiSignal` (58730:405). Their descriptions say how they behave.
+- Lists of headphones use `HeadphonesRow` (58805:1300), with the states `connected`, `saved` and `found`, whose description
+  says how it behaves, and the icons `Icon/headphones` (58805:1215) and `Icon/add` (58805:1218).
 
 Not named, and not prepared for import: `Screen 16` (129:265), which is blank, and `Screen 26 - Mmmm` (129:272), a choice of
 timer or alarm, which are both not needed; a loose draft message, an alarm icon, two dots, and the "Hello" font samples.

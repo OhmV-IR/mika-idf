@@ -46,9 +46,12 @@ In the environment of ESP-IDF v5.5.6, from this folder. Replace `COM5` with the 
 
 Unplug the EN wire while flashing, or Mika may turn the chip off halfway.
 
-## Trying it without the screens
+## Using it
 
-In `idf.py monitor` of Mika itself, type `bt` for all commands:
+Swipe down on Mika and tap the Bluetooth symbol, or open Settings, Bluetooth. Turn it on, tap "Add headphones" and put the
+headphones in pairing mode. The symbol and the page only exist once the chip has answered.
+
+The same works without the screens. In `idf.py monitor` of Mika itself, type `bt` for all commands:
 
     bt on
     bt scan
@@ -133,4 +136,6 @@ the last scan, strength in dBm (signed), name in UTF-8, up to 32 bytes. Neither 
 3. Turn the headphones off and on ten times. They connect again each time, and the music pauses instead of moving to the speaker.
 4. The buttons and the volume of the headphones work, with more than one brand if possible.
 5. An alarm rings from the speaker while music plays on the headphones, and the music goes on afterwards.
-6. A board without the chip works as before.
+6. A board without the chip works as before, and has no Bluetooth in settings and quick settings.
+7. On the screen: pair headphones, connect them again from the list, disconnect them and forget them. Try to connect some that
+   are off, which should say so.

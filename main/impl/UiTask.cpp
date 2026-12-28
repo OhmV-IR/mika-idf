@@ -11,6 +11,7 @@
 #include "DisplayService.h"
 #include "Display_ST77916.h"
 #include "Events.h"
+#include "HeadphonesList.h"
 #include "LVGL_Driver.h"
 #include "LibraryService.h"
 #include "MailboxService.h"
@@ -360,6 +361,7 @@ static void Show(const Event& event) {
             ui_NowPlayingScreen_set_battery(event.battery.percent);
             break;
         case EVENT_BLUETOOTH:
+            HeadphonesList_Show(event.bluetooth);
             Show_Settings();  // The volume is that of the headphones while they are connected
             break;
         case EVENT_LIBRARY:
@@ -458,6 +460,7 @@ static void OnEvent(const Event& event) {
         Answer(event.answer);
         AlarmList_Answer(event.answer);
         StationList_Answer(event.answer);
+        HeadphonesList_Answer(event.answer);
     }
 
     // Any press ends what rings. Otherwise the player takes the double press, and InputService the long one

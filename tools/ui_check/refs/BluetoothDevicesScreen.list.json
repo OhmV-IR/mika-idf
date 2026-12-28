@@ -1,0 +1,74 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "List",
+      "type": "frame",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Title",
+      "type": "text",
+      "box": [
+        60.0,
+        15.0,
+        240.0,
+        34.0
+      ]
+    },
+    {
+      "name": "BluetoothRow",
+      "type": "instance",
+      "box": [
+        44.0,
+        56.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "HeadphonesRow",
+      "type": "instance",
+      "box": [
+        44.0,
+        120.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "HeadphonesRow #2",
+      "type": "instance",
+      "box": [
+        44.0,
+        184.0,
+        272.0,
+        56.0
+      ]
+    },
+    {
+      "name": "AddRow",
+      "type": "instance",
+      "box": [
+        44.0,
+        248.0,
+        272.0,
+        56.0
+      ]
+    }
+  ]
+}

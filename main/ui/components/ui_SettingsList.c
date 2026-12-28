@@ -15,6 +15,10 @@
 #define ROW_PAD      20
 #define MOST_SHIFT   64   /* How far a row moves to the right when it leaves that space */
 
+#define BIN_X        224  /* A round button at the end of a row */
+#define BIN_Y        8
+#define BIN_SIZE     40
+
 #define SLIDER_WIDTH    (ROW_WIDTH - 2 * ROW_PAD)
 #define SLIDER_HEIGHT   44
 #define BAR_HEIGHT      26
@@ -101,6 +105,13 @@ void ui_SettingsList_scroll_to(lv_obj_t * list, lv_coord_t y)
     lv_obj_scroll_to_y(list, LV_CLAMP(0, y, furthest(list)), LV_ANIM_OFF);
 }
 
+bool ui_SettingsList_is_calm(lv_obj_t * list)
+{
+    /* A scroll goes on after the finger left: thrown, or snapping to a row */
+    if(lv_obj_is_scrolling(list) || lv_anim_get(list, NULL)) return false;
+    return lv_disp_get_inactive_time(NULL) >= 1000;
+}
+
 void ui_SettingsList_show(lv_obj_t * list, const lv_obj_t * row)
 {
     const lv_coord_t y = lv_obj_get_style_y(row, 0), bottom = y + lv_obj_get_style_height(row, 0);
@@ -130,7 +141,7 @@ lv_obj_t * ui_SettingsTitle_create(lv_obj_t * parent, const char * title)
     return label;
 }
 
-static lv_obj_t * create_list(lv_obj_t * screen, const char * title, bool with_mascot)
+static lv_obj_t * create_list(lv_obj_t * screen, const char * title, bool with_mascot, bool scrolls)
 {
     UI_NAME(screen, "Background");
 
@@ -144,7 +155,8 @@ static lv_obj_t * create_list(lv_obj_t * screen, const char * title, bool with_m
     lv_obj_set_scroll_snap_y(list, LV_SCROLL_SNAP_START);
     lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
     lv_obj_add_event_cb(list, on_scroll, LV_EVENT_SCROLL, NULL);
-    UI_NAME(list, "List");
+    if(scrolls) UI_NAME(list, "List");
+    else lv_obj_clear_flag(list, LV_OBJ_FLAG_SCROLLABLE);
 
     lv_obj_t * title_label = ui_SettingsTitle_create(list, title);
     lv_obj_set_y(title_label, lv_obj_get_style_y(title_label, 0) - LIST_TOP);
@@ -169,12 +181,17 @@ static lv_obj_t * create_list(lv_obj_t * screen, const char * title, bool with_m
 
 lv_obj_t * ui_SettingsList_create(lv_obj_t * screen, const char * title)
 {
-    return create_list(screen, title, true);
+    return create_list(screen, title, true, true);
 }
 
 lv_obj_t * ui_SettingsList_create_plain(lv_obj_t * screen, const char * title)
 {
-    return create_list(screen, title, false);
+    return create_list(screen, title, false, true);
+}
+
+lv_obj_t * ui_SettingsList_create_fixed(lv_obj_t * screen, const char * title)
+{
+    return create_list(screen, title, false, false);
 }
 
 /* ---- Rows ---- */
@@ -271,9 +288,11 @@ lv_obj_t * ui_SettingsList_add_choice(lv_obj_t * list, const char * label, lv_ev
 #define KNOB_SIZE      24
 #define KNOB_IN        4  /* From the sides of the switch */
 
-lv_obj_t * ui_SettingsList_add_switch(lv_obj_t * list, const char * label, lv_event_cb_t tapped, void * user_data)
+lv_obj_t * ui_SettingsList_add_switch(lv_obj_t * list, const lv_img_dsc_t * icon, const char * label,
+                                      lv_event_cb_t tapped, void * user_data)
 {
     lv_obj_t * row = ui_SettingsList_add_choice(list, label, tapped, user_data);
+    if(icon) lv_obj_move_to_index(add_icon(row, icon, ui_colors.icon), 0);
     lv_obj_t * track = lv_obj_create(row);
     lv_obj_remove_style_all(track);
     lv_obj_clear_flag(track, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
@@ -370,7 +389,7 @@ static void draw_detail(const detail_row_t * row, lv_draw_ctx_t * ctx)
         draw_icon(ctx, detail.icon, detail.icon_color, &area, start);
         start = (lv_coord_t)(start + detail.icon->header.w + ICON_GAP);
     }
-    lv_coord_t end = (lv_coord_t)(area.x1 + ROW_WIDTH - ROW_PAD);
+    lv_coord_t end = (lv_coord_t)(area.x1 + (detail.bin ? BIN_X - ICON_GAP : ROW_WIDTH - ROW_PAD));
     if(detail.chevron) {
         end = (lv_coord_t)(end - ui_img_chevron.header.w);
         draw_icon(ctx, &ui_img_chevron, ui_colors.text_blue, &area, end);
@@ -434,6 +453,34 @@ lv_obj_t * ui_SettingsList_add_details(lv_obj_t * list, int count, const ui_deta
     }
     place_rows(list);  /* Once for all of them, which for many rows is much quicker */
     return first;
+}
+
+/* ---- Bin ---- */
+lv_obj_t * ui_SettingsRow_add_bin(lv_obj_t * row, lv_event_cb_t forget, void * user_data)
+{
+    /* Where it is. Shared by all rows, because a style of its own takes each of them about 100 bytes of heap */
+    static lv_style_t place;
+    static bool made;
+    if(!made) {
+        made = true;
+        lv_style_init(&place);
+        lv_style_set_x(&place, BIN_X - ROW_PAD);
+        lv_style_set_y(&place, BIN_Y);
+        lv_style_set_width(&place, BIN_SIZE);
+        lv_style_set_height(&place, BIN_SIZE);
+        lv_style_set_bg_img_src(&place, &ui_img_forget);
+    }
+
+    lv_obj_t * bin = lv_obj_create(row);
+    lv_obj_remove_style_all(bin);
+    lv_obj_add_flag(bin, LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_clear_flag(bin, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_style(bin, &ui_style_row_button, 0);
+    lv_obj_add_style(bin, &ui_style_row_button_pressed, LV_STATE_PRESSED);
+    lv_obj_add_style(bin, &place, 0);
+    lv_obj_set_ext_click_area(bin, BIN_Y);  /* Which makes it 56 x 56 */
+    lv_obj_add_event_cb(bin, forget, LV_EVENT_CLICKED, user_data);
+    return bin;
 }
 
 /* ---- Slider ---- */

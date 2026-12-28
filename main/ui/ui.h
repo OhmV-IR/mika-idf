@@ -35,6 +35,8 @@ extern "C" {
 #include "screens/ui_AmPmScreen.h"
 #include "screens/ui_AppMenuScreen.h"
 #include "screens/ui_CalendarScreen.h"
+#include "screens/ui_BluetoothDevicesScreen.h"
+#include "screens/ui_BluetoothStatusScreen.h"
 #include "screens/ui_ClockScreen.h"
 #include "screens/ui_ClockSettingsScreen.h"
 #include "screens/ui_ColorPickerScreen.h"
@@ -90,6 +92,7 @@ LV_IMG_DECLARE(ui_img_mascot2);
 LV_IMG_DECLARE(ui_img_mascot3);
 LV_IMG_DECLARE(ui_img_mascot4);
 LV_IMG_DECLARE(ui_img_mascot5);
+LV_IMG_DECLARE(ui_img_mascot_connected);
 LV_IMG_DECLARE(ui_img_mascot_small);
 LV_IMG_DECLARE(ui_img_mascot_settings);
 LV_IMG_DECLARE(ui_img_mascot_alarm);
@@ -110,7 +113,10 @@ LV_IMG_DECLARE(ui_img_relax_colours);          /* The whole screen: 253 KB */
 
 /* Icons, one colour each. Set it with img_recolor */
 LV_IMG_DECLARE(ui_img_about);
+LV_IMG_DECLARE(ui_img_add);
 LV_IMG_DECLARE(ui_img_bedtime);
+LV_IMG_DECLARE(ui_img_bluetooth);
+LV_IMG_DECLARE(ui_img_bluetooth_large);
 LV_IMG_DECLARE(ui_img_brightness);
 LV_IMG_DECLARE(ui_img_cancel);
 LV_IMG_DECLARE(ui_img_chevron);
@@ -120,6 +126,9 @@ LV_IMG_DECLARE(ui_img_cross);
 LV_IMG_DECLARE(ui_img_delete);
 LV_IMG_DECLARE(ui_img_display);
 LV_IMG_DECLARE(ui_img_forget);
+LV_IMG_DECLARE(ui_img_headphones);
+LV_IMG_DECLARE(ui_img_headphones_large);
+LV_IMG_DECLARE(ui_img_headphones_small);
 LV_IMG_DECLARE(ui_img_hide);
 LV_IMG_DECLARE(ui_img_keyboard);
 LV_IMG_DECLARE(ui_img_menu_alarm);

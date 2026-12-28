@@ -51,6 +51,14 @@ typedef struct {
 } ui_sim_wifi_t;
 extern ui_sim_wifi_t ui_sim_wifi;
 
+/* What the Bluetooth screens asked for: how often, and for which headphones the last time */
+typedef struct {
+    bool on;
+    int turns, scans, scan_ends, connects, retries, disconnects, forgets;
+    ui_headphones_t last;
+} ui_sim_bluetooth_t;
+extern ui_sim_bluetooth_t ui_sim_bluetooth;
+
 /* What screens asked for last, for tests.c. Set by the callbacks in scenarios.c. tests.c first sets what it looks at
  * to a value that no screen asks for: -1 for the first three, 0 for the others. For NowPlayingScreen it clears all */
 typedef struct {

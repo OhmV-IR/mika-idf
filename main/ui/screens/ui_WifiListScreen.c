@@ -2,7 +2,6 @@
 
 #define MOST_ROWS  20     /* With 8 of them saved, the list and the keyboard over it fit in the LVGL heap */
 #define SCAN_MS    10000  /* Between two scans */
-#define QUIET_MS   1000   /* The rows change no sooner after a touch */
 #define STEP_MS    400    /* Each level of the signal, while scanning */
 
 typedef enum { VIEW_NONE, VIEW_SCANNING, VIEW_LIST, VIEW_EMPTY } view_t;
@@ -158,26 +157,9 @@ static view_t view_for_found(void)
     return VIEW_SCANNING;  /* Only saved networks that the first scan may still find */
 }
 
-/* A finger is on the screen. Whatever appeared under it now, such as a row in place of a button, would take its tap */
-static bool touched(void)
-{
-    for(lv_indev_t * indev = lv_indev_get_next(NULL); indev; indev = lv_indev_get_next(indev)) {
-        if(indev->proc.state == LV_INDEV_STATE_PRESSED) return true;
-    }
-    return false;
-}
-
-/* Nobody is using the list, so its rows may change */
-static bool calm(void)
-{
-    /* A scroll goes on after the finger left: thrown, or snapping to a row */
-    if(lv_obj_is_scrolling(s_list) || lv_anim_get(s_list, NULL)) return false;
-    return lv_disp_get_inactive_time(NULL) >= QUIET_MS;
-}
-
 static void catch_up(void)
 {
-    if(!s_waiting || touched() || (s_view == VIEW_LIST && !calm())) return;
+    if(!s_waiting || ui_is_touched() || (s_view == VIEW_LIST && !ui_SettingsList_is_calm(s_list))) return;
     s_waiting = false;
     const view_t view = view_for_found();
     if(view != s_view) show_view(view);

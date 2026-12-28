@@ -23,6 +23,8 @@ static const ui_screen_t * const SCREENS[] = {
     &ui_TimezoneScreen,
     &ui_TimezoneCitiesScreen,
     &ui_WifiStatusScreen,
+    &ui_BluetoothAddScreen,
+    &ui_BluetoothStatusScreen,
     &ui_PhoneSetupScreen,
     &ui_AlarmRepeatScreen,
     &ui_AlarmListScreen,

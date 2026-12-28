@@ -55,6 +55,7 @@ void ui_NowPlayingScreen_set(const ui_now_playing_t * now);
 void ui_NowPlayingScreen_set_radio(const ui_radio_t * radio);
 void ui_NowPlayingScreen_set_battery(int percent);
 void ui_NowPlayingScreen_set_wifi(ui_wifi_t wifi);
+void ui_NowPlayingScreen_set_headphones(bool on); /* The sound goes to headphones. Works while the screen is closed too */
 void ui_NowPlayingScreen_set_unread(int count); /* Messages of the device. A mark that opens them shows while there are any */
 
 #ifdef __cplusplus

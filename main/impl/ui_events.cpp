@@ -47,6 +47,10 @@ bool ui_event_wifi_join_saved(const char* name) {
     return Wifi_JoinSaved(name);
 }
 
+void ui_event_set_bluetooth(bool on) {
+    SETTING_BLUETOOTH.Set(on);
+}
+
 void ui_event_set_volume(int percent) {
     Audio_VolumeSetting().Set(percent);
 }

@@ -48,6 +48,27 @@ void ui_event_wifi_forget(const char * name, bool password)
     ui_sim_wifi.forgets_password = password;
     lv_snprintf(ui_sim_wifi.name, sizeof(ui_sim_wifi.name), "%s", name);
 }
+ui_sim_bluetooth_t ui_sim_bluetooth;
+void ui_event_set_bluetooth(bool on) { ui_sim_bluetooth.on = on; ui_sim_bluetooth.turns++; }
+void ui_event_headphones_scan(bool on) { on ? ui_sim_bluetooth.scans++ : ui_sim_bluetooth.scan_ends++; }
+void ui_event_headphones_connect(const ui_headphones_t * headphones)
+{
+    ui_sim_bluetooth.connects++;
+    ui_sim_bluetooth.last = *headphones;
+    ui_BluetoothStatusScreen_set(headphones->connected ? UI_HEADPHONES_CONNECTED : UI_HEADPHONES_CONNECTING,
+                                 headphones->name, headphones->battery);
+}
+void ui_event_headphones_retry(void)
+{
+    ui_sim_bluetooth.retries++;
+    ui_BluetoothStatusScreen_set(UI_HEADPHONES_CONNECTING, ui_sim_bluetooth.last.name, -1);
+}
+void ui_event_headphones_disconnect(void) { ui_sim_bluetooth.disconnects++; }
+void ui_event_headphones_forget(const ui_headphones_t * headphones)
+{
+    ui_sim_bluetooth.forgets++;
+    ui_sim_bluetooth.last = *headphones;
+}
 void ui_event_set_volume(int percent) { ui_sim_asked.volume = percent; }
 void ui_event_set_muted(bool muted) { ui_sim_asked.muted = muted; }
 void ui_event_set_brightness(int percent) { ui_sim_asked.brightness = percent; }
@@ -497,6 +518,10 @@ static lv_obj_t * open(const ui_screen_t * screen)
 {
     ui_init();
     ui_theme_set(s_hue);
+    /* The screens keep these, and most scenarios are from before there was Bluetooth */
+    ui_SettingsScreen_set_bluetooth(false);
+    ui_QuickSettingsScreen_set_bluetooth(UI_QUICK_BLUETOOTH_NONE);
+    ui_NowPlayingScreen_set_headphones(false);
     ui_open_now(screen);
     return lv_scr_act();
 }
@@ -545,6 +570,13 @@ static lv_obj_t * now_playing_playing(void)
     ui_now_playing_t now = YELLOW;
     now.cover = figma_cover();
     return now_playing(now, 80, UI_QUICK_WIFI_CONNECTED);
+}
+
+static lv_obj_t * now_playing_headphones(void)
+{
+    lv_obj_t * screen = now_playing_playing();
+    ui_NowPlayingScreen_set_headphones(true);
+    return screen;
 }
 
 static lv_obj_t * now_playing_unread(void)
@@ -631,6 +663,20 @@ static lv_obj_t * now_playing_radio(ui_radio_state_t state, const char * station
 }
 
 static lv_obj_t * now_playing_live(void) { return now_playing_radio(UI_RADIO_LIVE, "Radio Paradise", "Miles Davis - So What"); }
+
+/* These have no frame of their own */
+static lv_obj_t * now_playing_live_headphones(void)
+{
+    lv_obj_t * screen = now_playing_live();
+    ui_NowPlayingScreen_set_headphones(true);
+    return screen;
+}
+static lv_obj_t * now_playing_no_card_headphones(void)
+{
+    lv_obj_t * screen = now_playing_no_card();
+    ui_NowPlayingScreen_set_headphones(true);
+    return screen;
+}
 
 static lv_obj_t * now_playing_connecting(void)
 {
@@ -768,6 +814,19 @@ static lv_obj_t * quick_connecting(void) { return quick_state(50, false, 53, UI_
 static lv_obj_t * quick_no_internet(void) { return quick_state(50, false, 53, UI_QUICK_WIFI_NO_INTERNET); }
 static lv_obj_t * quick_failed(void) { return quick_state(50, false, 53, UI_QUICK_WIFI_FAILED); }
 
+static lv_obj_t * quick_bluetooth_state(ui_quick_bluetooth_t bluetooth)
+{
+    lv_obj_t * screen = quick_settings();
+    ui_QuickSettingsScreen_set_bluetooth(bluetooth);
+    return screen;
+}
+
+static lv_obj_t * quick_bluetooth(void) { return quick_bluetooth_state(UI_QUICK_BLUETOOTH_ON); }
+static lv_obj_t * quick_headphones(void) { return quick_bluetooth_state(UI_QUICK_BLUETOOTH_CONNECTED); }
+/* These have no frame of their own */
+static lv_obj_t * quick_bluetooth_off(void) { return quick_bluetooth_state(UI_QUICK_BLUETOOTH_OFF); }
+static lv_obj_t * quick_bluetooth_failed(void) { return quick_bluetooth_state(UI_QUICK_BLUETOOTH_FAILED); }
+
 static lv_obj_t * keyboard(const char * prompt, const char * text, bool password)
 {
     lv_obj_t * screen = open(&EMPTY);
@@ -897,6 +956,11 @@ static lv_obj_t * message_forget_network(void)
     return message("Forget network?", "I will forget the password of Home Wi-Fi.", "Forget", "Cancel");
 }
 
+static lv_obj_t * message_forget_headphones(void)
+{
+    return message("Forget headphones?", "You will have to pair\nWH-1000XM4 again.", "Forget", "Cancel");
+}
+
 static lv_obj_t * message_reset_failed(void)
 {
     return message("Reset not finished", "Your settings are erased, but maybe not your alarms and to-dos. Please try again.", "OK", NULL);
@@ -921,11 +985,12 @@ static lv_obj_t * message_too_long(void)
 /* ---- Settings ---- */
 static lv_obj_t * settings(void) { return open(&ui_SettingsScreen); }
 
-/* The rows of the design, whose first two frames are from before there were messages */
-static lv_obj_t * design_settings(bool messages, lv_coord_t scroll)
+/* The rows of the design, whose frames do not all have the pages that were added last */
+static lv_obj_t * design_settings(bool bluetooth, bool messages, lv_coord_t scroll)
 {
     static const ui_settings_page_t PAGES[] = {
         { "Wi-Fi",   "WifiRow",    &ui_img_wifi,    &EMPTY },
+        { "Bluetooth", "BluetoothRow", &ui_img_bluetooth, &EMPTY },
         { "Display", "DisplayRow", &ui_img_display, &EMPTY },
         { "Sound",   "SoundRow",   &ui_img_sound,   &EMPTY },
         { "Clock",   "ClockRow",   &ui_img_clock,   &EMPTY },
@@ -933,18 +998,20 @@ static lv_obj_t * design_settings(bool messages, lv_coord_t scroll)
         { "Storage", "StorageRow", &ui_img_storage, &EMPTY },
         { "About",   "AboutRow",   &ui_img_about,   &EMPTY },
     };
-    static ui_settings_page_t without[6];
-    for(int i = 0, row = 0; i < 7; i++) if(i != 4) without[row++] = PAGES[i];
-    ui_SettingsScreen_use_pages(messages ? PAGES : without, messages ? 7 : 6);
+    static ui_settings_page_t shown[8];
+    size_t count = 0;
+    for(int i = 0; i < 8; i++) if((i != 1 || bluetooth) && (i != 5 || messages)) shown[count++] = PAGES[i];
+    ui_SettingsScreen_use_pages(shown, count);
     lv_obj_t * screen = open(&ui_SettingsScreen);
     ui_SettingsScreen_use_pages(NULL, 0);
     ui_SettingsList_scroll_to(lv_obj_get_child(screen, 0), scroll);
     return screen;
 }
 
-static lv_obj_t * settings_top(void) { return design_settings(false, 0); }
-static lv_obj_t * settings_scrolled(void) { return design_settings(false, 64); }
-static lv_obj_t * settings_end(void) { return design_settings(true, LV_COORD_MAX); }
+static lv_obj_t * settings_top(void) { return design_settings(false, false, 0); }
+static lv_obj_t * settings_scrolled(void) { return design_settings(false, false, 64); }
+static lv_obj_t * settings_end(void) { return design_settings(false, true, LV_COORD_MAX); }
+static lv_obj_t * settings_bluetooth(void) { return design_settings(true, false, 0); }
 
 static lv_obj_t * settings_pressed(void)
 {
@@ -1604,6 +1671,88 @@ static lv_obj_t * wifi_list_full(void)
     ui_SettingsList_scroll_to(list, LV_COORD_MAX);
     return screen;
 }
+
+/* ---- Bluetooth ---- */
+static lv_obj_t * bluetooth(ui_bluetooth_t state, const ui_headphones_t * headphones, int count)
+{
+    lv_obj_t * screen = open(&ui_BluetoothDevicesScreen);
+    ui_BluetoothDevicesScreen_set(state, headphones, count);
+    return screen;
+}
+
+static lv_obj_t * bluetooth_off(void) { return bluetooth(UI_BLUETOOTH_OFF, NULL, 0); }
+static lv_obj_t * bluetooth_list(void)
+{
+    static const ui_headphones_t KNOWN[] = {
+        {{1}, "WH-1000XM4", true, false, true,  80},
+        {{2}, "Pixel Buds", true, false, false, -1},
+    };
+    return bluetooth(UI_BLUETOOTH_ON, KNOWN, 2);
+}
+/* These have no frame of their own */
+static lv_obj_t * bluetooth_starting(void) { return bluetooth(UI_BLUETOOTH_STARTING, NULL, 0); }
+static lv_obj_t * bluetooth_broken(void) { return bluetooth(UI_BLUETOOTH_BROKEN, NULL, 0); }
+static lv_obj_t * bluetooth_firmware(void) { return bluetooth(UI_BLUETOOTH_OTHER_FIRMWARE, NULL, 0); }
+static lv_obj_t * bluetooth_no_headphones(void) { return bluetooth(UI_BLUETOOTH_ON, NULL, 0); }
+
+/* The most there can be, and a message on top */
+static lv_obj_t * bluetooth_most(void)
+{
+    static ui_headphones_t known[UI_HEADPHONES_MAX];
+    for(int i = 0; i < UI_HEADPHONES_MAX; i++) {
+        known[i] = (ui_headphones_t){ .address = {(uint8_t)i}, .paired = true, .connecting = i == 0, .battery = -1 };
+        lv_snprintf(known[i].name, sizeof(known[i].name), "Headphones with a long name %02d", i);
+    }
+    lv_obj_t * screen = bluetooth(UI_BLUETOOTH_ON, known, UI_HEADPHONES_MAX);
+    ui_MessageDialog_open(&(ui_message_t){ .title = "Forget headphones?", .button = "Forget", .cancel = "Cancel",
+                                           .text = "You will have to pair\nHeadphones with a long name 00 again." });
+    return screen;
+}
+
+static lv_obj_t * headphones_found(int count, bool scanning)
+{
+    static const ui_headphones_t FOUND[] = {
+        {{1}, "JBL Tune 520BT", false, false, false, -1},
+        {{2}, "LE_WH-1000XM4 Living room", false, false, false, -1},
+        {{3}, "Soundcore Life", false, false, false, -1},
+    };
+    lv_obj_t * screen = open(&ui_BluetoothAddScreen);
+    ui_BluetoothAddScreen_set(FOUND, count, scanning);
+    return screen;
+}
+
+/* So that the picture is taken when the symbol has its first colour again, as in Figma */
+static lv_obj_t * after_a_blink(lv_obj_t * screen)
+{
+    for(int i = 0; i < 60; i++) { lv_tick_inc(10); lv_timer_handler(); }
+    return screen;
+}
+
+static lv_obj_t * headphones_scanning(void) { return after_a_blink(headphones_found(0, true)); }
+static lv_obj_t * headphones_found_some(void) { return headphones_found(3, true); }
+static lv_obj_t * headphones_none(void) { return headphones_found(0, false); }
+static lv_obj_t * headphones_found_all(void) { return headphones_found(3, false); }  /* Has no frame of its own */
+
+static lv_obj_t * headphones_state(ui_headphones_state_t state, const char * name, int battery)
+{
+    ui_BluetoothStatusScreen_set(state, name, battery);
+    return open(&ui_BluetoothStatusScreen);
+}
+
+static lv_obj_t * headphones_connecting(void)
+{
+    return after_a_blink(headphones_state(UI_HEADPHONES_CONNECTING, "WH-1000XM4", -1));
+}
+static lv_obj_t * headphones_connected(void) { return headphones_state(UI_HEADPHONES_CONNECTED, "WH-1000XM4", 80); }
+static lv_obj_t * headphones_unknown(void) { return headphones_state(UI_HEADPHONES_CONNECTED, "WH-1000XM4", -1); }
+static lv_obj_t * headphones_failed(void) { return headphones_state(UI_HEADPHONES_NOT_FOUND, "WH-1000XM4", -1); }
+/* These have no frame of their own */
+static lv_obj_t * headphones_not_paired(void) { return headphones_state(UI_HEADPHONES_NOT_PAIRED, "WH-1000XM4", -1); }
+static lv_obj_t * headphones_no_music(void)
+{
+    return headphones_state(UI_HEADPHONES_NO_MUSIC, "Headphones with a very long name", -1);
+}
+static lv_obj_t * headphones_low(void) { return headphones_state(UI_HEADPHONES_CONNECTED, "Headphones with a very long name", 15); }
 
 /* The most the LVGL heap has to hold: the full list, the keyboard over it, and a message on top of both */
 static lv_obj_t * wifi_list_most(void)
@@ -2306,6 +2455,9 @@ const ui_scenario_t ui_scenarios[] = {
     { "RelaxEndScreen", "default", relax_end },
     { "WelcomeScreen", "default", welcome },
     { "NowPlayingScreen", "playing", now_playing_playing },
+    { "NowPlayingScreen", "headphones", now_playing_headphones },
+    { "NowPlayingScreen", "headphones-live", now_playing_live_headphones },
+    { "NowPlayingScreen", "headphones-no-card", now_playing_no_card_headphones },
     { "NowPlayingScreen", "unread", now_playing_unread },
     { "NowPlayingScreen", "unreadable-unread", now_playing_unreadable_unread },
     { "NowPlayingScreen", "theme-mint", now_playing_mint },
@@ -2362,6 +2514,10 @@ const ui_scenario_t ui_scenarios[] = {
     { "QuickSettingsScreen", "connecting", quick_connecting },
     { "QuickSettingsScreen", "no_internet", quick_no_internet },
     { "QuickSettingsScreen", "failed", quick_failed },
+    { "QuickSettingsScreen", "bluetooth", quick_bluetooth },
+    { "QuickSettingsScreen", "headphones", quick_headphones },
+    { "QuickSettingsScreen", "bluetooth-off", quick_bluetooth_off },
+    { "QuickSettingsScreen", "bluetooth-failed", quick_bluetooth_failed },
     { "KeyboardScreen", "default", keyboard_default },
     { "KeyboardScreen", "letters", keyboard_letters },
     { "KeyboardScreen", "capitals_locked", keyboard_capitals_locked },
@@ -2374,6 +2530,7 @@ const ui_scenario_t ui_scenarios[] = {
     { "KeyboardScreen", "pressed", keyboard_pressed },
     { "KeyboardTestScreen", "default", keyboard_test },  /* Not part of normal firmware */
     { "SettingsScreen", "top", settings_top },
+    { "SettingsScreen", "top-with-bluetooth", settings_bluetooth },
     { "SettingsScreen", "scrolled", settings_scrolled },
     { "SettingsScreen", "end", settings_end },
     { "SettingsScreen", "display", settings_display },
@@ -2424,6 +2581,7 @@ const ui_scenario_t ui_scenarios[] = {
     { "MessageDialog", "confirm", message_confirm },
     { "MessageDialog", "forget-network", message_forget_network },
     { "MessageDialog", "clear-moods", message_clear_moods },
+    { "MessageDialog", "forget-headphones", message_forget_headphones },
     { "MessageDialog", "reset_failed", message_reset_failed },
     { "MessageDialog", "short", message_short },
     { "MessageDialog", "four_lines", message_four_lines },
@@ -2448,6 +2606,24 @@ const ui_scenario_t ui_scenarios[] = {
     { "PhoneSetupScreen", "starting", setup_starting },  /* These have no frame of their own */
     { "PhoneSetupScreen", "not_found", setup_not_found },
     { "PhoneSetupScreen", "no_answer", setup_no_answer },
+    { "BluetoothDevicesScreen", "off", bluetooth_off },
+    { "BluetoothDevicesScreen", "list", bluetooth_list },
+    { "BluetoothDevicesScreen", "scanning", headphones_scanning },
+    { "BluetoothDevicesScreen", "found", headphones_found_some },
+    { "BluetoothDevicesScreen", "none", headphones_none },
+    { "BluetoothDevicesScreen", "connecting", headphones_connecting },
+    { "BluetoothDevicesScreen", "connected", headphones_connected },
+    { "BluetoothDevicesScreen", "connected-battery-unknown", headphones_unknown },
+    { "BluetoothDevicesScreen", "failed", headphones_failed },
+    { "BluetoothDevicesScreen", "starting", bluetooth_starting },
+    { "BluetoothDevicesScreen", "broken", bluetooth_broken },
+    { "BluetoothDevicesScreen", "other-firmware", bluetooth_firmware },
+    { "BluetoothDevicesScreen", "no-headphones", bluetooth_no_headphones },
+    { "BluetoothDevicesScreen", "most", bluetooth_most },
+    { "BluetoothDevicesScreen", "found-all", headphones_found_all },
+    { "BluetoothDevicesScreen", "not-paired", headphones_not_paired },
+    { "BluetoothDevicesScreen", "no-music", headphones_no_music },
+    { "BluetoothDevicesScreen", "battery-low", headphones_low },
     { "WifiStatusScreen", "connecting", wifi_connecting },
     { "WifiStatusScreen", "connected", wifi_connected },
     { "WifiStatusScreen", "failed", wifi_failed },

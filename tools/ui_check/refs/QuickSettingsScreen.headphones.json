@@ -1,0 +1,114 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "VolumeSlider",
+      "type": "instance",
+      "box": [
+        95.0,
+        80.0,
+        50.0,
+        170.0
+      ]
+    },
+    {
+      "name": "BrightnessSlider",
+      "type": "instance",
+      "box": [
+        215.0,
+        80.0,
+        50.0,
+        170.0
+      ]
+    },
+    {
+      "name": "BrightIcon",
+      "type": "instance",
+      "box": [
+        226.5,
+        44.0,
+        27.0,
+        27.0
+      ]
+    },
+    {
+      "name": "MuteButton",
+      "type": "frame",
+      "box": [
+        106.5,
+        260.0,
+        27.0,
+        27.0
+      ]
+    },
+    {
+      "name": "DimIcon",
+      "type": "instance",
+      "box": [
+        226.5,
+        260.0,
+        27.0,
+        27.0
+      ]
+    },
+    {
+      "name": "BluetoothButton",
+      "type": "ellipse",
+      "box": [
+        129.0,
+        299.0,
+        46.12,
+        46.12
+      ]
+    },
+    {
+      "name": "WifiButton",
+      "type": "ellipse",
+      "box": [
+        185.0,
+        299.0,
+        46.12,
+        46.12
+      ]
+    },
+    {
+      "name": "WifiIcon",
+      "type": "instance",
+      "box": [
+        194.5,
+        308.5,
+        27.0,
+        27.0
+      ]
+    },
+    {
+      "name": "BluetoothIcon",
+      "type": "instance",
+      "box": [
+        138.5,
+        308.5,
+        27.0,
+        27.0
+      ]
+    },
+    {
+      "name": "HeadphonesIcon",
+      "type": "instance",
+      "box": [
+        106.5,
+        44.0,
+        27.0,
+        27.0
+      ]
+    }
+  ]
+}
