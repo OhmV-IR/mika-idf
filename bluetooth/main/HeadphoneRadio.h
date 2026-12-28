@@ -31,13 +31,19 @@ class HeadphoneRadio {
     public:
         virtual void Scan(bool on) = 0;
 
-        // Also pairs, if they are not paired yet. Only headphones that this was called for may pair
+        // Also pairs, if they are not paired yet. Never call it between Disconnect and its DISCONNECTED: the library then
+        // forgets to answer, and ignores every later Connect too
         virtual void Connect(const BluetoothAddress& address) = 0;
+        // DISCONNECTED may take 15 seconds, if they are out of range. While they are still connecting, the library ignores
+        // this, and either DISCONNECTED or CONNECTED comes
         virtual void Disconnect(const BluetoothAddress& address) = 0;
         virtual void Forget(const BluetoothAddress& address) = 0;
 
         virtual void SetVolume(uint8_t volume) = 0;
         virtual void SetSound(bool on) = 0;
+
+        // The library does not answer any more. The real one restarts the whole chip, so this does not return
+        virtual void Restart() = 0;
 
     protected:
         ~HeadphoneRadio() = default;

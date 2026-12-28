@@ -49,8 +49,11 @@ class ChipLogic {
 
         void Carry_Out(const LinkCommand& command, Time now);
         void Connect(const BluetoothAddress& address, bool asked, Time now);
-        void Connected(const BluetoothAddress& address);
+        void Connected(const BluetoothAddress& address, Time now);
         void Disconnected(bool no_answer, Time now);
+        void Failed(bool no_answer);
+        void Hang_Up(const BluetoothAddress& address, Time now);
+        void Follow_Connection(Time now);
         void Forget(BluetoothAddress address);
         void Leave(Time now);
         void Set_Scan(bool on, Time now);
@@ -77,22 +80,25 @@ class ChipLogic {
         bool asked = false;        // The user asked for this connection. Otherwise it is a try to come back
         bool pair_failed = false;
         bool pairs_again = false;  // The old pairing did not work, so it was forgotten and this is a new one
-        bool leaving = false;      // Disconnect was called, and it is not done
-        Time give_up_at = {};      // While connecting or leaving
-        std::optional<BluetoothAddress> next;  // To connect to once the present one is gone
+        bool leaving = false;      // The present ones are being disconnected
+        bool connect_waits = false;  // For `closing`, before the radio is asked to connect
+        std::optional<BluetoothAddress> closing;  // The radio disconnects these, and must not connect until it has
+        std::optional<BluetoothAddress> next;     // To connect to once the present one is gone
+        int timeouts = 0;          // While connecting, one after another
+        Time give_up_at = {};      // The same
+        Time restart_at = {};      // If the radio is never done with `closing`
 
         bool comes_back = true;    // Until the user disconnects
-        Time come_back_at;
-        int tries = 0;
-
         bool scan_runs = false;    // status.scanning is what Mika asked for. It waits for a try to come back to end
+        int tries = 0;             // To come back
+        Time come_back_at;
         Time scan_until = {};
 
-        bool playing = false;      // Mika plays something
-        Time heard_at;             // When Mika last said so
+        Time heard_at;             // When Mika last said whether it plays something
         Time quiet_since;          // When it stopped playing
-        bool sound_asked = false;  // SetSound(true) was called last
         Time sound_asked_at = {};
+        bool playing = false;      // Mika plays something
+        bool sound_asked = false;  // SetSound(true) was called last
 
         uint8_t volume = LINK_UNKNOWN;  // That Mika wants. status.volume is only known if the headphones have one
         Time volume_sent_at = {};

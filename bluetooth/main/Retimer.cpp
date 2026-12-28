@@ -166,6 +166,7 @@ Frame Retimer::Next() const {
 void Retimer::Read(Frame* out, size_t count) {
     if (restart.exchange(false)) {
         playing = false;
+        read.store(written.load(std::memory_order_acquire), std::memory_order_release);  // A full buffer keeps the oldest
     }
     const uint32_t hz = rate;
     if (hz != filter_rate && hz != 0) {

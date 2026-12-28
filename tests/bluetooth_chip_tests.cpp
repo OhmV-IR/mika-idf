@@ -207,6 +207,7 @@ class Player {
         Retimer retimer;
         std::vector<Frame> heard;
         double hz = 1000;
+        double loudness = 20000;
         int rate_changes = 0;
 
     private:
@@ -215,7 +216,7 @@ class Player {
         void Arrive() {
             Frame frames[PIECE];
             for (Frame& frame : frames) {
-                frame.left = static_cast<int16_t>(std::lrint(20000 * std::sin(angle)));
+                frame.left = static_cast<int16_t>(std::lrint(loudness * std::sin(angle)));
                 frame.right = static_cast<int16_t>(-frame.left);
                 angle = std::fmod(angle + 2 * std::numbers::pi * hz / rate, 2 * std::numbers::pi);
             }
@@ -356,6 +357,14 @@ static void Test_Changing() {
     CHECK(status.overflowed == 0);
     CHECK(status.ran_empty == ran_empty);
     CHECK(status.buffered < status.aim * 3 / 2);
+
+    player.Listen(false);
+    player.Run(2);
+    player.loudness = 0;
+    player.Run(2);
+    player.Listen(true);
+    player.Run(1, true);  // Nothing from before the pause
+    CHECK(std::all_of(player.heard.begin(), player.heard.end(), [](const Frame& frame) { return frame.left == 0; }));
 }
 
 static void Test_Silence_First() {
@@ -371,15 +380,26 @@ static void Test_Silence_First() {
 
 // ---- What the chip decides ----
 
-// Writes down what was asked. The test says what comes of it
+// Writes down what was asked. The test says what comes of it. As with the real one, nothing may be connected before the
+// headphones that were to be disconnected are
 class PretendRadio : public HeadphoneRadio {
     public:
         void Scan(bool on) override { calls.push_back(on ? "scan" : "stop scan"); }
-        void Connect(const BluetoothAddress& address) override { calls.push_back("connect " + Name(address)); }
-        void Disconnect(const BluetoothAddress& address) override { calls.push_back("disconnect " + Name(address)); }
+        void Connect(const BluetoothAddress& address) override {
+            CHECK(!closing.has_value());
+            calls.push_back("connect " + Name(address));
+        }
+        void Disconnect(const BluetoothAddress& address) override {
+            calls.push_back("disconnect " + Name(address));
+            closing = address;
+        }
         void Forget(const BluetoothAddress& address) override { calls.push_back("forget " + Name(address)); }
         void SetVolume(uint8_t volume) override { calls.push_back("volume " + std::to_string(volume)); }
         void SetSound(bool on) override { calls.push_back(on ? "sound" : "no sound"); }
+        void Restart() override {
+            calls.push_back("restart");
+            closing.reset();
+        }
 
         // Whether this was asked since the last Asked, and nothing else
         bool Asked(const std::vector<std::string>& expected) {
@@ -394,6 +414,7 @@ class PretendRadio : public HeadphoneRadio {
         }
 
         std::vector<std::string> calls;
+        std::optional<BluetoothAddress> closing;
 
     private:
         static std::string Name(const BluetoothAddress& address) {
@@ -415,6 +436,9 @@ class Chip {
             Look();
         }
         void Happen(HeadphoneEvent::Type type, const BluetoothAddress& address = {}, int value = 0, const std::string& name = "") {
+            if (type == HeadphoneEvent::DISCONNECTED && radio.closing == address) {
+                radio.closing.reset();
+            }
             logic.Happened({type, address, value, name}, now);
             Look();
         }
@@ -581,18 +605,23 @@ static void Test_Strangers() {
     chip.radio.calls.clear();
     chip.Happen(HeadphoneEvent::DISCONNECTED, RED);
     chip.Happen(HeadphoneEvent::CONNECTED, STRANGER);
-    CHECK(chip.radio.Asked({"disconnect stranger"}));
+    CHECK(chip.radio.Asked({"disconnect stranger", "forget stranger"}));
     CHECK(chip.status.state == LINK_IDLE);
     CHECK(chip.saved.size() == 1);
-    chip.Happen(HeadphoneEvent::DISCONNECTED, STRANGER);
-
     chip.Send(LINK_CONNECT, BLUE);
-    chip.Happen(HeadphoneEvent::CONNECTED, RED);  // While the user is waiting for others
-    CHECK(chip.radio.Asked({"connect blue", "disconnect red"}));
-    chip.Happen(HeadphoneEvent::CONNECTED, BLUE);
-    chip.Happen(HeadphoneEvent::CONNECTED, RED);
+    CHECK(chip.status.state == LINK_CONNECTING);
+    chip.Wait(12s);
+    CHECK(chip.radio.Asked({}));
+    chip.Happen(HeadphoneEvent::DISCONNECTED, STRANGER);
+    CHECK(chip.radio.Asked({"connect blue"}));
+
+    chip.Happen(HeadphoneEvent::CONNECTED, RED);  // While the user is waiting for others, which the radio then refuses
+    chip.Happen(HeadphoneEvent::DISCONNECTED, BLUE);
     CHECK(chip.radio.Asked({"disconnect red"}));
+    CHECK(chip.status.state == LINK_CONNECTING && chip.status.address == BLUE);
     chip.Happen(HeadphoneEvent::DISCONNECTED, RED);
+    CHECK(chip.radio.Asked({"connect blue"}));
+    chip.Happen(HeadphoneEvent::CONNECTED, BLUE);
     CHECK(chip.status.state == LINK_CONNECTED && chip.status.address == BLUE);
 }
 
@@ -616,6 +645,11 @@ static void Test_Failures() {
     CHECK(chip.radio.Asked({"connect red", "disconnect red"}));
     CHECK(chip.status.state == LINK_IDLE && chip.status.failure == LINK_NO_MUSIC);
     CHECK(chip.saved.empty());
+    chip.Happen(HeadphoneEvent::DISCONNECTED, RED);
+    CHECK(chip.status.failure == LINK_NO_MUSIC);
+    chip.Send(LINK_CONNECT, RED);
+    chip.Wait(30s);  // Again, so the radio hangs
+    CHECK(chip.radio.Asked({"connect red", "restart", "disconnect red"}));
 
     printf("Headphones that were reset are paired again, once\n");
     Chip second({{RED, "Red"}});
@@ -671,8 +705,11 @@ static void Test_Switching() {
     CHECK(chip.saved.front().address == BLUE);
 
     chip.Send(LINK_CONNECT, RED);
-    chip.radio.calls.clear();
-    chip.Wait(6s);  // Blue never confirms
+    CHECK(chip.radio.Asked({"no sound", "disconnect blue"}));
+    chip.Wait(14s);  // Blue is out of range
+    CHECK(chip.radio.Asked({}));
+    CHECK(chip.status.state == LINK_CONNECTING && chip.status.address == RED);
+    chip.Happen(HeadphoneEvent::DISCONNECTED, BLUE);
     CHECK(chip.radio.Asked({"connect red"}));
 
     chip.Send(LINK_FORGET, RED);  // While connecting to them
@@ -680,6 +717,24 @@ static void Test_Switching() {
     chip.Happen(HeadphoneEvent::DISCONNECTED, RED);
     CHECK(chip.status.state == LINK_IDLE);
     CHECK(chip.saved.size() == 1);
+
+    printf("Another choice while the first are still connecting\n");
+    chip.Send(LINK_CONNECT, RED);
+    chip.Send(LINK_CONNECT, BLUE);
+    CHECK(chip.radio.Asked({"connect red", "disconnect red"}));  // Which the radio ignores
+    chip.Happen(HeadphoneEvent::CONNECTED, RED);
+    CHECK(chip.radio.Asked({"disconnect red"}));
+    CHECK(chip.status.state == LINK_CONNECTING && chip.status.address == BLUE);
+    chip.Happen(HeadphoneEvent::DISCONNECTED, RED);
+    CHECK(chip.radio.Asked({"connect blue"}));
+    chip.Happen(HeadphoneEvent::CONNECTED, BLUE);
+
+    printf("The radio never disconnects\n");
+    chip.Send(LINK_CONNECT, RED);
+    chip.Wait(29s);
+    CHECK(chip.radio.Asked({"disconnect blue"}));
+    chip.Wait(2s);
+    CHECK(chip.radio.Asked({"restart", "connect red"}));
 }
 
 static void Test_Volume() {

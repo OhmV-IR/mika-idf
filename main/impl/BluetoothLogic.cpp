@@ -10,6 +10,7 @@ static constexpr auto START_WITHIN = 5s;      // The chip takes about 2 seconds
 static constexpr auto PAUSE_FOR = 300ms;
 static constexpr auto SILENT_AFTER = 5s;      // It says something every second
 static constexpr auto LEAVE_WITHIN = 2s;
+static constexpr auto GOODBYE_FOR = 200ms;     // For the message to the headphones to go out
 static constexpr auto TRY_AGAIN_AFTER = 60s;  // When it is broken
 static constexpr int TRIES = 2;               // To start it, before it counts as missing or broken
 static constexpr auto SEND_AGAIN_AFTER = 300ms;
@@ -50,6 +51,7 @@ void BluetoothLogic::Forget_Everything() {
     told_playing = false;
     alive_at = {};
     told_volume.reset();
+    turned_volume.reset();
     forget_queued = false;
     failure = BLUETOOTH_NO_FAILURE;
 }
@@ -170,7 +172,8 @@ void BluetoothLogic::Ask(LinkCommandType type, const BluetoothAddress& address, 
 }
 
 void BluetoothLogic::Send_Commands(const Wish& wish, Time now, std::vector<LinkMessage>& messages) {
-    if (told_volume != wish.volume) {
+    // A volume that was turned on the headphones is not in the wish before it is taken
+    if (!turned_volume.has_value() && told_volume != wish.volume) {
         // One that is still waiting to be sent for the first time takes the new value
         const auto waiting = std::find_if(commands.begin(), commands.end(), [](const Waiting& one) {
             return one.command.type == LINK_VOLUME && one.send_at == Time{};
@@ -266,7 +269,10 @@ std::vector<LinkMessage> BluetoothLogic::Update(const Wish& wish, Time now) {
             }
             break;
         case Phase::LEAVING:
-            if (chip.state == LINK_IDLE || now >= deadline) {
+            if (chip.state == LINK_IDLE) {
+                deadline = std::min(deadline, Time(now + GOODBYE_FOR));
+            }
+            if (now >= deadline) {
                 Go(on ? Phase::PAUSING : Phase::OFF, now + PAUSE_FOR);
             }
             break;

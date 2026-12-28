@@ -70,7 +70,7 @@ class Retimer {
         std::atomic<uint32_t> read = 0;     // The same, for Read
         std::atomic<uint32_t> rate = 0;
         std::atomic<bool> playing = false;
-        std::atomic<bool> restart = false;
+        std::atomic<bool> restart = true;
         std::atomic<int32_t> correction_ppm = 0;
         std::atomic<uint32_t> ran_empty = 0;
         std::atomic<uint32_t> overflowed = 0;

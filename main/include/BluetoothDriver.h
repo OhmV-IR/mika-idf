@@ -6,7 +6,7 @@
 // Lets the chip run and listens to it, or turns it off. False if that fails, and then it is off
 bool BluetoothDriver_Turn(bool on);
 
-// Only takes the chip's power signal away, for a shutdown while the service may still be using it
+// Turns the chip off until Mika restarts, for a shutdown while the service may still be using it
 void BluetoothDriver_CutPower();
 
 // Waits up to this long for the first byte. Returns how many it got

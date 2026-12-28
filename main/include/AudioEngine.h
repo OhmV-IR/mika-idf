@@ -125,8 +125,8 @@ class AudioEngine {
         // fades out here and goes on there
         void SetHeadphones(AudioOutput* new_headphones, float new_gain, float new_ceiling);
 
-        // Something plays, and on the headphones
-        bool PlaysOnHeadphones() const { return output != &speaker && playing != nullptr; }
+        // The headphones get sound. False for a song that is paused
+        bool PlaysOnHeadphones() const { return output != &speaker && playing != nullptr && sounds; }
 
         // See AudioTone::Set
         void SetTone(int bass, int mid, int treble) { tone.Set(bass, mid, treble); }
@@ -159,6 +159,7 @@ class AudioEngine {
         AudioSource* playing = nullptr;
         AudioSource* next = nullptr;
         bool switching = false;  // Fading out, to start next
+        bool sounds = false;     // The last block was not empty
 
         uint32_t rate = 0;       // That the output was set to
         float fade = 0;          // 0 to 1. Moves steadily, for starting and stopping

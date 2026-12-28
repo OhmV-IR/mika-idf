@@ -77,7 +77,9 @@ The headphones must be in pairing mode while it scans. `bt status` also says how
 - The music is always 44100 Hz in the SBC codec, the only one that ESP-IDF has for this.
 - After 30 seconds without sound it stops sending, so that the headphones can rest. The next sound then loses a fraction of a
   second at its start.
-- If the firmware crashes or hangs, the chip restarts, and Mika restarts it if it says nothing for 5 seconds.
+- Before it connects to other headphones, it waits until the present ones are gone. If they are out of range, that takes up to
+  15 seconds.
+- If the firmware crashes or hangs, or its Bluetooth library does, the chip restarts, and Mika restarts it if it says nothing for 5 seconds.
 - The battery level of headphones is always unknown for now. The message for it is there.
 
 ## Messages between the two chips

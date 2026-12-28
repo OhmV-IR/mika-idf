@@ -10,7 +10,8 @@ static constexpr uint8_t FIRMWARE = 1;  // Raise it with each version that is pu
 static constexpr auto TELL_EVERY = 1s;
 static constexpr auto MIKA_GONE_AFTER = 5s;      // It says every second that it is there
 static constexpr auto CONNECT_WITHIN = 25s;      // With pairing, which takes some headphones many seconds
-static constexpr auto LEAVE_WITHIN = 5s;
+static constexpr auto CLOSE_WITHIN = 30s;        // Up to 15 if they are out of range, or 30 while they pair
+static constexpr int MOST_TIMEOUTS = 2;          // To connect. Usually the radio says that it failed
 static constexpr auto SCAN_WITHIN = 40s;         // Longer than the radio takes
 static constexpr auto SOUND_WITHIN = 3s;
 static constexpr auto SOUND_AGAIN_AFTER = 500ms;
@@ -97,25 +98,66 @@ void ChipLogic::Connect(const BluetoothAddress& address, bool user_asked, Time n
     pair_failed = false;
     state = LINK_CONNECTING;
     status.address = address;
-    give_up_at = now + CONNECT_WITHIN;
     if (asked) {
         status.failure = LINK_NO_FAILURE;
         Set_Scan(false, now);
     }
-    radio.Connect(address);
+    connect_waits = true;
+    Follow_Connection(now);
+}
+
+void ChipLogic::Follow_Connection(Time now) {
+    if (closing.has_value() && now >= restart_at) {
+        closing.reset();
+        radio.Restart();
+        if (leaving) {
+            Disconnected(false, now);
+        }
+    }
+    if (state != LINK_CONNECTING || leaving) {
+        return;
+    }
+    if (connect_waits) {
+        if (!closing.has_value()) {
+            connect_waits = false;
+            give_up_at = now + CONNECT_WITHIN;
+            radio.Connect(status.address);
+        }
+    } else if (now >= give_up_at) {
+        Failed(false);
+        if (++timeouts >= MOST_TIMEOUTS) {
+            timeouts = 0;
+            radio.Restart();
+        }
+        Leave(now);
+    }
+}
+
+void ChipLogic::Hang_Up(const BluetoothAddress& address, Time now) {
+    closing = address;
+    restart_at = now + CLOSE_WITHIN;
+    radio.Disconnect(address);
 }
 
 void ChipLogic::Leave(Time now) {
     leaving = true;
-    give_up_at = now + LEAVE_WITHIN;
     if (std::exchange(sound_asked, false)) {
         status.sound = false;
         radio.SetSound(false);
     }
-    radio.Disconnect(status.address);
+    if (std::exchange(connect_waits, false)) {
+        Disconnected(false, now);  // It had not started
+    } else {
+        Hang_Up(status.address, now);
+    }
 }
 
-void ChipLogic::Connected(const BluetoothAddress& address) {
+void ChipLogic::Connected(const BluetoothAddress& address, Time now) {
+    timeouts = 0;
+    if (closing == address) {
+        radio.Disconnect(address);  // It was ignored, because they were still connecting
+        return;
+    }
     const bool expected = state == LINK_CONNECTING && address == status.address && !leaving;
     if (state == LINK_CONNECTED && address == status.address) {
         return;
@@ -124,10 +166,14 @@ void ChipLogic::Connected(const BluetoothAddress& address) {
     // the user is not choosing others
     const bool busy = state == LINK_CONNECTED || leaving || (state == LINK_CONNECTING && asked);
     if (!expected && (busy || !Is_Paired(address))) {
-        radio.Disconnect(address);
+        Hang_Up(address, now);
+        if (!Is_Paired(address)) {
+            radio.Forget(address);  // The library lets most headphones pair without asking
+        }
         return;
     }
     state = LINK_CONNECTED;
+    connect_waits = false;
     status.address = address;
     status.failure = LINK_NO_FAILURE;
     status.sound = false;
@@ -157,17 +203,23 @@ void ChipLogic::Disconnected(bool no_answer, Time now) {
     if (left || before != LINK_CONNECTING) {
         return;
     }
+    timeouts = 0;
+    if (asked && pair_failed && !pairs_again && Is_Paired(status.address)) {
+        pairs_again = true;
+        radio.Forget(status.address);
+        Connect(status.address, true, now);
+        return;
+    }
+    Failed(no_answer);
+}
+
+// To connect
+void ChipLogic::Failed(bool no_answer) {
     if (!asked) {
         tries++;
         if (pair_failed) {
             comes_back = false;  // The headphones do not know this chip any more. The user can pair them again
         }
-        return;
-    }
-    if (pair_failed && !pairs_again && Is_Paired(status.address)) {
-        pairs_again = true;
-        radio.Forget(status.address);
-        Connect(status.address, true, now);
         return;
     }
     if (std::exchange(pairs_again, false)) {
@@ -178,7 +230,8 @@ void ChipLogic::Disconnected(bool no_answer, Time now) {
 
 // The headphones that were used last may be back
 void ChipLogic::Come_Back(Time now) {
-    if (state == LINK_IDLE && comes_back && !paired.empty() && !status.scanning && now >= come_back_at) {
+    const bool free = state == LINK_IDLE && !closing.has_value() && !status.scanning;
+    if (free && comes_back && !paired.empty() && now >= come_back_at) {
         Connect(paired.front().address, false, now);
     }
 }
@@ -271,11 +324,11 @@ void ChipLogic::Carry_Out(const LinkCommand& command, Time now) {
             }
             break;
         case LINK_FORGET:
-            if (state != LINK_IDLE && !leaving && command.address == status.address) {
-                Leave(now);
-            }
             if (next == command.address) {
                 next.reset();
+            }
+            if (state != LINK_IDLE && !leaving && command.address == status.address) {
+                Leave(now);
             }
             Forget(command.address);
             break;
@@ -356,10 +409,18 @@ void ChipLogic::Happened(const HeadphoneEvent& event, Time now) {
             break;
         }
         case HeadphoneEvent::CONNECTED:
-            Connected(event.address);
+            Connected(event.address, now);
             break;
         case HeadphoneEvent::DISCONNECTED:
-            if (current) {
+            if (closing == event.address) {
+                closing.reset();
+            }
+            if (!current || (connect_waits && !leaving)) {
+                break;
+            }
+            if (state == LINK_CONNECTING && !leaving && closing.has_value()) {
+                connect_waits = true;  // The radio refused, because others that are not wanted were connected
+            } else {
                 Disconnected(event.value != 0, now);
             }
             break;
@@ -405,12 +466,7 @@ void ChipLogic::SetHealth(const LinkStatus& health) {
 }
 
 std::vector<LinkMessage> ChipLogic::Update(Time now) {
-    if (state != LINK_IDLE && (state == LINK_CONNECTING || leaving) && now >= give_up_at) {
-        if (!leaving) {
-            radio.Disconnect(status.address);
-        }
-        Disconnected(false, now);
-    }
+    Follow_Connection(now);
     Follow_Scan(now);
     Come_Back(now);
     Follow_Sound(now);

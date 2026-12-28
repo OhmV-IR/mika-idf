@@ -1,5 +1,6 @@
 #include "BluetoothDriver.h"
 
+#include <atomic>
 #include <cstdio>
 
 #include "driver/gpio.h"
@@ -17,13 +18,20 @@ static constexpr gpio_num_t FROM_CHIP_PIN = GPIO_NUM_13;
 static constexpr uint8_t ENABLE_EXIO = EXIO_PIN7;  // Low keeps the chip in reset, which takes next to no power
 static constexpr int BUFFER_BYTES = 512;           // About 45 ms of data
 
-void BluetoothDriver_CutPower() {
+static std::atomic<bool> s_cut = false;  // For good
+
+static void Turn_Off() {
     Set_EXIO(ENABLE_EXIO, Low);
     Mode_EXIO(ENABLE_EXIO, 0);
 }
 
+void BluetoothDriver_CutPower() {
+    s_cut = true;
+    Turn_Off();
+}
+
 static void Close() {
-    BluetoothDriver_CutPower();
+    Turn_Off();
     if (uart_is_driver_installed(UART)) {
         uart_driver_delete(UART);
     }
@@ -50,9 +58,14 @@ bool BluetoothDriver_Turn(bool on) {
         return false;
     }
     gpio_set_pull_mode(FROM_CHIP_PIN, GPIO_PULLUP_ONLY);  // Quiet, also without a chip
-    Set_EXIO(ENABLE_EXIO, High);
-    Mode_EXIO(ENABLE_EXIO, 0);
-    return true;
+    if (!s_cut) {
+        Set_EXIO(ENABLE_EXIO, High);
+        Mode_EXIO(ENABLE_EXIO, 0);
+    }
+    if (s_cut) {  // Perhaps just now
+        Turn_Off();
+    }
+    return !s_cut;
 }
 
 size_t BluetoothDriver_Read(uint8_t* bytes, size_t most, uint32_t wait_ms) {

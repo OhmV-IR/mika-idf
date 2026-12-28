@@ -281,6 +281,7 @@ bool AudioEngine::Process() {
     }
     const size_t frames = Fill();
     Mix(frames);
+    sounds = frames > 0 || residue[0] != 0 || residue[1] != 0;
     if (playing != nullptr && frames < BLOCK_FRAMES && playing->Finished()) {
         End();
     }

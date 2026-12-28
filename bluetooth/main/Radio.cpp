@@ -13,6 +13,7 @@
 #include "esp_bt_device.h"
 #include "esp_bt_main.h"
 #include "esp_gap_bt_api.h"
+#include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 
@@ -40,6 +41,7 @@ class Radio final : public HeadphoneRadio {
         void Forget(const BluetoothAddress& address) override;
         void SetVolume(uint8_t volume) override;
         void SetSound(bool on) override;
+        void Restart() override;
 };
 
 }  // namespace
@@ -48,7 +50,7 @@ static Radio s_radio;
 static QueueHandle_t s_events;
 
 static std::mutex s_mutex;
-static BluetoothAddress s_chosen = {};  // Connect was called for these. No others may pair. Use s_mutex
+static BluetoothAddress s_chosen = {};  // Connect was called for these. No others may pair with a code. Use s_mutex
 
 // ---- Only used by the task of the library that calls the functions below ----
 
@@ -332,6 +334,11 @@ void Radio::SetSound(bool on) {
           on ? "start the sound" : "stop the sound");
 }
 
+void Radio::Restart() {
+    printf("Bluetooth hangs. Restarting\n");
+    esp_restart();
+}
+
 }  // namespace
 
 // ---- Starting ----
@@ -366,7 +373,7 @@ bool Radio_Start() {
         return false;
     }
     esp_bt_gap_set_device_name(OWN_NAME);
-    esp_bt_io_cap_t asks = ESP_BT_IO_CAP_IO;  // So that each pairing asks ESP_BT_GAP_CFM_REQ_EVT first
+    esp_bt_io_cap_t asks = ESP_BT_IO_CAP_IO;  // Pairings with a code ask ESP_BT_GAP_CFM_REQ_EVT. Most have none
     esp_bt_gap_set_security_param(ESP_BT_SP_IOCAP_MODE, &asks, sizeof(asks));
     esp_bt_pin_code_t none = {};
     esp_bt_gap_set_pin(ESP_BT_PIN_TYPE_VARIABLE, 0, none);  // Ask each time, see ESP_BT_GAP_PIN_REQ_EVT

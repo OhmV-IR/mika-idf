@@ -814,6 +814,25 @@ static void Test_Headphones() {
     CHECK(song.starts == 1);  // It went on
     CHECK(speaker.Biggest_Step() < 0.0055f && headphones.Biggest_Step() < 0.0055f);
 
+    printf("A song that is paused does not count as playing on them\n");
+    class Pausing : public Constant {
+        public:
+            Pausing() : Constant(LOUDEST, 0) {}
+            size_t Read(int32_t* samples, size_t frames) override { return paused ? 0 : Constant::Read(samples, frames); }
+            bool paused = false;
+    } pausing;
+    engine.Play(&pausing);
+    Run(engine, 20);
+    CHECK(engine.PlaysOnHeadphones());
+    pausing.paused = true;
+    Run(engine, 20);
+    CHECK(!engine.PlaysOnHeadphones());
+    pausing.paused = false;
+    Run(engine, 20);
+    CHECK(engine.PlaysOnHeadphones());
+    engine.Play(&song);
+    Run(engine, 20);
+
     printf("An alarm only from the speaker, never as loud as the headphones were\n");
     class Ring : public Constant {
         public:
@@ -849,7 +868,7 @@ static void Test_Headphones() {
         Run(engine, i % 7);
     }
     CHECK(speaker.Biggest_Step() < 0.0055f && headphones.Biggest_Step() < 0.0055f);
-    CHECK(song.starts == 2);
+    CHECK(song.starts == 3);
 
     CHECK(Audio_HeadphonesGain(100, false) == 1 && Audio_HeadphonesGain(100, true) == 0);
     CHECK(Audio_Gain(50, false) < Audio_HeadphonesGain(50, false));

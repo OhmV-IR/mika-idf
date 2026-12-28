@@ -63,9 +63,15 @@ class PretendRadio : public HeadphoneRadio {
                 Joined(address);
             }
         }
-        void Disconnect(const BluetoothAddress& address) override { events.push_back({HeadphoneEvent::DISCONNECTED, address, 0, ""}); }
+        void Disconnect(const BluetoothAddress& address) override {
+            events.push_back({HeadphoneEvent::DISCONNECTED, address, 0, ""});
+        }
         void Forget(const BluetoothAddress&) override {}
-        void SetVolume(uint8_t new_volume) override { volume = new_volume; }
+        void SetVolume(uint8_t new_volume) override {
+            volume = new_volume;
+            volumes.push_back(new_volume);
+        }
+        void Restart() override { restarts++; }
         void SetSound(bool sound_on) override {
             sound = sound_on;
             events.push_back({sound_on ? HeadphoneEvent::SOUND_ON : HeadphoneEvent::SOUND_OFF, on, 0, ""});
@@ -82,6 +88,8 @@ class PretendRadio : public HeadphoneRadio {
         bool slow = false;
         bool has_volume = true;
         int volume = -1;
+        std::vector<int> volumes;  // All that were asked for
+        int restarts = 0;
         bool sound = false;
         int connects = 0;
         std::vector<HeadphoneEvent> events;
@@ -163,6 +171,11 @@ class Both {
                 for (const LinkMessage& message : mika.Update(wish, now)) {
                     Link_Write(message, bytes);
                 }
+                // Here, as the service does: one that was turned since is not in the wish of the next Update
+                const std::optional<int> volume = mika.TakeVolume();
+                if (volume) {
+                    wish.volume = *volume;
+                }
                 if (mika.Power() != power) {
                     power = mika.Power();
                     turns += power ? 1 : 0;
@@ -180,10 +193,6 @@ class Both {
                 }
                 for (const LinkButtonType button : mika.TakeButtons()) {
                     buttons.push_back(button);
-                }
-                const std::optional<int> volume = mika.TakeVolume();
-                if (volume) {
-                    wish.volume = *volume;
                 }
             }
         }
@@ -313,13 +322,14 @@ static void Test_Volume() {
     both.wish.volume = 30;
     both.Wait(4s);
     CHECK(both.State() == BLUETOOTH_CONNECTED && both.chip.radio.volume == 38);
+    both.chip.radio.volumes.clear();
     for (int step = 0; step < 127; step++) {
         both.chip.radio.events.push_back({HeadphoneEvent::VOLUME, RED, step, ""});
         both.chip.radio.volume = step;
         both.Wait(100ms);
         CHECK(std::abs(both.wish.volume * 127 - step * 100) <= 64);
-        CHECK(both.chip.radio.volume == step);  // Mika does not answer with a slightly different one
     }
+    CHECK(both.chip.radio.volumes.empty());  // Mika does not answer with the old one, or a slightly different one
     for (int percent = 0; percent <= 100; percent++) {
         both.wish.volume = percent;
         both.Wait(20ms);
@@ -611,8 +621,19 @@ static void Test_Service() {
     std::this_thread::sleep_for(200ms);
     CHECK(Take_Log() == (std::vector<std::string>{"next song", "snooze"}));
     const int speaker = SETTING_VOLUME.Get();
-    Happen({HeadphoneEvent::VOLUME, RED, 127, ""});
-    CHECK(Soon([] { return SETTING_HEADPHONES_VOLUME.Get() == 100; }));
+    {
+        std::lock_guard<std::mutex> lock(s_wires);
+        s_chip.radio.volumes.clear();
+    }
+    for (const int turned : {59, 67, 75, 127}) {
+        Happen({HeadphoneEvent::VOLUME, RED, turned, ""});
+        std::this_thread::sleep_for(200ms);
+        CHECK(SETTING_HEADPHONES_VOLUME.Get() == (turned * 100 + 63) / 127);
+    }
+    {
+        std::lock_guard<std::mutex> lock(s_wires);
+        CHECK(s_chip.radio.volumes.empty());
+    }
     CHECK(SETTING_VOLUME.Get() == speaker);
 
     printf("A player that does not pause is stopped, never moved while it plays\n");

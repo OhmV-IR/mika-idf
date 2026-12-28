@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstdio>
 
+#include "driver/gpio.h"
 #include "driver/i2s_std.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -53,8 +54,13 @@ static bool Open() {
     config.gpio_cfg.ws = SIDE_PIN;
     config.gpio_cfg.dout = I2S_GPIO_UNUSED;
     config.gpio_cfg.din = DATA_PIN;
-    return Check(i2s_channel_init_std_mode(s_channel, &config), "set up I2S") &&
-           Check(i2s_channel_enable(s_channel), "start I2S");
+    if (!Check(i2s_channel_init_std_mode(s_channel, &config), "set up I2S")) {
+        return false;
+    }
+    for (const gpio_num_t pin : {CLOCK_PIN, SIDE_PIN, DATA_PIN}) {
+        gpio_set_pull_mode(pin, GPIO_PULLDOWN_ONLY);  // Quiet while Mika does not drive them, as during an alarm
+    }
+    return Check(i2s_channel_enable(s_channel), "start I2S");
 }
 
 // Waits for the start of a frame again. Without it, left and right could be swapped after the clock stopped halfway
