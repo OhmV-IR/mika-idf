@@ -229,6 +229,10 @@ const ui_licence_t ui_licences[] = {
     "http://www.apache.org/licenses/LICENSE-2.0\n"
     "\n"
     "Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License." },
+{ "Weather data",
+    "By Open-Meteo.com, under the Creative Commons Attribution 4.0 licence, https://creativecommons.org/licenses/by/4.0/. The device rounds the temperature and puts the kind of weather in its own words.\n"
+    "\n"
+    "Cities are from GeoNames, www.geonames.org, under the same licence, as Open-Meteo.com gives them." },
 { "LVGL",
     "MIT licence\n"
     "Copyright (c) 2021 LVGL Kft\n"

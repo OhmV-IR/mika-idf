@@ -84,6 +84,7 @@ LV_FONT_DECLARE(ui_font_mogra_30);            /* 30.375 */
 LV_FONT_DECLARE(ui_font_mogra_34);            /* 33.75 */
 LV_FONT_DECLARE(ui_font_mogra_38);            /* 38.25 */
 LV_FONT_DECLARE(ui_font_mogra_39);            /* 39.375 */
+LV_FONT_DECLARE(ui_font_mogra_64);            /* Only for a temperature: digits, - and the degree sign */
 LV_FONT_DECLARE(ui_font_festive_79);          /* 78.75, "hello" */
 
 /* Sets the original colours and makes the styles. ui_init() calls it before any screen opens. */

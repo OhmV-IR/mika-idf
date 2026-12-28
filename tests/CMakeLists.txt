@@ -356,6 +356,19 @@ add_test(NAME timezone_restart_tests COMMAND timezone_tests restart)
 add_test(NAME timezone_restart_automatic_tests COMMAND timezone_tests restart_automatic)
 set_tests_properties(timezone_tests timezone_restart_tests timezone_restart_automatic_tests PROPERTIES TIMEOUT 120)
 
+# The weather, with pretend services on the internet and minutes of 10 ms
+add_executable(weather_tests weather_tests.cpp "${MAIN}/impl/WeatherService.cpp" "${MAIN}/impl/WeatherLogic.cpp"
+    "${MAIN}/impl/JsonRead.cpp" "${MAIN}/impl/ui_weather.cpp" "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(weather_tests PRIVATE "${MAIN}/include" fakes fakes/library)
+target_link_libraries(weather_tests PRIVATE Threads::Threads)
+target_compile_definitions(weather_tests PRIVATE WEATHER_MINUTE_MS=10)
+target_compile_options(weather_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4$<SEMICOLON>/utf-8,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME weather_tests COMMAND weather_tests)
+add_test(NAME weather_restart_tests COMMAND weather_tests restart)
+add_test(NAME weather_no_place_tests COMMAND weather_tests no_place)
+set_tests_properties(weather_tests weather_restart_tests weather_no_place_tests PROPERTIES TIMEOUT 120)
+
 # A shutdown can come at the start of the device, before the services that use the SD card. Each in a process of its own,
 # because leaving the card is for good
 foreach(users audio_file upload library cover)

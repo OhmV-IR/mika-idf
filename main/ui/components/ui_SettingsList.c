@@ -42,15 +42,20 @@ static void shift_rows(const lv_obj_t * list)
     }
 }
 
-/* How far the list can scroll */
-static lv_coord_t furthest(const lv_obj_t * list)
+static lv_coord_t find_rows_end(const lv_obj_t * list)
 {
     lv_coord_t rows_end = 0;
     for(uint32_t i = FIRST_ROW; i < lv_obj_get_child_cnt(list); i++) {
         const lv_obj_t * row = lv_obj_get_child(list, (int32_t)i);
         if(is_visible(row)) rows_end = lv_obj_get_style_y(row, 0) + lv_obj_get_style_height(row, 0);
     }
-    return LV_MAX(0, rows_end - (LIST_BOTTOM - LIST_TOP));
+    return rows_end;
+}
+
+/* How far the list can scroll */
+static lv_coord_t furthest(const lv_obj_t * list)
+{
+    return LV_MAX(0, find_rows_end(list) - (LIST_BOTTOM - LIST_TOP));
 }
 
 static void place_rows(lv_obj_t * list)
@@ -76,6 +81,13 @@ static void place_rows(lv_obj_t * list)
 
     lv_obj_set_y(lv_obj_get_child(list, CHILD_MASCOT), LIST_BOTTOM - LIST_TOP + end + 4);
     shift_rows(list);
+}
+
+void ui_SettingsList_lift_mascot(lv_obj_t * list)
+{
+    /* Figma 58788:1056 and 58788:1151 */
+    const lv_coord_t rows_end = find_rows_end(list);
+    if(rows_end < LIST_BOTTOM - LIST_TOP - 20) lv_obj_set_y(lv_obj_get_child(list, CHILD_MASCOT), rows_end + 20);
 }
 
 static void on_scroll(lv_event_t * e)

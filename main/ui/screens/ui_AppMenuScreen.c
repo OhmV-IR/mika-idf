@@ -22,6 +22,7 @@ static const ui_menu_entry_t ENTRIES[] = {
     {"Messages", "MessagesEntry", &ui_img_menu_messages, &ui_MessagesScreen},
     {"Relax", "RelaxEntry", &ui_img_menu_relax, &ui_RelaxStartScreen},
     {"Colours", "ColoursEntry", &ui_img_menu_colours, &ui_ColorPickerScreen},
+    {"Weather", "WeatherEntry", &ui_img_menu_weather, &ui_WeatherScreen},
 };
 #define ENTRY_COUNT ((int)(sizeof(ENTRIES) / sizeof(ENTRIES[0])))
 _Static_assert(sizeof(ENTRIES) / sizeof(ENTRIES[0]) <= PER_PAGE * PAGES, "Another page is needed");
@@ -36,7 +37,7 @@ static lv_obj_t * s_unread;  /* Valid only while a page is open. NULL if the pag
 void ui_AppMenu_set_entries(const ui_menu_entry_t * entries, int count)
 {
     s_entries = entries ? entries : ENTRIES;
-    s_count = entries ? LV_MIN(count, PER_PAGE * PAGES) : ENTRY_COUNT;
+    s_count = count ? LV_MIN(count, entries ? PER_PAGE * PAGES : ENTRY_COUNT) : ENTRY_COUNT;
 }
 #endif
 

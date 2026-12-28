@@ -74,6 +74,8 @@ extern "C" {
 #include "screens/ui_TimezoneScreen.h"
 #include "screens/ui_ToDoScreen.h"
 #include "screens/ui_UploadScreen.h"
+#include "screens/ui_WeatherScreen.h"
+#include "screens/ui_WeatherSettingsScreens.h"
 #include "screens/ui_WelcomeScreen.h"
 #include "screens/ui_LowBatteryScreen.h"
 #include "screens/ui_WifiListScreen.h"
@@ -132,6 +134,7 @@ LV_IMG_DECLARE(ui_img_menu_songs);
 LV_IMG_DECLARE(ui_img_menu_timer);
 LV_IMG_DECLARE(ui_img_menu_todo);
 LV_IMG_DECLARE(ui_img_menu_upload);
+LV_IMG_DECLARE(ui_img_menu_weather);
 LV_IMG_DECLARE(ui_img_messages);
 LV_IMG_DECLARE(ui_img_mood_missed);
 LV_IMG_DECLARE(ui_img_mood_sad_33);
@@ -169,6 +172,15 @@ LV_IMG_DECLARE(ui_img_todo_weee);
 LV_IMG_DECLARE(ui_img_unread);
 LV_IMG_DECLARE(ui_img_volume_off);
 LV_IMG_DECLARE(ui_img_volume_up);
+LV_IMG_DECLARE(ui_img_weather_clear_day);
+LV_IMG_DECLARE(ui_img_weather_clear_night);
+LV_IMG_DECLARE(ui_img_weather_partly_day);
+LV_IMG_DECLARE(ui_img_weather_partly_night);
+LV_IMG_DECLARE(ui_img_weather_cloudy);
+LV_IMG_DECLARE(ui_img_weather_fog);
+LV_IMG_DECLARE(ui_img_weather_rain);
+LV_IMG_DECLARE(ui_img_weather_snow);
+LV_IMG_DECLARE(ui_img_weather_thunder);
 LV_IMG_DECLARE(ui_img_wifi);
 LV_IMG_DECLARE(ui_img_wifi_dot);
 LV_IMG_DECLARE(ui_img_wifi_inner_arc);

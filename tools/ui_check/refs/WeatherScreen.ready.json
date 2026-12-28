@@ -1,0 +1,124 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "PlaceButton",
+      "type": "frame",
+      "box": [
+        100.0,
+        20.0,
+        160.0,
+        36.0
+      ]
+    },
+    {
+      "name": "Place",
+      "type": "text",
+      "box": [
+        120.0,
+        26.0,
+        104.0,
+        24.0
+      ]
+    },
+    {
+      "name": "Chevron",
+      "type": "frame",
+      "box": [
+        232.0,
+        29.0,
+        10.0,
+        18.0
+      ]
+    },
+    {
+      "name": "WeatherIcon",
+      "type": "instance",
+      "box": [
+        60.0,
+        60.0,
+        104.0,
+        104.0
+      ]
+    },
+    {
+      "name": "Temperature",
+      "type": "text",
+      "box": [
+        168.0,
+        74.0,
+        150.0,
+        77.0
+      ]
+    },
+    {
+      "name": "Condition",
+      "type": "text",
+      "box": [
+        40.0,
+        166.0,
+        280.0,
+        34.0
+      ]
+    },
+    {
+      "name": "Age",
+      "type": "text",
+      "box": [
+        40.0,
+        199.0,
+        280.0,
+        20.0
+      ]
+    },
+    {
+      "name": "SpeechBubble",
+      "type": "rounded-rectangle",
+      "box": [
+        88.0,
+        220.0,
+        140.0,
+        95.5
+      ]
+    },
+    {
+      "name": "SpeechText",
+      "type": "text",
+      "box": [
+        100.0,
+        238.0,
+        116.0,
+        36.0
+      ]
+    },
+    {
+      "name": "Mascot",
+      "type": "rounded-rectangle",
+      "box": [
+        218.0,
+        256.0,
+        55.1,
+        61.9
+      ]
+    },
+    {
+      "name": "Credit",
+      "type": "text",
+      "box": [
+        60.0,
+        321.0,
+        240.0,
+        15.0
+      ]
+    }
+  ]
+}

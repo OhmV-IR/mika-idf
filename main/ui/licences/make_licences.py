@@ -122,6 +122,10 @@ LICENCES = {
         copyright_in(BUILT_IN_FONTS / "FontAwesome5-Solid+Brands+Regular.woff"), OFL],
     "Material icons": [
         "Most icons are from Material Symbols by Google, under the Apache License 2.0.", APACHE],
+    "Weather data": [
+        "By Open-Meteo.com, under the Creative Commons Attribution 4.0 licence, https://creativecommons.org/licenses/by/4.0/. "
+        "The device rounds the temperature and puts the kind of weather in its own words.",
+        "Cities are from GeoNames, www.geonames.org, under the same licence, as Open-Meteo.com gives them."],
     "LVGL": [
         whole(LVGL / "LICENCE.txt"),
         "LVGL contains a printf implementation:", comment(LVGL / "src/misc/lv_printf.c", "(c) Marco Paland", "THE SOFTWARE."),

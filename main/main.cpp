@@ -24,6 +24,7 @@
 #include "UiTask.h"
 #include "UploadService.h"
 #include "UsbCommands.h"
+#include "WeatherService.h"
 #include "WifiService.h"
 
 // https://www.youtube.com/nishad2m8
@@ -99,6 +100,7 @@ static const Service SERVICES[] = {
     {"USB commands", UsbCommands_Start},
 #endif
     {"Covers", Cover_Start},
+    {"Weather", Weather_Start},  // Asks once there is internet
     {"Upload", Upload_Start},  // Off until something turns it on. Cleans up on the SD card
     {"Library", Library_Start},  // Last, so that the scan takes no memory from the start of the others
 };
