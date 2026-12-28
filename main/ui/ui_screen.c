@@ -238,16 +238,21 @@ static void switch_screen(const ui_screen_t * type, slide_t slide, bool animate)
     else end_slide();
 }
 
-/* A finger that is on the screen now must not press or swipe something that only just appeared under it */
-static void drop_touch(void)
+/* LVGL forgets the pressed widget of a dropped touch, but not the list that it scrolls. That one would glide on for half
+ * a second, take the next touch for itself, and LVGL would still move it after it is deleted. Without speed, LVGL ends
+ * the scroll as soon as the finger is up, and a list that rests at whole rows still goes to one. */
+void ui_drop_touch(void)
 {
-    for(lv_indev_t * indev = lv_indev_get_next(NULL); indev; indev = lv_indev_get_next(indev)) lv_indev_wait_release(indev);
+    for(lv_indev_t * indev = lv_indev_get_next(NULL); indev; indev = lv_indev_get_next(indev)) {
+        lv_indev_wait_release(indev);
+        indev->proc.types.pointer.scroll_throw_vect = (lv_point_t){0, 0};
+    }
 }
 
 /* What changes below the ringing screen appears under no finger, and a press on its Stop or Snooze must not be lost */
 void ui_ignore_touch(void)
 {
-    if(!s_ringing.root) drop_touch();
+    if(!s_ringing.root) ui_drop_touch();
 }
 
 static void open_overlay(const ui_screen_t * type, bool animate)
@@ -306,14 +311,14 @@ void ui_close_screensaver(void)
 static void open_ringing(const ui_screen_t * type)
 {
     if(!s_screen.root || s_ringing.root) return;
-    drop_touch();
+    ui_drop_touch();
     create(&s_ringing, type, lv_layer_top());
 }
 
 void ui_close_ringing(void)
 {
     if(!s_ringing.root) return;
-    drop_touch();
+    ui_drop_touch();
     destroy(&s_ringing);
 }
 

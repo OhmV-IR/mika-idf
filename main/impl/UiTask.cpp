@@ -659,7 +659,7 @@ static void Read_Touch(lv_indev_drv_t* driver, lv_indev_data_t* data) {
     if (!Display_Touch(data->state == LV_INDEV_STATE_PR)) {
         data->state = LV_INDEV_STATE_REL;
         // If LVGL already had the touch, because the screen turned off during it, this makes sure it is not a click
-        lv_indev_wait_release(lv_indev_get_act());
+        ui_drop_touch();
         ui_MessageDialog_ignore_finger();  // It does not use LVGL's clicks
     }
 }
