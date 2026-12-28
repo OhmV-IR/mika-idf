@@ -359,6 +359,20 @@ bool ui_event_city_choose(int i)
     ui_sim_weather.place.automatic = false;
     return true;
 }
+
+/* The calendar, as in the frames of CalendarScreen */
+ui_calendar_t ui_sim_calendar;
+bool ui_sim_calendar_watched;
+void ui_sim_calendar_reset(void)
+{
+    ui_sim_calendar = (ui_calendar_t){
+        .state = UI_CALENDAR_READY, .show = UI_EVENT_NEXT, .name = "Physics lab", .start = { 2026, 12, 28, 14, 30 },
+        .end = { 2026, 12, 28, 16, 0 }, .minutes = 25, .days_ahead = 14, .connected = true,
+    };
+}
+void ui_event_calendar_now(ui_calendar_t * calendar) { *calendar = ui_sim_calendar; }
+void ui_event_calendar_watch(bool watching) { ui_sim_calendar_watched = watching; }
+
 void ui_event_play_pause(void) { ui_sim_asked.plays++; }
 void ui_event_previous(void) { ui_sim_asked.previous++; }
 void ui_event_next(void) { ui_sim_asked.nexts++; }
@@ -698,6 +712,32 @@ static lv_obj_t * clock_screen(void)
 {
     lv_obj_t * screen = open(&ui_ClockScreen);
     ui_ClockScreen_set_time(15, 42);
+    return screen;
+}
+
+static lv_obj_t * clock_event(void)
+{
+    lv_obj_t * screen = clock_screen();
+    ui_sim_calendar_reset();
+    ui_ClockScreen_set_event(&ui_sim_calendar);
+    return screen;
+}
+/* These have no frame of their own */
+static lv_obj_t * clock_event_long(void)
+{
+    lv_obj_t * screen = clock_screen();
+    ui_sim_calendar_reset();
+    ui_sim_calendar.start.hour = 12;
+    lv_snprintf(ui_sim_calendar.name, sizeof(ui_sim_calendar.name), "Design review with the whole robotics team");
+    ui_ClockScreen_set_event(&ui_sim_calendar);
+    return screen;
+}
+static lv_obj_t * clock_event_whole_day(void)
+{
+    lv_obj_t * screen = clock_screen();
+    ui_sim_calendar_reset();
+    ui_sim_calendar.show = UI_EVENT_WHOLE_DAY;
+    ui_ClockScreen_set_event(&ui_sim_calendar);
     return screen;
 }
 
@@ -1824,6 +1864,104 @@ static lv_obj_t * stations_full(void)
     return screen;
 }
 
+/* ---- CalendarScreen ---- */
+static lv_obj_t * calendar_event(void)
+{
+    ui_sim_calendar_reset();
+    return open(&ui_CalendarScreen);
+}
+static lv_obj_t * calendar_without(ui_calendar_state_t state)
+{
+    ui_sim_calendar = (ui_calendar_t){ .state = state };
+    return open(&ui_CalendarScreen);
+}
+static lv_obj_t * calendar_named(const char * name, uint32_t minutes)
+{
+    ui_sim_calendar_reset();
+    lv_snprintf(ui_sim_calendar.name, sizeof(ui_sim_calendar.name), "%s", name);
+    ui_sim_calendar.minutes = minutes;
+    return open(&ui_CalendarScreen);
+}
+static lv_obj_t * calendar_long_name(void) { return calendar_named("Design review with the whole robotics team", 180); }
+static lv_obj_t * calendar_now(void)
+{
+    ui_sim_calendar_reset();
+    ui_sim_calendar.show = UI_EVENT_NOW;
+    ui_sim_calendar.minutes = 40;
+    ui_sim_calendar.has_then = true;
+    ui_sim_calendar.then = (ui_date_time_t){ 2026, 12, 28, 16, 30 };
+    lv_snprintf(ui_sim_calendar.then_name, sizeof(ui_sim_calendar.then_name), "Study group");
+    return open(&ui_CalendarScreen);
+}
+static lv_obj_t * calendar_all_day(void)
+{
+    ui_sim_calendar_reset();
+    ui_sim_calendar.show = UI_EVENT_WHOLE_DAY;
+    lv_snprintf(ui_sim_calendar.name, sizeof(ui_sim_calendar.name), "Reading break");
+    return open(&ui_CalendarScreen);
+}
+static void set_nothing_today(void)
+{
+    ui_sim_calendar_reset();
+    ui_sim_calendar.show = UI_EVENT_NOTHING_TODAY;
+    ui_sim_calendar.has_then = true;
+    ui_sim_calendar.then_days = 1;
+    ui_sim_calendar.then = (ui_date_time_t){ 2026, 12, 29, 9, 0 };
+    lv_snprintf(ui_sim_calendar.then_name, sizeof(ui_sim_calendar.then_name), "Dentist");
+}
+static lv_obj_t * calendar_nothing_today(void)
+{
+    set_nothing_today();
+    return open(&ui_CalendarScreen);
+}
+static lv_obj_t * calendar_old(void)
+{
+    ui_sim_calendar_reset();
+    ui_sim_calendar.age_minutes = 190;
+    ui_sim_calendar.late = true;
+    ui_sim_calendar.connected = false;
+    return open(&ui_CalendarScreen);
+}
+static lv_obj_t * calendar_not_set_up(void) { return calendar_without(UI_CALENDAR_NOT_SET_UP); }
+static lv_obj_t * calendar_no_wifi(void) { return calendar_without(UI_CALENDAR_NO_WIFI); }
+static lv_obj_t * calendar_bad_link(void) { return calendar_without(UI_CALENDAR_BAD_LINK); }
+static lv_obj_t * calendar_loading(void) { return calendar_without(UI_CALENDAR_LOADING); }
+static lv_obj_t * calendar_no_answer(void) { return calendar_without(UI_CALENDAR_NO_ANSWER); }
+
+/* The longest of everything. Has no frame of its own, and neither do the next ones */
+#define LONGEST_NAME "Wwwwwwwwwwwwwwwwwwww wwwwwwwwwwwwwwwwwwwwwwwww wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww wwwwwwwwwwwwww"
+static lv_obj_t * calendar_longest(void)
+{
+    ui_sim_calendar_reset();
+    ui_sim_calendar.show = UI_EVENT_NOW;
+    ui_sim_calendar.hour_24 = true;
+    ui_sim_calendar.start = (ui_date_time_t){ 2026, 12, 28, 20, 50 };
+    ui_sim_calendar.end = (ui_date_time_t){ 2026, 12, 29, 20, 49 };
+    ui_sim_calendar.minutes = 23 * 60 + 58;
+    ui_sim_calendar.has_then = true;
+    ui_sim_calendar.then = (ui_date_time_t){ 2026, 12, 28, 23, 50 };
+    ui_sim_calendar.age_minutes = 23 * 60;
+    ui_sim_calendar.late = true;
+    lv_snprintf(ui_sim_calendar.name, sizeof(ui_sim_calendar.name), LONGEST_NAME);
+    lv_snprintf(ui_sim_calendar.then_name, sizeof(ui_sim_calendar.then_name), LONGEST_NAME);
+    return open(&ui_CalendarScreen);
+}
+static lv_obj_t * calendar_later_longest(void)
+{
+    set_nothing_today();
+    lv_snprintf(ui_sim_calendar.then_name, sizeof(ui_sim_calendar.then_name), LONGEST_NAME);
+    ui_sim_calendar.then_days = 6;
+    ui_sim_calendar.then_weekday = 3;
+    ui_sim_calendar.then.hour = 22;
+    return open(&ui_CalendarScreen);
+}
+static lv_obj_t * calendar_nothing_ahead(void)
+{
+    ui_sim_calendar_reset();
+    ui_sim_calendar.show = UI_EVENT_NOTHING_TODAY;
+    return open(&ui_CalendarScreen);
+}
+
 /* ---- WeatherScreen, and the screens that it leads to ---- */
 static lv_obj_t * weather(ui_weather_t now)
 {
@@ -2109,6 +2247,20 @@ const ui_scenario_t ui_scenarios[] = {
     { "LibraryScreen", "empty", library_empty },
     { "LibraryScreen", "letters", library_letters },
     { "LibraryScreen", "actions", library_actions },
+    { "CalendarScreen", "event", calendar_event },
+    { "CalendarScreen", "long-name", calendar_long_name },
+    { "CalendarScreen", "now", calendar_now },
+    { "CalendarScreen", "all-day", calendar_all_day },
+    { "CalendarScreen", "nothing-today", calendar_nothing_today },
+    { "CalendarScreen", "old", calendar_old },
+    { "CalendarScreen", "not-set-up", calendar_not_set_up },
+    { "CalendarScreen", "no-wifi", calendar_no_wifi },
+    { "CalendarScreen", "bad-link", calendar_bad_link },
+    { "CalendarScreen", "loading", calendar_loading },
+    { "CalendarScreen", "no-answer", calendar_no_answer },
+    { "CalendarScreen", "longest", calendar_longest },              /* These have no frame of their own */
+    { "CalendarScreen", "later_longest", calendar_later_longest },
+    { "CalendarScreen", "nothing_ahead", calendar_nothing_ahead },
     { "WeatherScreen", "ready", weather_ready },
     { "WeatherScreen", "sunny", weather_sunny },
     { "WeatherScreen", "cold-night", weather_cold_night },
@@ -2199,6 +2351,9 @@ const ui_scenario_t ui_scenarios[] = {
     { "CurvedTitle", "messages", title_messages },
     { "CurvedTitle", "relax_start", title_relax_start },
     { "ClockScreen", "default", clock_screen },
+    { "ClockScreen", "next-event", clock_event },
+    { "ClockScreen", "long_event", clock_event_long },            /* These have no frame of their own */
+    { "ClockScreen", "whole_day_event", clock_event_whole_day },
     { "QuickSettingsScreen", "default", quick_settings },
     /* The other states have no frame of their own */
     { "QuickSettingsScreen", "muted", quick_muted },

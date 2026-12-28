@@ -52,6 +52,11 @@
         "ignore": [],
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "129:270"
+      },
+      "next-event": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58799:1394"
       }
     },
     "KeyboardScreen": {
@@ -303,7 +308,7 @@
       "page-2": {
         "ignore": [],
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
-        "nodeId": "58788:1300"
+        "nodeId": "58799:1358"
       },
       "unread": {
         "ignore": [],
@@ -778,6 +783,63 @@
         "ignore": [],
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58790:1241"
+      }
+    },
+    "CalendarScreen": {
+      "event": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58799:1179"
+      },
+      "long-name": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58799:1204"
+      },
+      "now": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58799:1229"
+      },
+      "all-day": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58799:1255"
+      },
+      "old": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58799:1280"
+      },
+      "nothing-today": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58799:1306"
+      },
+      "not-set-up": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58799:1331"
+      },
+      "no-wifi": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58799:1338"
+      },
+      "bad-link": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58799:1351"
+      },
+      "loading": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58799:1428"
+      },
+      "no-answer": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58799:1433"
       }
     }
   }

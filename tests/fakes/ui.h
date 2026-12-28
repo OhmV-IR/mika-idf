@@ -102,6 +102,12 @@ bool ui_is_open(const ui_screen_t* screen);
 void ui_event_opened();
 void ui_ClockScreen_set_time(int hour, int minute);
 void ui_ClockScreen_set_24_hour(bool on);
+extern const ui_screen_t ui_ClockScreen;
+struct ui_calendar_t {
+    const char* name;
+};
+void ui_event_calendar_now(ui_calendar_t* calendar);
+void ui_ClockScreen_set_event(const ui_calendar_t* calendar);
 void ui_AlarmHourScreen_set_24_hour(bool on);
 void ui_AlarmRepeatScreen_set_24_hour(bool on);
 void ui_AlarmListScreen_set_24_hour(bool on);

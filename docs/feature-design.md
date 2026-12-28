@@ -65,6 +65,7 @@ Services do the work and publish events; screens show state and send commands. O
 | Mailbox | The messages that the device leaves, and the days in a row that the to-do list was finished |
 | Weather | The weather now, and the place that it is for |
 | Bluetooth | The added Bluetooth chip: pairing, connecting, and moving the sound to headphones and back |
+| Calendar | The next events of an online calendar |
 | System | How full the storage is, and the factory reset |
 
 **Adding a service.** Clock (`main/impl/ClockService.cpp`) is the shortest example.
@@ -461,7 +462,7 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 ### Upload page
 
 - A web page served by the device, to add, rename and delete music and cover pictures from a phone or computer on the same
-  network. Folders are playlists. It also manages the radio stations, with or without an SD card.
+  network. Folders are playlists. It also manages the radio stations and the calendar, with or without an SD card.
 - Off until turned on, also after a restart. Screens use `main/include/UploadService.h`, which explains how.
 - Protected by a PIN of 6 digits shown on the device, new each time. After 10 wrong ones none is accepted until uploads
   are turned off and on again.
@@ -482,7 +483,8 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
   then the device searches again at once. While it is on, the device joins nothing by itself. It has no internet, so a
   phone may warn about that. The QR code then joins the network, and the address is typed.
 - To try the page on a PC, with a folder for the card: see `tests/upload_host.cpp`.
-- **Limits:** plain HTTP, so anyone who can listen on the network can read the PIN and the files. FAT cannot move a file in
+- **Limits:** plain HTTP, so anyone who can listen on the network can read the PIN, the files, and the
+  link of a calendar in the moment that it is sent. FAT cannot move a file in
   one step: a power cut in the moment of renaming can leave a song or folder under both its old and new name, and deleting
   one of the two then damages the other. Copy the card's music to a computer before deleting either. After a power cut
   during an upload, start the device once before editing its card on a computer.
@@ -551,7 +553,7 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 | Relax activities | See "Relax" below |
 | Colour picker and themes | Unlocked by finishing the to-do list, see "Colours" below |
 | Weather | See "Weather" below |
-| Calendar | Needs access to an online calendar. A private calendar link is far simpler than an account sign-in |
+| Calendar | See "Calendar" below |
 | Spotify, AirPlay | See below |
 | Phone app over Bluetooth LE | A separate app project. Remote control only; files stay on Wi-Fi, because Bluetooth LE takes 1 to 2 minutes per song |
 | Wi-Fi setup from a phone | A page in the phone's browser, no app: see "Wi-Fi setup from a phone" above |
@@ -686,6 +688,44 @@ Looked at and not chosen: [MET Norway](https://api.met.no/doc/TermsOfService), w
 request, and that would be public here.
 
 If the device is ever sold, or shows advertisements, another service or a paid plan is needed.
+
+### Calendar
+
+- `CalendarScreen`, in the app menu, shows the next event of today: when, what, and how long until then. `ClockScreen` and
+  the screensaver have it in a line below the time, and no line without an event today. Only the time and the name of an
+  event are kept, nothing else about it. `main/include/CalendarService.h` describes the service behind it.
+- **The link:** there is no account on the device. The user gives it the private link of a calendar, such as the "secret
+  address in iCal format" of Google Calendar or a published ICS link of Outlook, on the upload page. Anyone who has that link
+  can read the calendar, and the page says so. Only links that start with `https://` or `webcal://` are taken, and both are
+  read over HTTPS.
+- It is stored in the settings on the device, unencrypted like the Wi-Fi passwords. It is in no message in the log, no screen
+  and no answer of the upload page, which only name its server. "Remove" on that page and the factory reset delete it. Someone
+  who has a copy of it can still use it, until it is reset in Google Calendar or unpublished in Outlook.
+- **Which event:**
+  - One that has begun stays until it ends, with the next one of today below it. Of two at the same time it is the one that
+    began last.
+  - Then the next one that starts today.
+  - Then one for the whole day, the shortest first, so a birthday comes before the holidays that it is in. One with a time
+    that lasts a day or longer is like these once it has begun.
+  - Then "Nothing left today", with the next event of the 14 days after now.
+- **When it is read:** every 30 minutes, and sooner after a failure, as the weather. From 45 minutes on the screen
+  says how old the events are, and after 24 hours they are no longer shown. They are in memory only, so after a restart they
+  come back once there is internet.
+- If the server does not know the link any more, or gives something else than a calendar, the events are gone at once and the
+  screen asks for a new link. The old one is still tried, at least every 30 minutes, because a server can be wrong.
+- **Large calendars:** a link gives the whole calendar each time, also years of it. It is read in pieces of 1 KB and only
+  the soonest 128 events of the next 14 days are kept. One of 56 MB was read that way on the PC, with 70 KB of PSRAM. Even a
+  file that is made to take much stays below 400 KB. On the device it gives up after 32 MB or 4 minutes. The request takes the same internal memory as one for the
+  weather, and the two take turns.
+- **Understood:** repeating events by day, week, month and year, also with single ones that were moved, changed or cancelled,
+  events for whole days, and all time zones that the firmware or the calendar itself describes, also with the names that
+  Outlook gives them.
+- **Not understood:** events that repeat every hour or more often, or by the number of a week or day in the year, of which only
+  the first time is known. A single change that is marked as one for all later times too (`RANGE=THISANDFUTURE`) counts for that
+  one time only. Events that the user declined are shown like others. Emoji are left out of names, and the fonts have no Greek,
+  Cyrillic or Asian letters.
+
+Not measured on the board yet, which `python tools/bench/bench.py run 1253` does, with a public calendar.
 
 ### Frames that are not used
 

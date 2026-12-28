@@ -134,6 +134,11 @@ typedef struct {
 extern ui_sim_weather_t ui_sim_weather;
 void ui_sim_weather_reset(void);  /* The ready frame in Figma */
 
+/* The calendar that scenarios.c pretends there is */
+extern ui_calendar_t ui_sim_calendar;
+extern bool ui_sim_calendar_watched;
+void ui_sim_calendar_reset(void);  /* The event frame in Figma */
+
 /* The clock that scenarios.c pretends there is */
 extern ui_date_time_t ui_sim_clock;
 extern bool ui_sim_clock_unknown;

@@ -21,6 +21,7 @@
 #include "AlarmService.h"
 #include "BenchDevices.h"
 #include "BenchLogic.h"
+#include "CalendarService.h"
 #include "Events.h"
 #include "RadioService.h"
 #include "Settings.h"
@@ -348,6 +349,27 @@ static BenchAnswer Weather(const BenchWords& words) {
                                CITIES[Weather_SearchState()], Weather_CityCount())};
 }
 
+static const char* const CALENDAR[] = {"none", "loading", "ready", "no_wifi", "bad_link", "no_answer"};  // By CalendarState
+static const char* const SHOWN[] = {"next", "now", "whole_day", "nothing_today"};                       // By CalendarShow
+
+// Without the link and the names, because the answers end up in logs. So do the commands: only give it a public link
+static BenchAnswer Calendar(const BenchWords& words) {
+    if (words.size() == 2 && words[1] == "remove") {
+        Calendar_RemoveLink();
+    } else if (words.size() == 3 && words[1] == "link") {
+        const char* const problem = Calendar_SetLink(words[2]);
+        if (problem != nullptr) {
+            return {false, problem};
+        }
+    } else if (words.size() > 1) {
+        return {false, "calendar, calendar link <public link> or calendar remove"};
+    }
+    const CalendarInfo info = Calendar_Get();
+    return {true, Bench_Format("state=%s minutes=%u late=%d shows=%s then=%d", CALENDAR[info.state], (unsigned)info.age_minutes,
+                               info.late ? 1 : 0, info.state == CALENDAR_READY ? SHOWN[info.show] : "nothing",
+                               info.has_then ? 1 : 0)};
+}
+
 // ---- What rings, and uploads ----
 
 // timer <seconds> starts it, and timer 0 cancels it
@@ -587,6 +609,7 @@ static struct {
                                        // loses the time, as without power, but the device still has it until it restarts
     {"zone", 0, 1, Zone},              // The time zone. zone <name>: as chosen by hand. zone auto
     {"weather", 0, 2, Weather},        // The weather. weather auto, weather city <name> to look for it, weather choose <number>
+    {"calendar", 0, 2, Calendar},      // The calendar. calendar link <public link>, calendar remove
     {"timer", 1, 1, Timer},            // timer <seconds>: starts the timer. timer 0: cancels it
     {"sleep", 1, 1, Sleep},            // sleep <seconds>: starts a timer that stops the music. sleep song: after the song
     {"alarm", 2, 2, Alarm_Command},    // alarm <hour> <minute>: rings once

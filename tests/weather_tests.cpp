@@ -1,7 +1,8 @@
 // Tests for the weather: what the services answer, and the service, with pretend services on the internet and a pretend
-// settings store. A minute is 10 ms here, see WEATHER_MINUTE_MS. See CMakeLists.txt for how to run them.
+// settings store. A minute is 10 ms here, see ASK_MINUTE_MS. See CMakeLists.txt for how to run them.
 //
 // The answers are made after the documentation of Open-Meteo and ipwhois.io, in main/impl/WeatherLogic.cpp's words.
+#include "AskSchedule.h"
 #include "Events.h"
 #include "JsonRead.h"
 #include "Services.h"
@@ -324,8 +325,8 @@ static void The_weather_is_read() {
 }
 
 static void It_is_asked_every_half_hour_and_less_often_after_failures() {
-    using Minutes = WeatherMinutes;
-    WeatherSchedule schedule;
+    using Minutes = AskMinutes;
+    AskSchedule schedule;
     const steady_clock::time_point start(std::chrono::hours(1));
     CHECK(schedule.Due() <= start && !schedule.Failed());
     schedule.Finished(true, false, start);

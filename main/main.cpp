@@ -5,6 +5,7 @@
 #include "AudioService.h"
 #include "AudioTest.h"
 #include "BluetoothService.h"
+#include "CalendarService.h"
 #include "ClockService.h"
 #include "CoverService.h"
 #include "DisplayService.h"
@@ -103,6 +104,7 @@ static const Service SERVICES[] = {
 #endif
     {"Covers", Cover_Start},
     {"Weather", Weather_Start},  // Asks once there is internet
+    {"Calendar", Calendar_Start},  // Reads it once there is internet and the time is known
     {"Upload", Upload_Start},  // Off until something turns it on. Cleans up on the SD card
     {"Library", Library_Start},  // Last, so that the scan takes no memory from the start of the others
 };

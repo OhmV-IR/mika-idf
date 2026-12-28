@@ -1,5 +1,5 @@
 // Stands in for main/ui/ui_events.h, without LVGL, in system_tests.cpp, cover_flow_tests.cpp,
-// timezone_tests.cpp and weather_tests.cpp
+// timezone_tests.cpp, weather_tests.cpp and calendar_tests.cpp
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -161,3 +161,38 @@ ui_cities_t ui_event_city_state(void);
 int ui_event_city_count(void);
 bool ui_event_city(int i, ui_city_t* city);
 bool ui_event_city_choose(int i);
+typedef enum {
+    UI_CALENDAR_LOADING,
+    UI_CALENDAR_READY,
+    UI_CALENDAR_NOT_SET_UP,
+    UI_CALENDAR_NO_WIFI,
+    UI_CALENDAR_BAD_LINK,
+    UI_CALENDAR_NO_ANSWER,
+} ui_calendar_state_t;
+typedef enum {
+    UI_EVENT_NEXT,
+    UI_EVENT_NOW,
+    UI_EVENT_WHOLE_DAY,
+    UI_EVENT_NOTHING_TODAY,
+} ui_event_show_t;
+typedef struct {
+    ui_calendar_state_t state;
+    ui_event_show_t show;
+    bool hour_24;
+    char name[96];
+    ui_date_time_t start, end;
+    uint32_t minutes;
+    int more_whole_days;
+    bool has_then;
+    char then_name[96];
+    ui_date_time_t then;
+    bool then_whole_day;
+    int then_days;
+    int then_weekday;
+    int days_ahead;
+    uint32_t age_minutes;
+    bool late;
+    bool connected;
+} ui_calendar_t;
+void ui_event_calendar_now(ui_calendar_t* calendar);
+void ui_event_calendar_watch(bool watching);

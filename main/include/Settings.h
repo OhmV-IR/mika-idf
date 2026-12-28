@@ -176,6 +176,10 @@ inline IntSetting SETTING_TIMER_CUSTOM("timer_custom", 15 * 60, 5, 24 * 60 * 60)
 inline TextSetting SETTING_WEATHER_PLACE("weather_place", "", 144);
 inline BoolSetting SETTING_FAHRENHEIT("fahrenheit", false);
 
+// The private link of the calendar, or empty. Whoever has it can read the calendar, so it is as secret as a password: only
+// for CalendarService.cpp, and never in a log, on a screen or in an answer. Everything else uses CalendarService.h
+inline TextSetting SETTING_CALENDAR_LINK("calendar_link", "", 1024);
+
 // ---------------------------------------
 
 // Loads the settings. Start it before the services that use them. If it fails, settings still work until the restart.

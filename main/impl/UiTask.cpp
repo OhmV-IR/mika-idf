@@ -327,12 +327,22 @@ static void Show_Mailbox() {
     ui_MessagesScreen_set(shown, count);
 }
 
+// Below the time. Every second, because the calendar does not say when it was read, and one event follows on another
+static void Show_Next_Event() {
+    if (ui_is_open(&ui_ClockScreen) || ui_is_open(&ui_Screensaver)) {
+        ui_calendar_t calendar;
+        ui_event_calendar_now(&calendar);
+        ui_ClockScreen_set_event(&calendar);
+    }
+}
+
 // Passes a value to the screens that show it. Also called with the newest event of each type when a
 // screen opens, so only call functions here that set what a screen shows. They ignore closed screens.
 static void Show(const Event& event) {
     switch (event.type) {
         case EVENT_CLOCK:
             ui_ClockScreen_set_time(event.clock.tm_hour, event.clock.tm_min);
+            Show_Next_Event();
             break;
         case EVENT_CLOCK_CHANGE:
             // These show times without seconds, so once a minute is enough

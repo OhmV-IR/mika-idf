@@ -54,7 +54,7 @@ set_tests_properties(cover_tests PROPERTIES TIMEOUT 300)
 # The upload page: the requests, what they may do on a pretend SD card, and turning uploads on and off
 add_executable(upload_tests upload_tests.cpp "${MAIN}/impl/UploadFiles.cpp" "${MAIN}/impl/UploadApi.cpp" "${MAIN}/impl/WebRequest.cpp"
     "${MAIN}/impl/UploadService.cpp" "${MAIN}/impl/SongTags.cpp" "${MAIN}/impl/RadioStations.cpp"
-    "${MAIN}/impl/Events.cpp" fakes/radio_list.cpp)
+    "${MAIN}/impl/Events.cpp" "${MAIN}/impl/CalendarLogic.cpp" fakes/radio_list.cpp fakes/calendar.cpp)
 target_include_directories(upload_tests PRIVATE "${MAIN}/include" fakes/library)
 target_link_libraries(upload_tests PRIVATE Threads::Threads)
 target_compile_definitions(upload_tests PRIVATE LIBRARY_SAMPLES="${CMAKE_CURRENT_LIST_DIR}/library_samples"
@@ -66,7 +66,8 @@ set_tests_properties(upload_tests PROPERTIES TIMEOUT 120)
 
 # The upload page in a browser on the PC, see upload_host.cpp
 add_executable(upload_host upload_host.cpp "${MAIN}/impl/UploadFiles.cpp" "${MAIN}/impl/UploadApi.cpp" "${MAIN}/impl/WebRequest.cpp"
-    "${MAIN}/impl/SongTags.cpp" "${MAIN}/impl/RadioStations.cpp" fakes/radio_list.cpp)
+    "${MAIN}/impl/SongTags.cpp" "${MAIN}/impl/RadioStations.cpp"
+    "${MAIN}/impl/CalendarLogic.cpp" fakes/radio_list.cpp fakes/calendar.cpp)
 target_include_directories(upload_host PRIVATE "${MAIN}/include" fakes/library)
 target_compile_definitions(upload_host PRIVATE UPLOAD_PAGE="${MAIN}/upload/upload.html")
 target_compile_options(upload_host PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4$<SEMICOLON>/utf-8,-Wall>)
@@ -381,13 +382,27 @@ add_executable(weather_tests weather_tests.cpp "${MAIN}/impl/WeatherService.cpp"
     "${MAIN}/impl/JsonRead.cpp" "${MAIN}/impl/ui_weather.cpp" "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
 target_include_directories(weather_tests PRIVATE "${MAIN}/include" fakes fakes/library)
 target_link_libraries(weather_tests PRIVATE Threads::Threads)
-target_compile_definitions(weather_tests PRIVATE WEATHER_MINUTE_MS=10)
+target_compile_definitions(weather_tests PRIVATE ASK_MINUTE_MS=10)
 target_compile_options(weather_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4$<SEMICOLON>/utf-8,-Wall>
     $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
 add_test(NAME weather_tests COMMAND weather_tests)
 add_test(NAME weather_restart_tests COMMAND weather_tests restart)
 add_test(NAME weather_no_place_tests COMMAND weather_tests no_place)
 set_tests_properties(weather_tests weather_restart_tests weather_no_place_tests PROPERTIES TIMEOUT 120)
+
+# The calendar, with a pretend server, minutes of 10 ms and the made-up files in calendar_samples/
+add_executable(calendar_tests calendar_tests.cpp "${MAIN}/impl/CalendarReader.cpp" "${MAIN}/impl/CalendarLogic.cpp"
+    "${MAIN}/impl/CalendarService.cpp" "${MAIN}/impl/ui_calendar.cpp" "${MAIN}/impl/TimeZoneService.cpp"
+    "${MAIN}/impl/TimeZoneData.cpp" "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(calendar_tests PRIVATE "${MAIN}/include" fakes fakes/library)
+target_link_libraries(calendar_tests PRIVATE Threads::Threads)
+target_compile_definitions(calendar_tests PRIVATE ASK_MINUTE_MS=10 CALENDAR_SAMPLES="${CMAKE_CURRENT_LIST_DIR}/calendar_samples")
+target_compile_options(calendar_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4$<SEMICOLON>/utf-8,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME calendar_tests COMMAND calendar_tests)
+add_test(NAME calendar_reading_tests COMMAND calendar_tests reading)
+add_test(NAME calendar_restart_tests COMMAND calendar_tests restart)
+set_tests_properties(calendar_tests calendar_reading_tests calendar_restart_tests PROPERTIES TIMEOUT 180)
 
 # A shutdown can come at the start of the device, before the services that use the SD card. Each in a process of its own,
 # because leaving the card is for good
