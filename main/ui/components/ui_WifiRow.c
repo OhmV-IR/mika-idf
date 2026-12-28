@@ -4,7 +4,6 @@
 #include <string.h>
 
 /* Where Figma has things in a row */
-#define ROW_PAD        20   /* Of ui_style_row, where the children start */
 #define SIGNAL_X       20
 #define SIGNAL_Y       14
 #define SIGNAL_SIZE    27
@@ -16,12 +15,6 @@
 #define LOCK_GAP       4
 #define NAME_WIDTH     195
 #define NAME_WIDTH_BIN 157  /* Ends before the bin */
-#define BIN_X          224
-#define BIN_Y          8
-#define BIN_SIZE       40
-
-/* Where the bin is. Shared by all rows, because a style of its own takes each of them about 100 bytes of heap */
-static lv_style_t s_bin_place;
 
 static void draw_image(lv_draw_ctx_t * ctx, const lv_obj_t * row, const lv_img_dsc_t * image, lv_coord_t x,
                        lv_coord_t y, lv_coord_t size, lv_color_t color)
@@ -144,34 +137,10 @@ lv_obj_t * ui_WifiRow_create_phone(lv_obj_t * list, lv_event_cb_t tapped)
     return row;
 }
 
-static void add_bin(lv_obj_t * row, lv_event_cb_t forget, void * user_data)
-{
-    static bool made;
-    if(!made) {
-        made = true;
-        lv_style_init(&s_bin_place);
-        lv_style_set_x(&s_bin_place, BIN_X - ROW_PAD);
-        lv_style_set_y(&s_bin_place, BIN_Y);
-        lv_style_set_width(&s_bin_place, BIN_SIZE);
-        lv_style_set_height(&s_bin_place, BIN_SIZE);
-        lv_style_set_bg_img_src(&s_bin_place, &ui_img_forget);
-    }
-
-    lv_obj_t * bin = lv_obj_create(row);
-    lv_obj_remove_style_all(bin);
-    lv_obj_add_flag(bin, LV_OBJ_FLAG_IGNORE_LAYOUT);
-    lv_obj_clear_flag(bin, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_style(bin, &ui_style_row_button, 0);
-    lv_obj_add_style(bin, &ui_style_row_button_pressed, LV_STATE_PRESSED);
-    lv_obj_add_style(bin, &s_bin_place, 0);
-    lv_obj_set_ext_click_area(bin, BIN_Y);  /* Which makes it 56 x 56 */
-    lv_obj_add_event_cb(bin, forget, LV_EVENT_CLICKED, user_data);
-}
-
 void ui_WifiRow_set(lv_obj_t * row, const ui_wifi_network_t * network, lv_event_cb_t forget, void * user_data)
 {
     lv_obj_t * bin = lv_obj_get_child(row, 0);
-    if(network->saved && !bin) add_bin(row, forget, user_data);
+    if(network->saved && !bin) ui_SettingsRow_add_bin(row, forget, user_data);
     else if(!network->saved && bin) lv_obj_del(bin);
 
     /* A network that cannot be joined does not look as if it could */

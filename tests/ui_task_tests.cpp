@@ -14,6 +14,7 @@
 #include "Services.h"
 #include "Settings.h"
 #include "SettingsStore.h"
+#include "HeadphonesList.h"
 #include "StationList.h"
 #include "TodoService.h"
 #include "UiTask.h"
@@ -44,6 +45,9 @@ static int s_failures = 0;
     } while (0)
 
 // ---- What the UI task and the display service need ----
+
+static bool s_headphones = false;
+IntSetting& Audio_VolumeSetting() { return s_headphones ? SETTING_HEADPHONES_VOLUME : SETTING_VOLUME; }
 
 bool SettingsStore_Open() { return true; }
 bool SettingsStore_Read(const char*, int32_t*) { return false; }
@@ -180,6 +184,12 @@ static int s_station_shows;
 static std::vector<MessageAnswer> s_station_answers;
 void StationList_Show() { s_station_shows++; }
 void StationList_Answer(const MessageAnswer& answer) { s_station_answers.push_back(answer); }
+
+// The headphones screens. HeadphonesList.cpp has tests of its own too
+static std::vector<BluetoothState> s_bluetooth_shows;
+static std::vector<MessageAnswer> s_headphones_answers;
+void HeadphonesList_Show(const BluetoothStatus& bluetooth) { s_bluetooth_shows.push_back(bluetooth.state); }
+void HeadphonesList_Answer(const MessageAnswer& answer) { s_headphones_answers.push_back(answer); }
 
 void Lvgl_Touchpad_Read(lv_indev_drv_t*, lv_indev_data_t* data) {
     data->state = s_pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
@@ -742,6 +752,24 @@ static void Quick_settings_shows_the_settings_and_the_connection() {
     SETTING_BRIGHTNESS.Set(60);
     Ui_Loop();
     CHECK(s_volume == 30 && s_muted && s_brightness == 60);
+
+    // The slider is that of the headphones while they are connected
+    CHECK(s_bluetooth_shows.empty());  // Without a chip there is never an event
+    s_headphones = true;
+    Event connected = {EVENT_BLUETOOTH, {}};
+    connected.bluetooth.state = BLUETOOTH_CONNECTED;
+    Events_Publish(connected);
+    Ui_Loop();
+    CHECK(s_volume == SETTING_HEADPHONES_VOLUME.Get() && s_volume != 30);
+    CHECK(s_bluetooth_shows == std::vector<BluetoothState>{BLUETOOTH_CONNECTED});
+    ui_event_opened();  // A screen that opens later shows them too
+    CHECK(s_bluetooth_shows.size() == 2 && s_bluetooth_shows.back() == BLUETOOTH_CONNECTED);
+    s_headphones = false;
+    connected.bluetooth.state = BLUETOOTH_READY;
+    Events_Publish(connected);
+    Ui_Loop();
+    CHECK(s_bluetooth_shows.size() == 3 && s_bluetooth_shows.back() == BLUETOOTH_READY);
+    CHECK(s_volume == 30);
     SETTING_VOLUME_LIMIT.Set(80);
     SETTING_BASS.Set(2);
     SETTING_MID.Set(-1);
@@ -858,11 +886,13 @@ static void The_radio_stations_follow_the_radio_and_the_connection() {
         CHECK(s_station_shows == shows + 1);
     }
     s_station_answers.clear();
+    s_headphones_answers.clear();
     const uint32_t question = Message_Ask("Remove station?", "", "Remove");
     Ui_Loop();
     Close(true);
     Ui_Loop();
     CHECK(s_station_answers.size() == 1 && s_station_answers[0].question == question && s_station_answers[0].confirmed);
+    CHECK(s_headphones_answers.size() == 1 && s_headphones_answers[0].question == question);  // It gets every answer too
 }
 
 static void The_screensaver_does_not_appear_during_a_relax_session() {

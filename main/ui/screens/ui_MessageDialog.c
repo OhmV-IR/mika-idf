@@ -232,10 +232,13 @@ static void create(lv_obj_t * screen)
 
     /* Figma 58713:241 */
     const lv_coord_t width = 304;
-    lv_obj_t * text_label = add_text(screen, &ui_style_text_body, text);
+    lv_obj_t * text_label = add_text(screen, &ui_style_text_body, "");
+    lv_label_set_long_mode(text_label, LV_LABEL_LONG_WRAP);  /* Or a line break in the text would be cut off with dots now */
+    lv_label_set_text(text_label, text);
     const lv_coord_t height = break_lines(text_label, &ui_font_mogra_23, width);
     lv_obj_set_pos(text_label, 28, 130);
     lv_obj_set_size(text_label, width, LV_MIN(height, MAX_LINES * ui_font_mogra_23.line_height));
+    lv_label_set_long_mode(text_label, LV_LABEL_LONG_DOT);
     UI_NAME(text_label, "Message");
 
     /* Figma 58713:242, and 58713:251 and 58713:253 for a question */

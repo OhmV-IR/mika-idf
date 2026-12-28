@@ -37,7 +37,7 @@ build() {
     mkdir -p "$folder"
     idf -B "$folder" "$@" build 2>&1 | tee "$folder/ci-build.log"
     unchanged dependencies.lock
-    if grep -E "$REPO/(main|components)/[^ ]*: .*warning: " "$folder/ci-build.log" |
+    if grep -E "$REPO/(main|components|bluetooth/main)/[^ ]*: .*warning: " "$folder/ci-build.log" |
         grep -v '/components/ESP32-audioI2S/' | sort -u; then
         fail "GCC warned about the code above"
     fi
@@ -58,6 +58,12 @@ test-firmware() {
     build build-all-options -D SDKCONFIG=build-all-options/sdkconfig -D "SDKCONFIG_DEFAULTS=$defaults"
 }
 
+# (IDF) The firmware of the Bluetooth chip, which is a project of its own. It uses no libraries from the registry
+bluetooth-firmware() {
+    export IDF_COMPONENT_MANAGER=0
+    build bluetooth/build -C bluetooth
+}
+
 # CPPCHECK is the command to run, by default "cppcheck-1.5.3". The number is the version of the Python package.
 # unix32 because the ESP32 is 32-bit. Without it, cppcheck uses the type sizes of the PC it runs on
 cppcheck() {
@@ -67,7 +73,7 @@ cppcheck() {
     command "${run[@]}" --platform=unix32 --enable=warning,performance,portability --check-level=exhaustive \
         --inline-suppr --suppress=missingInclude --quiet --error-exitcode=1 -j "$(nproc)" \
         -i components/ESP32-audioI2S -i main/ui/fonts -i main/ui/images \
-        main components
+        main components bluetooth/main
 }
 
 # (IDF, with esp-clang) The checks are listed in .clang-tidy
@@ -78,6 +84,10 @@ clang-tidy() {
     idf -B build-clang -D IDF_TOOLCHAIN=clang reconfigure
     run-clang-tidy -quiet -p build-clang -header-filter="^$REPO/(main|components)/" \
         "^$REPO/(main|components/(?!ESP32-audioI2S/))(?!.*/(fonts|images)/)"
+    # The Bluetooth chip's own project
+    IDF_COMPONENT_MANAGER=0 idf -C bluetooth -B bluetooth/build-clang -D IDF_TOOLCHAIN=clang reconfigure
+    run-clang-tidy -quiet -p bluetooth/build-clang -header-filter="^$REPO/(bluetooth/main|components)/" \
+        "^$REPO/bluetooth/main/"
 }
 
 # The tests in tests/. The results are also in tests/build/junit.xml
@@ -108,6 +118,6 @@ fonts() {
 }
 
 case "${1:-}" in
-    firmware | test-firmware | cppcheck | clang-tidy | unit-tests | ui-check | bench-selftest | fonts) "$1" ;;
-    *) fail "usage: ci.sh firmware|test-firmware|cppcheck|clang-tidy|unit-tests|ui-check|bench-selftest|fonts" ;;
+    firmware | test-firmware | bluetooth-firmware | cppcheck | clang-tidy | unit-tests | ui-check | bench-selftest | fonts) "$1" ;;
+    *) fail "usage: ci.sh firmware|test-firmware|bluetooth-firmware|cppcheck|clang-tidy|unit-tests|ui-check|bench-selftest|fonts" ;;
 esac

@@ -47,6 +47,8 @@ int esp_sleep_enable_ext0_wakeup(gpio_num_t pin, int level) {
 }
 void esp_deep_sleep_start() { throw Asleep(); }
 int esp_wifi_stop() { return 0; }
+static bool s_bluetooth_chip = true;
+void BluetoothDriver_CutPower() { s_bluetooth_chip = false; }
 void vTaskDelay(uint32_t ticks) {
     s_ms += ticks;
     if (s_ms > 3600000) {
@@ -78,6 +80,7 @@ static void It_sleeps_at_once_and_the_button_wakes_it() {
     for (bool after_button_wake : {false, true}) {
         CHECK(Sleep(after_button_wake, 0));
         CHECK(s_ms == 0 && s_button_wakes && s_wake_level == 0);
+        CHECK(!s_bluetooth_chip);  // It would empty the battery
     }
     CHECK(PowerBoard_WokeByButton());
 }

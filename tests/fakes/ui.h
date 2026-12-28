@@ -1,5 +1,5 @@
-// Stands in for LVGL and main/ui for the tests: only what UiTask.cpp, NowPlaying.cpp, AlarmList.cpp and
-// StationList.cpp use
+// Stands in for LVGL and main/ui for the tests: only what UiTask.cpp, NowPlaying.cpp, AlarmList.cpp, StationList.cpp and
+// HeadphonesList.cpp use
 #pragma once
 #include <cstdint>
 
@@ -275,3 +275,48 @@ void ui_event_radio_remove(int station);
 
 extern const ui_screen_t ui_LowBatteryScreen;
 bool ui_LowBatteryScreen_open(int percent, bool shutting_down, void (*closed)());
+
+// ---- Bluetooth headphones ----
+struct ui_headphones_t {
+    uint8_t address[6];
+    char name[33];
+    bool paired;
+    bool connecting, connected;
+    int8_t battery;
+};
+enum ui_bluetooth_t {
+    UI_BLUETOOTH_OFF,
+    UI_BLUETOOTH_STARTING,
+    UI_BLUETOOTH_ON,
+    UI_BLUETOOTH_BROKEN,
+    UI_BLUETOOTH_OTHER_FIRMWARE,
+};
+enum ui_headphones_state_t {
+    UI_HEADPHONES_CONNECTING,
+    UI_HEADPHONES_CONNECTED,
+    UI_HEADPHONES_NOT_FOUND,
+    UI_HEADPHONES_NOT_PAIRED,
+    UI_HEADPHONES_NO_MUSIC,
+};
+enum ui_quick_bluetooth_t {
+    UI_QUICK_BLUETOOTH_NONE,
+    UI_QUICK_BLUETOOTH_OFF,
+    UI_QUICK_BLUETOOTH_ON,
+    UI_QUICK_BLUETOOTH_CONNECTING,
+    UI_QUICK_BLUETOOTH_CONNECTED,
+    UI_QUICK_BLUETOOTH_FAILED,
+};
+extern const ui_screen_t ui_BluetoothDevicesScreen, ui_BluetoothAddScreen;
+void ui_BluetoothDevicesScreen_set(ui_bluetooth_t state, const ui_headphones_t* headphones, int count);
+void ui_BluetoothAddScreen_set(const ui_headphones_t* headphones, int count, bool scanning);
+void ui_BluetoothAddScreen_stopped();
+void ui_BluetoothStatusScreen_set(ui_headphones_state_t state, const char* name, int battery);
+void ui_BluetoothStatusScreen_stopped();
+void ui_QuickSettingsScreen_set_bluetooth(ui_quick_bluetooth_t bluetooth);
+void ui_SettingsScreen_set_bluetooth(bool has_bluetooth);
+void ui_NowPlayingScreen_set_headphones(bool on);
+void ui_event_headphones_scan(bool on);
+void ui_event_headphones_connect(const ui_headphones_t* headphones);
+void ui_event_headphones_retry();
+void ui_event_headphones_disconnect();
+void ui_event_headphones_forget(const ui_headphones_t* headphones);

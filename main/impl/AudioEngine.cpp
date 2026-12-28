@@ -35,14 +35,18 @@ static constexpr float TREBLE_HZ = 3000.0f;
 static constexpr float FULL_SCALE = 2147483648.0f;
 static constexpr float INAUDIBLE = 1e-7f;  // -140 dB
 
-float Audio_Gain(int volume, bool muted) {
+float Audio_HeadphonesGain(int volume, bool muted) {
     if (muted || volume <= 0) {
         return 0;
     }
-    static const float LIMIT = std::pow(10.0f, LIMIT_DB / 20);
     // The square makes the steps sound about even: half the volume is a quarter of the voltage
     const float part = static_cast<float>(std::min(volume, 100)) / 100;
-    return LIMIT * part * part;
+    return part * part;
+}
+
+float Audio_Gain(int volume, bool muted) {
+    static const float LIMIT = std::pow(10.0f, LIMIT_DB / 20);
+    return LIMIT * Audio_HeadphonesGain(volume, muted);
 }
 
 void AudioTone::Set(int bass, int mid, int treble) {
@@ -120,8 +124,23 @@ float AudioTone::Apply(float sample, int side, float along) {
 }
 
 void AudioEngine::SetGain(float new_gain, float new_ceiling) {
-    ceiling_target = std::clamp(new_ceiling, 0.0f, 1.0f);
-    gain_target = std::clamp(new_gain, 0.0f, ceiling_target);
+    speaker_volume.ceiling = std::clamp(new_ceiling, 0.0f, 1.0f);
+    speaker_volume.gain = std::clamp(new_gain, 0.0f, speaker_volume.ceiling);
+}
+
+void AudioEngine::SetHeadphones(AudioOutput* new_headphones, float new_gain, float new_ceiling) {
+    headphones = new_headphones;
+    if (headphones != nullptr) {  // Otherwise what plays there fades out from the volume that it has
+        headphones_volume.ceiling = std::clamp(new_ceiling, 0.0f, 1.0f);
+        headphones_volume.gain = std::clamp(new_gain, 0.0f, headphones_volume.ceiling);
+    }
+}
+
+AudioOutput& AudioEngine::Wanted_Output() const {
+    if (playing == nullptr) {
+        return *output;
+    }
+    return headphones != nullptr && !playing->OnlyOnSpeaker() ? *headphones : speaker;
 }
 
 void AudioEngine::Play(AudioSource* source) {
@@ -132,10 +151,17 @@ void AudioEngine::Play(AudioSource* source) {
 // The factor to fade to: that of the volume, less if what plays is fading out, unless it must be louder than that. Never
 // above the ceiling
 float AudioEngine::Target() const {
+    const Volume& volume = Volume_Now();
     if (playing == nullptr) {
-        return gain_target;
+        return volume.gain;
     }
-    return std::min(std::max(gain_target * playing->Fade(), Audio_Gain(playing->MinimumVolume(), false)), ceiling_target);
+    return std::min(std::max(volume.gain * playing->Fade(), Audio_Gain(playing->MinimumVolume(), false)), volume.ceiling);
+}
+
+// Only while the sound is silent
+void AudioEngine::Jump_To_Volume() {
+    ceiling = Volume_Now().ceiling;
+    gain = Target();
 }
 
 void AudioEngine::Switch() {
@@ -145,12 +171,11 @@ void AudioEngine::Switch() {
     switching = false;
     playing = std::exchange(next, nullptr);
     fade = 0;
-    ceiling = ceiling_target;
     tone.Reset();
     if (playing != nullptr && !playing->Start()) {
         playing = nullptr;
     }
-    gain = Target();
+    Jump_To_Volume();
 }
 
 void AudioEngine::End() {
@@ -167,11 +192,17 @@ size_t AudioEngine::Fill() {
     if (new_rate == 0) {
         return 0;
     }
-    if (new_rate != rate) {
+    const bool moves = &Wanted_Output() != output;
+    if (new_rate != rate || (moves && fade == 0)) {
         if (last[0] != 0 || last[1] != 0 || residue[0] != 0 || residue[1] != 0) {
-            return 0;  // Once this has died away, the rate can change
+            return 0;  // Once this has died away, the rate or the output can change
         }
-        if (!output.SetSampleRate(new_rate)) {
+        if (moves) {
+            fade = 0;
+            output = &Wanted_Output();
+            Jump_To_Volume();
+        }
+        if (!output->SetSampleRate(new_rate)) {
             End();
             return 0;
         }
@@ -184,11 +215,13 @@ size_t AudioEngine::Fill() {
 // Applies the tone and the volume to the frames in the block, and fills the rest of it with silence
 void AudioEngine::Mix(size_t frames) {
     const float frames_per_second = static_cast<float>(rate != 0 ? rate : 48000);
-    const float fade_step = (switching ? -1.0f : 1.0f) / (FADE_SECONDS * frames_per_second);
+    const bool leaving = switching || &Wanted_Output() != output;
+    const float fade_step = (leaving ? -1.0f : 1.0f) / (FADE_SECONDS * frames_per_second);
     const float gain_step = 1 / (GAIN_SECONDS * frames_per_second);
     const float residue_step = 1 - 1 / (RESIDUE_SECONDS * frames_per_second);
-    const bool mono = output.IsMono();
+    const bool mono = output->IsMono();
     const float target = Target();
+    const float ceiling_target = Volume_Now().ceiling;
 
     tone.NextBlock(std::min(1.0f, BLOCK_FRAMES / (TONE_SECONDS * frames_per_second)));
 
@@ -248,10 +281,11 @@ bool AudioEngine::Process() {
     }
     const size_t frames = Fill();
     Mix(frames);
+    sounds = frames > 0 || residue[0] != 0 || residue[1] != 0;
     if (playing != nullptr && frames < BLOCK_FRAMES && playing->Finished()) {
         End();
     }
-    if (!output.Write(block, BLOCK_FRAMES)) {
+    if (!output->Write(block, BLOCK_FRAMES)) {
         if (playing != nullptr) {
             End();
         }

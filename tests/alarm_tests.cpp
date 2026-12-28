@@ -767,6 +767,10 @@ void Audio_Play(AudioSource& source) {
         return ++s_plays;
     });
 }
+static bool s_headphones = false;
+bool Audio_HasHeadphones() {
+    return Fake([] { return s_headphones; });
+}
 bool Audio_IsCurrent(const AudioSource& source) {
     return Fake([&source] { return s_playing == &source; });
 }
@@ -987,6 +991,24 @@ static void The_service_rings_and_gives_the_sound_back() {
     CHECK(message.rfind("Alarms not saved", 0) == 0);
     CHECK(Alarm_List().empty() && !Alarm_Next(&seconds));
     Fake([] { return s_saves_work = true; });
+
+    // Music on headphones that disconnect while it rings does not go on from the speaker
+    Fake([] { return s_radio = RADIO_STOPPED; });
+    for (const bool stay : {false, true}) {
+        Fake([] { return s_player = PLAYER_PLAYING; });
+        Fake([] { return s_headphones = true; });
+        const int resumes = Fake([] { return s_resumes; });
+        CHECK(Timer_Start(1));
+        CHECK(Wait_For(Plays_The_Alarm));
+        Fake([stay] { return s_headphones = stay; });
+        Ringing_Stop();
+        CHECK(Wait_For([] { return !Plays_The_Alarm() && !Latest_Alarm().timer; }));
+        Settle();
+        CHECK(Fake([] { return s_resumes; }) == resumes + (stay ? 1 : 0));
+        CHECK(Fake([] { return s_player; }) == (stay ? PLAYER_PLAYING : PLAYER_PAUSED));
+    }
+    Fake([] { return s_headphones = false; });
+    Fake([] { return s_resumes = 1; });
 
     // A shutdown ends the ringing for good, and starts no music
     Fake([] { return s_radio = RADIO_STOPPED; });

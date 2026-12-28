@@ -18,12 +18,25 @@ typedef enum {
     UI_QUICK_WIFI_FAILED,        /* Pale with a red cross */
 } ui_wifi_t;
 
+/* What the Bluetooth shortcut shows */
+typedef enum {
+    UI_QUICK_BLUETOOTH_NONE,        /* The device has no Bluetooth chip, so there is no shortcut */
+    UI_QUICK_BLUETOOTH_OFF,         /* Pale */
+    UI_QUICK_BLUETOOTH_ON,          /* Dark */
+    UI_QUICK_BLUETOOTH_CONNECTING,  /* Fades in and out */
+    UI_QUICK_BLUETOOTH_CONNECTED,   /* Dark, and the volume has the icon of headphones */
+    UI_QUICK_BLUETOOTH_FAILED,      /* Pale with a red cross: the chip does not work */
+} ui_quick_bluetooth_t;
+
 /* These do nothing while the pop-up is closed. percent is 0 to 100 for the volume, and 5 to 100 for the brightness. The
  * volume slider stops at the volume limit, so set that first. */
 void ui_QuickSettingsScreen_set_volume_limit(int percent);
 void ui_QuickSettingsScreen_set_volume(int percent, bool muted);
 void ui_QuickSettingsScreen_set_brightness(int percent);
 void ui_QuickSettingsScreen_set_wifi(ui_wifi_t wifi);
+
+/* Also works while the pop-up is closed, so that it opens with the right shortcuts. */
+void ui_QuickSettingsScreen_set_bluetooth(ui_quick_bluetooth_t bluetooth);
 
 #ifdef __cplusplus
 }

@@ -48,6 +48,19 @@ void ui_format_duration(char * text, size_t size, uint32_t seconds);
 /* A time of day, such as "7:41 PM", or "19:41" with the 24-hour display */
 void ui_format_time(char * text, size_t size, int hour, int minute, bool hour_24);
 
+/* A finger is on the screen. Whatever appeared under it now, such as a row in place of a button, would take its tap. */
+bool ui_is_touched(void);
+
+/* One line of text in the middle of a width, which ends in dots if it does not fit. font is that of the style. Set the text
+ * with lv_label_set_text, not static, because the dots are written into it. */
+lv_obj_t * ui_add_line(lv_obj_t * parent, lv_style_t * style, const lv_font_t * font, lv_coord_t x, lv_coord_t y,
+                       lv_coord_t width);
+
+/* A button 48 px high. main is for the one that goes on: dark, with light text. The text is not copied. The label is the
+ * button's only child. */
+lv_obj_t * ui_add_button(lv_obj_t * parent, const char * text, lv_coord_t x, lv_coord_t y, lv_coord_t width, bool main,
+                         lv_event_cb_t clicked);
+
 /**
  * For a screen that has nothing to list: a message in the middle, with a line break where Figma has one, and a button
  * below it. y is that of the Figma layer. They get the names "Message", "MainButton" and "MainLabel". The texts are not

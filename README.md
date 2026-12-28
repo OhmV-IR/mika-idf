@@ -41,21 +41,22 @@ GitHub Actions and Jenkins check every push, both through `tools/ci/ci.sh`, so t
 |---|---|
 | `firmware` | The build, a GCC warning about our code, or licence notices that are out of date |
 | `test-firmware` | The same build and warnings, with every development option on (`sdkconfig.bench` and the `*-test` files) |
+| `bluetooth-firmware` | The same for the firmware of the added Bluetooth chip, in `bluetooth/` |
 | `clang-tidy`, `cppcheck` | Any finding |
 | `unit-tests` | A test in `tests/` |
 | `ui-check` | A screen that differs from its Figma frame, a broken swipe or a leak |
 | `bench-selftest` | The board check tool, tried with a pretended board |
 | `fonts` | LVGL fonts that are out of date |
 
-`firmware`, `test-firmware` and `clang-tidy` need the environment of ESP-IDF. The top of `ci.sh` says how to run them. The board checks in `tools/bench/checks` need the board, so CI does not run them.
+`firmware`, `test-firmware`, `bluetooth-firmware` and `clang-tidy` need the environment of ESP-IDF. The top of `ci.sh` says how to run them. The board checks in `tools/bench/checks` need the board, so CI does not run them.
 
 The build machine of Jenkins needs ESP-IDF v5.5.6 (installed with `eim`, with `esp-clang`), CMake 3.25 or later, Ninja, g++, 32-bit GCC (`gcc-multilib`), Python 3.12 or later with `venv`, Node.js, and cppcheck 1.5.3 as the command `cppcheck-1.5.3`.
 
 ### How to check for leaks and warnings
-Any finding of cppcheck, clang-tidy or GCC in `main` or our `components` fails CI. The library `ESP32-audioI2S` is not checked.
+Any finding of cppcheck, clang-tidy or GCC in `main`, `bluetooth/main` or our `components` fails CI. The library `ESP32-audioI2S` is not checked.
 
 cppcheck takes a second to run on your PC. After `pip install cppcheck==1.5.3`:
 
-    cppcheck --platform=unix32 --enable=warning,performance,portability --check-level=exhaustive --inline-suppr --suppress=missingInclude --quiet -i components/ESP32-audioI2S -i main/ui/fonts -i main/ui/images main components
+    cppcheck --platform=unix32 --enable=warning,performance,portability --check-level=exhaustive --inline-suppr --suppress=missingInclude --quiet -i components/ESP32-audioI2S -i main/ui/fonts -i main/ui/images main components bluetooth/main
 
 If a finding is a false alarm, silence that one line and say why: `// NOLINT(check-name): reason` for clang-tidy, or `// cppcheck-suppress check-name` on the line above for cppcheck.

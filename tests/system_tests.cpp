@@ -129,6 +129,15 @@ bool SettingsStore_EraseFlash() {
     return Do("flash", s_flash_erase_works);
 }
 
+IntSetting& Audio_VolumeSetting() { return SETTING_VOLUME; }
+
+static bool s_bluetooth_works = true;
+static int s_bluetooth_forgets = 0;
+bool Bluetooth_ForgetAll() {
+    s_bluetooth_forgets++;
+    return s_bluetooth_works;
+}
+
 bool Storage_GetUsage(size_t* used, size_t* total) {
     *used = 36 * 1024;
     *total = 512 * 1024;
@@ -397,6 +406,7 @@ static void Everything_is_in_flash_before_the_restart() {
     CHECK(Wait_For_Restart(1));
     CHECK(Done() == "settings, user data, settings, flash, restart");
     CHECK(!s_user_data && s_flash.empty());
+    CHECK(s_bluetooth_forgets >= 1);
     CHECK(SETTING_VOLUME.Get() == 50 && SETTING_BRIGHTNESS.Get() == 100);
 
     // Changed by another service before the device is really off

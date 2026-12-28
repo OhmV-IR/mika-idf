@@ -38,6 +38,9 @@ class AudioSource {
         // How much of the volume it gets, 0 to 1, for a source that fades out slowly by itself. Asked for each block
         virtual float Fade() { return 1; }
 
+        // Plays from the speaker, also while headphones are connected, so that it is heard without wearing them
+        virtual bool OnlyOnSpeaker() { return false; }
+
     protected:
         ~AudioSource() = default;
 };
@@ -48,7 +51,8 @@ class AudioOutput {
         // True if it cannot play left and right separately. Both samples of a frame are then the mix of the two.
         virtual bool IsMono() = 0;
 
-        // Only called while the sound is silent. May wait until everything written before has been played.
+        // Only called while the sound is silent, and also before the first Write after another output played. May wait until
+        // everything written before has been played.
         virtual bool SetSampleRate(uint32_t hz) = 0;
 
         // Waits until there is room, which is what makes the sound play at the right speed. False if it is broken.
@@ -60,6 +64,9 @@ class AudioOutput {
 
 // The factor for the samples at this volume, 0 to 100, including the limit that protects the speaker
 float Audio_Gain(int volume, bool muted);
+
+// The same for headphones, which need no such limit
+float Audio_HeadphonesGain(int volume, bool muted);
 
 // The most that bass, mid and treble can be raised or lowered, in decibels
 constexpr int TONE_MOST_DB = 6;
@@ -106,13 +113,20 @@ class AudioEngine {
     public:
         static constexpr size_t BLOCK_FRAMES = 360;  // 7.5 ms at 48000 Hz
 
-        explicit constexpr AudioEngine(AudioOutput& output) : output(output) {}
+        explicit constexpr AudioEngine(AudioOutput& speaker) : speaker(speaker), output(&speaker) {}
         AudioEngine(const AudioEngine&) = delete;
         AudioEngine& operator=(const AudioEngine&) = delete;
 
         // Fades to this factor, from Audio_Gain. No sample goes beyond the ceiling, which is a factor too, such as that
         // of the volume limit, whatever the tone is
         void SetGain(float new_gain, float new_ceiling = 1);
+
+        // Moves the sound to these headphones, with a volume of their own, or with null back to the speaker. What plays
+        // fades out here and goes on there
+        void SetHeadphones(AudioOutput* new_headphones, float new_gain, float new_ceiling);
+
+        // The headphones get sound. False for a song that is paused
+        bool PlaysOnHeadphones() const { return output != &speaker && playing != nullptr && sounds; }
 
         // See AudioTone::Set
         void SetTone(int bass, int mid, int treble) { tone.Set(bass, mid, treble); }
@@ -124,23 +138,35 @@ class AudioEngine {
         bool Process();
 
     private:
+        // What the volume asks for, for one of the outputs
+        struct Volume {
+            float gain = 0;
+            float ceiling = 1;
+        };
+
+        AudioOutput& Wanted_Output() const;
+        const Volume& Volume_Now() const { return output == &speaker ? speaker_volume : headphones_volume; }
         float Target() const;
+        void Jump_To_Volume();
         void Switch();
         void End();
         size_t Fill();
         void Mix(size_t frames);
 
-        AudioOutput& output;
+        AudioOutput& speaker;
+        AudioOutput* headphones = nullptr;
+        AudioOutput* output;     // One of them. It changes while the sound is silent
         AudioSource* playing = nullptr;
         AudioSource* next = nullptr;
         bool switching = false;  // Fading out, to start next
+        bool sounds = false;     // The last block was not empty
 
         uint32_t rate = 0;       // That the output was set to
         float fade = 0;          // 0 to 1. Moves steadily, for starting and stopping
-        float gain = 0;          // Follows gain_target
-        float gain_target = 0;
-        float ceiling = 1;       // Follows ceiling_target in the same way, so that the gain is never above it
-        float ceiling_target = 1;
+        Volume speaker_volume;
+        Volume headphones_volume;
+        float gain = 0;          // Follows Target
+        float ceiling = 1;       // Follows that of the volume in the same way, so that the gain is never above it
         AudioTone tone;
         float last[2] = {};      // What the source played last, if it has not been interrupted since
         float residue[2] = {};   // Dies away after an interruption, instead of a jump to zero

@@ -86,6 +86,11 @@
         "ignore": [],
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58774:964"
+      },
+      "forget-headphones": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58806:1499"
       }
     },
     "SettingsScreen": {
@@ -113,6 +118,11 @@
         "ignore": [],
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58716:473"
+      },
+      "top-with-bluetooth": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58806:1627"
       }
     },
     "AlarmHourScreen": {
@@ -178,6 +188,16 @@
         "ignore": [],
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "134:254"
+      },
+      "bluetooth": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58806:1510"
+      },
+      "headphones": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58806:1534"
       }
     },
     "AlarmRepeatScreen": {
@@ -231,6 +251,11 @@
         "ignore": [],
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58774:984"
+      },
+      "headphones": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58806:1560"
       }
     },
     "PlaylistsScreen": {
@@ -840,6 +865,53 @@
         "ignore": [],
         "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
         "nodeId": "58799:1433"
+      }
+    },
+    "BluetoothDevicesScreen": {
+      "connected-battery-unknown": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58806:1463"
+      },
+      "connected": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58806:1444"
+      },
+      "connecting": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58806:1430"
+      },
+      "failed": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58806:1481"
+      },
+      "found": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58806:1340"
+      },
+      "list": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58806:1232"
+      },
+      "none": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58806:1423"
+      },
+      "off": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58806:1218"
+      },
+      "scanning": {
+        "ignore": [],
+        "fileKey": "ddQ0SJIVQqPjZdCErFccwG",
+        "nodeId": "58806:1328"
       }
     }
   }

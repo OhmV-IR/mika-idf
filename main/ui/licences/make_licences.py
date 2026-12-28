@@ -207,7 +207,7 @@ LIBRARIES = {
     "sdmmc": "SD card driver", "fatfs": "FatFs", "xtensa": "Xtensa", "xt_hal": "Xtensa",
     # The compiler's own libraries. Their licence asks for nothing in firmware made with it
     "gcc": None, "stdc++": None,
-    "main": None,
+    "main": None, "BluetoothLink": None,
     **dict.fromkeys(["Audio_PCM5101", "BAT_Driver", "Display_ST77916", "I2C_Driver", "LVGL_Driver", "RTC_PCF85063",
                      "SD_Card", "TCA9554PWR", "Touch_CST816"], "Waveshare"),
     **dict.fromkeys("""

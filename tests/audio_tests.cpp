@@ -70,8 +70,16 @@ static std::vector<int32_t> s_played;
 
 bool Speaker_Init() { return s_speaker_works; }
 bool Speaker_SetSampleRate(uint32_t) { return true; }
+static SpeakerPlace s_place = SPEAKER_AMPLIFIER;  // Use s_played_mutex
+static int32_t s_loudest[2] = {};                 // By place, and the same
+bool Speaker_SendTo(SpeakerPlace place) {
+    std::lock_guard<std::mutex> lock(s_played_mutex);
+    s_place = place;
+    return true;
+}
 bool Speaker_Write(const int32_t* samples, size_t frames) {
     std::lock_guard<std::mutex> lock(s_played_mutex);
+    s_loudest[s_place] = std::max(s_loudest[s_place], *std::max_element(samples, samples + frames * 2));
     s_played.insert(s_played.end(), samples, samples + frames * 2);
     return true;
 }
@@ -785,6 +793,135 @@ static void Test_Alarm_Sound() {
     CHECK(Loudest_Of(sound) < 0.15f);
 }
 
+static void Test_Headphones() {
+    printf("The sound moves between the speaker and headphones, without clicks\n");
+    Recorder speaker(true);
+    Recorder headphones(false);
+    AudioEngine engine(speaker);
+    engine.SetGain(0.1f, 0.1f);
+    Constant song(LOUDEST, 0);
+    engine.Play(&song);
+    Run(engine, 20);
+    CHECK(Near(speaker.Last(0), 0.05f));  // The mix of both sides
+    CHECK(!engine.PlaysOnHeadphones());
+
+    engine.SetHeadphones(&headphones, 1, 1);
+    Run(engine, 20);
+    CHECK(engine.PlaysOnHeadphones());
+    CHECK(speaker.Last(0) == 0 && speaker.Last(1) == 0);  // It faded out there
+    CHECK(Near(headphones.Last(0), 1.0f) && headphones.Last(1) == 0);
+    CHECK(headphones.rates == std::vector<uint32_t>{48000});
+    CHECK(song.starts == 1);  // It went on
+    CHECK(speaker.Biggest_Step() < 0.0055f && headphones.Biggest_Step() < 0.0055f);
+
+    printf("A song that is paused does not count as playing on them\n");
+    class Pausing : public Constant {
+        public:
+            Pausing() : Constant(LOUDEST, 0) {}
+            size_t Read(int32_t* samples, size_t frames) override { return paused ? 0 : Constant::Read(samples, frames); }
+            bool paused = false;
+    } pausing;
+    engine.Play(&pausing);
+    Run(engine, 20);
+    CHECK(engine.PlaysOnHeadphones());
+    pausing.paused = true;
+    Run(engine, 20);
+    CHECK(!engine.PlaysOnHeadphones());
+    pausing.paused = false;
+    Run(engine, 20);
+    CHECK(engine.PlaysOnHeadphones());
+    engine.Play(&song);
+    Run(engine, 20);
+
+    printf("An alarm only from the speaker, never as loud as the headphones were\n");
+    class Ring : public Constant {
+        public:
+            Ring() : Constant(LOUDEST, LOUDEST) {}
+            bool OnlyOnSpeaker() override { return true; }
+    } ring;
+    const size_t heard = headphones.samples.size();
+    engine.Play(&ring);
+    Run(engine, 20);
+    CHECK(!engine.PlaysOnHeadphones());
+    CHECK(Near(speaker.Last(0), 0.1f));
+    CHECK(*std::max_element(speaker.samples.begin(), speaker.samples.end()) < 0.1001f * FULL);
+    CHECK(headphones.samples.size() < heard + 10 * AudioEngine::BLOCK_FRAMES * 2 && headphones.Last(0) == 0);
+
+    engine.Play(&song);
+    Run(engine, 20);
+    CHECK(engine.PlaysOnHeadphones() && Near(headphones.Last(0), 1.0f));
+    CHECK(speaker.Last(0) == 0);
+
+    printf("Back to the speaker, at the speaker's volume\n");
+    const size_t before = speaker.samples.size();
+    engine.SetHeadphones(nullptr, 0, 0);
+    Run(engine, 20);
+    CHECK(!engine.PlaysOnHeadphones() && headphones.Last(0) == 0);
+    CHECK(Near(speaker.Last(0), 0.05f));
+    CHECK(*std::max_element(speaker.samples.begin() + static_cast<std::ptrdiff_t>(before), speaker.samples.end()) <
+          0.0501f * FULL);
+    CHECK(speaker.Biggest_Step() < 0.0055f && headphones.Biggest_Step() < 0.0055f);
+
+    printf("Quickly back and forth\n");
+    for (int i = 0; i < 40; i++) {
+        engine.SetHeadphones(i % 2 == 0 ? &headphones : nullptr, 1, 1);
+        Run(engine, i % 7);
+    }
+    CHECK(speaker.Biggest_Step() < 0.0055f && headphones.Biggest_Step() < 0.0055f);
+    CHECK(song.starts == 3);
+
+    CHECK(Audio_HeadphonesGain(100, false) == 1 && Audio_HeadphonesGain(100, true) == 0);
+    CHECK(Audio_Gain(50, false) < Audio_HeadphonesGain(50, false));
+}
+
+// After Test_Service, which started it
+static void Test_Service_Headphones() {
+    printf("The service with headphones\n");
+    const auto loudest = [](SpeakerPlace place) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));  // What played before has faded out
+        {
+            std::lock_guard<std::mutex> lock(s_played_mutex);
+            s_loudest[place] = 0;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        std::lock_guard<std::mutex> lock(s_played_mutex);
+        return static_cast<float>(s_loudest[place]) / FULL;
+    };
+    static Constant song(LOUDEST, LOUDEST);
+    SETTING_MUTED.Set(false);
+    SETTING_VOLUME_LIMIT.Set(100);
+    SETTING_VOLUME.Set(50);
+    SETTING_HEADPHONES_VOLUME.Set(80);
+    for (IntSetting* tone : {&SETTING_BASS, &SETTING_MID, &SETTING_TREBLE}) {
+        tone->Set(0);
+    }
+    CHECK(&Audio_VolumeSetting() == &SETTING_VOLUME && !Audio_HasHeadphones());
+    Audio_Play(song);
+    CHECK(Near(loudest(SPEAKER_AMPLIFIER), Audio_Gain(50, false)));
+    CHECK(!Audio_PlaysOnHeadphones());
+
+    Audio_SetHeadphones(AUDIO_HEADPHONES);
+    CHECK(Near(loudest(SPEAKER_HEADER), Audio_HeadphonesGain(80, false)));
+    CHECK(&Audio_VolumeSetting() == &SETTING_HEADPHONES_VOLUME && Audio_PlaysOnHeadphones());
+    SETTING_VOLUME_LIMIT.Set(60);  // For headphones too
+    CHECK(Audio_HeadphonesVolume() == 60);
+    CHECK(Near(loudest(SPEAKER_HEADER), Audio_HeadphonesGain(60, false)));
+    Audio_SetHeadphones(AUDIO_HEADPHONES_WITH_VOLUME);
+    CHECK(Near(loudest(SPEAKER_HEADER), 1));
+    SETTING_MUTED.Set(true);
+    CHECK(loudest(SPEAKER_HEADER) == 0);
+    SETTING_MUTED.Set(false);
+
+    static AlarmSound alarm;
+    Audio_Play(alarm);
+    CHECK(loudest(SPEAKER_AMPLIFIER) > 0);
+    CHECK(!Audio_PlaysOnHeadphones() && Audio_HasHeadphones());
+    Audio_Stop();
+    Audio_SetHeadphones(AUDIO_NO_HEADPHONES);
+    CHECK(&Audio_VolumeSetting() == &SETTING_VOLUME);
+    SETTING_VOLUME_LIMIT.Set(100);
+}
+
 static void Test_Start_Failures() {
     printf("A failure to start is reported\n");
     s_speaker_works = false;
@@ -919,9 +1056,11 @@ int main() {
     Test_Minimum_Volume();
     Test_Fade();
     Test_Alarm_Sound();
+    Test_Headphones();
     Test_Start_Failures();
     Test_Service();
     Test_Who_Has_The_Speaker();
+    Test_Service_Headphones();
     printf(s_failures == 0 ? "All passed\n" : "%d checks FAILED\n", s_failures);
     fflush(stdout);
     std::_Exit(s_failures == 0 ? 0 : 1);  // The service's tasks never end

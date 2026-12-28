@@ -1,6 +1,7 @@
 #include "PowerBoard.h"
 
 #include "BAT_Driver.h"
+#include "BluetoothDriver.h"
 #include "SD_Card.h"
 
 #include "driver/gpio.h"
@@ -34,6 +35,7 @@ void PowerBoard_CloseSdCard() {
 
 void PowerBoard_DeepSleep() {
     esp_wifi_stop();  // Required before sleeping. Only returns an error if Wi-Fi never started
+    BluetoothDriver_CutPower();  // The chip on the header would go on and empty the battery
 
     // After a button wake, the pin still belongs to the RTC controller, and reading it as a GPIO gives 0 until this
     rtc_gpio_deinit(BUTTON_PIN);

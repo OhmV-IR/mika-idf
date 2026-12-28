@@ -1,0 +1,104 @@
+{
+  "layers": [
+    {
+      "name": "Background",
+      "type": "ellipse",
+      "box": [
+        0.0,
+        0.0,
+        360.0,
+        360.0
+      ]
+    },
+    {
+      "name": "Title",
+      "type": "text",
+      "box": [
+        60.0,
+        28.0,
+        240.0,
+        34.0
+      ]
+    },
+    {
+      "name": "Mascot",
+      "type": "rounded-rectangle",
+      "box": [
+        98.0,
+        66.0,
+        57.0,
+        126.0
+      ]
+    },
+    {
+      "name": "HeadphonesName",
+      "type": "text",
+      "box": [
+        50.0,
+        192.0,
+        260.0,
+        27.0
+      ]
+    },
+    {
+      "name": "HeadphonesSymbol",
+      "type": "instance",
+      "box": [
+        178.0,
+        78.0,
+        100.0,
+        100.0
+      ]
+    },
+    {
+      "name": "Battery",
+      "type": "frame",
+      "box": [
+        74.5,
+        221.0,
+        211.0,
+        24.0
+      ]
+    },
+    {
+      "name": "BatteryIcon",
+      "type": "frame",
+      "box": [
+        74.5,
+        225.0,
+        31.0,
+        16.0
+      ]
+    },
+    {
+      "name": "BatteryText",
+      "type": "text",
+      "box": [
+        113.5,
+        221.0,
+        172.0,
+        24.0
+      ]
+    },
+    {
+      "name": "DisconnectButton",
+      "type": "frame",
+      "box": [
+        105.0,
+        254.0,
+        150.0,
+        48.0
+      ]
+    },
+    {
+      "name": "DisconnectLabel",
+      "type": "text",
+      "box": [
+        126.5,
+        266.0,
+        107.0,
+        24.0
+      ]
+    }
+  ]
+}

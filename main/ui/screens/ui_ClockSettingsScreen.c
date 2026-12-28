@@ -161,7 +161,7 @@ static void create(lv_obj_t * screen)
     lv_obj_t * zone = ui_SettingsList_add_details(s_list, 1, &ZONE);
     s_time = ui_SettingsList_add_open(s_list, NULL, "Time", "", on_time_row, NULL);
     s_date = ui_SettingsList_add_open(s_list, NULL, "Date", "", on_date_row, NULL);
-    s_switch = ui_SettingsList_add_switch(s_list, "24-hour time", on_switch_row, NULL);
+    s_switch = ui_SettingsList_add_switch(s_list, NULL, "24-hour time", on_switch_row, NULL);
     UI_NAME(zone, "TimeZoneRow");
     UI_NAME(s_time, "TimeRow");
     UI_NAME(s_date, "DateRow");

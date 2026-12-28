@@ -40,6 +40,7 @@ static bool s_cannot_save = false;  // It could not be read, so it is not writte
 // What to start again after the ringing: what it interrupted last
 static bool s_resume_music = false;
 static std::optional<size_t> s_resume_radio;
+static bool s_from_headphones = false;  // It played on them
 
 // While set, the sleep timer has stopped the music, which is still falling silent. At this time it has
 static std::optional<steady_clock::time_point> s_silent_at;
@@ -96,6 +97,7 @@ static bool Is_On(const RadioStatus& radio) {
 // Music and radio make way for the ringing, also if they are started while it rings
 static void Pause_Music() {
     const bool stays_off = s_silent_at.has_value();  // The sleep timer has just stopped it
+    s_from_headphones = s_from_headphones || Audio_HasHeadphones();
     if (Player_Status().state == PLAYER_PLAYING) {
         Player_Pause();
         s_resume_music = !stays_off;
@@ -186,6 +188,7 @@ static void Ring(bool ringing, uint32_t starts) {
         if (!was_ringing) {
             s_resume_music = false;
             s_resume_radio.reset();
+            s_from_headphones = false;
             s_sound.Begin();
         }
         Pause_Music();
@@ -200,7 +203,9 @@ static void Ring(bool ringing, uint32_t starts) {
     } else if (was_ringing) {
         Audio_StopIf(s_sound);
         Display_KeepAwake(AWAKE_RINGING, std::chrono::seconds(0));
-        if (s_resume_music) {
+        if (s_from_headphones && !Audio_HasHeadphones()) {
+            // They disconnected meanwhile, and it must not blare from the speaker instead
+        } else if (s_resume_music) {
             Player_Resume();
         } else if (s_resume_radio) {
             Radio_Play(*s_resume_radio);

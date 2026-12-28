@@ -61,7 +61,7 @@ static void create_settings(lv_obj_t * screen)
     ui_event_weather_place(&s_place);
     s_list = ui_SettingsList_create(screen, "Weather");
     lv_obj_t * place = ui_SettingsList_add_details(s_list, 1, &PLACE);
-    lv_obj_t * fahrenheit = ui_SettingsList_add_switch(s_list, "Fahrenheit", on_fahrenheit, NULL);
+    lv_obj_t * fahrenheit = ui_SettingsList_add_switch(s_list, NULL, "Fahrenheit", on_fahrenheit, NULL);
     ui_SettingsRow_set_on(fahrenheit, ui_event_fahrenheit());
     UI_NAME(place, "PlaceRow");
     UI_NAME(fahrenheit, "FahrenheitRow");

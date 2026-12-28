@@ -1,8 +1,8 @@
 /**
  * The home screen: the song that the music player is on, with its controls and a progress bar to drag. Without a card or
  * without songs, it says so instead. While the radio is what was played last, it shows the station: its widgets take the
- * place of all those of the music, and the other way round. Small battery and Wi-Fi icons are at the top left. At the top
- * right are a mark for unread messages of the device, and below it one while there is a timer.
+ * place of all those of the music, and the other way round. Small battery and Wi-Fi icons are at the top left, and below
+ * them one of headphones while the sound goes to those. At the top right are a mark for unread messages of the device, and below it one while there is a timer.
  */
 #include <string.h>
 
@@ -49,6 +49,7 @@
 static lv_obj_t * s_screen;
 static lv_obj_t * s_battery;
 static lv_obj_t * s_wifi;
+static lv_obj_t * s_headphones;     /* NULL while there are none */
 static lv_obj_t * s_timer_mark;
 static lv_obj_t * s_unread_mark;
 
@@ -93,6 +94,7 @@ static bool s_dragging;
 static int s_percent;
 static int s_unread;
 static ui_wifi_t s_wifi_shown;
+static bool s_on_headphones;        /* Kept while the screen is closed */
 
 static void set_hidden(lv_obj_t * obj, bool hidden)
 {
@@ -488,6 +490,8 @@ void ui_NowPlayingScreen_set_unread(int count)
     show_unread();
 }
 
+static void place_headphones(void);
+
 /* Shows what belongs to s_music and s_chosen, and hides the rest */
 static void show_parts(void)
 {
@@ -504,6 +508,7 @@ static void show_parts(void)
     lv_obj_set_y(s_unread_mark, ready ? UNREAD_Y : 44);
     if(ready) lv_obj_set_pos(s_timer_mark, MARK_X, TIMER_Y);
     else lv_obj_set_pos(s_timer_mark, 122, 28);
+    place_headphones();
 }
 
 static void show_problem(ui_music_t music)
@@ -553,9 +558,36 @@ static lv_obj_t * add_waveform(void)
     return waveform;
 }
 
+/* Beside the cover or the radio's picture. Above the title of a problem, there is only room to the left of the others */
+static void place_headphones(void)
+{
+    if(!s_headphones) return;
+    if(s_is_radio || s_music == UI_MUSIC_READY) lv_obj_set_pos(s_headphones, 108, 92);
+    else lv_obj_set_pos(s_headphones, 58, 54);
+}
+
+static void show_headphones(void)
+{
+    if(!s_on_headphones) {
+        if(s_headphones) lv_obj_del(s_headphones);
+        s_headphones = NULL;
+        return;
+    }
+    /* Figma 58806:1616 */
+    s_headphones = add_image(s_screen, &ui_img_headphones_small, 0, 0);
+    place_headphones();
+    lv_obj_set_style_img_recolor(s_headphones, ui_colors.icon, 0);
+    lv_obj_set_style_img_recolor_opa(s_headphones, LV_OPA_COVER, 0);
+    UI_NAME(s_headphones, "HeadphonesMark");
+}
+
 /* What both the music and the radio have */
 static void add_status(void)
 {
+    s_headphones = NULL;
+    show_headphones();
+
+
     /* Not in Figma */
     s_wifi = add_drawing(s_screen, 86, 59, 19, 14, draw_wifi);
     s_battery = add_drawing(s_screen, 110, 61, 20, 10, draw_battery);
@@ -859,6 +891,13 @@ void ui_NowPlayingScreen_set_wifi(ui_wifi_t wifi)
     if(!ui_is_open(&ui_NowPlayingScreen) || wifi == s_wifi_shown) return;
     s_wifi_shown = wifi;
     lv_obj_invalidate(s_wifi);
+}
+
+void ui_NowPlayingScreen_set_headphones(bool on)
+{
+    if(on == s_on_headphones) return;
+    s_on_headphones = on;
+    if(ui_is_open(&ui_NowPlayingScreen)) show_headphones();
 }
 
 static void create(lv_obj_t * screen)

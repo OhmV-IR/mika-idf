@@ -6,10 +6,12 @@
 
 #include "AlarmList.h"
 #include "AlarmService.h"
+#include "AudioService.h"
 #include "ClockService.h"
 #include "DisplayService.h"
 #include "Display_ST77916.h"
 #include "Events.h"
+#include "HeadphonesList.h"
 #include "LVGL_Driver.h"
 #include "LibraryService.h"
 #include "MailboxService.h"
@@ -28,7 +30,7 @@
 #include "ui.h"  // LVGL UI (main/ui)
 
 // List every event the screens show
-static EventInbox s_inbox("UI", {EVENT_ALARM, EVENT_ANSWER, EVENT_BATTERY, EVENT_BUTTON, EVENT_CLOCK,
+static EventInbox s_inbox("UI", {EVENT_ALARM, EVENT_ANSWER, EVENT_BATTERY, EVENT_BLUETOOTH, EVENT_BUTTON, EVENT_CLOCK,
                                  EVENT_CLOCK_CHANGE, EVENT_COVER, EVENT_LIBRARY, EVENT_MAILBOX, EVENT_MESSAGE, EVENT_MOOD,
                                  EVENT_PLAYER, EVENT_RADIO, EVENT_SETTING, EVENT_SETUP, EVENT_STORAGE, EVENT_TODO,
                                  EVENT_UPLOAD, EVENT_WIFI, EVENT_WIFI_LIST});
@@ -151,7 +153,7 @@ static void Show_Storage(const StorageState& storage) {
 static void Show_Settings() {
     ui_theme_set(SETTING_THEME.Get());  // Called as soon as WelcomeScreen exists, so everything else opens in it
     ui_QuickSettingsScreen_set_volume_limit(SETTING_VOLUME_LIMIT.Get());  // Before the volume, which stops at it
-    ui_QuickSettingsScreen_set_volume(SETTING_VOLUME.Get(), SETTING_MUTED.Get());
+    ui_QuickSettingsScreen_set_volume(Audio_VolumeSetting().Get(), SETTING_MUTED.Get());
     ui_QuickSettingsScreen_set_brightness(SETTING_BRIGHTNESS.Get());
     ui_DisplaySettingsScreen_set_brightness(SETTING_BRIGHTNESS.Get());
     ui_DisplaySettingsScreen_set_times(SETTING_DIM_AFTER.Get(), SETTING_OFF_AFTER.Get());
@@ -358,6 +360,10 @@ static void Show(const Event& event) {
             ui_AboutScreen_set_battery(event.battery.percent);
             ui_NowPlayingScreen_set_battery(event.battery.percent);
             break;
+        case EVENT_BLUETOOTH:
+            HeadphonesList_Show(event.bluetooth);
+            Show_Settings();  // The volume is that of the headphones while they are connected
+            break;
         case EVENT_LIBRARY:
             Show_Playlists();
             ui_LibraryScreen_update(event.library.scanning);
@@ -454,6 +460,7 @@ static void OnEvent(const Event& event) {
         Answer(event.answer);
         AlarmList_Answer(event.answer);
         StationList_Answer(event.answer);
+        HeadphonesList_Answer(event.answer);
     }
 
     // Any press ends what rings. Otherwise the player takes the double press, and InputService the long one

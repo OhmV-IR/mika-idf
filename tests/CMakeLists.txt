@@ -151,6 +151,26 @@ target_compile_options(audio_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wal
     $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
 add_test(NAME audio_tests COMMAND audio_tests)
 
+# The firmware of the Bluetooth chip: the messages between it and Mika, the change of sample rate, and what it decides
+set(BLUETOOTH "${CMAKE_CURRENT_LIST_DIR}/../bluetooth/main")
+set(BLUETOOTH_LINK "${CMAKE_CURRENT_LIST_DIR}/../components/BluetoothLink")
+add_executable(bluetooth_chip_tests bluetooth_chip_tests.cpp "${BLUETOOTH}/ChipLogic.cpp" "${BLUETOOTH}/Retimer.cpp"
+    "${BLUETOOTH_LINK}/BluetoothLink.cpp")
+target_include_directories(bluetooth_chip_tests PRIVATE "${BLUETOOTH}" "${BLUETOOTH_LINK}")
+target_compile_options(bluetooth_chip_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>)
+add_test(NAME bluetooth_chip_tests COMMAND bluetooth_chip_tests)
+set_tests_properties(bluetooth_chip_tests PROPERTIES TIMEOUT 120)
+
+# Mika's side of it, together with the logic of the chip
+add_executable(bluetooth_tests bluetooth_tests.cpp "${MAIN}/impl/BluetoothService.cpp" "${MAIN}/impl/BluetoothLogic.cpp"
+    "${MAIN}/impl/Settings.cpp" "${MAIN}/impl/Events.cpp" "${BLUETOOTH}/ChipLogic.cpp" "${BLUETOOTH_LINK}/BluetoothLink.cpp")
+target_include_directories(bluetooth_tests PRIVATE "${MAIN}/include" "${BLUETOOTH}" "${BLUETOOTH_LINK}")
+target_link_libraries(bluetooth_tests PRIVATE Threads::Threads)
+target_compile_options(bluetooth_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+add_test(NAME bluetooth_tests COMMAND bluetooth_tests)
+set_tests_properties(bluetooth_tests PROPERTIES TIMEOUT 120)
+
 add_executable(audio_file_tests audio_file_tests.cpp "${MAIN}/impl/AudioFile.cpp")
 target_include_directories(audio_file_tests PRIVATE fakes/audio_file "${MAIN}/include")
 target_link_libraries(audio_file_tests PRIVATE Threads::Threads)
@@ -249,6 +269,14 @@ target_link_libraries(station_list_tests PRIVATE Threads::Threads)
 target_compile_options(station_list_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>)
 add_test(NAME station_list_tests COMMAND station_list_tests)
 set_tests_properties(station_list_tests PROPERTIES TIMEOUT 60)
+
+# The screens for Bluetooth headphones, with a pretend Bluetooth service, message and screens
+add_executable(headphones_list_tests headphones_list_tests.cpp "${MAIN}/impl/HeadphonesList.cpp" "${MAIN}/impl/Events.cpp")
+target_include_directories(headphones_list_tests PRIVATE "${MAIN}/include" fakes fakes/library)
+target_link_libraries(headphones_list_tests PRIVATE Threads::Threads)
+target_compile_options(headphones_list_tests PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall>)
+add_test(NAME headphones_list_tests COMMAND headphones_list_tests)
+set_tests_properties(headphones_list_tests PROPERTIES TIMEOUT 60)
 
 # The albums of CoverFlowScreen, with a pretend library, covers and player
 add_executable(cover_flow_tests cover_flow_tests.cpp "${MAIN}/impl/CoverFlow.cpp")

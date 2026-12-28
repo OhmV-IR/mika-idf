@@ -40,6 +40,9 @@ void Player_Resume();
 void Player_Pause();
 void Player_Toggle();  // Plays or pauses
 
+// What a double press of the button does: also stops the radio, or goes on with it if that is what was stopped
+void Player_ToggleAll();
+
 // For the sleep timer. The first pauses the music, or stops the radio if that is what plays. A double press then goes on
 // with the same. The second pauses at the end of the song that plays, whichever that is by then, and at the start of the
 // one after it. It does so once, after which Player_StopsAfterSong is false again

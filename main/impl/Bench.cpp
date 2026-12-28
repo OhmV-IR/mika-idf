@@ -51,6 +51,8 @@ static const KnownSetting SETTINGS[] = {
     Known<SETTING_VOLUME>("volume"),
 #if __has_include("AudioService.h")  // Other branches may not have it yet
     Known<SETTING_MUTED>("muted"),
+    Known<SETTING_BLUETOOTH>("bluetooth"),
+    Known<SETTING_HEADPHONES_VOLUME>("phones_volume"),
 #endif
     Known<SETTING_BRIGHTNESS>("brightness"),
     Known<SETTING_DIM_AFTER>("dim_after"),

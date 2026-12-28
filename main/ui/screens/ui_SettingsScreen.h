@@ -3,6 +3,7 @@
  * The list of settings pages. To add a page, write it like any other screen, and add it to PAGES in ui_SettingsScreen.c.
  */
 #pragma once
+#include <stdbool.h>
 #include <stddef.h>
 
 #include "../ui_screen.h"
@@ -20,6 +21,9 @@ typedef struct {
 
 /* The screen of page i, or NULL after the last one. */
 const ui_screen_t * ui_SettingsScreen_page(size_t i);
+
+/* Whether the device has a Bluetooth chip. Otherwise the list has no page for it. Works while the screen is closed too. */
+void ui_SettingsScreen_set_bluetooth(bool has_bluetooth);
 
 #ifdef UI_SIM
 /* For ui-check: shows these pages from the next time it opens, to compare with Figma, which also has pages that are
