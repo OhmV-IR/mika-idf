@@ -35,15 +35,6 @@ class unchanged:
                 path.write_bytes(contents)
 
 
-def point_lock_here(lock, repo):
-    """The lock file has the absolute path of the PC folder that wrote it. If that is another one, the component manager
-    ignores the whole file, and takes the newest version of everything."""
-    text = lock.read_bytes().decode()
-    here = re.sub(r"(path: ).*[\\/]components[\\/]([^\\/\r\n]+)", lambda m: f"{m[1]}{repo}{os.sep}components{os.sep}{m[2]}", text)
-    if here != text:
-        lock.write_bytes(here.encode())
-
-
 def environment():
     # ESP-IDF refuses to work in Git Bash, which it recognises by this. In some cases it does so without an error
     return {name: value for name, value in os.environ.items() if name != "MSYSTEM"}
@@ -57,9 +48,7 @@ def build(kind, log):
         (folder / "sdkconfig").unlink(missing_ok=True)  # Or changes to the two files it is made of would be ignored
     command = f'eim run "idf.py -B {folder.name}{options} reconfigure build" {IDF_VERSION}'
     log.parent.mkdir(parents=True, exist_ok=True)
-    lock = REPO / "dependencies.lock"
-    with unchanged(REPO / "sdkconfig", lock), open(log, "wb") as output:
-        point_lock_here(lock, REPO)
+    with unchanged(REPO / "sdkconfig"), open(log, "wb") as output:
         code = subprocess.run(["powershell", "-NoProfile", "-Command", command], cwd=REPO, env=environment(),
                               stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT).returncode
     text = log.read_text("utf-8", "replace")

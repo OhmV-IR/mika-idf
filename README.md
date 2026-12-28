@@ -52,10 +52,10 @@ GitHub Actions and Jenkins check every push, both through `tools/ci/ci.sh`, so t
 The build machine of Jenkins needs ESP-IDF v5.5.6 (installed with `eim`, with `esp-clang`), CMake 3.25 or later, Ninja, g++, 32-bit GCC (`gcc-multilib`), Python 3.12 or later with `venv`, Node.js, and cppcheck 1.5.3 as the command `cppcheck-1.5.3`.
 
 ### How to check for leaks and warnings
-Any finding of cppcheck, clang-tidy or GCC in `main` or our `components` fails CI. The libraries `cbor` and `ESP32-audioI2S` are not checked.
+Any finding of cppcheck, clang-tidy or GCC in `main` or our `components` fails CI. The library `ESP32-audioI2S` is not checked.
 
 cppcheck takes a second to run on your PC. After `pip install cppcheck==1.5.3`:
 
-    cppcheck --platform=unix32 --enable=warning,performance,portability --check-level=exhaustive --inline-suppr --suppress=missingInclude --quiet -i components/cbor -i components/ESP32-audioI2S -i main/ui/fonts -i main/ui/images main components
+    cppcheck --platform=unix32 --enable=warning,performance,portability --check-level=exhaustive --inline-suppr --suppress=missingInclude --quiet -i components/ESP32-audioI2S -i main/ui/fonts -i main/ui/images main components
 
 If a finding is a false alarm, silence that one line and say why: `// NOLINT(check-name): reason` for clang-tidy, or `// cppcheck-suppress check-name` on the line above for cppcheck.

@@ -59,7 +59,8 @@ eim run "idf.py reconfigure build" v5.5.6
 - In Git Bash this command **exits 0 without building anything**. Trust a build only if its output contains "Project build complete" and `build/mika-idf.bin` is new.
 - The first build in a checkout compiles about 2,000 files and takes around 20 minutes, so run it in the background. Later builds only compile what changed.
 - PowerShell shows some normal build messages as red `NativeCommandError` text. Look for `error:` or `FAILED:` instead.
-- Building rewrites `sdkconfig` and `dependencies.lock`. Commit those only when the ticket is about them; otherwise put them back with `git restore`.
+- Building rewrites `sdkconfig`. Commit it only when the ticket is about it; otherwise put it back with `git restore`.
+- `dependencies.lock` has the versions of the libraries, and a build uses those in every checkout. It only changes after editing an `idf_component.yml` or updating ESP-IDF. Commit it then.
 
 ## 4. Prove it
 
