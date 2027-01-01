@@ -4,6 +4,8 @@ Status: work packages created in OpenProject (project `mika-idf`). Figma is the 
 only names and describes. Epics are explained in [feature-design.md](feature-design.md).
 
 - **Drawn in Figma** (51): one LVGL ticket each.
+- Firmware that leaves features out, see [configuration.md](configuration.md), does not have their screens, and leaves out what
+  other screens say of them. Home is then `NowPlayingScreen` while there is music or radio, and `ClockScreen` otherwise.
 
 ## Drawn in Figma
 
