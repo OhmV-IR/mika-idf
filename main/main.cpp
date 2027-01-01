@@ -50,6 +50,11 @@ static bool Board_Start()
         return false;
     }
     TCA9554PWR_Init(EXIO_BOARD_MODES);
+#if !CONFIG_MIKA_BLUETOOTH
+    // A Bluetooth chip that was added would otherwise run for nothing, also while the device sleeps. See docs/hardware.md
+    Set_EXIO(EXIO_PIN7, Low);
+    Mode_EXIO(EXIO_PIN7, 0);
+#endif
     return true;
 }
 

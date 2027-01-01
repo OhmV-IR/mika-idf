@@ -83,7 +83,7 @@ menu "Mika features"
         default y
         help
             For devices with the added Bluetooth chip. On others it finds none at startup and shows nothing, so they lose
-            nothing without it.
+            nothing without it. Without it, an added chip stays switched off.
 
     config MIKA_TONE
         bool "Bass, mid and treble"
@@ -184,7 +184,7 @@ menu "Mika features"
         bool "Say hello at startup"
         default y
         help
-            Without it, the screen stays empty until the home screen is ready. The lettering takes 120 KB of flash.
+            Without it, the screen stays empty until the home screen is ready. The lettering takes 360 KB of flash.
 
     config MIKA_BATTERY
         bool "Watch the battery"
@@ -291,10 +291,10 @@ menu "Mika defaults and limits"
     config MIKA_ALARM_RINGS_MINUTES
         int "An alarm stops by itself after (minutes)"
         depends on MIKA_ALARMS || MIKA_TIMER
-        range 1 60
+        range 1 15
         default 10
         help
-            Also a timer.
+            Also a timer. The screen stays on meanwhile, which it does for 15 minutes at most.
 
     config MIKA_SLEEP_FADE_SECONDS
         int "Fade out before the sleep timer ends (seconds)"
@@ -319,8 +319,10 @@ menu "Mika defaults and limits"
     config MIKA_UPLOAD_IDLE_MINUTES
         int "Turn uploads off when unused for (minutes)"
         depends on MIKA_UPLOAD
-        range 1 120
+        range 1 15
         default 10
+        help
+            The screen stays on meanwhile, which it does for 15 minutes at most.
 
     config MIKA_SETUP_NETWORK
         string "Start of the name of the network for the setup from a phone"
@@ -332,8 +334,10 @@ menu "Mika defaults and limits"
     config MIKA_SETUP_IDLE_MINUTES
         int "Turn the setup from a phone off when unused for (minutes)"
         depends on MIKA_PHONE_SETUP
-        range 1 60
+        range 1 15
         default 5
+        help
+            The screen stays on meanwhile, which it does for 15 minutes at most.
 
     config MIKA_MOST_SONGS
         int "Most songs in the library"

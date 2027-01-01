@@ -856,7 +856,8 @@ async function enter() {
   try {
     parts = await api('parts');
   } catch (error) {
-    return askForPin(error.message);
+    if (isPinError(error)) return askForPin(error.message);
+    parts = {music: true, radio: true, calendar: true};  // Unknown for now. What is asked next says what is wrong
   }
   const present = TABS.filter(name => parts[name]);
   const words = present.join(', ').replace(/, (?=[^,]*$)/, ' and ');
