@@ -488,7 +488,7 @@ def selftest(config):
 
 
 def test(port, times=200):
-    """Run sim/tests.c, showing its output as it runs. On the device, only open and close every screen."""
+    """Run sim/tests.c and sim/features.c, showing their output as they run. On the device, only open and close every screen."""
     if port:
         link, ask = open_device(port)
         with link:
@@ -496,10 +496,14 @@ def test(port, times=200):
             reply = ask(f"openclose {times}", r"@TEST[^\n]*\n", 3600)
         print(re.search(r"@TEST ([^\r\n]*)", reply).group(1))
         return 0 if "@TEST No leak" in reply else 1
-    code = subprocess.run([build("ui_test")]).returncode
-    if code not in (0, 1):
-        raise CheckError(f"The tests crashed (exit code {code & 0xFFFFFFFF:#x})")
-    return code
+    failed = 0
+    # The second is firmware with every feature off, see sim/CMakeLists.txt
+    for target in ["ui_test"] + ["ui_features"] * (os.name != "nt"):
+        code = subprocess.run([build(target)]).returncode
+        if code not in (0, 1):
+            raise CheckError(f"The tests crashed (exit code {code & 0xFFFFFFFF:#x})")
+        failed = failed or code
+    return failed
 
 
 def slides(port, times=20):

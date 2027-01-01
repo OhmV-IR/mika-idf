@@ -281,9 +281,9 @@ void ui_NowPlayingScreen_set_unread(int count) { s_home_unread = count; }
 void ui_AppMenu_set_unread(int count) { s_menu_unread = count; }
 static bool s_messages_on, s_ask_mood, s_messages_24_hour;
 static int s_bedtime;
-void ui_MessagesSettingsScreen_set(bool messages, bool ask_mood, int bedtime, bool hour_24) {
+void ui_MessagesSettingsScreen_set_ask_mood(bool ask_mood) { s_ask_mood = ask_mood; }
+void ui_MessagesSettingsScreen_set(bool messages, int bedtime, bool hour_24) {
     s_messages_on = messages;
-    s_ask_mood = ask_mood;
     s_bedtime = bedtime;
     s_messages_24_hour = hour_24;
 }

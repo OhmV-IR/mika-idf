@@ -9,6 +9,14 @@ find_package(Threads REQUIRED)
 enable_testing()
 
 set(MAIN "${CMAKE_CURRENT_LIST_DIR}/../main")
+
+# The options of the firmware, with their defaults and not what sdkconfig says, so that everything is on. As in the
+# firmware, every file starts with Features.h
+include("${MAIN}/features.cmake")
+mika_config_header("${CMAKE_CURRENT_BINARY_DIR}/config")
+include_directories("${CMAKE_CURRENT_BINARY_DIR}/config")
+add_compile_options("$<IF:$<CXX_COMPILER_ID:MSVC>,/FI${MAIN}/include/Features.h,SHELL:-include ${MAIN}/include/Features.h>")
+
 add_executable(bench_tests bench_tests.cpp "${MAIN}/impl/BenchLogic.cpp")
 target_include_directories(bench_tests PRIVATE "${MAIN}/include")
 target_link_libraries(bench_tests PRIVATE Threads::Threads)
@@ -418,3 +426,26 @@ foreach(users audio_file upload library cover)
     add_test(NAME ${users}_early_shutdown_tests COMMAND ${users}_tests early_shutdown)
     set_tests_properties(${users}_early_shutdown_tests PROPERTIES TIMEOUT 60)
 endforeach()
+
+# Firmware with features left out, see docs/configuration.md. Each list of options has its own sdkconfig.h
+function(add_left_out_tests name options)
+    add_executable(${name} ${ARGN})
+    mika_config_header("${CMAKE_CURRENT_BINARY_DIR}/${name}_config" "${CMAKE_CURRENT_LIST_DIR}/${options}")
+    target_include_directories(${name} BEFORE PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/${name}_config")
+    target_include_directories(${name} PRIVATE "${MAIN}/include" fakes fakes/library)
+    target_link_libraries(${name} PRIVATE Threads::Threads)
+    target_compile_options(${name} PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4$<SEMICOLON>/utf-8,-Wall>
+        $<IF:$<CXX_COMPILER_ID:MSVC>,/FI,-include>${CMAKE_CURRENT_LIST_DIR}/refusing_mutex.h)
+    add_test(NAME ${name} COMMAND ${name})
+    set_tests_properties(${name} PROPERTIES TIMEOUT 300)
+endfunction()
+
+add_left_out_tests(left_out_tests left_out/no_music_no_todo left_out_tests.cpp "${MAIN}/impl/UploadApi.cpp" "${MAIN}/impl/WebRequest.cpp"
+    "${MAIN}/impl/RadioStations.cpp" "${MAIN}/impl/CalendarLogic.cpp" "${MAIN}/impl/Mailbox.cpp"
+    "${MAIN}/impl/TodoStreak.cpp" "${MAIN}/impl/NowPlaying.cpp" "${MAIN}/impl/Events.cpp" fakes/radio_list.cpp fakes/calendar.cpp)
+add_left_out_tests(radio_only_tests left_out/no_music_no_todo radio_tests.cpp "${MAIN}/impl/RadioService.cpp"
+    "${MAIN}/impl/RadioLogic.cpp" "${MAIN}/impl/RadioStations.cpp" "${MAIN}/impl/RadioCommands.cpp"
+    "${MAIN}/impl/Messages.cpp" "${MAIN}/impl/Events.cpp")
+add_left_out_tests(alarm_only_tests left_out/only_alarms alarm_only_tests.cpp "${MAIN}/impl/AlarmService.cpp"
+    "${MAIN}/impl/AlarmLogic.cpp" "${MAIN}/impl/AlarmSound.cpp" "${MAIN}/impl/Messages.cpp" "${MAIN}/impl/Settings.cpp"
+    "${MAIN}/impl/Events.cpp")

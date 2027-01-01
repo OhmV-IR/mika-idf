@@ -49,8 +49,17 @@ else()
   target_link_libraries(lvgl PUBLIC m) # sinf and such, which MSVC has in its C library
 endif()
 
+# The features are those of the firmware's defaults, which is all of them, whatever sdkconfig says. After `scenarios` can
+# follow files such as sdkconfig.minimal that turn some off
+include("${REPO}/main/features.cmake")
 function(add_sim target main ui_dir scenarios)
   file(GLOB_RECURSE ui_sources CONFIGURE_DEPENDS "${ui_dir}/*.c")
+  mika_config_header("${CMAKE_BINARY_DIR}/config-${target}" ${ARGN})
+  mika_left_out(left_out)
+  list(TRANSFORM left_out REPLACE "^ui/" "${ui_dir}/")
+  if(left_out)
+    list(REMOVE_ITEM ui_sources ${left_out})
+  endif()
   if(NOT ui_sources)
     message(STATUS "${target}: no .c files in ${ui_dir}, skipped")
     return()
@@ -59,10 +68,22 @@ function(add_sim target main ui_dir scenarios)
                  "${REPO}/components/LVGL_Driver/ScreenCapture.c")
   # main/ui is always on the path: it owns components/ui_comp.h (UI_NAME).
   target_include_directories(${target} PRIVATE "${ui_dir}" "${CMAKE_CURRENT_LIST_DIR}"
-                             "${REPO}/main/ui" "${REPO}/components/LVGL_Driver")
+                             "${REPO}/main/ui" "${REPO}/components/LVGL_Driver" "${CMAKE_BINARY_DIR}/config-${target}")
+  # As in the firmware, every file starts with it
+  set(features "${REPO}/main/include/Features.h")
+  target_compile_options(${target} PRIVATE "$<IF:$<C_COMPILER_ID:MSVC>,/FI${features},SHELL:-include ${features}>")
   target_link_libraries(${target} PRIVATE lvgl)
 endfunction()
 
 add_sim(ui_sim main.c "${UI_DIR}" "${TOOL}/scenarios.c")
 add_sim(ui_sim_fixture main.c "${TOOL}/fixture/ui" "${TOOL}/fixture/scenarios.c")
 add_sim(ui_test tests.c "${UI_DIR}" "${TOOL}/scenarios.c")
+
+# Firmware without some features. MIKA_CONFIG can name another file than the one that turns everything off. Not with MSVC,
+# whose linker also wants what the unused scenarios need
+if(NOT MSVC)
+  set(MIKA_CONFIG "${REPO}/sdkconfig.minimal" CACHE FILEPATH "Which features ui_features leaves out")
+  add_sim(ui_features features.c "${UI_DIR}" "${TOOL}/scenarios.c" "${MIKA_CONFIG}")
+  target_compile_options(ui_features PRIVATE -ffunction-sections -fdata-sections)
+  target_link_options(ui_features PRIVATE -Wl,--gc-sections)
+endif()

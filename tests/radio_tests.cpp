@@ -732,6 +732,28 @@ static void Test_Broken_Storage() {
     CHECK(s_files.empty());
 }
 
+#if !CONFIG_MIKA_MUSIC
+// With a player, the player does this, see player_tests.cpp
+static void Test_Button() {
+    printf("Without music, two presses of the button stop and start the radio\n");
+    Radio_Play(1);
+    Event event = {EVENT_BUTTON, {}};
+    event.button = {BUTTON_BOOT, PRESS_SINGLE};
+    Events_Publish(event);
+    event.button = {BUTTON_BOOT, PRESS_DOUBLE, true};  // Only ends what rings
+    Events_Publish(event);
+    Sleep(500);
+    CHECK(Radio_Status().state == RADIO_CONNECTING);
+    event.button = {BUTTON_BOOT, PRESS_DOUBLE};
+    Events_Publish(event);
+    CHECK(Wait_For([] { return Radio_Status().state == RADIO_STOPPED; }));
+    Events_Publish(event);
+    CHECK(Wait_For([] { return Radio_Status().state == RADIO_CONNECTING; }));
+    CHECK(Radio_Status().station == 1);
+    Radio_Stop();
+}
+#endif
+
 static void Test_Commands() {
     printf("The developer commands\n");
     CHECK(!RadioCommands_Handle("wifi scan"));
@@ -776,6 +798,9 @@ int main(int argc, char** argv) {
     Test_Service_Stops();
     Test_Service_Gives_Up();
     Test_Commands();
+#if !CONFIG_MIKA_MUSIC
+    Test_Button();
+#endif
     Test_Service_Tests_An_Address();
     Test_Service_Resumes();
     Test_Service_Changes_The_List();  // Last, because it changes the list
