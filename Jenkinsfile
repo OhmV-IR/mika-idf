@@ -46,6 +46,12 @@ pipeline {
 						idfCheck("test-firmware")
 					}
 				}
+				stage("Build with every feature left out") {
+					agent { label 'linux && x64' }
+					steps {
+						idfCheck("minimal-firmware")
+					}
+				}
 				stage("clang-tidy") {
 					agent { label 'linux && x64' }
 					steps {

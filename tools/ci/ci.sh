@@ -58,6 +58,12 @@ test-firmware() {
     build build-all-options -D SDKCONFIG=build-all-options/sdkconfig -D "SDKCONFIG_DEFAULTS=$defaults"
 }
 
+# (IDF) Firmware with every feature left out that can be, see docs/configuration.md
+minimal-firmware() {
+    rm -f build-minimal/sdkconfig # Or changes to the files it is made of would be ignored
+    build build-minimal -D SDKCONFIG=build-minimal/sdkconfig -D "SDKCONFIG_DEFAULTS=sdkconfig;sdkconfig.minimal"
+}
+
 # (IDF) The firmware of the Bluetooth chip, which is a project of its own. It uses no libraries from the registry
 bluetooth-firmware() {
     export IDF_COMPONENT_MANAGER=0
@@ -118,6 +124,6 @@ fonts() {
 }
 
 case "${1:-}" in
-    firmware | test-firmware | bluetooth-firmware | cppcheck | clang-tidy | unit-tests | ui-check | bench-selftest | fonts) "$1" ;;
-    *) fail "usage: ci.sh firmware|test-firmware|bluetooth-firmware|cppcheck|clang-tidy|unit-tests|ui-check|bench-selftest|fonts" ;;
+    firmware | test-firmware | minimal-firmware | bluetooth-firmware | cppcheck | clang-tidy | unit-tests | ui-check | bench-selftest | fonts) "$1" ;;
+    *) fail "usage: ci.sh firmware|test-firmware|minimal-firmware|bluetooth-firmware|cppcheck|clang-tidy|unit-tests|ui-check|bench-selftest|fonts" ;;
 esac
