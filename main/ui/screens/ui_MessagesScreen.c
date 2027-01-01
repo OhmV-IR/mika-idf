@@ -30,11 +30,13 @@ static int s_count;
 static bool s_unread;     /* Any of them, and the user has not seen it yet */
 static lv_coord_t s_end;  /* Of the last message, from the top of the list */
 
+#if CONFIG_MIKA_COLOURS_EARNED
 static void on_colours(lv_event_t * e)
 {
     LV_UNUSED(e);
     ui_open(&ui_ColorPickerScreen);
 }
+#endif
 
 /* A pill with a word in it: the mark and the button. Returns the label */
 static lv_obj_t * add_pill(lv_coord_t x, lv_coord_t y, lv_coord_t width, lv_coord_t height, const lv_font_t * font,
@@ -109,6 +111,7 @@ static lv_coord_t add_mail(int i, const ui_mail_t * mail, lv_coord_t y)
     UI_NAME(lv_obj_get_parent(text), NAMES[i]);
     LV_UNUSED(NAMES);  /* Only named in the PC build */
     s_end = (lv_coord_t)(y + height);
+#if CONFIG_MIKA_COLOURS_EARNED
     if(!mail->colours) return (lv_coord_t)(s_end + GAP);
 
     /* Figma 58774:982 and 58774:983 */
@@ -123,6 +126,9 @@ static lv_coord_t add_mail(int i, const ui_mail_t * mail, lv_coord_t y)
     UI_NAME(label, "ColoursLabel");
     s_end = (lv_coord_t)(s_end + BUTTON_GAP + button_height);
     return (lv_coord_t)(s_end + GAP_BUTTON);
+#else
+    return (lv_coord_t)(s_end + GAP);
+#endif
 }
 
 static lv_obj_t * add_picture(const lv_img_dsc_t * image, lv_coord_t x, lv_coord_t y)

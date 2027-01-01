@@ -48,9 +48,11 @@ static constexpr KnownSetting Known(const char* name) {
 
 // Add a setting here to let checks read and change it. Never the Wi-Fi networks, because the answers end up in logs
 static const KnownSetting SETTINGS[] = {
+#if FEATURE_SOUND
     Known<SETTING_VOLUME>("volume"),
-#if __has_include("AudioService.h")  // Other branches may not have it yet
     Known<SETTING_MUTED>("muted"),
+#endif
+#if CONFIG_MIKA_BLUETOOTH
     Known<SETTING_BLUETOOTH>("bluetooth"),
     Known<SETTING_HEADPHONES_VOLUME>("phones_volume"),
 #endif
@@ -58,9 +60,15 @@ static const KnownSetting SETTINGS[] = {
     Known<SETTING_DIM_AFTER>("dim_after"),
     Known<SETTING_OFF_AFTER>("off_after"),
     Known<SETTING_HOUR_24>("hour_24"),
+#if CONFIG_MIKA_TIMER
     Known<SETTING_TIMER_CUSTOM>("timer_custom"),
+#endif
+#if CONFIG_MIKA_COLOURS
     Known<SETTING_THEME>("theme"),
+#endif
+#if CONFIG_MIKA_WEATHER
     Known<SETTING_FAHRENHEIT>("fahrenheit"),
+#endif
 };
 
 static FakeTouch s_touch;
@@ -143,6 +151,7 @@ static BenchAnswer Text(const BenchWords& words) {
     return answer;
 }
 
+#if CONFIG_MIKA_UPLOAD
 // The PIN and password are new each time and gone once uploads are off, so they may be in a log
 static BenchAnswer Upload_Page(const BenchWords&) {
     static const char* const STATE[] = {"off", "starting", "on", "failed"};
@@ -153,6 +162,7 @@ static BenchAnswer Upload_Page(const BenchWords&) {
                                info.network.c_str(), info.password.c_str(), info.status.receiving ? 1 : 0,
                                info.status.received, info.status.size, info.status.files, Upload_IdleSeconds())};
 }
+#endif
 
 // ---- Touching ----
 
@@ -325,6 +335,7 @@ static BenchAnswer Zone(const BenchWords& words) {
     return {true, Bench_Format("automatic=%d zone=%s", choice.automatic ? 1 : 0, choice.zone.c_str())};
 }
 
+#if CONFIG_MIKA_WEATHER
 static const char* const WEATHER[] = {"loading", "ready", "no_wifi", "no_place", "no_answer"};  // By WeatherState
 static const char* const CITIES[] = {"searching", "found", "none", "not_asked"};              // By WeatherSearch
 
@@ -348,7 +359,9 @@ static BenchAnswer Weather(const BenchWords& words) {
                                info.report.tenths, info.report.code, (unsigned)info.age_minutes, info.late ? 1 : 0,
                                CITIES[Weather_SearchState()], Weather_CityCount())};
 }
+#endif
 
+#if CONFIG_MIKA_CALENDAR
 static const char* const CALENDAR[] = {"none", "loading", "ready", "no_wifi", "bad_link", "no_answer"};  // By CalendarState
 static const char* const SHOWN[] = {"next", "now", "whole_day", "nothing_today"};                       // By CalendarShow
 
@@ -369,9 +382,11 @@ static BenchAnswer Calendar(const BenchWords& words) {
                                info.late ? 1 : 0, info.state == CALENDAR_READY ? SHOWN[info.show] : "nothing",
                                info.has_then ? 1 : 0)};
 }
+#endif
 
 // ---- What rings, and uploads ----
 
+#if CONFIG_MIKA_TIMER
 // timer <seconds> starts it, and timer 0 cancels it
 static BenchAnswer Timer(const BenchWords& words) {
     int32_t seconds = 0;
@@ -384,7 +399,9 @@ static BenchAnswer Timer(const BenchWords& words) {
     }
     return {Timer_Start((uint32_t)seconds), ""};
 }
+#endif
 
+#if CONFIG_MIKA_SLEEP_TIMER
 // sleep <seconds>, or sleep song. timer 0 cancels it too
 static BenchAnswer Sleep(const BenchWords& words) {
     if (words[1] == "song") {
@@ -396,7 +413,9 @@ static BenchAnswer Sleep(const BenchWords& words) {
     }
     return {SleepTimer_Start((uint32_t)seconds), ""};
 }
+#endif
 
+#if CONFIG_MIKA_ALARMS
 // alarm <hour> <minute> adds one that rings once. It stays, so a check that uses it starts fresh
 static BenchAnswer Alarm_Command(const BenchWords& words) {
     int32_t hour = 0, minute = 0;
@@ -406,7 +425,9 @@ static BenchAnswer Alarm_Command(const BenchWords& words) {
     const AlarmResult result = Alarm_Add(hour, minute, 0);
     return {result == ALARM_OK, Bench_Format("result=%d", (int)result)};
 }
+#endif
 
+#if CONFIG_MIKA_UPLOAD
 // upload on, upload off, or upload: how it is. The PIN is only good until uploads are turned off
 static BenchAnswer Upload(const BenchWords& words) {
     if (words.size() == 2 && words[1] == "on") {
@@ -421,7 +442,9 @@ static BenchAnswer Upload(const BenchWords& words) {
                                (int)info.status.state, info.status.receiving ? 1 : 0, info.status.received, info.status.files,
                                info.pin.empty() ? "-" : info.pin.c_str(), info.address.empty() ? "-" : info.address.c_str())};
 }
+#endif
 
+#if CONFIG_MIKA_PHONE_SETUP
 // setup on, setup off, or setup: how it is. The password is only good until the setup is turned off
 static BenchAnswer Setup(const BenchWords& words) {
     static const char* const STATE[] = {"off", "starting", "waiting", "phone", "joining", "failed", "joined", "broken"};
@@ -436,17 +459,20 @@ static BenchAnswer Setup(const BenchWords& words) {
     return {true, Bench_Format("state=%s network=%s password=%s address=%s", STATE[info.status.state], info.network.c_str(),
                                info.password.c_str(), info.address.c_str())};
 }
+#endif
 
 // ---- The radio ----
 
 static const char* const RADIO[] = {"stopped", "connecting", "playing", "failed"};  // By RadioState
 
+#if CONFIG_MIKA_RADIO
 // Without names, because the user chose the stations. The first is station 0
 static BenchAnswer Radio(const BenchWords&) {
     const RadioStatus radio = Radio_Status();
     return {true, Bench_Format("state=%s station=%u stations=%u song=%d", RADIO[radio.state], (unsigned)radio.station,
                                (unsigned)Radio_Stations().size(), radio.title.empty() ? 0 : 1)};
 }
+#endif
 
 // ---- Events ----
 
@@ -585,7 +611,9 @@ static struct {
     {"screen", 1, 1, Show_Screen},     // screen <name>: opens it, without sliding
     {"where", 1, 1, Where},            // where <layer>
     {"text", 1, 1, Text},              // text <layer>: what a label shows
+#if CONFIG_MIKA_UPLOAD
     {"upload_page", 0, 0, Upload_Page},  // If the upload page is on, how to reach it, and the file that arrives
+#endif
     {"tap", 1, 2, Tap},                // tap <layer>, or tap <x> <y>
     {"hold", 2, 3, Hold},              // hold <ms> <layer>, or hold <ms> <x> <y>
     {"drag", 5, 5, Drag_Command},      // drag <from x> <from y> <to x> <to y> <ms>
@@ -596,26 +624,48 @@ static struct {
     {"set", 2, 2, Set},                // set <setting> <value>
     {"events", 1, 1, Events},          // events on, or events off
     {"press", 1, 9, Bench_Press},      // press <ms down> [<ms up> <ms down> ...]: the BOOT button
+#if FEATURE_SOUND
     {"play", 1, 2, Bench_Play},        // play test, broken (with clicks), nothing, or file <path on the SD card>
+#endif
     {"listen", 2, 2, Bench_Listen},    // listen <ms> microphone, or listen <ms> wire: records the board's own microphone,
                                        // or what goes to the DAC of the speaker
     {"heard", 0, 1, Bench_Heard},      // How much it recorded. heard <first sample>: some of it, in hexadecimal digits
+#if CONFIG_MIKA_WIFI
     {"wifi", 1, 3, Bench_Wifi},        // wifi scan, saved, join <name> <password>, rejoin, forget or find <name>
+#endif
     {"file", 2, 4, Bench_File},        // file put <name> <offset> <hexadecimal bytes>, or file remove <name>. In /bench
     {"card", 0, 0, Bench_Card},        // How many files are on the SD card, and a checksum of them all
     {"secret", 0, 1, Bench_Secret},    // secret <text>: stores it as a setting and as user data. secret: is it there?
+#if CONFIG_MIKA_COLOURS_EARNED
     {"unlock", 0, 0, Bench_Unlock},    // Unlocks the colours after the next restart. Deletes the messages
+#endif
     {"clock", 0, 2, Bench_Clock},      // The time. clock set <seconds since 1970>: as by hand. clock forget: the clock chip
                                        // loses the time, as without power, but the device still has it until it restarts
     {"zone", 0, 1, Zone},              // The time zone. zone <name>: as chosen by hand. zone auto
+#if CONFIG_MIKA_WEATHER
     {"weather", 0, 2, Weather},        // The weather. weather auto, weather city <name> to look for it, weather choose <number>
+#endif
+#if CONFIG_MIKA_CALENDAR
     {"calendar", 0, 2, Calendar},      // The calendar. calendar link <public link>, calendar remove
+#endif
+#if CONFIG_MIKA_TIMER
     {"timer", 1, 1, Timer},            // timer <seconds>: starts the timer. timer 0: cancels it
+#endif
+#if CONFIG_MIKA_SLEEP_TIMER
     {"sleep", 1, 1, Sleep},            // sleep <seconds>: starts a timer that stops the music. sleep song: after the song
+#endif
+#if CONFIG_MIKA_ALARMS
     {"alarm", 2, 2, Alarm_Command},    // alarm <hour> <minute>: rings once
+#endif
+#if CONFIG_MIKA_PHONE_SETUP
     {"setup", 0, 1, Setup},            // setup on, setup off, or setup: how it is, with the password
+#endif
+#if CONFIG_MIKA_UPLOAD
     {"upload", 0, 1, Upload},          // upload on, upload off, or upload: how it is, with the PIN and the address
+#endif
+#if CONFIG_MIKA_RADIO
     {"radio", 0, 0, Radio},            // What the radio does, and how many stations there are
+#endif
     {"crash", 0, 0, Crash},
     {"leak", 0, 1, Leak},              // leak, or leak internal
     {"spin", 1, 1, Spin},              // spin <ms>: the watchdog complains after 5 seconds

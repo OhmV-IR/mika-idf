@@ -255,7 +255,8 @@ void AlarmLogic::Stop() {
     EndTimer();
 }
 
-void AlarmLogic::Snooze(Time now) {
+void AlarmLogic::Snooze([[maybe_unused]] Time now) {
+#if CONFIG_MIKA_ALARMS
     for (Entry& entry : alarms) {
         if (entry.ringing) {
             entry.ringing = false;
@@ -263,6 +264,7 @@ void AlarmLogic::Snooze(Time now) {
             entry.until = now + ALARM_SNOOZE_FOR;
         }
     }
+#endif
     EndTimer();
 }
 

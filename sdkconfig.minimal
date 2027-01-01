@@ -1,0 +1,35 @@
+# Firmware with every feature of "Mika features" in menuconfig off, for the smallest that Mika can be: a clock with its
+# settings. To make one with only a few features, copy this and take out their lines, and those of what they need. See
+# docs/configuration.md. CI builds this one, so that leaving things out keeps working. It has its own build folder:
+#   eim run "idf.py -B build-minimal -D SDKCONFIG=build-minimal/sdkconfig -D 'SDKCONFIG_DEFAULTS=sdkconfig;sdkconfig.minimal' build" v5.5.6
+CONFIG_MIKA_WIFI=n
+CONFIG_MIKA_PHONE_SETUP=n
+CONFIG_MIKA_TIME_SERVER=n
+CONFIG_MIKA_TIME_ZONE_LOOKUP=n
+CONFIG_MIKA_UPLOAD=n
+CONFIG_MIKA_CALENDAR=n
+CONFIG_MIKA_WEATHER=n
+CONFIG_MIKA_MUSIC=n
+CONFIG_MIKA_COVERS=n
+CONFIG_MIKA_COVER_FLOW=n
+CONFIG_MIKA_RADIO=n
+CONFIG_MIKA_BLUETOOTH=n
+CONFIG_MIKA_TONE=n
+CONFIG_MIKA_ALARMS=n
+CONFIG_MIKA_TIMER=n
+CONFIG_MIKA_SLEEP_TIMER=n
+CONFIG_MIKA_TODO=n
+CONFIG_MIKA_MOOD=n
+CONFIG_MIKA_MESSAGES=n
+CONFIG_MIKA_COLOURS=n
+CONFIG_MIKA_COLOURS_EARNED=n
+CONFIG_MIKA_RELAX=n
+CONFIG_MIKA_RELAX_BREATHE=n
+CONFIG_MIKA_RELAX_SPIRAL=n
+CONFIG_MIKA_RELAX_FIVE_THINGS=n
+CONFIG_MIKA_RELAX_COLOURS=n
+CONFIG_MIKA_RELAX_NUMBERS=n
+CONFIG_MIKA_RELAX_SQUIGGLE=n
+CONFIG_MIKA_SCREENSAVER=n
+CONFIG_MIKA_WELCOME=n
+CONFIG_MIKA_BATTERY=n

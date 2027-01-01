@@ -3,7 +3,7 @@
  * the class. Everything else uses AlarmService.h, which takes the types from here.
  *
  * Nothing here reads a clock: the caller passes the time in. Alarms follow the time of day, which is UTC and turned into
- * local time by the function given. The timer, snoozing and the 10 minutes of ringing follow steady_clock, which setting
+ * local time by the function given. The timer, snoozing and how long it rings follow steady_clock, which setting
  * the clock leaves alone.
  *
  * Uses only standard C++, so tests/ can run it on a PC. Not safe from several tasks.
@@ -21,10 +21,16 @@
 
 constexpr size_t ALARM_MOST = 10;
 constexpr uint32_t TIMER_LONGEST_SECONDS = 24 * 60 * 60;
-constexpr std::chrono::minutes ALARM_SNOOZE_FOR(9);
-constexpr std::chrono::minutes ALARM_RINGS_FOR(10);  // Then it stops by itself
+#if CONFIG_MIKA_ALARMS
+constexpr std::chrono::minutes ALARM_SNOOZE_FOR(CONFIG_MIKA_SNOOZE_MINUTES);
+#endif
+#if FEATURE_RINGING
+constexpr std::chrono::minutes ALARM_RINGS_FOR(CONFIG_MIKA_ALARM_RINGS_MINUTES);  // Then it stops by itself
+#endif
 constexpr std::chrono::minutes TIMER_OFFERED_FOR(10);  // It stays TIMER_FINISHED for at least this long
-constexpr std::chrono::seconds SLEEP_FADE_FOR(20);  // The last part of a sleep timer
+#if CONFIG_MIKA_SLEEP_TIMER
+constexpr std::chrono::seconds SLEEP_FADE_FOR(CONFIG_MIKA_SLEEP_FADE_SECONDS);  // The last part of a sleep timer
+#endif
 
 struct Alarm {
     uint32_t id;     // Never 0. A new one for each alarm after each restart

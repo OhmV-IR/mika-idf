@@ -148,7 +148,8 @@ struct ui_mail_t {
 extern const ui_screen_t ui_MessagesScreen;
 void ui_MessagesScreen_set(const ui_mail_t* mails, int count);
 void ui_MessagesScreen_set_awake(bool awake);
-void ui_MessagesSettingsScreen_set(bool messages, bool ask_mood, int bedtime, bool hour_24);
+void ui_MessagesSettingsScreen_set(bool messages, int bedtime, bool hour_24);
+void ui_MessagesSettingsScreen_set_ask_mood(bool ask_mood);
 void ui_ColorPickerScreen_refresh();
 #define UI_THEME_ORIGINAL (-1)
 void ui_theme_set(int hue);

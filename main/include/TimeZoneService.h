@@ -5,7 +5,8 @@
  * Automatic is the default. The zone is looked up after the first connection since the start, then once a day. If that
  * fails, the last one is kept, and it is tried again after a minute, and then less and less often. A zone that was
  * chosen by hand always wins, and then nothing is looked up. Both the choice and the last zone that was found survive a
- * restart. Until there is a zone, local time is UTC. A time set by hand then stays on screen when a zone comes.
+ * restart. Until there is a zone, local time is UTC. Firmware without CONFIG_MIKA_TIME_ZONE_LOOKUP never looks: automatic
+ * then only keeps the last one that older firmware found. A time set by hand then stays on screen when a zone comes.
  *
  * The daylight saving rules of all zones are part of the firmware, so changes happen on time without a network.
  * tools/timezones/make_zones.py says how to update them.

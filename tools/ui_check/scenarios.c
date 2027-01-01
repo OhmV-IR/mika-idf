@@ -323,7 +323,12 @@ static struct { bool messages, ask_mood, hour_24; int bedtime; } s_mail = { true
 void ui_sim_show_messages_settings(bool hour_24)
 {
     s_mail.hour_24 = hour_24;
-    ui_MessagesSettingsScreen_set(s_mail.messages, s_mail.ask_mood, s_mail.bedtime, hour_24);
+#if CONFIG_MIKA_MESSAGES
+    ui_MessagesSettingsScreen_set(s_mail.messages, s_mail.bedtime, hour_24);
+#endif
+#if CONFIG_MIKA_MOOD
+    ui_MessagesSettingsScreen_set_ask_mood(s_mail.ask_mood);
+#endif
 }
 void ui_event_set_messages(bool on)
 {

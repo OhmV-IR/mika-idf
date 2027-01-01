@@ -7,6 +7,12 @@
 #define STEP_MS   400   /* Each level of the signal, while looking for a network */
 #define STAYS_MS  3000  /* The progress stays this long after a file, in case another one follows */
 
+#if CONFIG_MIKA_MUSIC
+#define TITLE "Upload music"
+#else
+#define TITLE "Upload page"  /* Only for the radio stations and the calendar */
+#endif
+
 typedef enum { VIEW_NONE, VIEW_STARTING, VIEW_READY, VIEW_HOTSPOT, VIEW_PROGRESS, VIEW_NO_CARD, VIEW_UNREADABLE } view_t;
 
 /* One for each ui_upload_state_t */
@@ -86,7 +92,7 @@ static lv_obj_t * add_box(lv_obj_t * parent, lv_coord_t x, lv_coord_t y, lv_coor
 static void add_ready(void)
 {
     /* Figma 58752:645, 58752:646, 58752:648, 58752:649. 25 x 25 modules of 5 pixels, for up to 26 letters */
-    add_title("Upload music", 30);
+    add_title(TITLE, 30);
     s_qr = ui_QrCode_create(s_screen, 72, 155, 125);
     s_address = add_text(&ui_style_text_label, &ui_font_mogra_19, 234, 280, 1, "");
     lv_obj_add_style(s_address, &ui_style_text_black, 0);
@@ -182,7 +188,7 @@ static void add_no_card(bool unreadable)
 /* Like WifiListScreen while it scans */
 static void add_starting(void)
 {
-    add_title("Upload music", 40);
+    add_title(TITLE, 40);
     s_signal = ui_WifiSignal_create(s_screen);
     lv_obj_set_pos(s_signal, 200, 92);
     ui_WifiSignal_set_level(s_signal, 1);

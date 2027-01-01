@@ -4,7 +4,10 @@
 #define MEASURE_MS 2000
 
 /* Valid only while the screen is open */
-static lv_obj_t * s_card_used, * s_card_free, * s_internal_used, * s_internal_free;
+#if CONFIG_MIKA_MUSIC
+static lv_obj_t * s_card_used, * s_card_free;
+#endif
+static lv_obj_t * s_internal_used, * s_internal_free;
 static lv_timer_t * s_timer;
 static bool s_waiting;  /* For an answer. Asking again before that would only make a slow card slower */
 
@@ -39,8 +42,10 @@ static void on_timer(lv_timer_t * timer)
 static void create(lv_obj_t * screen)
 {
     lv_obj_t * list = ui_SettingsList_create(screen, "Storage");
+#if CONFIG_MIKA_MUSIC
     s_card_used = ui_SettingsList_add_value(list, "SD card used", "...");
     s_card_free = ui_SettingsList_add_value(list, "SD card free", "...");
+#endif
     s_internal_used = ui_SettingsList_add_value(list, "Internal used", "...");
     s_internal_free = ui_SettingsList_add_value(list, "Internal free", "...");
     s_timer = lv_timer_create(on_timer, MEASURE_MS, NULL);
@@ -66,15 +71,17 @@ static void show(lv_obj_t * used, lv_obj_t * free, const char * label, uint32_t 
 
 void ui_StorageScreen_set(const ui_storage_t * storage)
 {
+    if(!ui_is_open(&ui_StorageScreen)) return;
+    s_waiting = false;
+#if CONFIG_MIKA_MUSIC
     static const char * const CARD_PROBLEMS[] = {
         [UI_CARD_READY] = NULL,
         [UI_CARD_NONE] = "no card",
         [UI_CARD_UNREADABLE] = "not readable",
         [UI_CARD_UNKNOWN] = "not available",
     };
-    if(!ui_is_open(&ui_StorageScreen)) return;
-    s_waiting = false;
     show(s_card_used, s_card_free, "SD card", storage->card_used_kb, storage->card_free_kb, CARD_PROBLEMS[storage->card]);
+#endif
     show(s_internal_used, s_internal_free, "Internal", storage->internal_used_kb, storage->internal_free_kb,
          storage->internal_ready ? NULL : "not available");
 }

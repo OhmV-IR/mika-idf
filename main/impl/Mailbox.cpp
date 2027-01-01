@@ -110,7 +110,7 @@ bool Mailbox::Update(std::optional<LocalTime> now, const std::vector<Day>& finis
 std::string Mailbox_Text(const Mail& mail, bool hour_24) {
     switch (mail.kind) {
         case MailKind::COLOURS:
-            return UI_MESSAGE_COLOURS;
+            return COLOURS_EARNED ? UI_MESSAGE_COLOURS : UI_MESSAGE_SEVEN;
         case MailKind::SEVEN_AGAIN:
             return UI_MESSAGE_SEVEN_AGAIN;
         case MailKind::THURSDAY:

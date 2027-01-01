@@ -2,7 +2,8 @@
  * The home screen: the song that the music player is on, with its controls and a progress bar to drag. Without a card or
  * without songs, it says so instead. While the radio is what was played last, it shows the station: its widgets take the
  * place of all those of the music, and the other way round. Small battery and Wi-Fi icons are at the top left, and below
- * them one of headphones while the sound goes to those. At the top right are a mark for unread messages of the device, and below it one while there is a timer.
+ * them one of headphones while the sound goes to those. At the top right are a mark for unread messages of the device, and
+ * below it one while there is a timer. Firmware without the music always shows the station.
  */
 #include <string.h>
 
@@ -47,12 +48,23 @@
 
 /* Valid only while the screen is open */
 static lv_obj_t * s_screen;
+#if CONFIG_MIKA_BATTERY
 static lv_obj_t * s_battery;
+#endif
+#if CONFIG_MIKA_WIFI
 static lv_obj_t * s_wifi;
+#endif
+#if CONFIG_MIKA_BLUETOOTH
 static lv_obj_t * s_headphones;     /* NULL while there are none */
+#endif
+#if CONFIG_MIKA_TIMER
 static lv_obj_t * s_timer_mark;
+#endif
+#if CONFIG_MIKA_MESSAGES
 static lv_obj_t * s_unread_mark;
+#endif
 
+#if CONFIG_MIKA_MUSIC
 /* Valid only while it shows the music */
 static lv_obj_t * s_title_box;
 static lv_obj_t * s_title;
@@ -70,17 +82,21 @@ static lv_obj_t * s_elapsed;
 static lv_obj_t * s_total;
 static lv_obj_t * s_decoration[4];  /* Waveform, mascot, speech bubble and what it says */
 static lv_obj_t * s_problem[3];     /* Title, mascot and message, in place of all of the above */
+#endif
 
+#if CONFIG_MIKA_RADIO
 /* Valid only while it shows the radio */
 static lv_obj_t * s_station;
 static lv_obj_t * s_song;           /* NULL while it is stopped */
 static lv_obj_t * s_dots;
 static lv_timer_t * s_dots_timer;   /* NULL if the radio is not connecting, also while the music is shown */
 static int s_dot_lit;
+static ui_radio_state_t s_radio_state;
+#endif
 
 /* What the screen shows */
 static bool s_is_radio;
-static ui_radio_state_t s_radio_state;
+#if CONFIG_MIKA_MUSIC
 static ui_music_t s_music;
 static bool s_chosen;
 static bool s_playing;
@@ -91,17 +107,28 @@ static uint32_t s_seconds;
 static uint32_t s_song_number;  /* Goes up when the title or the artist changes */
 static uint32_t s_drag_song;    /* s_song_number when the drag started */
 static bool s_dragging;
+#endif
+#if CONFIG_MIKA_BATTERY
 static int s_percent;
+#endif
+#if CONFIG_MIKA_MESSAGES
 static int s_unread;
+#endif
+#if CONFIG_MIKA_WIFI
 static ui_wifi_t s_wifi_shown;
+#endif
+#if CONFIG_MIKA_BLUETOOTH
 static bool s_on_headphones;        /* Kept while the screen is closed */
+#endif
 
+#if CONFIG_MIKA_MUSIC || CONFIG_MIKA_MESSAGES
 static void set_hidden(lv_obj_t * obj, bool hidden)
 {
     if(lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN) == hidden) return;  /* Or it is drawn again */
     if(hidden) lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
     else lv_obj_clear_flag(obj, LV_OBJ_FLAG_HIDDEN);
 }
+#endif
 
 /* The same text again would start the scrolling again */
 static bool set_text(lv_obj_t * label, const char * text)
@@ -123,7 +150,20 @@ static void one_line(char * line, const char * text)
     line[length] = '\0';
 }
 
+static void draw_line(lv_draw_ctx_t * ctx, lv_color_t color, lv_coord_t x1, lv_coord_t x2, lv_coord_t y,
+                      lv_coord_t height)
+{
+    if(x2 < x1) return;
+    lv_draw_rect_dsc_t dsc;
+    lv_draw_rect_dsc_init(&dsc);
+    dsc.bg_color = color;
+    dsc.radius = LV_RADIUS_CIRCLE;
+    const lv_area_t area = {x1, y, x2, (lv_coord_t)(y + height - 1)};
+    lv_draw_rect(ctx, &dsc, &area);
+}
+
 /* ---- The progress bar ---- */
+#if CONFIG_MIKA_MUSIC
 
 static void format_time(char * text, size_t size, uint32_t seconds)
 {
@@ -142,18 +182,6 @@ static void show_times(uint32_t elapsed)
     /* As in Figma, unless it is so long that the round glass would cut it off */
     lv_obj_update_layout(s_total);
     lv_obj_set_x(s_total, LV_MIN(319, 349 - lv_obj_get_width(s_total)));
-}
-
-static void draw_line(lv_draw_ctx_t * ctx, lv_color_t color, lv_coord_t x1, lv_coord_t x2, lv_coord_t y,
-                      lv_coord_t height)
-{
-    if(x2 < x1) return;
-    lv_draw_rect_dsc_t dsc;
-    lv_draw_rect_dsc_init(&dsc);
-    dsc.bg_color = color;
-    dsc.radius = LV_RADIUS_CIRCLE;
-    const lv_area_t area = {x1, y, x2, (lv_coord_t)(y + height - 1)};
-    lv_draw_rect(ctx, &dsc, &area);
 }
 
 /* The flat linear progress indicator of Material 3, drawn here because lv_slider has no gap and no dot at the end */
@@ -227,6 +255,7 @@ static void on_bar(lv_event_t * e)
         ui_event_seek(s_position);
     }
 }
+#endif
 
 /* ---- The buttons ---- */
 
@@ -248,6 +277,7 @@ static void on_next(lv_event_t * e)
     ui_event_next();
 }
 
+#if CONFIG_MIKA_MUSIC
 /* Shuffle and repeat change how they look when the player says that they changed */
 static void on_shuffle(lv_event_t * e)
 {
@@ -262,6 +292,7 @@ static void on_repeat(lv_event_t * e)
     ui_event_set_repeat(s_repeat_mode == UI_REPEAT_OFF ? UI_REPEAT_ALL :
                         s_repeat_mode == UI_REPEAT_ALL ? UI_REPEAT_ONE : UI_REPEAT_OFF);
 }
+#endif
 
 /* An icon that can be tapped. It gets a round background while it is pressed, and while it is checked */
 static lv_obj_t * add_button(lv_obj_t * screen, const lv_img_dsc_t * image, lv_coord_t x, lv_event_cb_t clicked)
@@ -288,6 +319,7 @@ static lv_obj_t * add_button(lv_obj_t * screen, const lv_img_dsc_t * image, lv_c
     return button;
 }
 
+#if CONFIG_MIKA_MUSIC
 /* Dark on its round background while on, and pale while off */
 static void show_on(lv_obj_t * button, bool on)
 {
@@ -295,9 +327,11 @@ static void show_on(lv_obj_t * button, bool on)
     else lv_obj_clear_state(button, LV_STATE_CHECKED);
     lv_obj_set_style_img_recolor(lv_obj_get_child(button, 0), on ? ui_colors.text_blue : ui_colors.accent, 0);
 }
+#endif
 
 /* ---- Battery and Wi-Fi ---- */
 
+#if CONFIG_MIKA_BATTERY
 static void draw_battery(lv_event_t * e)
 {
     if(s_percent < 0) return;
@@ -328,7 +362,9 @@ static void draw_battery(lv_event_t * e)
     const lv_area_t fill = {a.x1 + 3, a.y1 + 3, a.x1 + 2 + level, a.y2 - 3};
     lv_draw_rect(ctx, &dsc, &fill);
 }
+#endif
 
+#if CONFIG_MIKA_WIFI
 /* Dark when connected, else pale. A red cross when it failed, as in quick settings */
 static void draw_wifi(lv_event_t * e)
 {
@@ -358,6 +394,7 @@ static void draw_wifi(lv_event_t * e)
     const lv_point_t lines[2][2] = {{{left, top}, {right, bottom}}, {{left, bottom}, {right, top}}};
     for(int i = 0; i < 2; i++) lv_draw_line(ctx, &dsc, &lines[i][0], &lines[i][1]);
 }
+#endif
 
 /* A plain object that only draws */
 static lv_obj_t * add_drawing(lv_obj_t * screen, lv_coord_t x, lv_coord_t y, lv_coord_t width, lv_coord_t height,
@@ -416,6 +453,7 @@ static lv_obj_t * add_scrolling_text(lv_obj_t * screen, lv_style_t * style, lv_c
     return label;
 }
 
+#if CONFIG_MIKA_MUSIC
 static lv_obj_t * add_centred_text(lv_obj_t * screen, lv_style_t * style, lv_coord_t x, lv_coord_t y,
                                    lv_coord_t width, lv_coord_t height)
 {
@@ -433,8 +471,10 @@ static void place_title(bool chosen)
     lv_obj_set_width(s_title, chosen ? TITLE_WIDTH : 160);
     lv_obj_set_style_text_align(s_title, chosen ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_CENTER, 0);
 }
+#endif
 
 /* ---- Unread messages ---- */
+#if CONFIG_MIKA_MESSAGES
 
 static void on_unread(lv_event_t * e)
 {
@@ -489,9 +529,41 @@ void ui_NowPlayingScreen_set_unread(int count)
     s_unread = count;
     show_unread();
 }
+#endif
 
-static void place_headphones(void);
+/* ---- Headphones ---- */
+#if CONFIG_MIKA_BLUETOOTH
 
+/* Beside the cover or the radio's picture. Above the title of a problem, there is only room to the left of the others */
+static void place_headphones(void)
+{
+    if(!s_headphones) return;
+#if CONFIG_MIKA_MUSIC
+    if(!s_is_radio && s_music != UI_MUSIC_READY) {
+        lv_obj_set_pos(s_headphones, 58, 54);
+        return;
+    }
+#endif
+    lv_obj_set_pos(s_headphones, 108, 92);
+}
+
+static void show_headphones(void)
+{
+    if(!s_on_headphones) {
+        if(s_headphones) lv_obj_del(s_headphones);
+        s_headphones = NULL;
+        return;
+    }
+    /* Figma 58806:1616 */
+    s_headphones = add_image(s_screen, &ui_img_headphones_small, 0, 0);
+    place_headphones();
+    lv_obj_set_style_img_recolor(s_headphones, ui_colors.icon, 0);
+    lv_obj_set_style_img_recolor_opa(s_headphones, LV_OPA_COVER, 0);
+    UI_NAME(s_headphones, "HeadphonesMark");
+}
+#endif
+
+#if CONFIG_MIKA_MUSIC
 /* Shows what belongs to s_music and s_chosen, and hides the rest */
 static void show_parts(void)
 {
@@ -505,10 +577,16 @@ static void show_parts(void)
     for(size_t i = 0; i < sizeof(s_decoration) / sizeof(s_decoration[0]); i++) set_hidden(s_decoration[i], !ready);
     for(size_t i = 0; i < sizeof(s_problem) / sizeof(s_problem[0]); i++) set_hidden(s_problem[i], ready);
     /* Beside the cover, or side by side above the title of the problem */
+#if CONFIG_MIKA_MESSAGES
     lv_obj_set_y(s_unread_mark, ready ? UNREAD_Y : 44);
+#endif
+#if CONFIG_MIKA_TIMER
     if(ready) lv_obj_set_pos(s_timer_mark, MARK_X, TIMER_Y);
     else lv_obj_set_pos(s_timer_mark, 122, 28);
+#endif
+#if CONFIG_MIKA_BLUETOOTH
     place_headphones();
+#endif
 }
 
 static void show_problem(ui_music_t music)
@@ -528,11 +606,16 @@ static void show_problem(ui_music_t music)
         message = "Looking for songs\non the SD card...";
     }
     else if(music == UI_MUSIC_NO_SONGS) {
+#if CONFIG_MIKA_UPLOAD
         message = "Add them from\nthe upload page.";
+#else
+        message = "Put some on\nthe SD card.";
+#endif
     }
     set_text(lv_obj_get_child(s_problem[0], 0), title);
     set_text(lv_obj_get_child(s_problem[2], 0), message);
 }
+#endif
 
 /* The mascot with its speech bubble. Returns the mascot, the bubble and what it says in parts */
 static void add_mascot(lv_obj_t * parts[3])
@@ -558,55 +641,49 @@ static lv_obj_t * add_waveform(void)
     return waveform;
 }
 
-/* Beside the cover or the radio's picture. Above the title of a problem, there is only room to the left of the others */
-static void place_headphones(void)
-{
-    if(!s_headphones) return;
-    if(s_is_radio || s_music == UI_MUSIC_READY) lv_obj_set_pos(s_headphones, 108, 92);
-    else lv_obj_set_pos(s_headphones, 58, 54);
-}
-
-static void show_headphones(void)
-{
-    if(!s_on_headphones) {
-        if(s_headphones) lv_obj_del(s_headphones);
-        s_headphones = NULL;
-        return;
-    }
-    /* Figma 58806:1616 */
-    s_headphones = add_image(s_screen, &ui_img_headphones_small, 0, 0);
-    place_headphones();
-    lv_obj_set_style_img_recolor(s_headphones, ui_colors.icon, 0);
-    lv_obj_set_style_img_recolor_opa(s_headphones, LV_OPA_COVER, 0);
-    UI_NAME(s_headphones, "HeadphonesMark");
-}
-
 /* What both the music and the radio have */
 static void add_status(void)
 {
+#if CONFIG_MIKA_BLUETOOTH
     s_headphones = NULL;
     show_headphones();
+#endif
 
-
-    /* Not in Figma */
+    /* Neither is in Figma */
+#if CONFIG_MIKA_WIFI
     s_wifi = add_drawing(s_screen, 86, 59, 19, 14, draw_wifi);
+#endif
+#if CONFIG_MIKA_BATTERY
     s_battery = add_drawing(s_screen, 110, 61, 20, 10, draw_battery);
+#endif
 
+#if CONFIG_MIKA_TIMER
     /* Figma has the mark, 58753:680, but not on this screen's frames */
     s_timer_mark = ui_TimerMark_create(s_screen);
     lv_obj_set_pos(s_timer_mark, MARK_X, s_is_radio ? TIMER_RADIO_Y : TIMER_Y);
+#endif
 
+#if CONFIG_MIKA_MESSAGES
     add_unread();
+#endif
+}
+
+static void stop_dots(void)
+{
+#if CONFIG_MIKA_RADIO
+    if(s_dots_timer) lv_timer_del(s_dots_timer);
+    s_dots_timer = NULL;
+#endif
 }
 
 static void clear(void)
 {
-    if(s_dots_timer) lv_timer_del(s_dots_timer);
-    s_dots_timer = NULL;
+    stop_dots();
     lv_obj_clean(s_screen);
 }
 
 /* ---- The music ---- */
+#if CONFIG_MIKA_MUSIC
 
 static void show_music(void)
 {
@@ -739,8 +816,10 @@ void ui_NowPlayingScreen_set(const ui_now_playing_t * now)
     s_seconds = chosen ? now->seconds : 0;
     if(chosen) show_position();
 }
+#endif
 
 /* ---- The radio ---- */
+#if CONFIG_MIKA_RADIO
 
 static void draw_dots(lv_event_t * e)
 {
@@ -876,44 +955,60 @@ void ui_NowPlayingScreen_set_radio(const ui_radio_t * radio)
     one_line(line, radio->state == UI_RADIO_LIVE ? radio->song : "Connecting\xE2\x80\xA6");
     set_text(s_song, line);
 }
+#endif
 
 /* ---- Battery and Wi-Fi, over both ---- */
 
+#if CONFIG_MIKA_BATTERY
 void ui_NowPlayingScreen_set_battery(int percent)
 {
     if(!ui_is_open(&ui_NowPlayingScreen) || percent == s_percent) return;
     s_percent = percent;
     lv_obj_invalidate(s_battery);
 }
+#endif
 
+#if CONFIG_MIKA_WIFI
 void ui_NowPlayingScreen_set_wifi(ui_wifi_t wifi)
 {
     if(!ui_is_open(&ui_NowPlayingScreen) || wifi == s_wifi_shown) return;
     s_wifi_shown = wifi;
     lv_obj_invalidate(s_wifi);
 }
+#endif
 
+#if CONFIG_MIKA_BLUETOOTH
 void ui_NowPlayingScreen_set_headphones(bool on)
 {
     if(on == s_on_headphones) return;
     s_on_headphones = on;
     if(ui_is_open(&ui_NowPlayingScreen)) show_headphones();
 }
+#endif
 
 static void create(lv_obj_t * screen)
 {
     UI_NAME(screen, "Background");  /* Figma 31:766 */
     s_screen = screen;
+#if CONFIG_MIKA_BATTERY
     s_percent = -1;
+#endif
+#if CONFIG_MIKA_MESSAGES
     s_unread = 0;
+#endif
+#if CONFIG_MIKA_WIFI
     s_wifi_shown = UI_QUICK_WIFI_DISCONNECTED;
+#endif
+#if CONFIG_MIKA_MUSIC
     show_music();
+#else
+    show_radio(UI_RADIO_STOPPED);
+#endif
 }
 
 static void destroy(void)
 {
-    if(s_dots_timer) lv_timer_del(s_dots_timer);
-    s_dots_timer = NULL;
+    stop_dots();
 }
 
 const ui_screen_t ui_NowPlayingScreen = {

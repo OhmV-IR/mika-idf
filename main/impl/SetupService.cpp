@@ -26,6 +26,8 @@ static constexpr seconds SHOW_FAILURE(5);   // At least, also if the phone is go
 static constexpr std::string_view LETTERS = "abcdefghjkmnpqrstuvwxyz23456789";
 static constexpr size_t PASSWORD_LENGTH = 12;  // Too many to try, also for somebody who recorded a phone joining
 static constexpr size_t NAME_ENDING = 4;       // Another name each time, because phones keep the password of a known name
+static constexpr char NAME_START[] = CONFIG_MIKA_SETUP_NETWORK;
+static_assert(sizeof(NAME_START) <= 1 + 32 - NAME_ENDING, "MIKA_SETUP_NETWORK can have 28 letters");
 
 // Held while using anything below. Never held while using the network, so that no other task waits for that
 static std::mutex s_mutex;
@@ -156,7 +158,7 @@ static void Watch(uint32_t session) {
 }
 
 static void Run_Session(uint32_t session) {
-    const std::string network = "Mika-" + Random_Text(NAME_ENDING);
+    const std::string network = NAME_START + Random_Text(NAME_ENDING);
     const std::string password = Random_Text(PASSWORD_LENGTH);
     SetupApi_Start(On_Used);
     if (!SetupServer_Start()) {

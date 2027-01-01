@@ -198,6 +198,20 @@ Things to know:
 The app menu opens the settings. `sdkconfig.settings-test` builds firmware that starts with a button for them, and shows
 what is stored in flash.
 
+**Making a feature optional.** Anything that a device can do without gets an option under "Mika features" in
+`main/Kconfig.projbuild`, on by default. [configuration.md](configuration.md) lists them.
+
+1. Add the option, with `depends on` for what it needs, and a help text that says what is different without it.
+2. List the files that only this feature needs in `main/features.cmake`. They are then not built when it is off.
+3. Wrap each use in other files in `#if CONFIG_MIKA_<NAME>`, in code of main/, `tests/` and `tools/ui_check`. One that was
+   forgotten does not link, so it cannot be missed. A setting of the feature goes inside such an `#if` too. Never reuse
+   the name of a setting or file of a feature that can be off, because what older firmware saved is still there.
+   `main/include/Features.h` is part of every file, and has names for what several features share.
+4. Where many files ask the feature something, give its header inline functions for when it is off, as at the end of
+   `main/include/RadioService.h`.
+5. Add it to `sdkconfig.minimal` and to the list in `docs/configuration.md`. CI builds that firmware. To see the screens
+   without the feature, see `tools/ui_check/sim/features.c`.
+
 **Licences.** Settings show the licence of every font and library under About. After adding or updating one, build the
 firmware and run `python main/ui/licences/make_licences.py`. It says so if a library in the firmware has no entry yet.
 
@@ -464,6 +478,7 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
 - A web page served by the device, to add, rename and delete music and cover pictures from a phone or computer on the same
   network. Folders are playlists. It also manages the radio stations and the calendar, with or without an SD card.
 - Off until turned on, also after a restart. Screens use `main/include/UploadService.h`, which explains how.
+- After the PIN it asks the device what this firmware has (`/api/parts`), and only shows the parts for that.
 - Protected by a PIN of 6 digits shown on the device, new each time. After 10 wrong ones none is accepted until uploads
   are turned off and on again.
 - It only reaches the music area of the card: no hidden or system entry, nothing whose name starts with a dot, and no other
@@ -632,7 +647,8 @@ One shared message pop-up, used everywhere. See "Showing a message" above.
    function that starts the active phase, and whether it waits for touches. Do not add `RelaxControls`. What moves or ends
    by itself takes its time from `tick`, which stands still with the session. LVGL's timers and animations do not.
 2. When it is done, show the reaction, if it has one, and call `ui_Relax_finish`. The next activity opens by itself.
-3. Add the screen to `ui.h`, to `SCREENS`, and to `ACTIVITIES` in `main/ui/ui_relax.c`, which is the order.
+3. Add the screen to `ui.h`, to `SCREENS`, and to `ACTIVITIES` in `main/ui/ui_relax.c`, which is the order. Each
+   activity has an option under "Relax" in `main/Kconfig.projbuild`, see "Making a feature optional".
 4. In `tools/ui_check/scenarios.c`, `relax_active` opens an activity in its active phase.
 
 The phases and times are in `main/ui/ui_relax_logic.c`, which `tests/relax_tests.cpp` tests.

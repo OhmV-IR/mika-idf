@@ -29,13 +29,19 @@ bool PowerBoard_WokeByButton() {
     return esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0;
 }
 
+#if CONFIG_MIKA_MUSIC
 void PowerBoard_CloseSdCard() {
     SD_End();
 }
+#endif
 
 void PowerBoard_DeepSleep() {
+#if CONFIG_MIKA_WIFI
     esp_wifi_stop();  // Required before sleeping. Only returns an error if Wi-Fi never started
+#endif
+#if CONFIG_MIKA_BLUETOOTH
     BluetoothDriver_CutPower();  // The chip on the header would go on and empty the battery
+#endif
 
     // After a button wake, the pin still belongs to the RTC controller, and reading it as a GPIO gives 0 until this
     rtc_gpio_deinit(BUTTON_PIN);

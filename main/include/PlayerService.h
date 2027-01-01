@@ -26,6 +26,7 @@
 
 #include "Events.h"
 
+#if CONFIG_MIKA_MUSIC
 bool Player_Start();
 
 // Plays the songs of this playlist of Library_Playlists, from this song. With LIBRARY_NO_SONG from the first, or with
@@ -64,3 +65,33 @@ void Player_SetShuffle(bool shuffle);
 void Player_SetRepeat(RepeatMode repeat);
 
 PlayerEvent Player_Status();
+
+#else  // Without the music, what others ask the player for is only about the radio, if there is one
+
+#include "RadioService.h"
+
+inline PlayerEvent Player_Status() {
+    return {};
+}
+
+inline void Player_Resume() {}
+inline void Player_Pause() {}
+inline void Player_StopAfterSong(bool) {}
+inline bool Player_StopsAfterSong() {
+    return false;
+}
+
+inline void Player_PauseAll() {
+    Radio_Stop();
+}
+
+// Stops the radio, or plays the last station again. RadioService.cpp calls it for a double press of the button
+inline void Player_ToggleAll() {
+    const RadioStatus radio = Radio_Status();
+    if (radio.state == RADIO_CONNECTING || radio.state == RADIO_PLAYING) {
+        Radio_Stop();
+    } else {
+        Radio_Play(radio.station);
+    }
+}
+#endif

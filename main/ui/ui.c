@@ -7,11 +7,17 @@
 /* Every screen, so that it can be opened by name and tested. The pages of SettingsScreen are in its own list. */
 static const ui_screen_t * const SCREENS[] = {
     &ui_WelcomeScreen,
+#if FEATURE_PLAYBACK
     &ui_NowPlayingScreen,
+#endif
     &ui_ClockScreen,
+#if CONFIG_MIKA_SCREENSAVER
     &ui_Screensaver,
+#endif
     &ui_QuickSettingsScreen,
+#if FEATURE_KEYBOARD
     &ui_KeyboardScreen,
+#endif
     &ui_MessageDialog,
     &ui_SettingsScreen,
     &ui_DimAfterScreen,
@@ -22,52 +28,106 @@ static const ui_screen_t * const SCREENS[] = {
     &ui_AlarmMinuteScreen,
     &ui_TimezoneScreen,
     &ui_TimezoneCitiesScreen,
+#if CONFIG_MIKA_WIFI
     &ui_WifiStatusScreen,
+#endif
+#if CONFIG_MIKA_BLUETOOTH
     &ui_BluetoothAddScreen,
     &ui_BluetoothStatusScreen,
+#endif
+#if CONFIG_MIKA_PHONE_SETUP
     &ui_PhoneSetupScreen,
+#endif
+#if CONFIG_MIKA_ALARMS
     &ui_AlarmRepeatScreen,
     &ui_AlarmListScreen,
+#endif
     &ui_AmPmScreen,
     &ui_DateYearScreen,
     &ui_DateMonthScreen,
     &ui_DateDayScreen,
+#if CONFIG_MIKA_BATTERY
     &ui_LowBatteryScreen,
+#endif
+#if CONFIG_MIKA_TODO
     &ui_ToDoScreen,
+#endif
+#if CONFIG_MIKA_MUSIC
     &ui_PlaylistsScreen,
     &ui_LibraryScreen,
     &ui_LibraryFolderScreen,
+#endif
+#if CONFIG_MIKA_COVER_FLOW
     &ui_CoverFlowScreen,
+#endif
     &ui_AppMenuScreen,
     &ui_AppMenuPage2,
+#if CONFIG_MIKA_TIMER
     &ui_TimerSetScreen,
+#endif
+#if CONFIG_MIKA_SLEEP_TIMER
     &ui_SleepTimerScreen,
+#endif
+#if CONFIG_MIKA_TIMER
     &ui_TimerHoursScreen,
     &ui_TimerMinutesScreen,
     &ui_TimerSecondsScreen,
     &ui_TimerRunningScreen,
+#endif
+#if FEATURE_RINGING
     &ui_RingingScreen,
+#endif
+#if CONFIG_MIKA_UPLOAD
     &ui_UploadScreen,
+#endif
+#if CONFIG_MIKA_RADIO
     &ui_RadioStationsScreen,
+#endif
+#if CONFIG_MIKA_MOOD
     &ui_MoodIntroScreen,
     &ui_MoodAskedScreen,
     &ui_MoodPickerScreen,
     &ui_MoodChartScreen,
+#endif
+#if CONFIG_MIKA_MESSAGES
     &ui_MessagesScreen,
+#endif
+#if CONFIG_MIKA_COLOURS
     &ui_ColorPickerScreen,
+#endif
+#if CONFIG_MIKA_CALENDAR
     &ui_CalendarScreen,
+#endif
+#if CONFIG_MIKA_WEATHER
     &ui_WeatherScreen,
     &ui_WeatherSettingsScreen,
     &ui_WeatherPlaceScreen,
     &ui_WeatherCityScreen,
+#endif
+#if CONFIG_MIKA_RELAX
     &ui_RelaxStartScreen,
+#endif
+#if CONFIG_MIKA_RELAX_BREATHE
     &ui_RelaxBreatheScreen,
+#endif
+#if CONFIG_MIKA_RELAX_SPIRAL
     &ui_RelaxSpiralScreen,
+#endif
+#if CONFIG_MIKA_RELAX_FIVE_THINGS
     &ui_RelaxFiveThingsScreen,
+#endif
+#if CONFIG_MIKA_RELAX_COLOURS
     &ui_RelaxColorsScreen,
+#endif
+#if CONFIG_MIKA_RELAX_NUMBERS
     &ui_RelaxNumbersScreen,
+#endif
+#if CONFIG_MIKA_RELAX_SQUIGGLE
     &ui_RelaxSquiggleScreen,
+#endif
+#if CONFIG_MIKA_RELAX
     &ui_RelaxEndScreen,
+#endif
 };
 #define SCREEN_COUNT (sizeof(SCREENS) / sizeof(SCREENS[0]))
 
@@ -86,8 +146,8 @@ void ui_init(void)
 
 void ui_startup_done(void)
 {
-    ui_open_now(&ui_NowPlayingScreen);  /* Home */
-    ui_screen_forget_history();         /* Nothing goes back to WelcomeScreen */
+    ui_open_now(&UI_HOME);
+    ui_screen_forget_history();  /* Nothing goes back to WelcomeScreen */
 #if CONFIG_UI_KEYBOARD_TEST
     ui_open_now(&ui_KeyboardTestScreen);
 #endif
@@ -138,10 +198,12 @@ bool ui_test_open_close(int times, const ui_screen_t * extra, void (*wait)(uint3
             wait(WAIT_FOR_SLIDE_MS);
         }
         ui_MessageDialog_close();
+#if CONFIG_MIKA_BATTERY
         /* It takes the message's place, so above it did not open */
         ui_open(&ui_LowBatteryScreen);
         wait(WAIT_FOR_SLIDE_MS);
         ui_close_message();
+#endif
         ui_open(SCREENS[0]);  /* Closes the overlay too */
         wait(WAIT_FOR_SLIDE_MS);
         if(i == 0) lv_mem_monitor(&before);  /* The first round may allocate things that are kept */

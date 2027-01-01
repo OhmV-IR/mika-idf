@@ -25,7 +25,7 @@ class MoodLog {
             Day day;
             int hour;  // 0 to 23
         };
-        static constexpr int ASK_FROM_HOUR = 18;
+        static constexpr int ASK_FROM_HOUR = CONFIG_MIKA_MOOD_FROM_HOUR;
 
         // The screen woke. `now` is empty while the time is unknown, and `busy` means that nothing may be interrupted.
         // True if the device must ask now. Today then counts as asked, and there is something new to save

@@ -14,6 +14,9 @@
 #define UI_MESSAGE_COLOURS     "You did your whole to-do list 7 days in a row! Now you can change my colours. Great job. :D"
 #define UI_MESSAGE_COLOURS_BUTTON "Pick a colour"
 
+/* The same in firmware where the colours need not be unlocked, or cannot be chosen */
+#define UI_MESSAGE_SEVEN       "You did your whole to-do list 7 days in a row! Great job. :D"
+
 /* ... after every further 7 days in a row */
 #define UI_MESSAGE_SEVEN_AGAIN "You did your whole to-do list 7 days in a row, again! Great job. :D"
 

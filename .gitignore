@@ -21,6 +21,7 @@ tools/ui_check/.venv/
 tools/ui_check/out/
 build-bench/
 build-all-options/
+build-minimal/
 bluetooth/sdkconfig
 bluetooth/sdkconfig.old
 bluetooth/dependencies.lock

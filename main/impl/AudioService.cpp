@@ -27,6 +27,7 @@ class Speaker final : public AudioOutput {
         bool Write(const int32_t* samples, size_t frames) override { return Speaker_Write(samples, frames); }
 };
 
+#if CONFIG_MIKA_BLUETOOTH
 // Headphones on the added Bluetooth chip, which gets what otherwise the speaker's DAC would
 class Headphones final : public AudioOutput {
     public:
@@ -34,14 +35,17 @@ class Headphones final : public AudioOutput {
         bool SetSampleRate(uint32_t hz) override { return Speaker_SendTo(SPEAKER_HEADER) && Speaker_SetSampleRate(hz); }
         bool Write(const int32_t* samples, size_t frames) override { return Speaker_Write(samples, frames); }
 };
+#endif
 }  // namespace
 
 static_assert(AudioEngine::BLOCK_FRAMES == SPEAKER_BUFFER_FRAMES, "Whole buffers are the most efficient");
 
 static Speaker s_speaker;
+#if CONFIG_MIKA_BLUETOOTH
 static Headphones s_headphones;
 static std::atomic<AudioHeadphones> s_connected = AUDIO_NO_HEADPHONES;
 static std::atomic<bool> s_plays_on_headphones = false;
+#endif
 static AudioEngine s_engine(s_speaker);  // Used by the audio task only
 static TestSound s_test_sound;
 
@@ -78,10 +82,12 @@ void Audio_PlayTestSound() {
     Request(&s_test_sound);
 }
 
+#if CONFIG_MIKA_MUSIC
 void Audio_PlayFile(const char* path) {
     AudioFile_Choose(path);
     Request(&AudioFile_Source());
 }
+#endif
 
 void Audio_Stop() {
     Request(nullptr);
@@ -115,6 +121,7 @@ void Audio_StopIf(const AudioSource& source) {
     Wake_Task();
 }
 
+#if CONFIG_MIKA_BLUETOOTH
 void Audio_SetHeadphones(AudioHeadphones headphones) {
     s_connected = headphones;
 }
@@ -134,6 +141,11 @@ IntSetting& Audio_VolumeSetting() {
 int Audio_HeadphonesVolume() {
     return std::min(SETTING_HEADPHONES_VOLUME.Get(), SETTING_VOLUME_LIMIT.Get());
 }
+#else
+IntSetting& Audio_VolumeSetting() {
+    return SETTING_VOLUME;
+}
+#endif
 
 static void Set_Volumes() {
     const bool muted = SETTING_MUTED.Get();
@@ -141,6 +153,7 @@ static void Set_Volumes() {
     // The volume limit is the ceiling: nothing that is played goes above it, and it is never above the speaker's safe
     // maximum, because Audio_Gain is not
     s_engine.SetGain(Audio_Gain(SETTING_VOLUME.Get(), muted), Audio_Gain(limit, false));
+#if CONFIG_MIKA_BLUETOOTH
     switch (s_connected.load()) {
         case AUDIO_NO_HEADPHONES:
             s_engine.SetHeadphones(nullptr, 0, 0);
@@ -153,6 +166,7 @@ static void Set_Volumes() {
             s_engine.SetHeadphones(&s_headphones, muted ? 0.0f : 1.0f, 1);
             break;
     }
+#endif
 }
 
 static void Audio_Run() {
@@ -169,9 +183,13 @@ static void Audio_Run() {
             s_engine.Play(*request);
         }
         Set_Volumes();
+#if CONFIG_MIKA_TONE
         s_engine.SetTone(SETTING_BASS.Get(), SETTING_MID.Get(), SETTING_TREBLE.Get());
+#endif
         busy = s_engine.Process();  // Waits for the speaker, so this loop runs once for each block
+#if CONFIG_MIKA_BLUETOOTH
         s_plays_on_headphones = busy && s_engine.PlaysOnHeadphones();
+#endif
     }
 }
 
@@ -180,9 +198,15 @@ bool Audio_Start() {
         Message_Show("No sound", "The speaker did not start. Turn the device off and on again.");
         return false;
     }
+#if FEATURE_PLAYBACK
     if (!AudioFile_Init()) {  // Other sounds, such as alarms, still work
+#if CONFIG_MIKA_MUSIC
         Message_Show("No music", "Music files cannot be played. Turn the device off and on again.");
+#else
+        Message_Show("No radio", "Stations cannot be played. Turn the device off and on again.");
+#endif
         return false;
     }
+#endif
     return true;
 }

@@ -54,11 +54,13 @@ static void on_forget(lv_event_t * e)
     ui_event_wifi_forget(network->name, network->secured);
 }
 
+#if CONFIG_MIKA_PHONE_SETUP
 static void on_use_phone(lv_event_t * e)
 {
     LV_UNUSED(e);
     ui_open(&ui_PhoneSetupScreen);
 }
+#endif
 
 static void on_scroll_begin(lv_event_t * e)
 {
@@ -118,9 +120,11 @@ static void show_view(view_t view)
         /* Figma 58790:1120, 58793:1169 */
         s_list = ui_SettingsList_create_plain(s_screen, "Wi-Fi");
         lv_obj_add_event_cb(s_list, on_scroll_begin, LV_EVENT_SCROLL_BEGIN, NULL);
+#if CONFIG_MIKA_PHONE_SETUP
         lv_obj_t * use_phone = ui_WifiRow_create_phone(s_list, on_use_phone);
         UI_NAME(use_phone, "UsePhoneRow");
         LV_UNUSED(use_phone);
+#endif
         return;
     }
 

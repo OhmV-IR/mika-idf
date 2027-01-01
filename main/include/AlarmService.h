@@ -12,13 +12,16 @@
  * A screen that opens gets the current values with Alarm_List and Timer_Status, or Events_Latest.
  *
  * While something rings, the service plays its sound (AlarmSound.h), wakes the screen and keeps it on, and pauses the
- * music or the radio, which it starts again afterwards. It stops by itself after 10 minutes. Snoozed alarms ring again
- * after 9 minutes. RingingScreen shows it (see Update_Ringing in UiTask.cpp), and any press of the device button calls
+ * music or the radio, which it starts again afterwards. It stops by itself after ALARM_RINGS_FOR, and snoozed alarms ring
+ * again after ALARM_SNOOZE_FOR, see AlarmLogic.h. RingingScreen shows it (see Update_Ringing in UiTask.cpp), and any press of the device button calls
  * Ringing_Snooze, which snoozes an alarm and stops the timer.
  *
  * Alarms are kept over restarts and need the time of day, see ClockService.h. One whose time passed while the device was
  * off is reported with a message, not rung. The timer needs no time of day, is not affected by clock changes and is lost
  * at a restart, as is a snooze.
+ *
+ * Firmware with only one of the two, alarms and the timer, never has the other: without alarms, those that older firmware
+ * saved neither ring nor change.
  *
  * All functions are quick and safe from any task, but not from an interrupt or the constructor of a global variable.
  */
@@ -53,7 +56,7 @@ std::string Alarm_TimeText(int hour, int minute);
 bool Timer_Start(uint32_t seconds);
 
 // Sleep timers, which are the same timer with another end: see TimerEnd. They fade the music or the radio out over their
-// last 20 seconds, stop it, and leave the volume as it was. They do not ring, but alarms do, as loud as ever.
+// last seconds (SLEEP_FADE_FOR), stop it, and leave the volume as it was. They do not ring, but alarms do, as loud as ever.
 // The first is for a time, as Timer_Start. The second is for the end of the song that plays, whichever that is by then:
 // false if no song plays. That one follows the song, so it cannot be paused, and it ends if the radio is played instead
 bool SleepTimer_Start(uint32_t seconds);

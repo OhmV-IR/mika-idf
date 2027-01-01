@@ -37,10 +37,12 @@
 
 #include "Events.h"
 
+#if CONFIG_MIKA_UPLOAD
 #ifndef UPLOAD_IDLE_SECONDS  // tests/ cannot wait that long
-#define UPLOAD_IDLE_SECONDS 600
+#define UPLOAD_IDLE_SECONDS (CONFIG_MIKA_UPLOAD_IDLE_MINUTES * 60)
 #endif
 constexpr std::chrono::seconds UPLOAD_IDLE_LIMIT(UPLOAD_IDLE_SECONDS);
+#endif
 
 // Deletes what an upload left behind that the power cut off. Start it after the SD card.
 bool Upload_Start();

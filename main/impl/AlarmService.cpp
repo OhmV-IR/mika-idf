@@ -21,21 +21,20 @@
 
 using std::chrono::steady_clock;
 
-static constexpr char ALARMS_FILE[] = "alarms.txt";
 static constexpr uint32_t TICK_MS = 200;  // How late it can ring
 
 static EventInbox s_inbox("Alarms", {EVENT_ALARM_WORK, EVENT_LOW_BATTERY});
 
-// Held while using the two below
+// Held while using what is below
 static std::mutex s_mutex;
 static AlarmLogic s_logic(Clock_ToLocal);
+#if CONFIG_MIKA_ALARMS
 static bool s_loaded = false;
+#endif
 
 // ---- Everything from here on is only used by the alarm task ----
 
 static AlarmSound s_sound;
-static std::string s_saved;        // What the storage has
-static bool s_cannot_save = false;  // It could not be read, so it is not written over
 
 // What to start again after the ringing: what it interrupted last
 static bool s_resume_music = false;
@@ -44,13 +43,20 @@ static bool s_from_headphones = false;  // It played on them
 
 // While set, the sleep timer has stopped the music, which is still falling silent. At this time it has
 static std::optional<steady_clock::time_point> s_silent_at;
+#if CONFIG_MIKA_SLEEP_TIMER
 static constexpr std::chrono::seconds SILENT_WITHIN(2);        // Then the user must have started it again
 static constexpr std::chrono::milliseconds SILENT_AFTER(100);  // From when the player and the radio say that they stopped
+#endif
 
 static std::optional<time_t> Time_Of_Day() {
     time_t utc = 0;
     return Clock_Now(&utc) ? std::optional<time_t>(utc) : std::nullopt;
 }
+
+#if CONFIG_MIKA_ALARMS
+static constexpr char ALARMS_FILE[] = "alarms.txt";
+static std::string s_saved;        // What the storage has
+static bool s_cannot_save = false;  // It could not be read, so it is not written over
 
 static void Load() {
     std::string contents;
@@ -89,6 +95,7 @@ static void Report_Missed(const std::vector<Alarm>& missed) {
         Message_Show("Missed alarms", ("These did not ring: " + times + ".").c_str());
     }
 }
+#endif
 
 static bool Is_On(const RadioStatus& radio) {
     return radio.state == RADIO_CONNECTING || radio.state == RADIO_PLAYING;
@@ -112,6 +119,7 @@ static void Pause_Music() {
 }
 
 // ---- The sleep timer ----
+#if CONFIG_MIKA_SLEEP_TIMER
 
 static constexpr std::chrono::milliseconds FADE_ALLOWANCE(1500);  // How much too late it may be silent
 
@@ -179,6 +187,7 @@ static void Fade_Music(const TimerEvent& timer, std::chrono::milliseconds left, 
     }
     last_left = left;
 }
+#endif
 
 // Call it often, with what rings now
 static void Ring(bool ringing, uint32_t starts) {
@@ -240,43 +249,57 @@ static void Publish(const std::vector<Alarm>& list, AlarmEvent alarm, const Time
 
 static void Step() {
     const std::optional<time_t> utc = Time_Of_Day();
-    const PlayerEvent player = Player_Status();
-    const bool radio_on = Is_On(Radio_Status());
     std::vector<Alarm> missed;
     std::vector<Alarm> list;
     std::string alarms;
     AlarmEvent alarm = {};
     TimerEvent timer = {};
     uint32_t starts = 0;
+#if CONFIG_MIKA_SLEEP_TIMER
+    const PlayerEvent player = Player_Status();
+    const bool radio_on = Is_On(Radio_Status());
     bool music_stop = false;
     std::chrono::milliseconds left = {};
+#endif
     {
         std::lock_guard<std::mutex> lock(s_mutex);
         const steady_clock::time_point now = steady_clock::now();
+#if CONFIG_MIKA_SLEEP_TIMER
         s_logic.SetSong(player.seconds, Song_Left(player));
+#endif
         missed = s_logic.Update(utc, now);
+#if CONFIG_MIKA_SLEEP_TIMER
         music_stop = s_logic.TakeMusicStop();
         left = std::chrono::ceil<std::chrono::milliseconds>(s_logic.TimerLeft(now));
+#endif
         list = s_logic.List();
         alarms = s_logic.Format();
         alarm = {s_logic.AlarmRinging(), s_logic.TimerRinging(), s_logic.RingingHour(), s_logic.RingingMinute(), 0};
         timer = s_logic.Timer(now);
         starts = s_logic.Starts();
     }
+#if CONFIG_MIKA_ALARMS
     Report_Missed(missed);
+#endif
+#if CONFIG_MIKA_SLEEP_TIMER
     if (music_stop) {
         Player_PauseAll();
         Fall_Silent();
     }
     Follow_Song(timer, player, radio_on);
     Fade_Music(timer, left, player, radio_on);
+#endif
     Publish(list, alarm, timer);  // Before the screen wakes, so that what reacts to that knows that something rings
     Ring(alarm.alarm || alarm.timer, starts);
+#if CONFIG_MIKA_ALARMS
     Save(alarms);  // Last, because it takes a moment
+#endif
 }
 
 static void Alarm_Run() {
+#if CONFIG_MIKA_ALARMS
     Load();
+#endif
     while (true) {
         Event event;
         if (s_inbox.Receive(&event, TICK_MS) && event.type == EVENT_LOW_BATTERY && event.low_battery.shutting_down) {
@@ -306,15 +329,11 @@ static auto With_Logic(Work work) {
     return result;
 }
 
+#if CONFIG_MIKA_ALARMS
 // The same for the alarms, which must be loaded first
 template <typename Work>
 static AlarmResult With_Alarms(Work work) {
     return With_Logic([&work](AlarmLogic& logic) { return s_loaded ? work(logic) : ALARM_UNAVAILABLE; });
-}
-
-std::vector<Alarm> Alarm_List() {
-    std::lock_guard<std::mutex> lock(s_mutex);
-    return s_logic.List();
 }
 
 AlarmResult Alarm_Add(int hour, int minute, uint8_t days) {
@@ -334,6 +353,12 @@ AlarmResult Alarm_Turn(uint32_t id, bool on) {
 
 AlarmResult Alarm_Delete(uint32_t id) {
     return With_Alarms([id](AlarmLogic& logic) { return logic.Remove(id); });
+}
+#endif
+
+std::vector<Alarm> Alarm_List() {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return s_logic.List();
 }
 
 bool Alarm_Next(uint32_t* seconds) {
@@ -361,6 +386,7 @@ bool Timer_Start(uint32_t seconds) {
     return With_Logic([seconds](AlarmLogic& logic) { return logic.StartTimer(seconds, steady_clock::now()); });
 }
 
+#if CONFIG_MIKA_SLEEP_TIMER
 bool SleepTimer_Start(uint32_t seconds) {
     return With_Logic([seconds](AlarmLogic& logic) {
         return logic.StartTimer(seconds, steady_clock::now(), TIMER_STOPS_MUSIC);
@@ -377,6 +403,7 @@ bool SleepTimer_StartForSong() {
         return true;
     });
 }
+#endif
 
 void Timer_Pause() {
     With_Logic([](AlarmLogic& logic) {

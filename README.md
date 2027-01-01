@@ -18,6 +18,9 @@ If you change `storage` in `partitions.csv`:
 
 An offset left empty in `partitions.csv` also moves when a partition before it changes size.
 
+### How to leave features out
+Each feature, such as the radio, the alarms or the calendar, can be turned off under "Mika features" in `idf.py menuconfig`. Its code, screens and memory are then not in the firmware. "Mika defaults and limits" has the volume, time zone, snooze time and the like. `docs/configuration.md` has the list, what each one saves, and what cannot be left out.
+
 ### How to update UI
 The UI is hand-written LVGL code in `main/ui`. Check it against the Figma design on your PC, without flashing:
 
@@ -41,6 +44,7 @@ GitHub Actions and Jenkins check every push, both through `tools/ci/ci.sh`, so t
 |---|---|
 | `firmware` | The build, a GCC warning about our code, or licence notices that are out of date |
 | `test-firmware` | The same build and warnings, with every development option on (`sdkconfig.bench` and the `*-test` files) |
+| `minimal-firmware` | The same build and warnings, with every feature left out that can be (`sdkconfig.minimal`) |
 | `bluetooth-firmware` | The same for the firmware of the added Bluetooth chip, in `bluetooth/` |
 | `clang-tidy`, `cppcheck` | Any finding |
 | `unit-tests` | A test in `tests/` |
@@ -48,7 +52,7 @@ GitHub Actions and Jenkins check every push, both through `tools/ci/ci.sh`, so t
 | `bench-selftest` | The board check tool, tried with a pretended board |
 | `fonts` | LVGL fonts that are out of date |
 
-`firmware`, `test-firmware`, `bluetooth-firmware` and `clang-tidy` need the environment of ESP-IDF. The top of `ci.sh` says how to run them. The board checks in `tools/bench/checks` need the board, so CI does not run them.
+`firmware`, `test-firmware`, `minimal-firmware`, `bluetooth-firmware` and `clang-tidy` need the environment of ESP-IDF. The top of `ci.sh` says how to run them. The board checks in `tools/bench/checks` need the board, so CI does not run them.
 
 The build machine of Jenkins needs ESP-IDF v5.5.6 (installed with `eim`, with `esp-clang`), CMake 3.25 or later, Ninja, g++, 32-bit GCC (`gcc-multilib`), Python 3.12 or later with `venv`, Node.js, and cppcheck 1.5.3 as the command `cppcheck-1.5.3`.
 

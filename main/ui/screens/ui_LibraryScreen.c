@@ -399,11 +399,13 @@ static void set_title(void)
     set_line(s_title, title_text());
 }
 
+#if CONFIG_MIKA_UPLOAD
 static void on_add_songs(lv_event_t * e)
 {
     LV_UNUSED(e);
     ui_open(&ui_UploadScreen);
 }
+#endif
 
 static void build_message(void)
 {
@@ -417,16 +419,23 @@ static void build_message(void)
     UI_NAME(mascot, "Mascot");
 
     /* Figma 58759:804, 58759:809 */
-    const char * text = scanning ? "Looking for songs\non the SD card..." : "No songs yet.\nAdd them from\nthe upload page.";
+#if CONFIG_MIKA_UPLOAD
+    const char * empty = "No songs yet.\nAdd them from\nthe upload page.";
+#else
+    const char * empty = "No songs yet.\nPut some on\nthe SD card.";
+#endif
+    const char * text = scanning ? "Looking for songs\non the SD card..." : empty;
     lv_obj_t * message = add_text(s_root, &ui_style_text_body, text, 40, scanning ? 190 : 156, 280, scanning ? 54 : 81);
     UI_NAME(message, "Message");
     LV_UNUSED(message);
 
+#if CONFIG_MIKA_UPLOAD
     if(!scanning) {
         /* Figma 58759:810, 58759:811 */
         lv_obj_t * button = add_button(s_root, 105, 252, 150, 48, true, on_add_songs, "MainButton");
         add_button_text(button, &ui_style_text_key, "Add songs", 12, 24, true, "MainLabel");
     }
+#endif
 }
 
 static void on_jump(lv_event_t * e);

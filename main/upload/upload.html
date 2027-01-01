@@ -6,7 +6,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>Music, radio and calendar</title>
+<title>Your speaker</title>
 <style>
   :root { --text: #1d1d1f; --soft: #435998; --back: #fff; --line: #d9dbe3; --bad: #b3261e; --button: #eef0f7; }
   @media (prefers-color-scheme: dark) {
@@ -58,7 +58,7 @@
 </head>
 <body>
 <main>
-  <h1>Music, radio and calendar</h1>
+  <h1 id="title">Your speaker</h1>
 
   <form id="login" hidden>
     <p>Enter the PIN that the speaker shows.</p>
@@ -203,11 +203,13 @@ function setPin(value) {
   try { sessionStorage.setItem('pin', value); } catch { /* It then only lasts until a reload */ }
 }
 
+const TABS = ['music', 'radio', 'calendar'];
 let tab = 'music';
+let parts = {};  // Which of them the speaker has
 
 function showPage() {
   byId('login').hidden = true;
-  byId('tabs').hidden = false;
+  byId('tabs').hidden = TABS.filter(name => parts[name]).length < 2;
   byId('card').hidden = tab !== 'music';
   byId('radio').hidden = tab !== 'radio';
   byId('calendar').hidden = tab !== 'calendar';
@@ -846,13 +848,29 @@ byId('login').addEventListener('submit', event => {
   say('');
   radioSay('');
   calendarSay('');
-  open('/').then(() => {
-    if (pin && tab === 'radio') loadStations();
-    if (pin && tab === 'calendar') loadCalendar();
-  });
+  enter();
 });
 
-if (pin) open('/');
+// Finds out what the speaker has, and shows that
+async function enter() {
+  try {
+    parts = await api('parts');
+  } catch (error) {
+    if (isPinError(error)) return askForPin(error.message);
+    parts = {music: true, radio: true, calendar: true};  // Unknown for now. What is asked next says what is wrong
+  }
+  const present = TABS.filter(name => parts[name]);
+  const words = present.join(', ').replace(/, (?=[^,]*$)/, ' and ');
+  if (words) document.title = byId('title').textContent = words.charAt(0).toUpperCase() + words.slice(1);
+  for (const name of TABS) byId(name + '-tab').hidden = !parts[name];
+  if (!parts[tab]) tab = present[0];
+  if (parts.music) await open('/');  // Also shows the page
+  else showPage();
+  if (pin && tab === 'radio') loadStations();
+  if (pin && tab === 'calendar') loadCalendar();
+}
+
+if (pin) enter();
 else askForPin();
 </script>
 </body>

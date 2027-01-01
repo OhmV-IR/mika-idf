@@ -936,6 +936,7 @@ static void Needs_the_pin() {
     // Nothing of a file is read without it
     Wire wire = File("/", "x.mp3", song);
     CHECK(Send("upload", wire, "000000").status == 401 && wire.at == 0);
+    CHECK(Has(Post("parts", ""), "{\"music\":true,\"radio\":true,\"calendar\":true}"));
     CHECK(!wire.trusted);  // So the server gives it little time
     Wire right = File("/", "x.mp3", song);
     CHECK(Send("check", right).status != 401 && right.trusted);

@@ -29,12 +29,13 @@
 #include "esp_app_desc.h"
 #include "ui.h"  // LVGL UI (main/ui)
 
-// List every event the screens show
+// List every event the screens show. Those of a feature that is off never come
 static EventInbox s_inbox("UI", {EVENT_ALARM, EVENT_ANSWER, EVENT_BATTERY, EVENT_BLUETOOTH, EVENT_BUTTON, EVENT_CLOCK,
                                  EVENT_CLOCK_CHANGE, EVENT_COVER, EVENT_LIBRARY, EVENT_MAILBOX, EVENT_MESSAGE, EVENT_MOOD,
                                  EVENT_PLAYER, EVENT_RADIO, EVENT_SETTING, EVENT_SETUP, EVENT_STORAGE, EVENT_TODO,
                                  EVENT_UPLOAD, EVENT_WIFI, EVENT_WIFI_LIST});
 
+#if CONFIG_MIKA_WIFI
 // The open question about forgetting a network. 0 if there is none
 static uint32_t s_forget_question = 0;
 static char s_forget_name[33];
@@ -78,7 +79,9 @@ void ui_event_wifi_forget(const char* name, bool password) {
              s_forget_name);
     s_forget_question = Message_Ask("Forget network?", text, "Forget");
 }
+#endif
 
+#if FEATURE_RINGING
 void ui_event_ringing_stop(void) {
     Ringing_Stop();
 }
@@ -86,14 +89,18 @@ void ui_event_ringing_stop(void) {
 void ui_event_ringing_snooze(void) {
     Ringing_Snooze();
 }
+#endif
 
-// The same for clearing the moods
+#if CONFIG_MIKA_MOOD
+// The open question about clearing the moods. 0 if there is none
 static uint32_t s_clear_question = 0;
 
 void ui_event_clear_moods(void) {
     s_clear_question = Message_Ask("Clear moods?", "This erases every mood you have saved. I cannot bring them back.", "Clear");
 }
+#endif
 
+#if CONFIG_MIKA_WIFI || CONFIG_MIKA_MOOD
 // True if this is the answer to that question, which is then no longer open
 static bool Is_Answer(const MessageAnswer& answer, uint32_t* question) {
     if (*question == 0 || answer.question != *question) {
@@ -102,16 +109,31 @@ static bool Is_Answer(const MessageAnswer& answer, uint32_t* question) {
     *question = 0;
     return true;
 }
+#endif
 
-static void Answer(const MessageAnswer& answer) {
+static void Answer([[maybe_unused]] const MessageAnswer& answer) {
+#if CONFIG_MIKA_WIFI
     if (Is_Answer(answer, &s_forget_question) && answer.confirmed) {
         Wifi_Forget(s_forget_name);
     }
+#endif
+#if CONFIG_MIKA_MOOD
     if (Is_Answer(answer, &s_clear_question) && answer.confirmed) {
         Mood_Clear();
     }
+#endif
+#if CONFIG_MIKA_ALARMS
+    AlarmList_Answer(answer);
+#endif
+#if CONFIG_MIKA_RADIO
+    StationList_Answer(answer);
+#endif
+#if CONFIG_MIKA_BLUETOOTH
+    HeadphonesList_Answer(answer);
+#endif
 }
 
+#if CONFIG_MIKA_WIFI
 static ui_wifi_t Wifi_Shown(const WifiStatus& wifi) {
     switch (wifi.state) {
         case WIFI_CONNECTING:
@@ -124,6 +146,7 @@ static ui_wifi_t Wifi_Shown(const WifiStatus& wifi) {
             return UI_QUICK_WIFI_DISCONNECTED;
     }
 }
+#endif
 
 static ui_card_t Card(CardState card) {
     switch (card) {
@@ -151,25 +174,44 @@ static void Show_Storage(const StorageState& storage) {
 
 // All settings that a screen shows. Those that did not change cost next to nothing
 static void Show_Settings() {
-    ui_theme_set(SETTING_THEME.Get());  // Called as soon as WelcomeScreen exists, so everything else opens in it
+    // Called as soon as WelcomeScreen exists, so everything else opens in these colours
+#if CONFIG_MIKA_COLOURS
+    ui_theme_set(SETTING_THEME.Get());
+#else
+    ui_theme_set(CONFIG_MIKA_DEFAULT_COLOUR);
+#endif
+#if FEATURE_SOUND
     ui_QuickSettingsScreen_set_volume_limit(SETTING_VOLUME_LIMIT.Get());  // Before the volume, which stops at it
     ui_QuickSettingsScreen_set_volume(Audio_VolumeSetting().Get(), SETTING_MUTED.Get());
+    ui_SoundSettingsScreen_set_volume_limit(SETTING_VOLUME_LIMIT.Get());
+#endif
+#if CONFIG_MIKA_TONE
+    ui_SoundSettingsScreen_set_tone(SETTING_BASS.Get(), SETTING_MID.Get(), SETTING_TREBLE.Get());
+#endif
     ui_QuickSettingsScreen_set_brightness(SETTING_BRIGHTNESS.Get());
     ui_DisplaySettingsScreen_set_brightness(SETTING_BRIGHTNESS.Get());
     ui_DisplaySettingsScreen_set_times(SETTING_DIM_AFTER.Get(), SETTING_OFF_AFTER.Get());
     const bool hour_24 = SETTING_HOUR_24.Get();
     ui_ClockScreen_set_24_hour(hour_24);
     ui_AlarmHourScreen_set_24_hour(hour_24);
+#if CONFIG_MIKA_ALARMS
     ui_AlarmRepeatScreen_set_24_hour(hour_24);
     ui_AlarmListScreen_set_24_hour(hour_24);
+#endif
     ui_ClockSettingsScreen_set_24_hour(hour_24);  // Also for the time zone on it
     ui_TimezoneScreen_refresh();                  // Also for the choice and the zone that was found
-    ui_SoundSettingsScreen_set_tone(SETTING_BASS.Get(), SETTING_MID.Get(), SETTING_TREBLE.Get());
-    ui_SoundSettingsScreen_set_volume_limit(SETTING_VOLUME_LIMIT.Get());
+#if CONFIG_MIKA_TIMER
     ui_TimerSetScreen_set_custom(SETTING_TIMER_CUSTOM.Get());
-    ui_MessagesSettingsScreen_set(SETTING_MESSAGES.Get(), SETTING_ASK_MOOD.Get(), SETTING_BEDTIME.Get(), hour_24);
+#endif
+#if CONFIG_MIKA_MESSAGES
+    ui_MessagesSettingsScreen_set(SETTING_MESSAGES.Get(), SETTING_BEDTIME.Get(), hour_24);
+#endif
+#if CONFIG_MIKA_MOOD
+    ui_MessagesSettingsScreen_set_ask_mood(SETTING_ASK_MOOD.Get());
+#endif
 }
 
+#if CONFIG_MIKA_MUSIC
 static bool Scanning() {
     Event event;
     return Events_Latest(EVENT_LIBRARY, &event) && event.library.scanning;
@@ -189,7 +231,9 @@ static void Show_Playlists() {
     }
     ui_PlaylistsScreen_set(shown.data(), static_cast<uint32_t>(shown.size()), Scanning());
 }
+#endif
 
+#if CONFIG_MIKA_TODO
 static_assert(UI_TODO_MAX == MOST_TODOS && UI_TODO_LENGTH == LONGEST_TODO, "The screen must take the whole list");
 
 static void Show_Todos() {
@@ -204,15 +248,19 @@ static void Show_Todos() {
     }
     ui_ToDoScreen_set(shown, count);
 }
+#endif
 
+#if CONFIG_MIKA_UPLOAD
 static ui_upload_state_t Upload_Shown(const UploadInfo& info) {
     if (info.status.receiving) {
         return UI_UPLOAD_RECEIVING;
     }
+#if CONFIG_MIKA_MUSIC
     Event player;  // It watches the card
     if (Events_Latest(EVENT_PLAYER, &player) && player.player.card != STORAGE_CARD_READY) {
         return player.player.card == STORAGE_CARD_NONE ? UI_UPLOAD_NO_CARD : UI_UPLOAD_UNREADABLE_CARD;
     }
+#endif
     if (info.address.empty()) {
         return UI_UPLOAD_STARTING;
     }
@@ -235,7 +283,9 @@ static void Show_Upload() {
     shown.files = static_cast<int>(info.status.files);
     ui_UploadScreen_set(&shown);
 }
+#endif
 
+#if CONFIG_MIKA_PHONE_SETUP
 static void Show_Setup() {
     if (!ui_is_open(&ui_PhoneSetupScreen)) {
         return;
@@ -268,7 +318,9 @@ static void Show_Setup() {
     shown.chosen = info.chosen.c_str();
     ui_PhoneSetupScreen_set(&shown);
 }
+#endif
 
+#if CONFIG_MIKA_MOOD
 static ui_mood_t Mood_Shown(std::optional<Mood> mood) {
     if (!mood) {
         return UI_MOOD_NONE;
@@ -309,12 +361,16 @@ static void Show_Mood() {
     ui_MoodChartScreen_refresh();
     ui_AppMenu_set_mood_chosen(today != UI_MOOD_NONE);
 }
+#endif
 
+#if CONFIG_MIKA_MESSAGES
 static_assert(UI_MAILS_MAX == MOST_MAILS, "The screen must take every message");
 
 static void Show_Mailbox() {
     const int unread = Mailbox_Unread();
+#if FEATURE_PLAYBACK
     ui_NowPlayingScreen_set_unread(unread);
+#endif
     ui_AppMenu_set_unread(unread);
     if (!ui_is_open(&ui_MessagesScreen)) {  // The texts are copied to be read
         return;
@@ -327,15 +383,23 @@ static void Show_Mailbox() {
     }
     ui_MessagesScreen_set(shown, count);
 }
+#endif
 
+#if CONFIG_MIKA_CALENDAR
 // Below the time. Every second, because the calendar does not say when it was read, and one event follows on another
 static void Show_Next_Event() {
-    if (ui_is_open(&ui_ClockScreen) || ui_is_open(&ui_Screensaver)) {
+#if CONFIG_MIKA_SCREENSAVER
+    const bool open = ui_is_open(&ui_ClockScreen) || ui_is_open(&ui_Screensaver);
+#else
+    const bool open = ui_is_open(&ui_ClockScreen);
+#endif
+    if (open) {
         ui_calendar_t calendar;
         ui_event_calendar_now(&calendar);
         ui_ClockScreen_set_event(&calendar);
     }
 }
+#endif
 
 // Passes a value to the screens that show it. Also called with the newest event of each type when a
 // screen opens, so only call functions here that set what a screen shows. They ignore closed screens.
@@ -343,46 +407,23 @@ static void Show(const Event& event) {
     switch (event.type) {
         case EVENT_CLOCK:
             ui_ClockScreen_set_time(event.clock.tm_hour, event.clock.tm_min);
+#if CONFIG_MIKA_CALENDAR
             Show_Next_Event();
+#endif
             break;
         case EVENT_CLOCK_CHANGE:
             // These show times without seconds, so once a minute is enough
             ui_TimezoneScreen_refresh();
             ui_ClockSettingsScreen_refresh();
+#if CONFIG_MIKA_ALARMS
             AlarmList_Show();
+#endif
+#if CONFIG_MIKA_COLOURS_EARNED
             ui_ColorPickerScreen_refresh();
+#endif
+#if CONFIG_MIKA_MOOD
             Show_Mood();  // The date can be known now, or it can be another day
-            break;
-        case EVENT_ALARM:
-            AlarmList_Show();
-            break;
-        case EVENT_BATTERY:
-            ui_AboutScreen_set_battery(event.battery.percent);
-            ui_NowPlayingScreen_set_battery(event.battery.percent);
-            break;
-        case EVENT_BLUETOOTH:
-            HeadphonesList_Show(event.bluetooth);
-            Show_Settings();  // The volume is that of the headphones while they are connected
-            break;
-        case EVENT_LIBRARY:
-            Show_Playlists();
-            ui_LibraryScreen_update(event.library.scanning);
-            ui_CoverFlowScreen_update_albums(event.library.scanning);
-            NowPlaying_Show();
-            break;
-        case EVENT_PLAYER:  // Without a song, no playlist is in use
-            ui_PlaylistsScreen_set_playing(event.player.song != LIBRARY_NO_SONG ? event.player.playlist : UI_NO_PLAYLIST);
-            ui_LibraryScreen_set_playing(event.player.state != PLAYER_STOPPED ? event.player.song : LIBRARY_NO_SONG);
-            ui_CoverFlowScreen_update_song();
-            NowPlaying_Show();
-            Show_Upload();  // For the card
-            break;
-        case EVENT_RADIO:
-            StationList_Show();
-            NowPlaying_Show();
-            break;
-        case EVENT_MOOD:
-            Show_Mood();
+#endif
             break;
         case EVENT_SETTING:
             Show_Settings();
@@ -390,33 +431,106 @@ static void Show(const Event& event) {
         case EVENT_STORAGE:
             Show_Storage(event.storage);
             break;
+#if CONFIG_MIKA_ALARMS
+        case EVENT_ALARM:
+            AlarmList_Show();
+            break;
+#endif
+#if CONFIG_MIKA_BATTERY
+        case EVENT_BATTERY:
+            ui_AboutScreen_set_battery(event.battery.percent);
+#if FEATURE_PLAYBACK
+            ui_NowPlayingScreen_set_battery(event.battery.percent);
+#endif
+            break;
+#endif
+#if CONFIG_MIKA_BLUETOOTH
+        case EVENT_BLUETOOTH:
+            HeadphonesList_Show(event.bluetooth);
+            Show_Settings();  // The volume is that of the headphones while they are connected
+            break;
+#endif
+#if CONFIG_MIKA_MUSIC
+        case EVENT_LIBRARY:
+            Show_Playlists();
+            ui_LibraryScreen_update(event.library.scanning);
+#if CONFIG_MIKA_COVER_FLOW
+            ui_CoverFlowScreen_update_albums(event.library.scanning);
+#endif
+            NowPlaying_Show();
+            break;
+        case EVENT_PLAYER:  // Without a song, no playlist is in use
+            ui_PlaylistsScreen_set_playing(event.player.song != LIBRARY_NO_SONG ? event.player.playlist : UI_NO_PLAYLIST);
+            ui_LibraryScreen_set_playing(event.player.state != PLAYER_STOPPED ? event.player.song : LIBRARY_NO_SONG);
+#if CONFIG_MIKA_COVER_FLOW
+            ui_CoverFlowScreen_update_song();
+#endif
+            NowPlaying_Show();
+#if CONFIG_MIKA_UPLOAD
+            Show_Upload();  // For the card
+#endif
+            break;
+#endif
+#if CONFIG_MIKA_COVERS
+        case EVENT_COVER:
+#if CONFIG_MIKA_COVER_FLOW
+            ui_CoverFlowScreen_update_covers();
+#endif
+            NowPlaying_Show();
+            break;
+#endif
+#if CONFIG_MIKA_RADIO
+        case EVENT_RADIO:
+            StationList_Show();
+            NowPlaying_Show();
+            break;
+#endif
+#if CONFIG_MIKA_MOOD
+        case EVENT_MOOD:
+            Show_Mood();
+            break;
+#endif
+#if CONFIG_MIKA_TODO
         case EVENT_TODO:
             Show_Todos();
+#if CONFIG_MIKA_COLOURS_EARNED
             ui_ColorPickerScreen_refresh();  // The days in a row
+#endif
             break;
+#endif
+#if CONFIG_MIKA_MESSAGES
         case EVENT_MAILBOX:
             Show_Mailbox();
+#if CONFIG_MIKA_COLOURS_EARNED
             ui_ColorPickerScreen_refresh();  // Whether it is unlocked
+#endif
             break;
+#endif
+#if CONFIG_MIKA_UPLOAD
         case EVENT_UPLOAD:
             Show_Upload();
             break;
+#endif
+#if CONFIG_MIKA_PHONE_SETUP
         case EVENT_SETUP:
             Show_Setup();
             break;
+#endif
+#if CONFIG_MIKA_WIFI
         case EVENT_WIFI:
             Show_Wifi(event.wifi);
             ui_QuickSettingsScreen_set_wifi(Wifi_Shown(event.wifi));
+#if FEATURE_PLAYBACK
             ui_NowPlayingScreen_set_wifi(Wifi_Shown(event.wifi));
+#endif
+#if CONFIG_MIKA_RADIO
             StationList_Show();
-            break;
-        case EVENT_COVER:
-            ui_CoverFlowScreen_update_covers();
-            NowPlaying_Show();
+#endif
             break;
         case EVENT_WIFI_LIST:
             Show_Wifi_List(event.wifi_list.scanning);
             break;
+#endif
         default:
             break;
     }
@@ -425,19 +539,29 @@ static void Show(const Event& event) {
 void ui_event_opened(void) {
     ui_AboutScreen_set_version(esp_app_get_description()->version);
     Show_Settings();
+#if FEATURE_PLAYBACK
     NowPlaying_Show();  // Also before the player and the library have said anything
+#endif
+#if CONFIG_MIKA_MOOD
     Show_Mood();  // Also if neither the mood service nor the clock has said anything
+#endif
     Event event;
+#if CONFIG_MIKA_WIFI
     if (!Events_Latest(EVENT_WIFI, &event)) {
         ui_QuickSettingsScreen_set_wifi(UI_QUICK_WIFI_DISCONNECTED);  // The Wi-Fi service did not start, or not yet
     }
+#endif
+#if CONFIG_MIKA_MUSIC
     if (!Events_Latest(EVENT_LIBRARY, &event)) {
         Show_Playlists();  // The same for the library
         ui_LibraryScreen_update(false);
     }
+#endif
+#if CONFIG_MIKA_ALARMS
     if (!Events_Latest(EVENT_ALARM, &event)) {
         AlarmList_Show();  // And for the alarms
     }
+#endif
     for (int type = 0; type < EVENT_TYPE_COUNT; type++) {
         if (Events_Latest((EventType)type, &event)) {
             Show(event);
@@ -452,22 +576,24 @@ static void OnEvent(const Event& event) {
 
     // What the user chose is no longer being joined, such as after a forget. Not in Show, because what the screen
     // missed while it did not exist must not close it
+#if CONFIG_MIKA_WIFI
     if (event.type == EVENT_WIFI && !event.wifi.asked) {
         ui_WifiStatusScreen_stopped();
     }
+#endif
 
     if (event.type == EVENT_ANSWER) {
         Answer(event.answer);
-        AlarmList_Answer(event.answer);
-        StationList_Answer(event.answer);
-        HeadphonesList_Answer(event.answer);
     }
 
-    // Any press ends what rings. Otherwise the player takes the double press, and InputService the long one
+    // Any press ends what rings. Otherwise the player or the radio takes the double press, and InputService the long one
     if (event.type == EVENT_BUTTON) {
+#if FEATURE_RINGING
         if (event.button.ringing) {
             Ringing_Snooze();
-        } else if (event.button.kind == PRESS_SINGLE) {
+        }
+#endif
+        if (!event.button.ringing && event.button.kind == PRESS_SINGLE) {
             ui_AppMenu_button();
         }
     }
@@ -491,7 +617,12 @@ static void OnEvent(const Event& event) {
 // While one is open, others do not wake the screen: if it is off, nobody has read the open one either.
 static void Show_Message() {
     static Message message;
-    if (ui_is_open(&ui_MessageDialog) || ui_is_open(&ui_LowBatteryScreen) || !Messages_Next(&message)) {
+#if CONFIG_MIKA_BATTERY
+    if (ui_is_open(&ui_LowBatteryScreen)) {
+        return;
+    }
+#endif
+    if (ui_is_open(&ui_MessageDialog) || !Messages_Next(&message)) {
         return;
     }
     ui_message_t dialog = {};
@@ -507,6 +638,7 @@ static void Show_Message() {
     ui_MessageDialog_open(&dialog);
 }
 
+#if CONFIG_MIKA_BATTERY
 // Shows the newest news of a low battery, once. Not taken from the inbox, because a full one may drop it. A warning
 // waits while a message is open
 static void Show_Low_Battery() {
@@ -524,6 +656,7 @@ static void Show_Low_Battery() {
         shown = event.low_battery.number;
     }
 }
+#endif
 
 // Tells the message and MessagesScreen how bright the screen is, and the relax session whether it is off. Not done when
 // EVENT_SCREEN arrives, because a full inbox may have dropped it
@@ -543,24 +676,38 @@ static void Update_Light() {
             ui_MessageDialog_set_light(UI_LIGHT_OFF);
             break;
     }
+#if CONFIG_MIKA_RELAX
     ui_Relax_set_dark(event.screen == SCREEN_OFF);
+#endif
+#if CONFIG_MIKA_MESSAGES
     ui_MessagesScreen_set_awake(event.screen == SCREEN_ACTIVE);
+#endif
 }
 
+#if CONFIG_MIKA_MOOD
 // Asks for a mood when the screen woke, if it is time to. Not while the user looks at moods already. If that is the
 // question itself, such as one that was left open yesterday, it stays as it is and counts as asked
 static void Ask_Mood() {
     if (ui_is_open(&ui_MoodPickerScreen) || ui_is_open(&ui_MoodChartScreen)) {
         return;
     }
-    const bool busy =
-        ui_is_open(&ui_KeyboardScreen) || ui_is_open(&ui_MessageDialog) || ui_is_open(&ui_LowBatteryScreen) ||
-        ui_Relax_is_open();
+    bool busy = ui_is_open(&ui_MessageDialog);
+#if FEATURE_KEYBOARD
+    busy = busy || ui_is_open(&ui_KeyboardScreen);
+#endif
+#if CONFIG_MIKA_BATTERY
+    busy = busy || ui_is_open(&ui_LowBatteryScreen);
+#endif
+#if CONFIG_MIKA_RELAX
+    busy = busy || ui_Relax_is_open();
+#endif
     if (Mood_Ask(busy) && !ui_is_open(&ui_MoodIntroScreen)) {
         ui_open(&ui_MoodAskedScreen);
     }
 }
+#endif
 
+#if FEATURE_RINGING
 // Shows the ringing screen while something rings. Not done when EVENT_ALARM arrives, because a full inbox may have
 // dropped it. Only a change opens or closes it, so that a tool can show it by name for a picture
 static void Update_Ringing() {
@@ -590,10 +737,12 @@ static void Update_Ringing() {
     }
     ui_RingingScreen_show(&ringing);
 }
+#endif
 
-// The screensaver covers what is open when the display dims, and goes when it wakes. Only a change does either, so that a
-// screen that is shown by name while dimmed, such as for a screenshot, stays in view. Also not done when EVENT_SCREEN
-// arrives, as above
+#if CONFIG_MIKA_SCREENSAVER || CONFIG_MIKA_MOOD
+// The screensaver covers what is open when the display dims, and goes when it wakes, which is also when to ask for a mood.
+// Only a change does either, so that a screen that is shown by name while dimmed, such as for a screenshot, stays in view.
+// Also not done when EVENT_SCREEN arrives, as above
 static void Update_Screensaver() {
     static ScreenState seen = SCREEN_ACTIVE;
     Event event;
@@ -601,14 +750,22 @@ static void Update_Screensaver() {
         return;
     }
     seen = event.screen;
+#if CONFIG_MIKA_SCREENSAVER
     if (seen == SCREEN_ACTIVE) {
         ui_close_screensaver();
-        Ask_Mood();
     } else if (seen == SCREEN_DIMMED) {
         ui_open(&ui_Screensaver);
     }
+#endif
+#if CONFIG_MIKA_MOOD
+    if (seen == SCREEN_ACTIVE) {
+        Ask_Mood();
+    }
+#endif
 }
+#endif
 
+#if CONFIG_MIKA_UPLOAD
 // UploadScreen closes when uploads end without it: after a while without use, or because they could not start. Not done
 // when EVENT_UPLOAD arrives, as above
 static void Close_Upload_Screen() {
@@ -624,7 +781,9 @@ static void Close_Upload_Screen() {
     }
     closing = ended;
 }
+#endif
 
+#if CONFIG_MIKA_PHONE_SETUP
 // The same for PhoneSetupScreen, whose place WifiStatusScreen takes if the setup worked
 static void Close_Setup_Screen() {
     static bool closing = false;
@@ -640,7 +799,9 @@ static void Close_Setup_Screen() {
     }
     closing = ended;
 }
+#endif
 
+#if FEATURE_KEYBOARD
 // The screen must not dim, and so the screensaver not appear, while the user types. An open keyboard counts as typing.
 // DisplayService limits that to 15 minutes, so that a forgotten one does not drain the battery
 static void Stay_Awake_While_Typing() {
@@ -650,7 +811,9 @@ static void Stay_Awake_While_Typing() {
         Display_KeepAwake(AWAKE_TYPING, std::chrono::minutes(typing ? 15 : 0));
     }
 }
+#endif
 
+#if CONFIG_MIKA_RELAX
 // Nor during a relax session, which ends by itself when nobody touches it. There is no limit to one that is in use, so
 // the time is short and starts again now and then
 static void Stay_Awake_While_Relaxing() {
@@ -669,6 +832,7 @@ static void Stay_Awake_While_Relaxing() {
         Display_KeepAwake(AWAKE_RELAXING, std::chrono::seconds(0));
     }
 }
+#endif
 
 // Tells the idle timer about touches, and keeps those from LVGL that must do nothing, such as one that wakes the screen
 static void Read_Touch(lv_indev_drv_t* driver, lv_indev_data_t* data) {
@@ -712,15 +876,29 @@ void Ui_Loop() {
         OnEvent(event);
         Show_Message();  // After every event, because a full inbox may have dropped EVENT_MESSAGE
     }
+#if CONFIG_MIKA_BATTERY
     Show_Low_Battery();
+#endif
+#if CONFIG_MIKA_SCREENSAVER || CONFIG_MIKA_MOOD
     Update_Screensaver();
+#endif
+#if FEATURE_RINGING
     Update_Ringing();
+#endif
     Update_Light();
+#if CONFIG_MIKA_UPLOAD
     Close_Upload_Screen();
+#endif
+#if CONFIG_MIKA_PHONE_SETUP
     Close_Setup_Screen();
+#endif
     Lvgl_Loop();
+#if FEATURE_KEYBOARD
     Stay_Awake_While_Typing();  // After LVGL, which opens and closes the keyboard
+#endif
+#if CONFIG_MIKA_RELAX
     Stay_Awake_While_Relaxing();
+#endif
 
 #if CONFIG_UI_SCREENSHOT
     UsbCommands_RunOnUi();

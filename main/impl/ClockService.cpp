@@ -176,6 +176,7 @@ static void Write_Chip() {
 
 // ---- The clock task ----
 
+#if CONFIG_MIKA_TIME_SERVER
 static void Ask_After_Connecting() {
     static bool was_connected = false;
     Event event;
@@ -196,6 +197,7 @@ static void Log_Sync() {
         printf("Clock: synced, was %lld ms off\n", (long long)std::chrono::duration_cast<milliseconds>(*off).count());
     }
 }
+#endif
 
 // True at the start of a second
 static bool Publish() {
@@ -235,12 +237,16 @@ static bool Publish() {
 
 static void Clock_Run() {
     while (true) {
+#if CONFIG_MIKA_TIME_SERVER
         Ask_After_Connecting();
+#endif
         if (s_read_chip && steady_clock::now() >= s_chip_retry) {
             Read_Chip();
         }
         const bool second_starts = Publish();
+#if CONFIG_MIKA_TIME_SERVER
         Log_Sync();
+#endif
         if (second_starts && steady_clock::now() >= s_chip_retry) {
             Write_Chip();
         }

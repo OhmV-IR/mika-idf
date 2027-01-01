@@ -31,10 +31,12 @@
 
 #include "Events.h"
 
+#if CONFIG_MIKA_PHONE_SETUP
 #ifndef SETUP_IDLE_SECONDS  // tests/ cannot wait that long
-#define SETUP_IDLE_SECONDS 300
+#define SETUP_IDLE_SECONDS (CONFIG_MIKA_SETUP_IDLE_MINUTES * 60)
 #endif
 constexpr std::chrono::seconds SETUP_IDLE_LIMIT(SETUP_IDLE_SECONDS);
+#endif
 
 void Setup_TurnOn();  // Does nothing if already on
 void Setup_TurnOff();

@@ -7,9 +7,6 @@
 using std::chrono::microseconds;
 using std::chrono::seconds;
 
-// Finds a time server nearby. sdkconfig has how often it is asked
-static constexpr char SERVER[] = "pool.ntp.org";
-
 static microseconds To_Microseconds(const timeval& time) {
     return seconds(time.tv_sec) + microseconds(time.tv_usec);
 }
@@ -43,6 +40,7 @@ struct tm ClockDriver_ToLocal(time_t utc) {
     return local;
 }
 
+#if CONFIG_MIKA_TIME_SERVER
 static void (*s_answer)(microseconds utc) = nullptr;
 
 // Replaces ESP-IDF's, which would set the system time without asking the clock service
@@ -54,9 +52,10 @@ void ClockDriver_AskTime(void (*answer)(microseconds utc)) {
     if (s_answer == nullptr) {
         s_answer = answer;
         esp_sntp_setoperatingmode(ESP_SNTP_OPMODE_POLL);
-        esp_sntp_setservername(0, SERVER);
+        esp_sntp_setservername(0, CONFIG_MIKA_TIME_SERVER_NAME);  // sdkconfig has how often it is asked
     } else {
         esp_sntp_stop();
     }
     esp_sntp_init();
 }
+#endif

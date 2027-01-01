@@ -23,9 +23,11 @@
 static constexpr uint32_t GOODBYE_MS = 5000;  // How long the screen says goodbye
 static constexpr uint32_t UI_PERIOD_MS = 5;
 
+#if CONFIG_MIKA_MUSIC
 // How much longer than that it waits for the SD card to be let go. An upload can take about 10 seconds to stop
 static constexpr uint32_t CARD_WAIT_MS = 10000;
 static constexpr uint32_t CARD_POLL_MS = 100;
+#endif
 
 // For the voltage at the start, before the gauge has a reading
 static constexpr int START_SAMPLES = 9;
@@ -41,12 +43,17 @@ static void Publish_Low_Battery(int percent, bool shutting_down) {
     Events_Publish(event);
 }
 
+#if FEATURE_SOUND
 // The one place where a shutdown stops the sound
 static void Stop_Audio() {
     Audio_Stop();          // Fades out. Web radio notices and stays stopped
+#if FEATURE_PLAYBACK
     AudioFile_LeaveCard();  // Closes the file, and opens no other, whatever is asked to play from here on
+#endif
 }
+#endif
 
+#if CONFIG_MIKA_MUSIC
 // Everything that reads or writes the SD card. Something new that does goes here
 struct CardUser {
     const char* name;
@@ -58,10 +65,15 @@ static const CardUser CARD_USERS[] = {
     {"music player", Player_LeaveCard, Player_HasLeftCard},  // First, so that it knows why the sound stops
     {"audio player", Stop_Audio, AudioFile_HasLeftCard},
     {"library", Library_LeaveCard, Library_HasLeftCard},
+#if CONFIG_MIKA_COVERS
     {"cover loader", Cover_LeaveCard, Cover_HasLeftCard},
+#endif
+#if CONFIG_MIKA_UPLOAD
     {"upload page", Upload_LeaveCard, Upload_HasLeftCard},
+#endif
     {"storage check", System_LeaveCard, System_HasLeftCard},
 };
+#endif
 
 static void Save_Settings() {
     if (!Settings_Save()) {
@@ -69,6 +81,7 @@ static void Save_Settings() {
     }
 }
 
+#if CONFIG_MIKA_MUSIC
 static bool Card_Is_Free() {
     return std::all_of(std::begin(CARD_USERS), std::end(CARD_USERS),
                        [](const CardUser& user) { return user.has_left(); });
@@ -91,18 +104,25 @@ static void Close_Sd_Card(void (*wait)(uint32_t ms)) {
         PowerBoard_CloseSdCard();
     }
 }
+#endif
 
 // Never returns. `wait` passes the time in which the screen says goodbye
 static void Shut_Down(int percent, void (*wait)(uint32_t ms)) {
     printf("Power: the battery is empty, shutting down\n");
     Publish_Low_Battery(percent, true);
     Save_Settings();  // First, in case the power does not last
+#if CONFIG_MIKA_MUSIC
     for (const CardUser& user : CARD_USERS) {
         user.leave();  // All at once, so that they stop while the screen says goodbye
     }
+#elif FEATURE_SOUND
+    Stop_Audio();
+#endif
     wait(GOODBYE_MS);
     Save_Settings();  // In case something changed meanwhile
+#if CONFIG_MIKA_MUSIC
     Close_Sd_Card(wait);
+#endif
     PowerBoard_DeepSleep();
 }
 

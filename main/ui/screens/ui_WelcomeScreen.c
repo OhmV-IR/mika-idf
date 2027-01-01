@@ -1,9 +1,10 @@
-/* The startup screen. ui_startup_done() leaves it. */
+/* The startup screen, which is empty without CONFIG_MIKA_WELCOME. ui_startup_done() leaves it. */
 #include "../ui.h"
 
 static void create(lv_obj_t * screen)
 {
     UI_NAME(screen, "Background");
+#if CONFIG_MIKA_WELCOME
 
     /* Figma 122:211. The text is taller than its Figma box, so the label sits in an object of the box's size */
     lv_obj_t * hello = lv_obj_create(screen);
@@ -18,6 +19,7 @@ static void create(lv_obj_t * screen)
     lv_obj_set_style_text_letter_space(label, 4, 0);
     lv_label_set_text(label, "hello");
     UI_NAME(hello, "Hello");
+#endif
 }
 
 /* Startup is over before LVGL first reads a touch, so only tests swipe here */
