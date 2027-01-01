@@ -14,10 +14,14 @@
 
 // Uses only standard C++, so tests/ can run it on a PC.
 
-static constexpr size_t MAX_TEXT = 4096;           // Of a request without a file, and of the lines before a file
+static constexpr size_t MAX_TEXT = 4096;  // Of a request without a file, and of the lines before a file
+#if CONFIG_MIKA_RADIO
 // Of a whole station list: each name and address, with a tab and a line end
 static constexpr size_t MAX_STATIONS_TEXT = MOST_RADIO_STATIONS * (LONGEST_STATION_NAME + LONGEST_STATION_URL + 2);
+#endif
+#if CONFIG_MIKA_MUSIC
 static constexpr uint64_t MAX_DRAIN = 512 * 1024;  // More than this is not worth reading only to say why not
+#endif
 
 static std::string s_pin;
 static int s_wrong = 0;
@@ -25,6 +29,7 @@ static UploadWatcher* s_watcher = nullptr;
 
 // ---- Answers ----
 
+#if CONFIG_MIKA_MUSIC
 static WebReply Reply_For(UploadResult result) {
     switch (result) {
         case UPLOAD_OK:
@@ -58,6 +63,7 @@ static WebReply Reply_For(UploadResult result) {
             return Web_Error(500, "The SD card could not be read or written. A file may be write-protected.");
     }
 }
+#endif
 
 // ---- The PIN ----
 
@@ -118,6 +124,7 @@ static bool Take_Lines(std::string_view* text, std::string_view* lines, size_t c
     return true;
 }
 
+#if CONFIG_MIKA_MUSIC || CONFIG_MIKA_RADIO
 static bool Parse_Size(std::string_view text, uint64_t* size) {
     if (text.empty() || text.size() > 15) {
         return false;
@@ -131,7 +138,9 @@ static bool Parse_Size(std::string_view text, uint64_t* size) {
     }
     return true;
 }
+#endif
 
+#if CONFIG_MIKA_MUSIC
 // Reads and throws away what is left of a request, so that the browser gets the answer and not a broken connection
 static void Drain(WebSource& body, uint64_t left, WebReply* reply) {
     uint8_t ignored[256];
@@ -215,9 +224,11 @@ static WebReply Upload(const WebRequest& request) {
     }
     return reply;
 }
+#endif
 
-// ---- The other requests ----
+// ---- The other requests about files ----
 
+#if CONFIG_MIKA_MUSIC
 static WebReply List(std::string_view folder) {
     PsramVector<LibraryEntry> entries;
     const UploadResult result = UploadFiles_List(folder, &entries);
@@ -288,9 +299,11 @@ static WebReply Delete(std::string_view path) {
     reply.body += '}';
     return reply;
 }
+#endif
 
 // ---- Radio stations ----
 
+#if CONFIG_MIKA_RADIO
 static WebReply Stations() {
     WebReply reply;
     PsramString& json = reply.body;
@@ -394,9 +407,11 @@ static WebReply Save_Stations(std::string_view text) {
             return Web_Error(500, "The speaker could not save the list. The old one is kept.");
     }
 }
+#endif
 
 // ---- The calendar ----
 
+#if CONFIG_MIKA_CALENDAR
 // Its link is secret, so only the server in it is told
 static WebReply Calendar() {
     static constexpr const char* STATES[] = {"none", "reading", "read", "no-wifi", "bad-link", "no-answer"};
@@ -416,13 +431,47 @@ static WebReply Save_Calendar(std::string_view link) {
     const char* const problem = Calendar_SetLink(link);
     return problem == nullptr ? WebReply{} : Web_Error(400, problem);
 }
+#endif
 
 // ----
 
+// What this firmware has, so that the page only offers that
+static WebReply Parts() {
+#if CONFIG_MIKA_MUSIC
+    static constexpr bool MUSIC = true;
+#else
+    static constexpr bool MUSIC = false;
+#endif
+#if CONFIG_MIKA_RADIO
+    static constexpr bool RADIO = true;
+#else
+    static constexpr bool RADIO = false;
+#endif
+#if CONFIG_MIKA_CALENDAR
+    static constexpr bool CALENDAR = true;
+#else
+    static constexpr bool CALENDAR = false;
+#endif
+    WebReply reply;
+    reply.body = MUSIC ? "{\"music\":true" : "{\"music\":false";
+    reply.body += RADIO ? ",\"radio\":true" : ",\"radio\":false";
+    reply.body += CALENDAR ? ",\"calendar\":true}" : ",\"calendar\":false}";
+    return reply;
+}
+
 static WebReply Command(std::string_view path, std::string_view text) {
+    if (path == "/api/parts") {
+        return text.empty() ? Parts() : Web_Error(400, "The request is not complete.");
+    }
+#if CONFIG_MIKA_RADIO
     if (path == "/api/stations") {
         return text.empty() ? Stations() : Web_Error(400, "The request is not complete.");
     }
+    if (path == "/api/stations-save") {
+        return Save_Stations(text);
+    }
+#endif
+#if CONFIG_MIKA_CALENDAR
     if (path == "/api/calendar") {
         return text.empty() ? Calendar() : Web_Error(400, "The request is not complete.");
     }
@@ -433,23 +482,26 @@ static WebReply Command(std::string_view path, std::string_view text) {
         Calendar_RemoveLink();
         return {};
     }
-    if (path == "/api/stations-save") {
-        return Save_Stations(text);
-    }
+#endif
     std::string_view lines[3];
     const size_t count = path == "/api/check" ? 3 : path == "/api/mkdir" || path == "/api/rename" ? 2 : 1;
     if (!Take_Lines(&text, lines, count) || !text.empty()) {
         return Web_Error(400, "The request is not complete.");
     }
+#if CONFIG_MIKA_RADIO
     if (path == "/api/station-test") {
         return Test_Station(lines[0]);
     }
     if (path == "/api/station-tested") {
         return Tested(lines[0]);
     }
+#endif
+#if CONFIG_MIKA_CALENDAR
     if (path == "/api/calendar-save") {
         return Save_Calendar(lines[0]);
     }
+#endif
+#if CONFIG_MIKA_MUSIC
     if (path == "/api/list") {
         return List(lines[0]);
     }
@@ -469,6 +521,7 @@ static WebReply Command(std::string_view path, std::string_view text) {
         return Parse_Size(lines[2], &size) ? Reply_For(UploadFiles_Check(lines[0], lines[1], size))
                                            : Web_Error(400, "The request is not complete.");
     }
+#endif
     return Web_Error(404, "There is no such request.");
 }
 
@@ -489,11 +542,17 @@ WebReply UploadApi_Handle(const WebRequest& request) {
     s_watcher->Used();
     const CardUse use;  // Also while it waits for the rest of a file, with the file open
     try {
+#if CONFIG_MIKA_MUSIC
         if (request.path == "/api/upload") {
             return Upload(request);
         }
+#endif
         PsramString text;
+#if CONFIG_MIKA_RADIO
         const size_t most = request.path == "/api/stations-save" ? MAX_STATIONS_TEXT : MAX_TEXT;
+#else
+        const size_t most = MAX_TEXT;
+#endif
         if (request.length > most || !Read_Text(*request.body, static_cast<size_t>(request.length), &text)) {
             reply = Web_Error(400, "The request is too long or not complete.");
             reply.close = true;

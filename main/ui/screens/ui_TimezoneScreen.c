@@ -42,16 +42,22 @@ static void show_chosen(const lv_obj_t * row, int chosen)
 }
 
 /* ---- Regions ----
- * Row 0 is Automatic, and row 1 the first region */
+ * Row 0 is Automatic, and row 1 the first region. Without a way to find the zone, there is no Automatic */
+#if CONFIG_MIKA_TIME_ZONE_LOOKUP
+#define FIRST_REGION 1
+#else
+#define FIRST_REGION 0
+#endif
+
 static void describe_region(int i, ui_detail_t * detail)
 {
     ui_zone_choice_t choice;
     ui_event_zone_choice(&choice);
 
-    const int region = i - 1;
+    const int region = i - FIRST_REGION;
     int city = 0;
     const char * city_name;
-    if(i == 0) {
+    if(region < 0) {
         detail->name = "Automatic";
         detail->tick = choice.automatic;
         city_name = choice.found_city;
@@ -72,13 +78,13 @@ static void describe_region(int i, ui_detail_t * detail)
 
 static void on_region(int i)
 {
-    if(i == 0) {
+    if(i < FIRST_REGION) {
         ui_event_set_zone(-1, -1);
         lv_obj_invalidate(s_list);
         return;
     }
     s_come_back = lv_obj_get_scroll_y(s_list);
-    ui_TimezoneCitiesScreen_open(i - 1);
+    ui_TimezoneCitiesScreen_open(i - FIRST_REGION);
 }
 
 static void create(lv_obj_t * screen)
@@ -86,10 +92,12 @@ static void create(lv_obj_t * screen)
     static const ui_details_t ROWS = { .describe = describe_region, .tapped = on_region };
 
     s_list = ui_SettingsList_create(screen, "Time zone");
-    lv_obj_t * first = ui_SettingsList_add_details(s_list, 1 + UI_ZONE_REGIONS, &ROWS);
+    lv_obj_t * first = ui_SettingsList_add_details(s_list, FIRST_REGION + UI_ZONE_REGIONS, &ROWS);
+#if CONFIG_MIKA_TIME_ZONE_LOOKUP
     UI_NAME(first, "AutomaticRow");
+#endif
     for(int i = 0; i < UI_ZONE_REGIONS; i++) {
-        lv_obj_t * row = lv_obj_get_child(s_list, (int32_t)lv_obj_get_index(first) + 1 + i);
+        lv_obj_t * row = lv_obj_get_child(s_list, (int32_t)lv_obj_get_index(first) + FIRST_REGION + i);
         UI_NAME(row, REGIONS[i].layer);
         LV_UNUSED(row);
     }
@@ -100,7 +108,7 @@ static void create(lv_obj_t * screen)
     else {
         ui_zone_choice_t choice;
         ui_event_zone_choice(&choice);
-        if(!choice.automatic) show_chosen(first, choice.region + 1);
+        if(!choice.automatic) show_chosen(first, choice.region + FIRST_REGION);
     }
     s_come_back = -1;
 }

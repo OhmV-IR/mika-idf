@@ -1,74 +1,414 @@
-menu "MusicPuck Settings"
+menu "Mika features"
 
-    config AFK_MS_BEFORE_BACKGROUND
-        int "Time before background splashscreen(ms)"
-        default 20000
+    comment "Everything is on by default. Turning a feature off leaves its code, screens and memory out of the firmware."
+    comment "What needs a feature that is off is left out with it. docs/configuration.md has the whole list."
+
+    config MIKA_WIFI
+        bool "Wi-Fi"
+        default y
         help
-            Measured in milliseconds, must not be negative.
+            Joining networks, and the settings page and icons for it. Without it, everything that needs a network is left
+            out too: setup from a phone, the upload page, the calendar, the radio, the weather, and finding the time and
+            the time zone.
+
+    config MIKA_PHONE_SETUP
+        bool "Set up Wi-Fi from a phone"
+        depends on MIKA_WIFI
+        default y
+        help
+            The device makes a Wi-Fi network of its own with a page on which a phone chooses the real one. Without it,
+            passwords are typed on the device.
+
+    config MIKA_TIME_SERVER
+        bool "Set the clock from the internet"
+        depends on MIKA_WIFI
+        default y
+        help
+            Without it, the clock is set by hand in the settings. The clock chip keeps the time either way.
+
+    config MIKA_TIME_ZONE_LOOKUP
+        bool "Find the time zone from the internet"
+        depends on MIKA_WIFI
+        default y
+        help
+            Asks a service on the internet where this connection is. Without it, the time zone is chosen by hand, and a
+            zone that older firmware found stays in use until then.
+
+    config MIKA_UPLOAD
+        bool "Upload page"
+        depends on MIKA_WIFI
+        default y
+        help
+            The page that a phone or computer opens to add music, change the radio stations and give the calendar's link.
+            It only offers what is on in this firmware.
+
+    config MIKA_CALENDAR
+        bool "Calendar"
+        depends on MIKA_UPLOAD
+        default y
+        help
+            The next event, on a screen of its own and below the clock. Its link can only be given on the upload page.
+
+    config MIKA_WEATHER
+        bool "Weather"
+        depends on MIKA_WIFI
+        default y
+
+    config MIKA_MUSIC
+        bool "Music from the SD card"
+        default y
+        help
+            The player, the library with its songs and playlists, and the SD card itself, which nothing else uses.
+
+    config MIKA_COVERS
+        bool "Album covers"
+        depends on MIKA_MUSIC
+        default y
+        help
+            Without them, the player shows a picture of its own instead.
+
+    config MIKA_COVER_FLOW
+        bool "Cover flow"
+        depends on MIKA_COVERS
+        default y
+
+    config MIKA_RADIO
+        bool "Web radio"
+        depends on MIKA_WIFI
+        default y
+
+    config MIKA_BLUETOOTH
+        bool "Bluetooth headphones"
+        depends on MIKA_MUSIC || MIKA_RADIO
+        default y
+        help
+            For devices with the added Bluetooth chip. On others it finds none at startup and shows nothing, so they lose
+            nothing without it.
+
+    config MIKA_TONE
+        bool "Bass, mid and treble"
+        depends on MIKA_MUSIC || MIKA_RADIO
+        default y
+        help
+            The tone controls in the sound settings. Without them, the sound stays as it is.
+
+    config MIKA_ALARMS
+        bool "Alarms"
+        default y
+
+    config MIKA_TIMER
+        bool "Timer"
+        default y
+
+    config MIKA_SLEEP_TIMER
+        bool "Sleep timer"
+        depends on MIKA_TIMER && (MIKA_MUSIC || MIKA_RADIO)
+        default y
+        help
+            Lets the timer stop the music or the radio, instead of ringing.
+
+    config MIKA_TODO
+        bool "To-do list"
+        default y
+
+    config MIKA_MOOD
+        bool "Mood"
+        default y
+        help
+            Asking for a mood once a day, and the chart of them.
+
+    config MIKA_MESSAGES
+        bool "Messages from the device"
+        default y
+        help
+            Such as at bedtime, or when the to-do list is finished. Warnings and questions are not part of this, so they
+            still appear.
+
+    config MIKA_COLOURS
+        bool "Choose the colours of the screens"
+        default y
+        help
+            Without it, all screens have the colour set under "Mika defaults and limits".
+
+    config MIKA_COLOURS_EARNED
+        bool "Colours must be unlocked with the to-do list"
+        depends on MIKA_COLOURS && MIKA_TODO && MIKA_MESSAGES
+        default y
+        help
+            Seven days in a row with a finished to-do list unlock them. Otherwise they can be chosen from the start.
+
+    menuconfig MIKA_RELAX
+        bool "Relax"
+        default y
+        help
+            Short activities to calm down. A session goes through those that are on, so turning them all off leaves
+            nothing to do: turn this off instead.
+
+    if MIKA_RELAX
+
+        config MIKA_RELAX_BREATHE
+            bool "Breathe"
+            default y
+
+        config MIKA_RELAX_SPIRAL
+            bool "Spiral"
+            default y
+
+        config MIKA_RELAX_FIVE_THINGS
+            bool "Five things"
+            default y
+
+        config MIKA_RELAX_COLOURS
+            bool "Colours"
+            default y
+            help
+                Its picture takes 250 KB of flash.
+
+        config MIKA_RELAX_NUMBERS
+            bool "Numbers"
+            default y
+
+        config MIKA_RELAX_SQUIGGLE
+            bool "Squiggle"
+            default y
+
+    endif
+
+    config MIKA_SCREENSAVER
+        bool "Clock while the screen is dimmed"
+        default y
+        help
+            Without it, the screen that was open stays, and only gets darker.
+
+    config MIKA_WELCOME
+        bool "Say hello at startup"
+        default y
+        help
+            Without it, the screen stays empty until the home screen is ready. The lettering takes 120 KB of flash.
+
+    config MIKA_BATTERY
+        bool "Watch the battery"
+        default y
+        help
+            The battery level, the warnings when it is low, and the shutdown before it is empty.
+
+            Without it, the device runs until the battery cuts it off. That can damage a battery, and whatever is being
+            written then is lost. Only turn it off for a device that has no battery.
+
+endmenu
+
+menu "Mika defaults and limits"
+
+    comment "Defaults count until the user changes the setting, and again after a factory reset."
+
+    config MIKA_DEFAULT_VOLUME
+        int "Volume (percent)"
+        range 0 100
+        default 50
+
+    config MIKA_DEFAULT_VOLUME_LIMIT
+        int "Highest volume (percent)"
+        range 20 100
+        default 100
+
+    config MIKA_DEFAULT_HEADPHONES_VOLUME
+        int "Volume of Bluetooth headphones (percent)"
+        depends on MIKA_BLUETOOTH
+        range 0 100
+        default 40
+
+    config MIKA_DEFAULT_BRIGHTNESS
+        int "Brightness (percent)"
+        range 5 100
+        default 100
+
+    config MIKA_DEFAULT_DIM_AFTER
+        int "Dim the screen after (seconds)"
+        range 5 600
+        default 20
+        help
+            The settings page offers 10, 20, 30, 60, 120 and 300.
+
+    config MIKA_DEFAULT_OFF_AFTER
+        int "Turn the screen off after (seconds)"
+        range 10 3600
+        default 300
+        help
+            Counts from the last use, as does the time to dim, so make it longer than that. The settings page offers 60,
+            120, 300, 600, 1800 and 3600.
+
+    config MIKA_DEFAULT_HOUR_24
+        bool "24-hour time"
+        default n
+
+    config MIKA_DEFAULT_TIME_ZONE
+        string "Time zone"
+        default ""
+        help
+            The name of a zone, such as America/Vancouver. Empty for the one that is found from the internet, or UTC while
+            none is. An unknown name counts as empty.
+
+    config MIKA_DEFAULT_COLOUR
+        int "Colour of the screens (hue in degrees, -1 for the original)"
+        range -1 359
+        default -1
+
+    config MIKA_DEFAULT_FAHRENHEIT
+        bool "Temperatures in Fahrenheit"
+        depends on MIKA_WEATHER
+        default n
+
+    config MIKA_DEFAULT_MESSAGES
+        bool "Messages from the device are turned on"
+        depends on MIKA_MESSAGES
+        default y
+
+    config MIKA_DEFAULT_BEDTIME
+        int "Bedtime (minutes since midnight)"
+        depends on MIKA_MESSAGES
+        range 0 1439
+        default 1230
+        help
+            1230 is 20:30.
+
+    config MIKA_DEFAULT_ASK_MOOD
+        bool "Asking for a mood is turned on"
+        depends on MIKA_MOOD
+        default y
+
+    config MIKA_MOOD_FROM_HOUR
+        int "Ask for a mood from this hour on"
+        depends on MIKA_MOOD
+        range 0 23
+        default 18
+
+    config MIKA_SNOOZE_MINUTES
+        int "Snooze an alarm for (minutes)"
+        depends on MIKA_ALARMS
+        range 1 60
+        default 9
+
+    config MIKA_ALARM_RINGS_MINUTES
+        int "An alarm stops by itself after (minutes)"
+        depends on MIKA_ALARMS || MIKA_TIMER
+        range 1 60
+        default 10
+        help
+            Also a timer.
+
+    config MIKA_SLEEP_FADE_SECONDS
+        int "Fade out before the sleep timer ends (seconds)"
+        depends on MIKA_SLEEP_TIMER
+        range 1 120
+        default 20
+
+    config MIKA_TIME_SERVER_NAME
+        string "Time server"
+        depends on MIKA_TIME_SERVER
+        default "pool.ntp.org"
+        help
+            LWIP_SNTP_UPDATE_DELAY is how often it is asked.
+
+    config MIKA_UPLOAD_NETWORK
+        string "Name of the network for uploads without Wi-Fi"
+        depends on MIKA_UPLOAD
+        default "Mika-upload"
+        help
+            1 to 32 letters, digits, spaces and dashes. Other signs may not work in the code that a phone scans.
+
+    config MIKA_UPLOAD_IDLE_MINUTES
+        int "Turn uploads off when unused for (minutes)"
+        depends on MIKA_UPLOAD
+        range 1 120
+        default 10
+
+    config MIKA_SETUP_NETWORK
+        string "Start of the name of the network for the setup from a phone"
+        depends on MIKA_PHONE_SETUP
+        default "Mika-"
+        help
+            Four random letters follow. Up to 28 letters, digits, spaces and dashes.
+
+    config MIKA_SETUP_IDLE_MINUTES
+        int "Turn the setup from a phone off when unused for (minutes)"
+        depends on MIKA_PHONE_SETUP
+        range 1 60
+        default 5
+
+    config MIKA_MOST_SONGS
+        int "Most songs in the library"
+        depends on MIKA_MUSIC
+        range 100 10000
+        default 10000
+        help
+            The rest of the card is left out. A full library takes a few MB of the external memory.
+
+    config MIKA_COVER_CACHE_KB
+        int "Memory for album covers (KB)"
+        depends on MIKA_COVERS
+        range 64 2048
+        default 512
+        help
+            External memory, for covers that were shown lately. With less, more of them are read from the card again.
+
+endmenu
+
+menu "Mika development"
 
     config UI_SCREENSHOT
         bool "Send UI screenshots over USB"
         default n
         help
-            For development. Accepts "shot", "screen <name>", "openclose <times>" and "slides <times>" on the USB port,
-            used by tools/ui_check/check.py --device.
+            Accepts "shot", "screen <name>", "openclose <times>" and "slides <times>" on the USB port, used by
+            tools/ui_check/check.py --device.
 
     config BENCH
         bool "Let tools/bench test the board over USB"
         default n
         select UI_SCREENSHOT
         help
-            For development. Accepts commands that touch the screen, read the state of the device and make it fail on
-            purpose. tools/bench/bench.py builds this with sdkconfig.bench. main/impl/Bench.cpp lists the commands.
+            Accepts commands that touch the screen, read the state of the device and make it fail on purpose.
+            tools/bench/bench.py builds this with sdkconfig.bench. main/impl/Bench.cpp lists the commands.
 
     config UI_KEYBOARD_TEST
         bool "Start with a typing test of the on-screen keyboard"
         default n
         help
-            For development. Type a password three times, and see if it was right and how long it took.
-            sdkconfig.keyboard-test has the command that builds it.
+            Type a password three times, and see if it was right and how long it took. sdkconfig.keyboard-test has the
+            command that builds it.
 
     config UI_SETTINGS_TEST
         bool "Start with a screen that opens the settings"
         default n
         help
-            For development. Also shows if user data and settings are stored in flash, to
-            see that a factory reset erases them. sdkconfig.settings-test has the command that builds it.
-
-    config BACKGROUND_CHANGE_PERIOD
-        int "Time between background changes(ms)"
-        default 30000
-        help
-            Measured in milliseconds, must not be negative
+            Also shows if user data and settings are stored in flash, to see that a factory reset erases them.
+            sdkconfig.settings-test has the command that builds it.
 
     config UI_CURVED_TITLE_TEST
         bool "Start with the curved titles, one per screen"
         default n
         help
-            For development. Shows how the titles look, how long drawing one takes, and how smoothly they slide.
+            Shows how the titles look, how long drawing one takes, and how smoothly they slide.
             sdkconfig.curved-title-test has the command that builds it.
 
     config AUDIO_TEST
         bool "Start with a test of the speaker"
+        depends on MIKA_MUSIC
         default n
         help
-            For development. Plays the built-in test sound at several volumes, and a file with sound only on the right.
-            sdkconfig.audio-test has the command that builds it.
+            Plays the built-in test sound at several volumes, and a file with sound only on the right. sdkconfig.audio-test
+            has the command that builds it.
 
     config WIFI_COMMANDS
-        bool "Accept Wi-Fi commands over USB"
+        bool "Accept commands over USB"
+        depends on MIKA_WIFI || MIKA_MUSIC
         default y
         help
-            For development, to join a network without the screens. Type "wifi" in "idf.py monitor" to see the commands.
+            To join a network, play music or radio, and use Bluetooth without the screens. Type "wifi" in "idf.py monitor"
+            to see the commands. Those of a feature that is off are left out.
 
     config USB_COMMANDS
         bool
         default y if UI_SCREENSHOT || WIFI_COMMANDS
-
-    config WIFI_SSID_REFRESH_INTERVAL
-        int "Time between ssid list refreshes in settings(ms)"
-        default 7500
-        help
-            Measured in milliseconds, must not be negative
 
 endmenu

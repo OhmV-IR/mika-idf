@@ -6,27 +6,26 @@
 #define CHECK_MS 200  /* How often to look whether something plays */
 
 static uint32_t s_custom = 15 * 60;
-static uint32_t s_sleep_custom = 45 * 60;
 
 /* Valid only while one of the screens is open */
+static lv_obj_t * s_mascot;
+#if CONFIG_MIKA_SLEEP_TIMER
 static lv_timer_t * s_check;
-static lv_obj_t * s_stop_music, * s_mascot;  /* Of TimerSetScreen */
-static lv_obj_t * s_for_song;                /* Of SleepTimerScreen */
+static lv_obj_t * s_stop_music;  /* Of TimerSetScreen */
+static lv_obj_t * s_for_song;    /* Of SleepTimerScreen */
+
+static uint32_t s_sleep_custom = 45 * 60;
+#endif
 
 /* Going back from the running timer leads home, and not to the screens that asked for the time */
 static void show_running(bool started)
 {
-    if(started) ui_open_over(&ui_TimerRunningScreen, &ui_NowPlayingScreen);
+    if(started) ui_open_over(&ui_TimerRunningScreen, &UI_HOME);
 }
 
 static void start(uint32_t seconds)
 {
     show_running(ui_event_timer_start(seconds));
-}
-
-static void start_sleep(uint32_t seconds)
-{
-    show_running(seconds == FOR_SONG ? ui_event_sleep_timer_start_for_song() : ui_event_sleep_timer_start(seconds));
 }
 
 /* ---- Buttons ---- */
@@ -45,25 +44,11 @@ static const preset_t PRESETS[] = {
 };
 #define PRESET_COUNT (sizeof(PRESETS) / sizeof(PRESETS[0]))
 
-/* In the same places. The song is the last */
-static const preset_t SLEEP_PRESETS[PRESET_COUNT] = {
-    {15 * 60,  "15 min",      "Sleep15Button",   "Sleep15Label",   52,  86},
-    {30 * 60,  "30 min",      "Sleep30Button",   "Sleep30Label",   186, 86},
-    {60 * 60,  "1 hour",      "Sleep60Button",   "Sleep60Label",   52,  154},
-    {FOR_SONG, "End of song", "SleepSongButton", "SleepSongLabel", 186, 154},
-};
-
 /* The screen may be closed when these return */
 static void on_preset(lv_event_t * e)
 {
     const preset_t * preset = lv_event_get_user_data(e);
     start(preset->seconds);
-}
-
-static void on_sleep_preset(lv_event_t * e)
-{
-    const preset_t * preset = lv_event_get_user_data(e);
-    start_sleep(preset->seconds);
 }
 
 /* Each time the user goes on from the last of the custom screens */
@@ -74,28 +59,10 @@ static void on_custom_time(uint32_t seconds)
     start(seconds);
 }
 
-static void on_sleep_custom_time(uint32_t seconds)
-{
-    s_sleep_custom = seconds;
-    start_sleep(seconds);
-}
-
 static void on_custom(lv_event_t * e)
 {
     LV_UNUSED(e);
     ui_TimerCustom_open(s_custom, on_custom_time);
-}
-
-static void on_sleep_custom(lv_event_t * e)
-{
-    LV_UNUSED(e);
-    ui_TimerCustom_open(s_sleep_custom, on_sleep_custom_time);
-}
-
-static void on_stop_music(lv_event_t * e)
-{
-    LV_UNUSED(e);
-    ui_open(&ui_SleepTimerScreen);
 }
 
 /* A centred text of a Figma layer, black unless a color is set on the label afterwards */
@@ -163,6 +130,46 @@ static lv_obj_t * create_choices(lv_obj_t * screen, const char * title, const pr
     return button;
 }
 
+/* ---- The sleep timer ---- */
+#if CONFIG_MIKA_SLEEP_TIMER
+
+/* In the same places. The song is the last */
+static const preset_t SLEEP_PRESETS[PRESET_COUNT] = {
+    {15 * 60,  "15 min",      "Sleep15Button",   "Sleep15Label",   52,  86},
+    {30 * 60,  "30 min",      "Sleep30Button",   "Sleep30Label",   186, 86},
+    {60 * 60,  "1 hour",      "Sleep60Button",   "Sleep60Label",   52,  154},
+    {FOR_SONG, "End of song", "SleepSongButton", "SleepSongLabel", 186, 154},
+};
+
+static void start_sleep(uint32_t seconds)
+{
+    show_running(seconds == FOR_SONG ? ui_event_sleep_timer_start_for_song() : ui_event_sleep_timer_start(seconds));
+}
+
+static void on_sleep_preset(lv_event_t * e)
+{
+    const preset_t * preset = lv_event_get_user_data(e);
+    start_sleep(preset->seconds);
+}
+
+static void on_sleep_custom_time(uint32_t seconds)
+{
+    s_sleep_custom = seconds;
+    start_sleep(seconds);
+}
+
+static void on_sleep_custom(lv_event_t * e)
+{
+    LV_UNUSED(e);
+    ui_TimerCustom_open(s_sleep_custom, on_sleep_custom_time);
+}
+
+static void on_stop_music(lv_event_t * e)
+{
+    LV_UNUSED(e);
+    ui_open(&ui_SleepTimerScreen);
+}
+
 static void set_hidden(lv_obj_t * obj, bool hidden)
 {
     if(lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN) == hidden) return;
@@ -180,10 +187,8 @@ static void offer_stop_music(lv_timer_t * check)
     set_hidden(s_mascot, plays);
 }
 
-static void create(lv_obj_t * screen)
+static void add_stop_music(lv_obj_t * screen)
 {
-    create_choices(screen, "Timer", PRESETS, on_preset, on_custom);
-
     s_stop_music = add_button(screen, 110, 288, 140, 40, ui_colors.accent_soft, ui_colors.accent_mid);
     lv_obj_add_event_cb(s_stop_music, on_stop_music, LV_EVENT_CLICKED, NULL);
     lv_obj_t * label = add_text(s_stop_music, &ui_style_text_label, "Stop music", 0, 10, 140, 20, NULL);
@@ -217,6 +222,16 @@ static void destroy(void)
 {
     lv_timer_del(s_check);
 }
+#endif
+
+/* ---- The screens ---- */
+static void create(lv_obj_t * screen)
+{
+    create_choices(screen, "Timer", PRESETS, on_preset, on_custom);
+#if CONFIG_MIKA_SLEEP_TIMER
+    add_stop_music(screen);
+#endif
+}
 
 /* A timer that runs or is paused is shown first. Another can be started after cancelling it */
 static const ui_screen_t * instead(void)
@@ -232,13 +247,17 @@ void ui_TimerSetScreen_set_custom(uint32_t seconds)
 const ui_screen_t ui_TimerSetScreen = {
     .name = "TimerSetScreen",
     .create = create,
+#if CONFIG_MIKA_SLEEP_TIMER
     .destroy = destroy,
+#endif
     .instead = instead,
 };
 
+#if CONFIG_MIKA_SLEEP_TIMER
 const ui_screen_t ui_SleepTimerScreen = {
     .name = "SleepTimerScreen",
     .create = create_sleep,
     .destroy = destroy,
     .instead = instead,
 };
+#endif

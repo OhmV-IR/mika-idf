@@ -27,12 +27,8 @@
 #include "Storage.h"
 #include "WifiService.h"
 
-// Other branches may not have the audio service yet
-#if __has_include("AudioService.h")
 #include "AudioService.h"
 #include "TestSound.h"
-#define HAS_AUDIO 1
-#endif
 
 static void Wait(uint32_t ms) {
     const TickType_t start = xTaskGetTickCount();
@@ -79,7 +75,7 @@ BenchAnswer Bench_Press(const BenchWords& words) {
 
 // ---- Sound ----
 
-#if HAS_AUDIO
+#if FEATURE_SOUND
 namespace {
 // The test sound with a gap of 2 ms in it, ten times a second. Each gap starts and ends with a click
 class BrokenSound final : public AudioSource {
@@ -109,9 +105,13 @@ class BrokenSound final : public AudioSource {
 
 BenchAnswer Bench_Play(const BenchWords& words) {
     static BrokenSound broken;
+#if CONFIG_MIKA_MUSIC
     if (words.size() == 3 && words[1] == "file") {
         Audio_PlayFile(words[2].c_str());
-    } else if (words.size() == 2 && words[1] == "test") {
+        return {true, ""};
+    }
+#endif
+    if (words.size() == 2 && words[1] == "test") {
         Audio_PlayTestSound();
     } else if (words.size() == 2 && words[1] == "broken") {
         Audio_Play(broken);
@@ -121,10 +121,6 @@ BenchAnswer Bench_Play(const BenchWords& words) {
         return {false, "play test, play broken, play nothing, or play file <path>"};
     }
     return {true, ""};
-}
-#else
-BenchAnswer Bench_Play(const BenchWords&) {
-    return {false, "this firmware has no AudioService yet"};
 }
 #endif
 
@@ -226,6 +222,7 @@ BenchAnswer Bench_Heard(const BenchWords& words) {
 
 // ---- Wi-Fi ----
 
+#if CONFIG_MIKA_WIFI
 // Only answers about networks that the PC names, so that no other name gets into a log
 BenchAnswer Bench_Wifi(const BenchWords& words) {
     const std::string& what = words[1];
@@ -264,6 +261,7 @@ BenchAnswer Bench_Wifi(const BenchWords& words) {
     }
     return {false, "no such Wi-Fi command"};
 }
+#endif
 
 // ---- The SD card ----
 

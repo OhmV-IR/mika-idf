@@ -38,8 +38,6 @@ constexpr int COVER_MEDIUM = 88;   // CoverFlowScreen, at the sides
 constexpr int COVER_LARGE = 105;   // CoverFlowScreen, the chosen one
 constexpr int COVER_MAX = 360;
 
-constexpr size_t COVER_CACHE_BYTES = 512 * 1024;
-
 struct Cover {
     int size;                      // Pixels each way
     PsramVector<uint16_t> pixels;  // size * size in RGB565, row by row, as LVGL draws them
@@ -52,6 +50,9 @@ enum CoverState : uint8_t {
     COVER_READY,
     COVER_NONE,  // There is no picture that can be used: show the placeholder
 };
+
+#if CONFIG_MIKA_COVERS
+constexpr size_t COVER_CACHE_BYTES = CONFIG_MIKA_COVER_CACHE_KB * 1024;
 
 // Starts the task.
 bool Cover_Start();
@@ -68,3 +69,11 @@ bool Cover_HasLeftCard();  // True once the one that was loading is done. Also i
 // What the task does, again and again: waits up to wait_ms for something to do and then does all there is. For the
 // task itself and for tests/.
 void Cover_Work(uint32_t wait_ms);
+
+#else  // Without covers, everything shows the placeholder
+
+inline CoverState Cover_OfSong(uint32_t, int, CoverPtr* cover) {
+    cover->reset();
+    return COVER_NONE;
+}
+#endif

@@ -22,6 +22,13 @@
 
 #include "MailboxService.h"
 
+// Otherwise the 7 days only bring their message, which then says nothing about colours
+#if CONFIG_MIKA_COLOURS_EARNED
+constexpr bool COLOURS_EARNED = true;
+#else
+constexpr bool COLOURS_EARNED = false;
+#endif
+
 enum class MailKind : uint8_t { TODO_DONE, COLOURS, SEVEN_AGAIN, BEDTIME, THURSDAY };
 
 struct Mail {

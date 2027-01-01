@@ -25,7 +25,19 @@
 #include "Events.h"
 #include "RadioStations.h"
 
+struct RadioStatus {
+    RadioState state;
+    RadioFailure failure;  // Only if the state is RADIO_FAILED
+    size_t station;        // The one that was played last
+    std::string name;      // As saved in the list
+    std::string sent_name;  // What the station calls itself. Empty until it says, and many never do
+    std::string title;      // The current song. The same: empty if not sent
+};
+
+#if CONFIG_MIKA_RADIO
 bool Radio_Start();
+
+RadioStatus Radio_Status();
 
 std::vector<RadioStation> Radio_Stations();
 
@@ -41,17 +53,6 @@ void Radio_Next();
 void Radio_Previous();
 
 void Radio_Stop();
-
-struct RadioStatus {
-    RadioState state;
-    RadioFailure failure;  // Only if the state is RADIO_FAILED
-    size_t station;        // The one that was played last
-    std::string name;      // As saved in the list
-    std::string sent_name;  // What the station calls itself. Empty until it says, and many never do
-    std::string title;      // The current song. The same: empty if not sent
-};
-
-RadioStatus Radio_Status();
 
 // There is a network that a station can be played over
 bool Radio_HasWifi();
@@ -90,3 +91,15 @@ RadioSave Radio_SaveStations(const std::vector<RadioStation>& stations);
 // Removes this station, if it is still in the list. The same as saving the list without it, but it returns at once: the
 // list changes a moment later. If that fails, the user is told, and the station stays.
 void Radio_RemoveStation(const RadioStation& station);
+
+#else  // Without the radio, it is never on
+
+inline RadioStatus Radio_Status() {
+    return {};
+}
+
+inline void Radio_Play(size_t) {}
+inline void Radio_Next() {}
+inline void Radio_Previous() {}
+inline void Radio_Stop() {}
+#endif

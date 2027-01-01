@@ -6,14 +6,15 @@
 #include "esp_crt_bundle.h"
 #include "esp_http_client.h"
 
-// Asks only for what is needed: whether it worked, and the name of the zone
-static constexpr char URL[] = "https://ipwho.is/?fields=success,timezone.id";
-static constexpr int TIMEOUT_MS = 10000;
-
 // The C library's own, which no header declares. localtime_r and mktime hold this lock while they read TZ
 extern "C" void __tz_lock();         // NOLINT(bugprone-reserved-identifier): the library's name
 extern "C" void __tz_unlock();       // NOLINT(bugprone-reserved-identifier): the library's name
 extern "C" void _tzset_unlocked();  // NOLINT(bugprone-reserved-identifier): the library's name
+
+#if CONFIG_MIKA_TIME_ZONE_LOOKUP
+// Asks only for what is needed: whether it worked, and the name of the zone
+static constexpr char URL[] = "https://ipwho.is/?fields=success,timezone.id";
+static constexpr int TIMEOUT_MS = 10000;
 
 bool TimeZoneDriver_Lookup(std::string* answer) {
     esp_http_client_config_t config = {};
@@ -37,6 +38,7 @@ bool TimeZoneDriver_Lookup(std::string* answer) {
     answer->assign(buffer, length);
     return true;
 }
+#endif
 
 void TimeZoneDriver_SetRule(const char* rule) {
     // setenv does not take the lock itself, and can write over the old rule while another task is reading it

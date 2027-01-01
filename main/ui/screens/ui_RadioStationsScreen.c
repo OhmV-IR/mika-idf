@@ -48,11 +48,13 @@ static void show_list(void)
 }
 
 /* ---- The other views ---- */
+#if CONFIG_MIKA_UPLOAD
 static void on_add(lv_event_t * e)
 {
     LV_UNUSED(e);
     ui_open(&ui_UploadScreen);
 }
+#endif
 
 static void on_join(lv_event_t * e)
 {
@@ -83,8 +85,12 @@ static void show_empty(void)
     lv_obj_t * mascot = add_picture(&ui_img_mascot4, 135, 50);
     UI_NAME(mascot, "Mascot");
     LV_UNUSED(mascot);
+#if CONFIG_MIKA_UPLOAD
     ui_add_message(s_screen, "No stations yet.\nAdd them from\nthe upload page.", 156);
     ui_add_main_button(s_screen, "Add stations", 252, on_add);
+#else
+    ui_add_message(s_screen, "No stations left.\nA factory reset\nbrings them back.", 156);
+#endif
 }
 
 static void show_no_wifi(void)

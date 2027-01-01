@@ -15,6 +15,7 @@
 
 static EventInbox s_inbox("System", {EVENT_MEASURE_STORAGE, EVENT_FACTORY_RESET, EVENT_ANSWER});
 
+#if CONFIG_MIKA_MUSIC
 static std::atomic<bool> s_leaving_card = false;
 static std::atomic<bool> s_measuring_card = false;
 
@@ -30,12 +31,14 @@ static CardState Card_State(SD_Result result) {
             return STORAGE_CARD_UNKNOWN;
     }
 }
+#endif
 
 static void Measure_Storage() {
     Event event = {EVENT_STORAGE, {}};
     StorageState& storage = event.storage;
     storage = {};
 
+#if CONFIG_MIKA_MUSIC
     uint64_t card_used = 0;
     uint64_t card_total = 0;
     s_measuring_card = true;  // Before the check, so that System_HasLeftCard cannot miss it
@@ -45,6 +48,9 @@ static void Measure_Storage() {
         storage.card_used_kb = (uint32_t)(card_used / 1024);
         storage.card_free_kb = (uint32_t)((card_total - card_used) / 1024);
     }
+#else
+    storage.card = STORAGE_CARD_UNKNOWN;
+#endif
 
     size_t used = 0;
     size_t total = 0;
@@ -84,12 +90,18 @@ static void Erase_Everything() {
 
 static void Factory_Reset() {
     printf("Factory reset\n");
+#if CONFIG_MIKA_BLUETOOTH
     if (!Bluetooth_ForgetAll()) {  // Kept by another chip, so it needs one that works
         Message_Show("Headphones not erased", "The Bluetooth chip did not answer. It may still know your headphones.");
     }
+#endif
+#if CONFIG_MIKA_WIFI
     Wifi_ForgetAll();  // Before the settings, or a network that is being joined could be saved after they were erased
+#endif
     Erase_Everything();
+#if CONFIG_MIKA_WIFI
     Wifi_ForgetAll();  // The device goes on, so forget one that was joined in the meantime
+#endif
 }
 
 static void System_Run() {
@@ -120,6 +132,7 @@ static void System_Run() {
     }
 }
 
+#if CONFIG_MIKA_MUSIC
 void System_LeaveCard() {
     s_leaving_card = true;
 }
@@ -127,6 +140,7 @@ void System_LeaveCard() {
 bool System_HasLeftCard() {
     return s_leaving_card && !s_measuring_card;
 }
+#endif
 
 bool System_Start() {
     // The deepest calls are those of LittleFS while measuring, when a failed read is logged: at most 4.9 KB according to the

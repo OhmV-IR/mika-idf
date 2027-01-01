@@ -55,10 +55,20 @@ enum AudioHeadphones : uint8_t {
 // be heard. Alarms and the timer always play from the speaker, see AudioSource::OnlyOnSpeaker. For BluetoothService.cpp.
 void Audio_SetHeadphones(AudioHeadphones headphones);
 
+#if CONFIG_MIKA_BLUETOOTH
 bool Audio_HasHeadphones();
 
 // Something plays on the headphones now
 bool Audio_PlaysOnHeadphones();
+#else
+inline bool Audio_HasHeadphones() {
+    return false;
+}
+
+inline bool Audio_PlaysOnHeadphones() {
+    return false;
+}
+#endif
 
 // The volume of where the sound goes: SETTING_VOLUME for the speaker, or SETTING_HEADPHONES_VOLUME
 IntSetting& Audio_VolumeSetting();

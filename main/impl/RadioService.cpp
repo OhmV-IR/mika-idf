@@ -9,6 +9,7 @@
 #include "AudioFile.h"
 #include "AudioService.h"
 #include "Messages.h"
+#include "PlayerService.h"
 #include "RadioLogic.h"
 #include "Services.h"
 #include "Storage.h"
@@ -42,8 +43,12 @@ struct Test {
 
 static SilentStream s_silent;
 
-// Wakes the task at once when the Wi-Fi changes
-static EventInbox s_inbox("Radio", {EVENT_WIFI});
+// Wakes the task at once when the Wi-Fi changes, or for the button
+static EventInbox s_inbox("Radio", {EVENT_WIFI,
+#if !CONFIG_MIKA_MUSIC
+                                    EVENT_BUTTON,
+#endif
+                                   });
 
 // Held while using anything below, also while asking for sound, so that the newest request wins
 static std::mutex s_mutex;
@@ -438,7 +443,12 @@ static void Update() {
 static void Radio_Run() {
     while (true) {
         Event event;
-        s_inbox.Receive(&event, UPDATE_MS);
+        [[maybe_unused]] const bool received = s_inbox.Receive(&event, UPDATE_MS);
+#if !CONFIG_MIKA_MUSIC  // Otherwise the player does it, which knows whether to go on with the music or the radio
+        if (received && event.type == EVENT_BUTTON && event.button.kind == PRESS_DOUBLE && !event.button.ringing) {
+            Player_ToggleAll();
+        }
+#endif
         Remove_Stations();
         Update();
     }

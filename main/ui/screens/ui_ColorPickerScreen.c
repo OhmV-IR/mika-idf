@@ -11,8 +11,10 @@
 
 /* Valid only while the screen is open */
 static lv_obj_t * s_screen;
+#if CONFIG_MIKA_COLOURS_EARNED
 static bool s_unlocked;
 static lv_obj_t * s_dots[DAYS];  /* Only while locked */
+#endif
 static lv_obj_t * s_panel;       /* Only while unlocked, as is the next */
 static lv_obj_t * s_panel_background;
 
@@ -77,6 +79,7 @@ static void color_button(lv_obj_t * button, const ui_colors_t * colors, bool mai
 }
 
 /* ---- Until it is unlocked ---- */
+#if CONFIG_MIKA_COLOURS_EARNED
 
 static void on_to_do(lv_event_t * e)
 {
@@ -139,6 +142,7 @@ static void create_locked(int days)
     LV_UNUSED(circle);
     LV_UNUSED(message);
 }
+#endif
 
 /* ---- The panel ---- */
 static void show_opened(void);
@@ -315,13 +319,19 @@ static void create_unlocked(void)
 
 static void create(lv_obj_t * screen)
 {
-    int days = 0;
     s_screen = screen;
+#if CONFIG_MIKA_COLOURS_EARNED
+    int days = 0;
     s_unlocked = ui_event_colours_unlocked(&days);
-    if(s_unlocked) create_unlocked();
-    else create_locked(days);
+    if(!s_unlocked) {
+        create_locked(days);
+        return;
+    }
+#endif
+    create_unlocked();
 }
 
+#if CONFIG_MIKA_COLOURS_EARNED
 void ui_ColorPickerScreen_refresh(void)
 {
     if(!ui_is_open(&ui_ColorPickerScreen)) return;
@@ -333,6 +343,7 @@ void ui_ColorPickerScreen_refresh(void)
     }
     else if(!s_unlocked) show_days(days);
 }
+#endif
 
 const ui_screen_t ui_ColorPickerScreen = {
     .name = "ColorPickerScreen",

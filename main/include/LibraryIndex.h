@@ -13,7 +13,7 @@
 #include "PsramAllocator.h"
 
 constexpr size_t LIBRARY_MAX_PATH = 1024;  // In bytes. A longer one cannot be opened with fopen or SD_FS
-constexpr size_t LIBRARY_MAX_SONGS = 10000;
+constexpr size_t LIBRARY_MAX_SONGS = CONFIG_MIKA_MOST_SONGS;
 
 struct SongRecord {
     PsramString path;  // From the card's root

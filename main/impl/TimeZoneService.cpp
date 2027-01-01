@@ -21,8 +21,10 @@ using std::chrono::steady_clock;
 
 static EventInbox s_inbox("Time zone", {EVENT_WIFI, EVENT_SETTING, EVENT_CLOCK_CHANGE});
 
+#if CONFIG_MIKA_TIME_ZONE_LOOKUP
 enum Lookup { LOOKUP_IDLE, LOOKUP_RUNNING, LOOKUP_FOUND, LOOKUP_FAILED };
 static std::atomic<Lookup> s_lookup = LOOKUP_IDLE;
+#endif
 
 // Held while setting the rule
 static std::mutex s_mutex;
@@ -215,6 +217,7 @@ int32_t TimeZone_SecondsAhead(const std::string& name, time_t utc) {
 
 // ---- The lookup ----
 
+#if CONFIG_MIKA_TIME_ZONE_LOOKUP
 // The zone in an answer such as {"success":true,"timezone":{"id":"Europe\/Paris"}}. Empty if it has none
 static std::string Zone_In(const std::string& answer) {
     std::string compact;
@@ -248,9 +251,11 @@ static void Lookup_Run() {
     Service_LogMemory("after looking up the time zone");
     s_lookup = found ? LOOKUP_FOUND : LOOKUP_FAILED;
 }
+#endif
 
 // ---- The task ----
 
+#if CONFIG_MIKA_TIME_ZONE_LOOKUP
 static bool Is_Connected() {
     Event event;
     return Events_Latest(EVENT_WIFI, &event) && event.wifi.state == WIFI_CONNECTED;
@@ -293,6 +298,15 @@ static void TimeZone_Run() {
         s_inbox.Receive(&event, wait_ms);  // The event only wakes it: all of the above looks at how things are now
     }
 }
+#else
+static void TimeZone_Run() {
+    while (true) {
+        Apply();
+        Event event;
+        s_inbox.Receive(&event, EVENT_WAIT_FOREVER);  // For another choice, or another rule from today on
+    }
+}
+#endif
 
 bool TimeZone_Start() {
     printf("Time zone: rules from tzdata %s\n", TIME_ZONE_DATABASE);

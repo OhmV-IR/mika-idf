@@ -22,7 +22,8 @@ static constexpr uint32_t TICK_MS = 500;                // While on, or a change
 static constexpr milliseconds RESCAN_AFTER(2000);       // Without changes, so that several files are scanned once
 static constexpr milliseconds PROGRESS_EVERY(250);
 
-static const char* const HOTSPOT_NAME = "Mika-upload";
+static constexpr char HOTSPOT_NAME[] = CONFIG_MIKA_UPLOAD_NETWORK;
+static_assert(sizeof(HOTSPOT_NAME) > 1 && sizeof(HOTSPOT_NAME) <= 1 + 32, "MIKA_UPLOAD_NETWORK needs 1 to 32 letters");
 static constexpr size_t HOTSPOT_PASSWORD_LENGTH = 9;
 // Without those that look alike
 static constexpr std::string_view HOTSPOT_LETTERS = "abcdefghjkmnpqrstuvwxyz23456789";
@@ -133,7 +134,9 @@ static std::string New_Password() {
 static bool Start_Session(uint32_t session) {
     char pin[8];
     snprintf(pin, sizeof(pin), "%06u", static_cast<unsigned>(UploadServer_Random() % 1000000));
+#if CONFIG_MIKA_MUSIC
     const bool added = UploadFiles_CleanUp();  // The card may have been put in after the start
+#endif
     UploadApi_Start(pin, &s_watcher);
     const bool started = UploadServer_Start();
     const std::string address = started ? UploadServer_Address(false) : std::string();
@@ -142,10 +145,12 @@ static bool Start_Session(uint32_t session) {
         Wifi_OfferHotspot(HOTSPOT_NAME, password);  // Does nothing while it is on a network. Stop_Session takes it back
     }
     std::lock_guard<std::mutex> lock(s_mutex);
+#if CONFIG_MIKA_MUSIC
     if (added) {
         s_changed = true;
         s_changed_at = steady_clock::now();
     }
+#endif
     if (s_wanted != session) {
         return started;  // Turned off meanwhile
     }
@@ -250,9 +255,11 @@ static void Upload_Run() {
             s_changed = s_changed && !rescan;
             s_busy = s_busy || rescan;  // It asks the card whether it is there
         }
+#if CONFIG_MIKA_MUSIC  // Nothing else changes the card
         if (rescan) {
             Library_Rescan();
         }
+#endif
         {
             std::lock_guard<std::mutex> lock(s_mutex);
             s_busy = running != 0;
@@ -263,7 +270,9 @@ static void Upload_Run() {
 // ---- For other tasks ----
 
 bool Upload_Start() {
+#if CONFIG_MIKA_MUSIC
     UploadFiles_CleanUp();
+#endif
     const bool task = Service_StartTaskInPsram("Upload", Upload_Run);
     std::lock_guard<std::mutex> lock(s_mutex);
     s_task = task;

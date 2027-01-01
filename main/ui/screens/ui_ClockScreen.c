@@ -2,17 +2,21 @@
 
 #include <string.h>
 
-#define LINE_X      74
+#define LINE_X      74  /* Of the next event */
 #define LINE_WIDTH  195
 
 typedef struct {
     lv_obj_t * time;
+#if CONFIG_MIKA_CALENDAR
     lv_obj_t * line, * when, * name;  /* The next event. NULL without one */
     char shown[96];                   /* Its whole name. The label can end in dots */
+#endif
 } clock_face_t;
 
 static clock_face_t s_clock;        /* On ClockScreen. Valid only while it is open */
+#if CONFIG_MIKA_SCREENSAVER
 static clock_face_t s_screensaver;  /* The same on the screensaver, which can cover ClockScreen itself */
+#endif
 static bool s_24_hour;
 
 static lv_obj_t * add_mascot(lv_obj_t * screen, const lv_img_dsc_t * image, int x, int y)
@@ -23,6 +27,7 @@ static lv_obj_t * add_mascot(lv_obj_t * screen, const lv_img_dsc_t * image, int 
     return mascot;
 }
 
+#if CONFIG_MIKA_CALENDAR
 /* Figma 58799:1405: the time in blue and the name in black, together in the middle */
 static void add_line(clock_face_t * clock)
 {
@@ -43,6 +48,7 @@ static void add_line(clock_face_t * clock)
     lv_label_set_text_static(clock->name, "");
     clock->shown[0] = '\0';
 }
+#endif
 
 static void add_clock(lv_obj_t * screen, clock_face_t * clock)
 {
@@ -72,7 +78,9 @@ static void add_clock(lv_obj_t * screen, clock_face_t * clock)
     UI_NAME(mascots[4], "Mascot5");
     LV_UNUSED(mascots);
     clock->time = time;
+#if CONFIG_MIKA_CALENDAR
     clock->line = NULL;
+#endif
 }
 
 static void create(lv_obj_t * screen)
@@ -80,10 +88,12 @@ static void create(lv_obj_t * screen)
     add_clock(screen, &s_clock);
 }
 
+#if CONFIG_MIKA_SCREENSAVER
 static void create_screensaver(lv_obj_t * screen)
 {
     add_clock(screen, &s_screensaver);
 }
+#endif
 
 static void show_time(lv_obj_t * label, const char * text)
 {
@@ -101,9 +111,12 @@ void ui_ClockScreen_set_time(int hour, int minute)
     if(!s_24_hour) hour = hour % 12 ? hour % 12 : 12;
     lv_snprintf(text, sizeof(text), "%d:%02d", hour, minute);
     if(ui_is_open(&ui_ClockScreen)) show_time(s_clock.time, text);
+#if CONFIG_MIKA_SCREENSAVER
     if(ui_is_open(&ui_Screensaver)) show_time(s_screensaver.time, text);
+#endif
 }
 
+#if CONFIG_MIKA_CALENDAR
 static lv_coord_t width_of(const char * text)
 {
     return lv_txt_get_width(text, (uint32_t)strlen(text), &ui_font_mogra_17, 0, LV_TEXT_FLAG_NONE);
@@ -142,16 +155,21 @@ void ui_ClockScreen_set_event(const ui_calendar_t * calendar)
     }
     else lv_snprintf(when, sizeof(when), "%s", calendar->show == UI_EVENT_NOW ? "Now" : "All day");
     if(ui_is_open(&ui_ClockScreen)) show_event(&s_clock, when, name);
+#if CONFIG_MIKA_SCREENSAVER
     if(ui_is_open(&ui_Screensaver)) show_event(&s_screensaver, when, name);
+#endif
 }
+#endif
 
 const ui_screen_t ui_ClockScreen = {
     .name = "ClockScreen",
     .create = create,
 };
 
+#if CONFIG_MIKA_SCREENSAVER
 const ui_screen_t ui_Screensaver = {
     .name = "Screensaver",
     .create = create_screensaver,
     .screensaver = true,
 };
+#endif

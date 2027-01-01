@@ -7,32 +7,62 @@
 #define SIZE     88  /* Of an entry. All of it takes touches */
 #define PITCH    90
 
-/* Every feature that exists, in the order of the design */
+/* Every feature, in the order of the design */
 static const ui_menu_entry_t ENTRIES[] = {
+#if CONFIG_MIKA_MUSIC
     {"Playlists", "PlaylistsEntry", &ui_img_menu_playlists, &ui_PlaylistsScreen},
     {"Songs", "SongsEntry", &ui_img_menu_songs, &ui_LibraryScreen},
+#endif
+#if CONFIG_MIKA_COVER_FLOW
     {"Cover flow", "CoverFlowEntry", &ui_img_menu_cover_flow, &ui_CoverFlowScreen},
+#endif
+#if CONFIG_MIKA_RADIO
     {"Radio", "RadioEntry", &ui_img_menu_radio, &ui_RadioStationsScreen},
+#endif
+#if CONFIG_MIKA_UPLOAD
     {"Upload", "UploadEntry", &ui_img_menu_upload, &ui_UploadScreen},
+#endif
+#if CONFIG_MIKA_TODO
     {"To-do", "ToDoEntry", &ui_img_menu_todo, &ui_ToDoScreen},
+#endif
+#if CONFIG_MIKA_ALARMS
     {"Alarm", "AlarmEntry", &ui_img_menu_alarm, &ui_AlarmListScreen},
+#endif
+#if CONFIG_MIKA_TIMER
     {"Timer", "TimerEntry", &ui_img_menu_timer, &ui_TimerSetScreen},
+#endif
     {"Settings", "SettingsEntry", &ui_img_menu_settings, &ui_SettingsScreen},
+#if CONFIG_MIKA_MOOD
     {"Mood", "MoodEntry", &ui_img_menu_mood, &ui_MoodIntroScreen},
+#endif
+#if CONFIG_MIKA_MESSAGES
     {"Messages", "MessagesEntry", &ui_img_menu_messages, &ui_MessagesScreen},
+#endif
+#if CONFIG_MIKA_RELAX
     {"Relax", "RelaxEntry", &ui_img_menu_relax, &ui_RelaxStartScreen},
+#endif
+#if CONFIG_MIKA_COLOURS
     {"Colours", "ColoursEntry", &ui_img_menu_colours, &ui_ColorPickerScreen},
+#endif
+#if CONFIG_MIKA_WEATHER
     {"Weather", "WeatherEntry", &ui_img_menu_weather, &ui_WeatherScreen},
+#endif
+#if CONFIG_MIKA_CALENDAR
     {"Calendar", "CalendarEntry", &ui_img_menu_calendar, &ui_CalendarScreen},
+#endif
 };
 #define ENTRY_COUNT ((int)(sizeof(ENTRIES) / sizeof(ENTRIES[0])))
 _Static_assert(sizeof(ENTRIES) / sizeof(ENTRIES[0]) <= PER_PAGE * PAGES, "Another page is needed");
 
 static const ui_menu_entry_t * s_entries = ENTRIES;
 static int s_count = ENTRY_COUNT;
+#if CONFIG_MIKA_MOOD
 static bool s_mood_chosen;  /* Today has a mood */
+#endif
 
+#if CONFIG_MIKA_MESSAGES
 static lv_obj_t * s_unread;  /* Valid only while a page is open. NULL if the page does not have the messages */
+#endif
 
 #ifdef UI_SIM
 void ui_AppMenu_set_entries(const ui_menu_entry_t * entries, int count)
@@ -44,13 +74,16 @@ void ui_AppMenu_set_entries(const ui_menu_entry_t * entries, int count)
 
 void ui_AppMenu_button(void)
 {
-    if(ui_is_open(&ui_MessageDialog) || ui_is_open(&ui_LowBatteryScreen)) return;
+    if(ui_is_open(&ui_MessageDialog)) return;
+#if CONFIG_MIKA_BATTERY
+    if(ui_is_open(&ui_LowBatteryScreen)) return;
+#endif
     ui_ignore_touch();  /* Or lifting a finger would press what slides in under it */
     if(!ui_is_open(&ui_AppMenuScreen) && !ui_is_open(&ui_AppMenuPage2)) {
-        ui_open_over(&ui_AppMenuScreen, &ui_NowPlayingScreen);
+        ui_open_over(&ui_AppMenuScreen, &UI_HOME);
     }
     else if(ui_has_overlay()) ui_back();  /* The menu is below it */
-    else ui_open(&ui_NowPlayingScreen);
+    else ui_open(&UI_HOME);
 }
 
 static lv_obj_t * add_plain(lv_obj_t * parent, lv_coord_t x, lv_coord_t y, lv_coord_t width, lv_coord_t height)
@@ -63,15 +96,22 @@ static lv_obj_t * add_plain(lv_obj_t * parent, lv_coord_t x, lv_coord_t y, lv_co
     return obj;
 }
 
+#if CONFIG_MIKA_MOOD
 void ui_AppMenu_set_mood_chosen(bool chosen)
 {
     s_mood_chosen = chosen;
 }
+#endif
 
 static void open_entry(const ui_menu_entry_t * entry)
 {
-    const bool answered = entry->screen == &ui_MoodIntroScreen && s_mood_chosen;
-    ui_open(answered ? &ui_MoodChartScreen : entry->screen);
+#if CONFIG_MIKA_MOOD
+    if(entry->screen == &ui_MoodIntroScreen && s_mood_chosen) {
+        ui_open(&ui_MoodChartScreen);
+        return;
+    }
+#endif
+    ui_open(entry->screen);
 }
 
 static void on_entry(lv_event_t * e)
@@ -93,11 +133,25 @@ static void on_entry(lv_event_t * e)
     }
 }
 
+/* Where an entry is. Firmware with so few features that one page is enough has them in the middle of it */
+static lv_point_t position(int place)
+{
+    const int column = place % 3, row = place / 3;
+    lv_point_t at = {(lv_coord_t)(46 + PITCH * column), (lv_coord_t)(40 + PITCH * row)};
+    if(s_count < PER_PAGE) {
+        const int rows = (s_count + 2) / 3;
+        const int in_row = LV_MIN(3, s_count - 3 * row);
+        at.x = (lv_coord_t)(at.x + PITCH * (3 - in_row) / 2);
+        at.y = (lv_coord_t)(at.y + PITCH * (3 - rows) / 2);
+    }
+    return at;
+}
+
 /* Figma 58757:714, AppMenuEntry */
 static void add_entry(lv_obj_t * screen, const ui_menu_entry_t * entry, int place)
 {
-    lv_obj_t * box = add_plain(screen, (lv_coord_t)(46 + PITCH * (place % 3)), (lv_coord_t)(40 + PITCH * (place / 3)),
-                               SIZE, SIZE);
+    const lv_point_t at = position(place);
+    lv_obj_t * box = add_plain(screen, at.x, at.y, SIZE, SIZE);
     lv_obj_add_flag(box, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(box, on_entry, LV_EVENT_ALL, (void *)entry);
     UI_NAME(box, entry->layer);
@@ -124,11 +178,13 @@ static void add_entry(lv_obj_t * screen, const ui_menu_entry_t * entry, int plac
     lv_obj_set_width(name, SIZE);
 }
 
+#if CONFIG_MIKA_MESSAGES
 /* Figma 58774:1053, on the corner of the messages' circle, with a ring in the background's colour around it. Hidden until
  * something is unread */
 static void add_unread(lv_obj_t * screen, int place)
 {
-    s_unread = add_plain(screen, (lv_coord_t)(101 + PITCH * (place % 3)), (lv_coord_t)(36 + PITCH * (place / 3)), 28, 28);
+    const lv_point_t at = position(place);
+    s_unread = add_plain(screen, (lv_coord_t)(at.x + 55), (lv_coord_t)(at.y - 4), 28, 28);
     lv_obj_t * circle = add_plain(s_unread, 2, 2, 24, 24);
     lv_obj_t * const round[] = {s_unread, circle};
     for(int i = 0; i < 2; i++) {
@@ -161,6 +217,7 @@ void ui_AppMenu_set_unread(int count)
     UI_NAME(circle, "UnreadCount");
     UI_NAME(number, "UnreadNumber");
 }
+#endif
 
 /* Figma 58757:776, PageDots. page counts from 0 */
 static void add_dots(lv_obj_t * screen, int page)
@@ -178,10 +235,14 @@ static void add_dots(lv_obj_t * screen, int page)
 static void create(lv_obj_t * screen, int page)
 {
     UI_NAME(screen, "Background");
+#if CONFIG_MIKA_MESSAGES
     s_unread = NULL;
+#endif
     for(int i = page * PER_PAGE; i < LV_MIN(s_count, (page + 1) * PER_PAGE); i++) {
         add_entry(screen, &s_entries[i], i - page * PER_PAGE);
+#if CONFIG_MIKA_MESSAGES
         if(s_entries[i].screen == &ui_MessagesScreen) add_unread(screen, i - page * PER_PAGE);
+#endif
     }
     if(s_count > PER_PAGE) add_dots(screen, page);
 }

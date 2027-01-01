@@ -7,14 +7,27 @@
 
 /* The activities, in the order of a session */
 static const ui_screen_t * const ACTIVITIES[] = {
+#if CONFIG_MIKA_RELAX_BREATHE
     &ui_RelaxBreatheScreen,
+#endif
+#if CONFIG_MIKA_RELAX_SPIRAL
     &ui_RelaxSpiralScreen,
+#endif
+#if CONFIG_MIKA_RELAX_FIVE_THINGS
     &ui_RelaxFiveThingsScreen,
+#endif
+#if CONFIG_MIKA_RELAX_COLOURS
     &ui_RelaxColorsScreen,
+#endif
+#if CONFIG_MIKA_RELAX_NUMBERS
     &ui_RelaxNumbersScreen,
+#endif
+#if CONFIG_MIKA_RELAX_SQUIGGLE
     &ui_RelaxSquiggleScreen,
+#endif
+    NULL,  /* So that it also compiles without any. A session then only has its end */
 };
-#define ACTIVITY_COUNT ((int)(sizeof(ACTIVITIES) / sizeof(ACTIVITIES[0])))
+#define ACTIVITY_COUNT ((int)(sizeof(ACTIVITIES) / sizeof(ACTIVITIES[0])) - 1)
 
 static const ui_screen_t * const * s_activities = ACTIVITIES;
 static int s_count = ACTIVITY_COUNT;

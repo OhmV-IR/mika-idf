@@ -116,7 +116,11 @@ static void describe_zone(int i, ui_detail_t * detail)
     ui_event_zone_choice(&choice);
     detail->name = "Time zone";
     detail->chevron = true;
+#if CONFIG_MIKA_TIME_ZONE_LOOKUP
     const char * city = "Automatic";
+#else
+    const char * city = choice.found_city ? choice.found_city : "UTC";  /* What older firmware found, if it did */
+#endif
     if(!choice.automatic) city = choice.region >= 0 ? ui_event_zone_city(choice.region, choice.city) : "Chosen by hand";
     lv_snprintf(detail->text, sizeof(detail->text), "%s", city);
 }

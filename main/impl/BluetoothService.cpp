@@ -41,13 +41,17 @@ static std::atomic<bool> s_started = false;
 
 // The same as a double press of the button on the device, which goes on with the radio if that is what was paused
 static void Press(LinkButtonType button) {
+#if FEATURE_RINGING
     Event event;
     if (Events_Latest(EVENT_ALARM, &event) && (event.alarm.alarm || event.alarm.timer)) {
         Ringing_Snooze();  // As with the button of the device, which then only does that
         return;
     }
+#endif
+#if CONFIG_MIKA_MUSIC
     const RadioState radio = Radio_Status().state;
     const bool radio_plays = radio == RADIO_PLAYING || radio == RADIO_CONNECTING;
+#endif
     switch (button) {
         case LINK_BUTTON_PLAY:  // Many headphones do not know whether something plays, and send this for both
             Player_ToggleAll();
@@ -56,10 +60,18 @@ static void Press(LinkButtonType button) {
             Player_PauseAll();
             break;
         case LINK_BUTTON_NEXT:
+#if CONFIG_MIKA_MUSIC
             radio_plays ? Radio_Next() : Player_Next();
+#else
+            Radio_Next();
+#endif
             break;
         case LINK_BUTTON_PREVIOUS:
+#if CONFIG_MIKA_MUSIC
             radio_plays ? Radio_Previous() : Player_Previous();
+#else
+            Radio_Previous();
+#endif
             break;
     }
 }

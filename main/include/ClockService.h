@@ -1,5 +1,6 @@
 /**
- * The time: from the internet after connecting and then once an hour, and from the clock chip after a restart.
+ * The time: from the internet after connecting and then once an hour, and from the clock chip after a restart. Without
+ * CONFIG_MIKA_TIME_SERVER, only from the chip and the user.
  *
  * The time cannot be trusted until it came from one of these, or the user set it. Until then Clock_Now returns false,
  * there are no EVENT_CLOCK and EVENT_CLOCK_CHANGE, screens show --:-- and alarms are not allowed. Once it can be trusted,

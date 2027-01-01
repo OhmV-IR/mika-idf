@@ -30,6 +30,15 @@ static void Publish() {
     Events_Publish({EVENT_MAILBOX, {}});
 }
 
+// Without a to-do list, none was ever finished, so no message is about it
+static std::vector<std::chrono::sys_days> Finished_Days() {
+#if CONFIG_MIKA_TODO
+    return Todo_FinishedDays();
+#else
+    return {};
+#endif
+}
+
 // Empty while the time is unknown
 static std::optional<Mailbox::LocalTime> Local_Now() {
     time_t utc = 0;
@@ -50,7 +59,8 @@ std::vector<MailboxItem> Mailbox_Get() {
     const std::vector<Mail>& mails = s_mailbox.Mails();
     items.reserve(mails.size());
     for (auto mail = mails.rbegin(); mail != mails.rend(); mail++) {
-        items.push_back({mail->id, Mailbox_Text(*mail, hour_24), mail->unread, mail->kind == MailKind::COLOURS});
+        const bool colours = COLOURS_EARNED && mail->kind == MailKind::COLOURS;
+        items.push_back({mail->id, Mailbox_Text(*mail, hour_24), mail->unread, colours});
     }
     return items;
 }
@@ -72,12 +82,16 @@ void Mailbox_MarkRead() {
 }
 
 int Mailbox_TodoStreak() {
+#if CONFIG_MIKA_TODO
     const std::vector<std::chrono::sys_days> finished = Todo_FinishedDays();
     if (finished.empty()) {
         return 0;
     }
     const std::optional<Mailbox::LocalTime> now = Local_Now();
     return TodoStreak_Until(finished, now ? std::chrono::floor<std::chrono::days>(*now) : finished.back());
+#else
+    return 0;
+#endif
 }
 
 bool Mailbox_ColoursUnlocked() {
@@ -106,7 +120,7 @@ static void Load() {
 
 // Leaves the messages whose moment has come
 static void Look() {
-    const std::vector<std::chrono::sys_days> finished = Todo_FinishedDays();
+    const std::vector<std::chrono::sys_days> finished = Finished_Days();
     const std::optional<Mailbox::LocalTime> now = Local_Now();
     {
         std::lock_guard<std::mutex> lock(s_mutex);

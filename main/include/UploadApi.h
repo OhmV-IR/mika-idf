@@ -2,7 +2,12 @@
  * The requests of the upload page. For UploadServer.cpp and UploadService.cpp only.
  *
  * All are POSTs under "/api/", with the PIN in the header "X-Pin". The body is text, one value per line, and the answer
- * is JSON. An answer with an error has a status of 400 or more, and {"error": "a text to show"}.
+ * is JSON. An answer with an error has a status of 400 or more, and {"error": "a text to show"}. The requests about a
+ * feature that this firmware leaves out do not exist, which the page finds out with the first one:
+ *
+ *   /api/parts   (nothing)                   {"music", "radio", "calendar": true or false}
+ *
+ * For the music on the card:
  *
  *   /api/list    folder                      {"folders": [names], "files": [{"name", "size"}], "free": bytes}
  *   /api/mkdir   folder, name                {"name": the folder's name}

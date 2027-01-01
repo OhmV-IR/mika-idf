@@ -37,7 +37,7 @@ static void Save() {
 }
 
 void ui_event_test_save(void) {
-    SETTING_VOLUME.Set(SETTING_VOLUME.Get() == 80 ? 70 : 80);  // The settings service stores them after 3 seconds
+    SETTING_BRIGHTNESS.Set(SETTING_BRIGHTNESS.Get() == 80 ? 70 : 80);  // The settings service stores them after 3 seconds
     SETTING_DIM_AFTER.Set(60);
     if (!s_busy.exchange(true) && !Service_StartTask("Test", Save, 8192)) {
         s_busy = false;
