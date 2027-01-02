@@ -54,7 +54,7 @@ GitHub Actions and Jenkins check every push, both through `tools/ci/ci.sh`, so t
 
 `firmware`, `test-firmware`, `minimal-firmware`, `bluetooth-firmware` and `clang-tidy` need the environment of ESP-IDF. The top of `ci.sh` says how to run them. The board checks in `tools/bench/checks` need the board, so CI does not run them.
 
-The build machine of Jenkins needs ESP-IDF v5.5.6 (installed with `eim`, with `esp-clang`), CMake 3.25 or later, Ninja, g++, 32-bit GCC (`gcc-multilib`), Python 3.12 or later with `venv`, Node.js, and cppcheck 1.5.3 as the command `cppcheck-1.5.3`.
+The build machine of Jenkins needs g++, 32-bit GCC (`gcc-multilib`), and Python 3.12 or later with `venv`. Jenkins installs the rest when a build needs it: the `Jenkinsfile` names the tools, and the settings of Jenkins (Manage Jenkins > Tools) have to have them under the same names. They are `idf-5.5.6` (ESP-IDF v5.5.6 with `esp-clang`), `cmake-4` (CMake 3.25 or later), `ninja-1`, `node24` and `cppcheck-1.5.3` (the Python package).
 
 ### How to check for leaks and warnings
 Any finding of cppcheck, clang-tidy or GCC in `main`, `bluetooth/main` or our `components` fails CI. The library `ESP32-audioI2S` is not checked.
